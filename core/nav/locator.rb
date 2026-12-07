@@ -132,7 +132,8 @@ module PokeAccess
     end
 
     # Every target of category cat on the map before any is hidden: its events (a wide doorway as one, see
-    # cluster_exits, from the focus) and the connections the player can step off the map into, or its synthetic targets.
+    # cluster_exits, from the focus), the connections the player can step off the map into and the places a page sends
+    # them off from (place_targets), or its synthetic targets.
     def self.candidates(cat)
       case cat
       when :surfaces then (surface_targets.dup rescue [])
@@ -143,7 +144,10 @@ module PokeAccess
         list = $game_map.events.values.select { |ev| in_category?(ev, cat) && !hidden?(ev) }
         list = cluster_exits(list, at[0], at[1])
         list = cluster_rows(list, cat == :scenes ? :scene : :heal, at[0], at[1])
-        list.concat(connection_targets.map { |t| aim_connection(t) }.compact) if cat == :exits || cat == :all
+        if cat == :exits || cat == :all
+          list.concat(connection_targets.map { |t| aim_connection(t) }.compact)
+          list.concat(place_targets)
+        end
         cat == :all && (PokeAccess::Config.everything_extras rescue false) ? with_extras(list) : list
       end
     end

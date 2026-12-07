@@ -27,7 +27,8 @@ class BlockingHooksTest < PokeAccessTest
                          Window_DrawableCommand#update Window_DrawableCommandBag#update Window_DrawableCommandDex#update
                          Window_InputNumberPokemon#update Window_PokemonOption_Sky#update],
     # The hook reads or polls the screen itself; the generic readers of its windows would say it again.
-    :screen_reader => %w[DP_PauseMenu#update LuckSwapScene#pbUpdate NewBattleBag#update PickDifficulty#update
+    :screen_reader => %w[BadgeCase_Scene#pbUpdate DP_PauseMenu#update LuckSwapScene#pbUpdate MedalCase_Scene#pbUpdate
+                         NewBattleBag#update PickDifficulty#update
                          PlaceDecoration_Scene#pbUpdate PokeAccess::SummaryGen6::SCENE#pbUpdate
                          PokeAccess::SummaryV21::SCENE#pbUpdate PokedexFormScene#pbUpdate
                          PokemonChallenges_Scene#pbUpdate PokemonCharacterGridEntryScene#pbUpdate
