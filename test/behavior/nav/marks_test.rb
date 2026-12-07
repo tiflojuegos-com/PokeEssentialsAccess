@@ -56,6 +56,12 @@ class NavMarksTest < PokeAccessTest
       targets = Locator.candidates(:all)
       at_rock = targets.select { |t| [t.x, t.y] == [4, 4] }
       assert_equal [[Locator::SurfaceTarget, "Rock"]], at_rock.map { |t| [t.class, Locator.target_name(t)] }
+      assert_equal 31, at_rock.first.ref
+      $game_map.events[31].x = 5
+      World.next_frame
+      moved = Locator.candidates(:all).find { |t| Locator.target_name(t) == "Rock" }
+      assert_equal [5, 4], [moved.x, moved.y]
+      assert_equal Locator.identity(at_rock.first), Locator.identity(moved)
       refute targets.any? { |t| Locator.mark_target?(t) }
     end
   ensure

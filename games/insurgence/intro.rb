@@ -15,6 +15,10 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("insurgence") do
+  # The load screen's FontInstaller.install offers to copy the fonts to Windows and restart through Game.exe, which the
+  # mod does not run in; mkxp-z already draws with the game's Fonts folder, so the install is a no-op.
+  override("FontInstaller", :install) { |_m, _original, _a| nil }
+
   before("IntroEventScene", :openPic, :optional => true) do |s, _a|
     k = PokeAccess::InsurgenceIntro.card_key(s)
     PokeAccess.speak(PokeAccess::I18n.t(k), false) if k

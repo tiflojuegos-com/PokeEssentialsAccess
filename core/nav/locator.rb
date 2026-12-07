@@ -132,7 +132,8 @@ module PokeAccess
     end
 
     # Every target of category cat on the map before any is hidden: its events (a wide doorway as one, see
-    # cluster_exits, from the focus) and the connections the player can step off the map into, or its synthetic targets.
+    # cluster_exits, from the focus), the connections the player can step off the map into and the places a page sends
+    # them off from (place_targets), or its synthetic targets.
     def self.candidates(cat)
       case cat
       when :surfaces then (surface_targets.dup rescue [])
@@ -143,26 +144,28 @@ module PokeAccess
         list = $game_map.events.values.select { |ev| in_category?(ev, cat) && !hidden?(ev) }
         list = cluster_exits(list, at[0], at[1])
         list = cluster_rows(list, cat == :scenes ? :scene : :heal, at[0], at[1])
-        list.concat(connection_targets.map { |t| aim_connection(t) }.compact) if cat == :exits || cat == :all
+        if cat == :exits || cat == :all
+          list.concat(connection_targets.map { |t| aim_connection(t) }.compact)
+          list.concat(place_targets)
+        end
         cat == :all && extra_targets? ? with_extras(list) : list
       end
     end
 
-    # Whether Everything includes synthetic targets.
+    # Puzzle assist includes its targets in Everything. The extras option also includes surfaces and marks.
     def self.extra_targets?
       PokeAccess::Config.puzzle_assist || PokeAccess::Config.everything_extras
     end
 
-    # The all category's targets with puzzles and, when requested, surfaces and marks. A puzzle spot on an event
-    # stands for that event.
+    # A puzzle spot on an event stands for that event in Everything.
     def self.with_extras(events)
       puzzles = candidates(:puzzles).reject { |t| (ev = puzzle_event_of(t)) && tag_hidden?(ev) }
       replaced = {}
       puzzles.each { |t| ev = puzzle_event_of(t); replaced[ev.id] = true if ev }
       list = events.reject { |t| !t.is_a?(SurfaceTarget) && replaced[t.id] }
+      seen = {}
       list += puzzles
       list += candidates(:surfaces) + candidates(:marks) if PokeAccess::Config.everything_extras
-      seen = {}
       list.select do |t|
         id = identity(t)
         fresh = !seen[id]
@@ -176,9 +179,8 @@ module PokeAccess
 
     # The event a puzzle spot stands on, or nil for a spot of its own tile.
     def self.puzzle_event_of(t)
-      return nil unless t.is_a?(SurfaceTarget)
-      id = t.ref.is_a?(Integer) ? t.ref : (t.ref.nil? ? PokeAccess::Puzzles.spot_event_at(t.x, t.y) : nil)
-      ev = id && $game_map.events[id]
+      return nil unless t.is_a?(SurfaceTarget) && t.ref.is_a?(Integer)
+      ev = $game_map.events[t.ref]
       ev && ev.x == t.x && ev.y == t.y ? ev : nil
     end
 
@@ -251,7 +253,7 @@ module PokeAccess
 
     # The fixed-order ranks the static numbers count (number_of), as { identity => rank_key }: of an event category,
     # every target of it seen since the map was entered, so a number keeps its gap when its target goes or is hidden;
-    # of a synthetic one, and of all while it takes in synthetic targets, whose ranks change with
+    # of a synthetic one, and of all while it takes in the synthetic ones (everything_extras), whose ranks change with
     # each list, those it has now.
     def self.static_ranks(cat, all)
       now = {}

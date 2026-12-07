@@ -7,6 +7,9 @@ require "tempfile"
 class InsurgenceScreensProfileTest < PokeAccessTest
   # The Insurgence-shaped classes, declared before the toolkit loads so its hooks find them.
   WORLD = <<-'RUBY'
+    module FontInstaller
+      def self.install; $ins_install_count += 1; :installed; end
+    end
     module Mouse
       def self.getMousePos(catch_anywhere = false)
         raise "Can't find RGSS player window" if $ins_no_window
@@ -585,6 +588,11 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         { :inside => inside, :back => Stage.heard }
       end
 
+      def self.font_install
+        $ins_install_count = 0
+        { :returned => FontInstaller.install, :ran => $ins_install_count }
+      end
+
       def self.intro_cards
         intro = IntroEventScene.new(["intro0", "intro1"])
         intro.openPic(nil, nil)
@@ -987,6 +995,10 @@ class InsurgenceScreensProfileTest < PokeAccessTest
   test "the opening cards are said, then the title prompt, all queued" do
     prompt = "#{t(:title_screen)}. #{t(:title_press, :key => t(:key_enter))}"
     assert_equal [[t(:ins_intro0), false], [t(:ins_intro1), false], [prompt, false]], observed(:intro_cards)[:heard]
+  end
+
+  test "the game's font installer never runs, mkxp-z drawing with the game's own Fonts folder" do
+    assert_equal({ :returned => nil, :ran => 0 }, observed(:font_install))
   end
 
   test "an opening picture with no transcription says nothing" do
