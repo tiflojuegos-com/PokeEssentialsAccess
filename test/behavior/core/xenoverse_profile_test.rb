@@ -39,7 +39,9 @@ class XenoverseProfileTest < ProfileProcessTest
 
     module MessageTypes
       def self.getFromMapHash(map_id, name)
-        map_id == $game_map.map_id && name == "Aster" ? "Professor Aster" : name
+        return name unless map_id == $game_map.map_id
+        { "Aster" => "Professor Aster", "Capitano" => "Captain",
+          "Emilio" => "Emil", "Egidio" => "Elliot" }.fetch(name, name)
       end
     end
 
@@ -669,6 +671,20 @@ class XenoverseProfileTest < ProfileProcessTest
       end
     end
 
+    def sheet_named_mugshots_play
+      probe(:sheet_named_mugshots) do
+        captain = [[355, 'fbNewMugshot("Capitano","ludopoli/capitano","default",:left)']]
+        emilio = [[355, 'fbNewMugshot("Emilio","allenatori/marinaio","default",:left)']]
+        egidio = [[355, 'fbNewMugshot("Egidio","allenatori/marinaio","default",:left)']]
+        [mugshot_target_name(captain, "capitano", "Capitano"),
+         mugshot_target_name(emilio, "marinaio", "Marinaio"),
+         mugshot_target_name(egidio, "marinaio", "Marinaio"),
+         mugshot_target_name(captain, "capitano", "Ferry guide"),
+         mugshot_target_name(captain, "marinaio", "Marinaio"),
+         mugshot_target_name([], "capitano", "Capitano")]
+      end
+    end
+
     def compat_play
       load File.join(Harness::ROOT, "games", "xenoverse", "compat.rb")
       FontInstaller.module_eval("def self.install; :installed; end")
@@ -692,6 +708,7 @@ class XenoverseProfileTest < ProfileProcessTest
     mart_play
     naming_play
     mugshot_naming_play
+    sheet_named_mugshots_play
     compat_play
     gender_play
     starter_play
@@ -765,6 +782,11 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do
     assert_equal ["Professor Aster", "Professor Aster", "Ezio", "Other", "Guide"], played(:mugshot_naming)
+  end
+
+  test "a sheet-named character uses its own live translated mugshot without replacing other authored names" do
+    assert_equal ["Captain", "Emil", "Elliot", "Ferry guide", "Marinaio", "Capitano"],
+                 played(:sheet_named_mugshots)
   end
 
   test "the preload script turns the font installer the game defines later into a no-op" do
