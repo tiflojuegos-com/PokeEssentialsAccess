@@ -36,12 +36,44 @@ class FireAshPalletLabGdTest < ProfileProcessTest
       [home, gary, lab(34), lab(33, [42, 3, 8]), lab(33, [42, 32, 27], "doors5"),
        lab(33, [42, 32, 27], "doors3", 3)].map { |door| PokeAccess::Locator.ruled_name(door) }
     end
+    def lab_pokedex(map, id, point, script, trigger = 0)
+      list = []
+      list << TestCmd.new(355, [script]) if script
+      list << TestCmd.new(0, [])
+      page = TestPage.new(:trigger => trigger, :sprite => "", :list => list)
+      event = TestGameEvent.new(:id => id, :x => point[0], :y => point[1],
+                                :name => "Pok\xC3\xA9dex", :pages => [page])
+      event.instance_variable_set(:@map_id, map)
+      event.instance_variable_set(:@trigger, trigger)
+      event
+    end
+
+    probe(:pokedex_pickup) do
+      PokeAccess::Config.language = :en
+      line = '$Trainer.has_pokedex=true'
+      active = lab_pokedex(48, 3, [2, 7], line)
+      gone = lab_pokedex(48, 3, [2, 7], nil)
+      other_map = lab_pokedex(47, 3, [2, 7], line)
+      other_event = lab_pokedex(48, 22, [2, 7], line)
+      other_tile = lab_pokedex(48, 3, [2, 8], line)
+      other_trigger = lab_pokedex(48, 3, [2, 7], line, 1)
+      locator = PokeAccess::Locator
+      target = [:objects, :all, :extras].map { |category| locator.in_category?(active, category) }
+      untouched = [other_map, other_event, other_tile, other_trigger].map do |event|
+        locator.in_category?(event, :objects)
+      end
+      [target, locator.target_name(active), locator.in_category?(gone, :all), untouched]
+    end
   RUBY
 
   profile "fireash", WORLD, PLAY, "gamedata"
 
   test "says the laboratory's own name in English and Polish" do
     assert_equal ["entrance to Professor Oak's Lab", "wejście do: Laboratorium profesora Oaka"], played(:label)
+  end
+
+  test "locates the lab Pokédex as an object until its active pickup page ends" do
+    assert_equal [[true, true, false], "Pokédex", false, [false, false, false, false]], played(:pokedex_pickup)
   end
 
   test "leaves the houses, a changed warp, other maps, sprites and inactive touch pages alone" do
