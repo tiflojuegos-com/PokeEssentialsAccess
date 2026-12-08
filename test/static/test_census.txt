@@ -145,6 +145,7 @@ behavior/field/ext2_puzzles_gd_test.rb
 behavior/field/fa_dh_opt_puzzles_gd_test.rb
 behavior/field/fieldmoves_v21_test.rb
 behavior/field/fireash_fishing_speed_gd_test.rb
+behavior/field/fireash_pallet_lab_gd_test.rb
 behavior/field/fireash_puzzles_gd_test.rb
 behavior/field/fireash_repaso_gd_test.rb
 behavior/field/fl_ball_catch_test.rb

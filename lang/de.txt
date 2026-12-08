@@ -5755,6 +5755,7 @@ dh_x_lab_w_code2=Man erreicht ihn über den zentralen Bereich, den die Tür von 
 dh_x_lab_w_code3=Orville ist hinter der Tür von Code 2, auf Feld 4, 7 seines Gangs. Vom Eingangsraum erreicht man den Gang durch die Tür auf Feld 73, 5, dann die auf 74, 7 und die auf 99, 8
 dh_x_lab_w_code4=Die Tür von Code 3 liegt auf Feld 18, 8 im Raum neben Randalls: der Arbeiter gibt beim Eintreten das Notizbuch
 dh_x_lab_w_end=Die hintere Tür liegt auf Feld 34, 3 ihres Raums, den man vom Eingangsraum durch die Tür auf Feld 78, 6 erreicht
+fa_oak_lab=Professor Eichs Labor
 fa_o_rock_single=Einzelschlag-Fels: Betritt man ihn, entwickelt sich das Kubfu zu Einzelschlag-Urshifu
 fa_o_rock_rapid=Schnellschlag-Fels: Betritt man ihn, entwickelt sich das Kubfu zu Schnellschlag-Urshifu
 fa_o_clemont_door=Tür %{n} von 5

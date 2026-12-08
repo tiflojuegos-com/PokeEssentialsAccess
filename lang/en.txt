@@ -5761,6 +5761,7 @@ dh_x_lab_w_code2=It is reached through the central zone the code 1 door opens: t
 dh_x_lab_w_code3=Orville is behind the code 2 door, at tile 4, 7 of its corridor. From the entrance room the corridor is reached by the door at tile 73, 5, then 74, 7 and then 99, 8
 dh_x_lab_w_code4=The code 3 door is at tile 18, 8 of the room next to Randall's: the worker gives the notebook on entering
 dh_x_lab_w_end=The far door is at tile 34, 3 of its room, reached from the entrance room by the door at tile 78, 6
+fa_oak_lab=Professor Oak's Lab
 fa_o_rock_single=Single Strike rock: stepping on it evolves the Kubfu into Single Strike Urshifu
 fa_o_rock_rapid=Rapid Strike rock: stepping on it evolves the Kubfu into Rapid Strike Urshifu
 fa_o_clemont_door=Door %{n} of 5
