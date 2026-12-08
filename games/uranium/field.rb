@@ -56,7 +56,7 @@ module PokeAccess
     end
 
     # The names of Nowtoch's first-Gym landmarks: the Gym's door while switch 101 keeps it closed, Maria's house door,
-    # her admirer outside the Gym and, inside it, Maria by the name her battle gives her (battle_name); nil for any
+    # her admirer outside the Gym and, inside it, Maria and the Gym Guy; nil for any
     # other event.
     def self.nowtoch_landmark(ev)
       return nil unless $game_map
@@ -69,6 +69,8 @@ module PokeAccess
         PokeAccess::I18n.t(:ura_maria_admirer)
       when [42, 3, "PU-Maria"]
         battle_name(ev)
+      when [42, 4, "HGSS_057"]
+        PokeAccess::I18n.t(:ura_nowtoch_gym_guy)
       end
     end
 

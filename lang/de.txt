@@ -4426,6 +4426,7 @@ ura_wire_redo=Mit den jetzigen Leitungen gibt es keine Lösung: Leitungen zurüc
 ura_nowtoch_gym_closed=Arena von Nowtoch, geschlossen
 ura_maria_house=Marias Haus
 ura_maria_admirer=Marias Verehrer
+ura_nowtoch_gym_guy=Arenaguide
 ura_r2_xenomite=Entlaufenes Xenomite
 ura_r2_xeno_above_or_left=Sprich das Xenomite von oben oder von seiner linken Seite an.
 ura_r2_xeno_any=Sprich das Xenomite von einer beliebigen Seite an.
