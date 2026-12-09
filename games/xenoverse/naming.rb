@@ -119,8 +119,8 @@ module PokeAccess
       @centers = {}
     end
 
-    # The name for an event with no name of its own: a torch's word, or the one speaker whose portrait its live page
-    # shows (MUGSHOT, own_portrait?) as the map translates it; nil leaves it to core.
+    # For an ambient torch, use its localized label. For a character named after its sheet or left unnamed,
+    # use the single speaker the live page pairs with that sheet, as the game translates it.
     def self.event_name(event)
       locator = PokeAccess::Locator
       if torch?(event)
@@ -129,7 +129,9 @@ module PokeAccess
         return nil
       end
       sprite = event.character_name.to_s
-      return nil if sprite.empty? || !locator.placeholder_name?(locator.own_name(event))
+      name = locator.own_name(event)
+      fallback = locator.placeholder_name?(name) ? sprite : name
+      return nil if sprite.empty? || fallback.casecmp(sprite) != 0
       list = PokeAccess.ivar(event, :@list)
       return nil unless list.is_a?(Array)
       names = []
@@ -141,7 +143,7 @@ module PokeAccess
       end
       names.uniq!
       return nil unless names.length == 1 && names[0] !~ /\A\?+\z/
-      return nil unless locator.event_name(event) == sprite
+      return nil unless locator.event_name(event) == fallback
       return nil unless defined?(MessageTypes) && MessageTypes.respond_to?(:getFromMapHash) && $game_map
       name = MessageTypes.getFromMapHash($game_map.map_id, names[0])
       return nil unless name.is_a?(String) && !name.strip.empty?
