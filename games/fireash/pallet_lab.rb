@@ -1,36 +1,40 @@
-# Pallet Town's lab uses a different room of the house map (42), so its map name is the house's.
 module PokeAccess
+  # Professor Oak's lab in Pallet Town: its door, named apart because the lab is a room of the houses' map (42, Pallet
+  # House), and the Pokédex drawn on its table, listed with the objects while it waits to be picked up.
   module FireAshPalletLab
-    # The Pokédex is drawn on the lab table. Its action page uses an empty event graphic.
-    def self.pokedex_pickup?(event)
-      map = PokeAccess.ivar(event, :@map_id) || ($game_map.map_id rescue nil)
-      return false unless map == 48 && event.id == 3 && event.x == 2 && event.y == 7
-      return false unless PokeAccess.ivar(event, :@trigger) == 0
+    # True when the event belongs to map id, by its own map or else the one shown.
+    def self.on_map?(event, id)
+      (PokeAccess.ivar(event, :@map_id) || ($game_map.map_id rescue nil)) == id
+    end
 
+    # True for the lab's door in Pallet Town (map 33, event 11) on the page that walks the player into the lab's room.
+    def self.lab_door?(event)
+      return false unless on_map?(event, 33) && event.id == 11 && event.name == "Lab door" && event.trigger == 1
+      event.character_name == "doors3" && PokeAccess::Locator.walked_transfer(event) == [42, 32, 27]
+    end
+
+    # True for the table's Pokédex (map 48, event 3) while its action page still hands it over.
+    def self.pokedex_pickup?(event)
+      return false unless on_map?(event, 48) && event.id == 3 && event.x == 2 && event.y == 7
       list = PokeAccess.ivar(event, :@list)
-      return false unless list.is_a?(Array)
-      PokeAccess::Locator.script_calls(list).any? { |script| script.strip == '$Trainer.has_pokedex=true' }
+      return false unless PokeAccess.ivar(event, :@trigger) == 0 && list.is_a?(Array)
+      PokeAccess::Locator.script_calls(list).any? { |script| script.strip == "$Trainer.has_pokedex=true" }
     end
   end
 end
 
 PokeAccess::Game.define("fireash") do
+  event_name do |event|
+    next nil unless PokeAccess::FireAshPalletLab.lab_door?(event)
+    PokeAccess::I18n.t(:loc_entrance_to, :map => PokeAccess::I18n.t(:fa_oak_lab))
+  end
   override("PokeAccess::Locator", :in_category?) do |locator, original, args|
     event, category = args
-    if [:objects, :extras].include?(category) && PokeAccess::FireAshPalletLab.pokedex_pickup?(event) &&
-       !locator.tag_override(event)
+    lab = PokeAccess::FireAshPalletLab
+    if [:objects, :extras].include?(category) && !locator.tag_override(event) && lab.pokedex_pickup?(event)
       category == :objects
     else
       original.call
     end
-  end
-
-  event_name do |event|
-    map = PokeAccess.ivar(event, :@map_id) || ($game_map.map_id rescue nil)
-    next nil unless map == 33 && event.id == 11 && event.name == "Lab door" &&
-                    event.trigger == 1 && event.character_name == "doors3"
-    next nil unless PokeAccess::Locator.walked_transfer(event) == [42, 32, 27]
-
-    PokeAccess::I18n.t(:loc_entrance_to, :map => PokeAccess::I18n.t(:fa_oak_lab))
   end
 end

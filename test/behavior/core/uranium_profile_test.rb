@@ -1114,22 +1114,39 @@ class UraniumProfileTest < PokeAccessTest
       hidden_maria = event.new(3, "EV003", "")
       unarmed = event.new(3, "EV003", "PU-Maria")
       [maria, other_event, hidden_maria].each { |ev| ev.instance_variable_set(:@list, [battle]) }
-      gym_guy = event.new(4, "EV004", "HGSS_057")
-      other_gym_sprite = event.new(6, "EV006", "HGSS_057")
-      hidden_gym_guy = event.new(4, "EV004", "")
       $game_map.map_id = 41
-      outside_gym = [house, maria, gym_guy].map { |ev| locator.ruled_name(ev) }
+      outside_gym = [house, maria].map { |ev| locator.ruled_name(ev) }
       $game_map.map_id = 42
-      gym_people = [maria, other_event, hidden_maria, unarmed, gym_guy,
-                    other_gym_sprite, hidden_gym_guy].map { |ev| locator.ruled_name(ev) }
+      gym_people = [maria, other_event, hidden_maria, unarmed].map { |ev| locator.ruled_name(ev) }
       [closed, opened, outside_gym, gym_people]
     ensure
       $game_map, $game_switches = previous_map, previous_switches
     end
   RUBY
-  test "names the way to Nowtoch's Gym as its story leaves it, and identifies Maria and the Gym Guy" do
+  test "names the way to Nowtoch's Gym as its story leaves it, and Maria inside by the name her battle gives" do
     assert_equal [[t(:ura_nowtoch_gym_closed), t(:ura_maria_house), t(:ura_maria_admirer), nil, nil],
-                  [nil, t(:ura_maria_house)], [nil, nil, nil], ["Maria", nil, nil, nil, t(:ura_nowtoch_gym_guy), nil, nil]], outcome(:nowtoch_landmarks)
+                  [nil, t(:ura_maria_house)], [nil, nil], ["Maria", nil, nil, nil]], outcome(:nowtoch_landmarks)
+  end
+
+  scenario :gym_guides, <<-'RUBY'
+    previous_map = $game_map
+    begin
+      $game_map = Struct.new(:map_id).new(0)
+      event = Struct.new(:id, :name, :character_name)
+      locator = PokeAccess::Locator
+      guides = [[42, 4], [66, 24], [69, 144], [147, 9]].map do |map, id|
+        $game_map.map_id = map
+        [locator.ruled_name(event.new(id, "EV%03d" % id, "HGSS_057")), locator.ruled_name(event.new(id, "EV%03d" % id, "")),
+         locator.ruled_name(event.new(id + 1, "EV%03d" % (id + 1), "HGSS_057"))]
+      end
+      $game_map.map_id = 71
+      [guides, locator.ruled_name(event.new(83, "Shopkeeper Heinz", "HGSS_057"))]
+    ensure
+      $game_map = previous_map
+    end
+  RUBY
+  test "names each Gym's guide with no name of their own while shown, and no one else on their sheet" do
+    assert_equal [[[t(:ura_gym_guide), nil, nil]] * 4, nil], outcome(:gym_guides)
   end
 
   test "says no text with raw control codes in the Uranium process" do

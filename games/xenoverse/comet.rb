@@ -1,13 +1,16 @@
 module PokeAccess
+  # Two events of the S.S. Comet the core files wrongly: the left cabin's bin holding the Room Key, drawn with the cabin's
+  # tiles, goes with the objects, and the central cabin's door with the exits while it is locked.
   module XenoverseComet
-    # The bin is drawn on the cabin's tiles. Both its Room Key and its empty page are action-button events.
+    # True for the bin (map 4, event 20) on either of its action pages, with the key or emptied.
     def self.bin?(event)
       $game_map && $game_map.map_id == 4 && event.id == 20 && event.x == 11 && event.y == 28 &&
         event.character_name.to_s.empty? && PokeAccess.ivar_i(event, :@trigger) == 0 &&
         !!(PokeAccess::Locator.live_text(event) =~ /\bcestino\b/i)
     end
 
-    # The central cabin door has two action pages, before and after the key is found. Its open page transfers.
+    # True for the central cabin's door (map 43, event 8) on its two locked pages, before and after the key is found;
+    # its open page transfers and is left to the core.
     def self.locked_door?(event)
       $game_map && $game_map.map_id == 43 && event.id == 8 && event.x == 15 && event.y == 17 &&
         event.character_name.to_s.casecmp("Porte1") == 0 && PokeAccess.ivar_i(event, :@trigger) == 0

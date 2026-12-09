@@ -34,55 +34,6 @@ class XenoversePuzzlesTest < PokeAccessTest
     assert_nil PokeAccess::Puzzles.info_line
   end
 
-  test "lists the S.S. Comet bin in Objects on both of its original pages" do
-    on_map(4)
-    locator = PokeAccess::Locator
-    pickup = [TestCmd.new(101, ["[old]Qualcosa nel cestino."]),
-              TestCmd.new(355, ["pbReceiveItemPop(:CHIAVENAVE)"])]
-    bin = place(20, 11, 28, pickup)
-    assert_equal t(:loc_sign_bin), locator.target_name(bin)
-    assert locator.in_category?(bin, :all)
-    assert locator.in_category?(bin, :objects)
-    refute locator.in_category?(bin, :extras)
-    wrong_id = place(21, 11, 28, pickup)
-    refute_equal t(:loc_sign_bin), locator.target_name(wrong_id)
-    refute locator.in_category?(wrong_id, :objects)
-    wrong_page = place(20, 11, 28, [TestCmd.new(101, ["[old]Finestra."])])
-    refute_equal t(:loc_sign_bin), locator.target_name(wrong_page)
-    empty = place(20, 11, 28, [TestCmd.new(101, ["[old]Il cestino e vuoto."])])
-    assert_equal t(:loc_sign_bin), locator.target_name(empty)
-    assert locator.in_category?(empty, :objects)
-    refute locator.in_category?(empty, :signs)
-    PokeAccess::Tags.set_category(4, 20, :signs)
-    refute locator.in_category?(empty, :objects)
-    assert locator.in_category?(empty, :signs)
-    on_map(43)
-    other_map = place(20, 11, 28, pickup)
-    refute_equal t(:loc_sign_bin), locator.target_name(other_map)
-    refute locator.in_category?(other_map, :objects)
-  end
-
-  test "lists the S.S. Comet locked cabin door in Exits before and after finding the key" do
-    on_map(43)
-    locator = PokeAccess::Locator
-    locked = place(8, 15, 17, [TestCmd.new(101, ["[old]La porta sembra chiusa a chiave."])], "Porte1")
-    assert_equal t(:loc_sign_locked), locator.target_name(locked)
-    assert locator.in_category?(locked, :all)
-    assert locator.in_category?(locked, :exits)
-    refute locator.in_category?(locked, :people)
-    ready = place(8, 15, 17, [TestCmd.new(101, ["[old]Vuoi usare la chiave?"])], "Porte1")
-    assert_equal t(:loc_sign_locked), locator.target_name(ready)
-    assert locator.in_category?(ready, :exits)
-    refute locator.transfer_event?(ready)
-    opened = place(8, 15, 17, [door(4, 23, 28)], "Porte1", 1)
-    refute_equal t(:loc_sign_locked), locator.target_name(opened)
-    assert locator.in_category?(opened, :exits)
-    assert locator.transfer_event?(opened)
-    unrelated = place(9, 15, 17, [TestCmd.new(101, ["[old]La porta."])], "Porte1")
-    refute_equal t(:loc_sign_locked), locator.target_name(unrelated)
-    refute locator.in_category?(unrelated, :exits)
-  end
-
   test "lists the Tide Gym's pillars and reads their riddle, the trap tiles with the assist alone, and says the fall" do
     on_map(143)
     pillar = place(93, 26, 14, [TestCmd.new(101, ["..."])], "pilastribraille")

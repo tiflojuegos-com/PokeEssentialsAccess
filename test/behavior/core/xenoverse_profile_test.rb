@@ -685,6 +685,46 @@ class XenoverseProfileTest < ProfileProcessTest
       end
     end
 
+    def comet_event(id, x, y, list, sprite = "", trigger = 0)
+      page = TestPage.new(:trigger => trigger, :sprite => sprite, :list => list)
+      event = TestGameEvent.new(:id => id, :x => x, :y => y, :pages => [page], :active_page => page)
+      $game_map.events[id] = event
+      event
+    end
+
+    def comet_filed(event)
+      locator = PokeAccess::Locator
+      [locator.target_name(event)] + [:all, :objects, :exits, :people, :extras, :signs].select { |c| locator.in_category?(event, c) }
+    end
+
+    def comet_play
+      probe(:comet) do
+        say = lambda { |text| [TestCmd.new(101, [text])] }
+        key = say.call("[old]C'è qualcosa nel cestino.") + [TestCmd.new(355, ["pbReceiveItemPop(:CHIAVENAVE)"])]
+        empty = say.call("[old]Il cestino è vuoto.")
+        before = $game_map.map_id
+        begin
+          $game_map.map_id = 4
+          bin = [comet_filed(comet_event(20, 11, 28, key)), comet_filed(comet_event(20, 11, 28, empty))]
+          not_bin = [comet_event(21, 11, 28, key), comet_event(20, 11, 28, say.call("[old]Finestra."))]
+          PokeAccess::Tags.set_category(4, 20, :signs)
+          tagged = comet_filed(comet_event(20, 11, 28, empty))
+          $game_map.map_id = 43
+          locked = comet_event(8, 15, 17, say.call("[old]La porta sembra chiusa a chiave."), "Porte1")
+          door = [comet_filed(locked), PokeAccess::Locator.event_category(locked),
+                  comet_filed(comet_event(8, 15, 17, say.call("[old]Vuoi usare la chiave?"), "Porte1"))]
+          opened = comet_event(8, 15, 17, [TestCmd.new(201, [0, 4, 23, 28, 0, 0])], "Porte1", 1)
+          not_door = [opened, comet_event(9, 15, 17, say.call("[old]La porta."), "Porte1")]
+          $game_map.map_id = 4
+          elsewhere = comet_event(8, 15, 17, say.call("[old]La porta sembra chiusa a chiave."), "Porte1")
+          others = (not_bin + not_door + [elsewhere]).map { |ev| PokeAccess::XenoverseComet.bin?(ev) || PokeAccess::XenoverseComet.locked_door?(ev) }
+          [bin, tagged, door, comet_filed(opened)[1..-1], others]
+        ensure
+          $game_map.map_id = before
+        end
+      end
+    end
+
     def compat_play
       load File.join(Harness::ROOT, "games", "xenoverse", "compat.rb")
       FontInstaller.module_eval("def self.install; :installed; end")
@@ -709,6 +749,7 @@ class XenoverseProfileTest < ProfileProcessTest
     naming_play
     mugshot_naming_play
     sheet_named_mugshots_play
+    comet_play
     compat_play
     gender_play
     starter_play
@@ -782,6 +823,13 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do
     assert_equal ["Professor Aster", "Professor Aster", "Ezio", "Other", "Guide"], played(:mugshot_naming)
+  end
+
+  test "files the S.S. Comet's bin with the objects on both pages, and its locked cabin door with the exits until it opens" do
+    bin = [t(:loc_sign_bin), :all, :objects]
+    door = [t(:loc_sign_locked), :all, :exits]
+    assert_equal [[bin, bin], [t(:loc_sign_bin), :all, :signs], [door, :objects, door], [:all, :exits], [false] * 5],
+                 played(:comet)
   end
 
   test "a sheet-named character uses its own live translated mugshot without replacing other authored names" do

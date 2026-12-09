@@ -119,8 +119,8 @@ module PokeAccess
       @centers = {}
     end
 
-    # For an ambient torch, use its localized label. For a character named after its sheet or left unnamed,
-    # use the single speaker the live page pairs with that sheet, as the game translates it.
+    # The name for an event with no name of its own or the one of its sprite sheet: a torch's word, or the one speaker
+    # whose portrait its live page shows (MUGSHOT, own_portrait?) as the map translates it; nil leaves it to core.
     def self.event_name(event)
       locator = PokeAccess::Locator
       if torch?(event)
