@@ -7,10 +7,11 @@ module PokeAccess
       (PokeAccess.ivar(event, :@map_id) || ($game_map.map_id rescue nil)) == id
     end
 
-    # True for the lab's door in Pallet Town (map 33, event 11) on the page that walks the player into the lab's room.
+    # True for the lab's door in Pallet Town (map 33, event 11) on the page that takes the player into the lab's room,
+    # read past the followers' loop of its common event (transfer_command_dest_xy).
     def self.lab_door?(event)
       return false unless on_map?(event, 33) && event.id == 11 && event.name == "Lab door" && event.trigger == 1
-      event.character_name == "doors3" && PokeAccess::Locator.walked_transfer(event) == [42, 32, 27]
+      event.character_name == "doors3" && PokeAccess::Locator.transfer_command_dest_xy(event) == [42, 32, 27]
     end
 
     # True for the table's Pokédex (map 48, event 3) while its action page still hands it over.

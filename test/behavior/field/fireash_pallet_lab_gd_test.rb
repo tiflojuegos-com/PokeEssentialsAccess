@@ -6,8 +6,8 @@ class FireAshPalletLabGdTest < ProfileProcessTest
     class PalletDoor < TestGameEvent
       attr_reader :trigger
 
-      def initialize(map, id, point, name, sprite, landing, trigger = 1)
-        list = [TestCmd.new(355, ['pbSetSelfSwitch(53, "A", true, 42)']),
+      def initialize(map, id, point, name, sprite, landing, trigger = 1, lead = [])
+        list = lead + [TestCmd.new(355, ['pbSetSelfSwitch(53, "A", true, 42)']),
                 TestCmd.new(201, [0] + landing + [8, 1]),
                 TestCmd.new(355, ["playOakLabBGM"]),
                 TestCmd.new(0, [])]
@@ -24,10 +24,13 @@ class FireAshPalletLabGdTest < ProfileProcessTest
     end
 
     probe(:label) do
-      [:en, :pl].map do |language|
+      named = [:en, :pl].map do |language|
         PokeAccess::Config.language = language
         PokeAccess::Locator.target_name(lab)
       end
+      PokeAccess::Config.language = :en
+      looped = PalletDoor.new(33, 11, [44, 19], "Lab door", "doors3", [42, 32, 27], 1, [TestCmd.new(112, [])])
+      named + [PokeAccess::Locator.target_name(looped)]
     end
 
     probe(:other_doors) do
@@ -68,8 +71,9 @@ class FireAshPalletLabGdTest < ProfileProcessTest
 
   profile "fireash", WORLD, PLAY, "gamedata"
 
-  test "says the laboratory's own name in English and Polish" do
-    assert_equal ["entrance to Professor Oak's Lab", "wejście do: Laboratorium profesora Oaka"], played(:label)
+  test "says the laboratory's own name in English and Polish, past a loop the walk to its warp cannot read" do
+    assert_equal ["entrance to Professor Oak's Lab", "wejście do: Laboratorium profesora Oaka",
+                  "entrance to Professor Oak's Lab"], played(:label)
   end
 
   test "locates the lab Pokédex as an object until its active pickup page ends" do
