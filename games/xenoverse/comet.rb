@@ -1,7 +1,11 @@
 module PokeAccess
-  # Two events of the S.S. Comet the core files wrongly: the left cabin's bin holding the Room Key, drawn with the cabin's
-  # tiles, goes with the objects, and the central cabin's door with the exits while it is locked.
+  # Events of the S.S. Comet the core files wrongly: the left cabin's bin holding the Room Key, drawn with the cabin's
+  # tiles, goes with the objects, and its locked doors with the exits.
   module XenoverseComet
+    # The locked doors as [map, event] => [x, y, sheet]: the central cabin's, whose two locked pages come before and
+    # after the key is found and whose third opens it, and one drawn as a wall that never opens.
+    LOCKED_DOORS = { [43, 8] => [15, 17, "Porte1"], [48, 7] => [20, 15, "e4wall"] }
+
     # True for the bin (map 4, event 20) on either of its action pages, with the key or emptied.
     def self.bin?(event)
       $game_map && $game_map.map_id == 4 && event.id == 20 && event.x == 11 && event.y == 28 &&
@@ -9,11 +13,11 @@ module PokeAccess
         !!(PokeAccess::Locator.live_text(event) =~ /\bcestino\b/i)
     end
 
-    # True for the central cabin's door (map 43, event 8) on its two locked pages, before and after the key is found;
-    # its open page transfers and is left to the core.
+    # True for a door of LOCKED_DOORS on one of its action pages; an open page transfers and is left to the core.
     def self.locked_door?(event)
-      $game_map && $game_map.map_id == 43 && event.id == 8 && event.x == 15 && event.y == 17 &&
-        event.character_name.to_s.casecmp("Porte1") == 0 && PokeAccess.ivar_i(event, :@trigger) == 0
+      door = $game_map && LOCKED_DOORS[[$game_map.map_id, event.id]]
+      return false unless door && event.x == door[0] && event.y == door[1]
+      event.character_name.to_s.casecmp(door[2]) == 0 && PokeAccess.ivar_i(event, :@trigger) == 0
     end
   end
 end

@@ -723,7 +723,9 @@ class XenoverseProfileTest < ProfileProcessTest
           $game_map.map_id = 4
           elsewhere = comet_event(8, 15, 17, say.call("[old]La porta sembra chiusa a chiave."), "Porte1")
           others = (not_bin + not_door + [elsewhere]).map { |ev| PokeAccess::XenoverseComet.bin?(ev) || PokeAccess::XenoverseComet.locked_door?(ev) }
-          [bin, tagged, door, comet_filed(opened)[1..-1], others]
+          $game_map.map_id = 48
+          wall = comet_event(7, 20, 15, say.call("[old]La porta sembra chiusa a chiave."), "e4wall")
+          [bin, tagged, door, comet_filed(opened)[1..-1], others, [comet_filed(wall), PokeAccess::Locator.event_category(wall)]]
         ensure
           $game_map.map_id = before
         end
@@ -830,10 +832,11 @@ class XenoverseProfileTest < ProfileProcessTest
     assert_equal ["Professor Aster", "Professor Aster", "Ezio", "Other", "Guide"], played(:mugshot_naming)
   end
 
-  test "files the S.S. Comet's bin with the objects on both pages, and its locked cabin door with the exits until it opens" do
+  test "files the S.S. Comet's bin with the objects on both pages, and its locked doors with the exits until they open" do
     bin = [t(:loc_sign_bin), :all, :objects]
     door = [t(:loc_sign_locked), :all, :exits]
-    assert_equal [[bin, bin], [t(:loc_sign_bin), :all, :signs], [door, :objects, door], [:all, :exits], [false] * 5],
+    assert_equal [[bin, bin], [t(:loc_sign_bin), :all, :signs], [door, :objects, door], [:all, :exits], [false] * 5,
+                  [door, :objects]],
                  played(:comet)
   end
 

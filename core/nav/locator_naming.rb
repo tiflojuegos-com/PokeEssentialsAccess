@@ -455,6 +455,23 @@ module PokeAccess
       false
     end
 
+    # True for a door, drawn as one (doorway_sprite?) or unseen and named as one (EXIT_NAME_RE), whose live page, worked
+    # by the action key or by touch, takes no one anywhere (transfers?) while its text says it is shut (SIGN_KINDS'
+    # locked, SHUT_DOOR_RE), as one a story or a key keeps closed: listed with the exits as a locked door. An unseen one
+    # read as a sign stays a sign.
+    def self.locked_door?(ev)
+      char = ev.character_name.to_s
+      return false unless doorway_sprite?(char) || (char.empty? && ev.name.to_s =~ EXIT_NAME_RE)
+      verdict(ev, :locked_door) do
+        text = live_text(ev)
+        PokeAccess.ivar_i(ev, :@trigger) <= 2 && !transfers?(ev) && !sign_event?(ev) &&
+          (sign_kind_of(text) == :loc_sign_locked || !(sign_head(text) =~ SHUT_DOOR_RE).nil?)
+      end
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
+    end
+
     # Whether a sprite file is drawn as a warp pad (TELEPORTERS). Consulted only once the event is known
     # to transfer: the vocabulary also names the NPC who teleports the player.
     def self.teleporter_sprite?(char)
@@ -867,8 +884,8 @@ module PokeAccess
     end
 
     # The name an event's own data gives it: the one the map's mechanic declares for it (Puzzles.piece_name), a wild
-    # Pokemon's, a hazard's or obstacle's, its editor name, a trainer's, a door's by where it leads, a lever's or
-    # container's, a sign's, an item's, else its sprite's.
+    # Pokemon's, a hazard's or obstacle's, its editor name, a trainer's, a door's by where it leads or as locked
+    # (locked_door?), a lever's or container's, a sign's, an item's, else its sprite's.
     def self.event_name(ev)
       declared = PokeAccess::Puzzles.piece_name(ev)
       return declared if declared
@@ -884,6 +901,7 @@ module PokeAccess
       n = "" if n =~ SYMBOL_NAME_RE || (n =~ ITEM_BALL_NAME_RE && item_ball?(ev))
       return trainer_name(ev) if n =~ /\ATrainer\z/i
       return PokeAccess::I18n.t(:loc_pc) if pc_event?(ev)
+      return PokeAccess::I18n.t(:loc_sign_locked) if (placeholder_name?(n) || n =~ EXIT_NAME_RE) && locked_door?(ev)
       if transfer_event?(ev)
         dmap = (transfer_command_dest(ev) || transfer_script_dest(ev) rescue nil)
         return passage_name(ev) if dmap && dmap == ($game_map.map_id rescue nil)
@@ -1099,7 +1117,7 @@ module PokeAccess
       [/\A\W*(?:(?:it|this|that)(?:'s| is) |(?:the|this|that) (?:door|gate)(?:'s| is) )?(?:still )?locked\b/i, :loc_sign_locked],
       [/\b(?:door|gate)\b[^.!?]{0,40}\blocked\b|\bpuerta\b[^.!?]{0,40}\bcerrad|\bcerrad(?:o|a) con llave/i, :loc_sign_locked],
       [/\A\W*(?:est(?:á|a) )?cerrad(?:o|a)\b|\bporte\b[^.!?]{0,40}\b(?:ferm|verrouill)|verrouill(?:é|e)/i, :loc_sign_locked],
-      [/ferm(?:é|e)e? (?:à|a) cl(?:é|e)/i, :loc_sign_locked],
+      [/ferm(?:é|e)e? (?:à|a) cl(?:é|e)|\bporta\b[^.!?]{0,40}\bchius|\bchius[ao] a chiave\b/i, :loc_sign_locked],
       [/\b(?:basura|papeleras?|trash|garbage|rubbish|wastebaskets?|poubelles?|ordures)\b/i, :loc_sign_bin],
       [/\b(?:estanter(?:í|i)as?|libros|bookshel(?:f|ves)|bookcases?|shel(?:f|ves)|books|livres)\b/i, :loc_sign_shelf],
       [/(?:é|e)tag(?:è|e)res?(?![a-z])|biblioth(?:è|e)ques?(?![a-z])/i, :loc_sign_shelf],
@@ -1111,6 +1129,9 @@ module PokeAccess
     # A text that opens in quotes (something written: a plaque, a poster) or with a speaker's name ("MELIA:"), which
     # is no description of the thing.
     NOT_DESCRIBED_RE = /\A(?:"|'|«|“|[A-Z][A-Z .'-]*:)/
+    # Words that say a door is shut anywhere in its text's opening, whoever says them: read of doors alone
+    # (locked_door?), where a sign's description would not be.
+    SHUT_DOOR_RE = /\b(?:locked|closed|cerrad[oa]|chius[oa])\b/i
 
     # What an invisible event with text is called: with name_signs, the kind its live page's text tells
     # (sign_kind_of), else a sign.
@@ -1129,10 +1150,15 @@ module PokeAccess
     # The kind of thing a sign's text tells it is (SIGN_KINDS over its opening, the game's text codes taken out), or
     # nil, as for a text that describes nothing (NOT_DESCRIBED_RE).
     def self.sign_kind_of(text)
-      head = PokeAccess::Util.utf8(text).gsub(/\\[A-Za-z]+\[[^\]]*\]|\\[A-Za-z]+|<[^>]*>/, " ").strip[0, SIGN_REACH]
+      head = sign_head(text)
       return nil if head =~ NOT_DESCRIBED_RE
       hit = SIGN_KINDS.find { |re, _k| head =~ re }
       hit && hit[1]
+    end
+
+    # The opening of a text (its first SIGN_REACH characters) with the game's text codes taken out.
+    def self.sign_head(text)
+      PokeAccess::Util.utf8(text).gsub(/\\[A-Za-z]+\[[^\]]*\]|\\[A-Za-z]+|<[^>]*>/, " ").strip[0, SIGN_REACH]
     end
 
     # The name of a visible overworld encounter (the VOE plugin's Game_PokeEvent), see wild_name; else nil.
@@ -1298,9 +1324,9 @@ module PokeAccess
     GOODS_CODES = [125, 126, 127, 128, 117]
     # Door words in an event's name or sprite, bounded: as substrings they match "outdoor" or "puertaventana".
     EXIT_NAME_RE = /\b(door|puerta|salida|exit)\b/i
-    # The doorway vocabulary of sprite file names, unbounded (doors3, FlechaSalida); never applied to event names.
-    # "salidas" is refused, as "crisalidas" carries it.
-    EXIT_SPRITE_RE = /door|puerta|salida(?!s)|exit|flecha|arrow|stair|escalera|ladder|entrada|entrance/i
+    # The doorway vocabulary of sprite file names, unbounded (doors3, FlechaSalida, beatvilleporte); never applied to
+    # event names. "salidas" is refused, as "crisalidas" carries it, and so are "porter" (a reporter) and "portal".
+    EXIT_SPRITE_RE = /door|puerta|porte(?!r)|porta(?!l)|salida(?!s)|exit|flecha|arrow|stair|escalera|ladder|entrada|entrance/i
 
     # Editor annotations stuck to an event name, stripped before speaking it: size(3,1) or sizeC(3,1) for a multi-tile
     # object, .sl and forced_z=N for its drawing layer, .shadowless and .noshadow, or a bare noShadow, for its shadow, and
