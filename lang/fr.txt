@@ -5765,6 +5765,7 @@ dh_x_lab_w_code2=On y arrive par la zone centrale qu'ouvre la porte du code 1 : 
 dh_x_lab_w_code3=Orville est derrière la porte du code 2, à la case 4, 7 de son couloir. Depuis la salle d'entrée, on atteint le couloir par la porte de la case 73, 5, puis celle de 74, 7 et celle de 99, 8
 dh_x_lab_w_code4=La porte du code 3 est à la case 18, 8 de la salle voisine de celle de Randall : l'ouvrier donne le carnet à l'entrée
 dh_x_lab_w_end=La porte du fond est à la case 34, 3 de sa salle, qu'on atteint depuis la salle d'entrée par la porte de la case 78, 6
+fa_oak_lab=Laboratoire du professeur Chen
 fa_o_rock_single=Rocher Single Strike : en marchant dessus, le Kubfu évolue en Single Strike Urshifu
 fa_o_rock_rapid=Rocher Rapid Strike : en marchant dessus, le Kubfu évolue en Rapid Strike Urshifu
 fa_o_clemont_door=Porte %{n} sur 5

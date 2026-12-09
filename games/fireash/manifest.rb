@@ -9,6 +9,7 @@
     summary_ivs
     passability
     field_moves
+    pallet_lab
     striaton_leaders
     puzzles/pads
     puzzles/vermilion_gym
