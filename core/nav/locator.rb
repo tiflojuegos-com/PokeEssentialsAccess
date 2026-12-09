@@ -173,9 +173,8 @@ module PokeAccess
 
     # The event a puzzle spot stands on, or nil for a spot of its own tile.
     def self.puzzle_event_of(t)
-      return nil unless t.is_a?(SurfaceTarget)
-      id = t.ref.is_a?(Integer) ? t.ref : (t.ref.nil? ? PokeAccess::Puzzles.spot_event_at(t.x, t.y) : nil)
-      ev = id && $game_map.events[id]
+      return nil unless t.is_a?(SurfaceTarget) && t.ref.is_a?(Integer)
+      ev = $game_map.events[t.ref]
       ev && ev.x == t.x && ev.y == t.y ? ev : nil
     end
 
