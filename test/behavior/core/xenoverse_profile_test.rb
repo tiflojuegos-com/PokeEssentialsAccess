@@ -678,13 +678,15 @@ class XenoverseProfileTest < ProfileProcessTest
         egidio = [[355, 'fbNewMugshot("Egidio","allenatori/marinaio","default",:left)']]
         merchant = [[355, 'fbNewMugshot("Mariano","elpidio/mercante","default",:left)'],
                     [355, "pbPokemonMart([:MIRACLESEED,:POKEBALL])"]]
+        mother = [[355, "Kernel.pbSetPokemonCenter"], [355, 'fbNewMugshot("Edera","ranch/mamma","default",:left)']]
         [mugshot_target_name(captain, "capitano", "Capitano"),
          mugshot_target_name(emilio, "marinaio", "Marinaio"),
          mugshot_target_name(egidio, "marinaio", "Marinaio"),
          mugshot_target_name(captain, "capitano", "Ferry guide"),
          mugshot_target_name(captain, "marinaio", "Marinaio"),
          mugshot_target_name([], "capitano", "Capitano"),
-         mugshot_target_name(merchant, "mercante", "Mercante")]
+         mugshot_target_name(merchant, "mercante", "Mercante"),
+         mugshot_target_name(mother, "Mamma", "Mamma")]
       end
     end
 
@@ -835,8 +837,8 @@ class XenoverseProfileTest < ProfileProcessTest
                  played(:comet)
   end
 
-  test "a sheet-named character uses its own live translated mugshot, but for a shop keeper and other authored names" do
-    assert_equal ["Captain", "Emil", "Elliot", "Ferry guide", "Marinaio", "Capitano", "Mercante"],
+  test "a sheet-named character uses its own live translated mugshot, but for a service and other authored names" do
+    assert_equal ["Captain", "Emil", "Elliot", "Ferry guide", "Marinaio", "Capitano", "Mercante", "Mamma"],
                  played(:sheet_named_mugshots)
   end
 
