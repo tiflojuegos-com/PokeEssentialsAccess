@@ -5764,7 +5764,6 @@ dh_x_lab_w_code2=Se llega por la zona central que abre la puerta del código 1: 
 dh_x_lab_w_code3=Orville está tras la puerta del código 2, en la casilla 4, 7 de su pasillo. Desde la sala de la entrada se llega al pasillo por la puerta de la casilla 73, 5, luego la de 74, 7 y luego la de 99, 8
 dh_x_lab_w_code4=La puerta del código 3 está en la casilla 18, 8 de la sala contigua a la de Randall: el trabajador da el cuaderno al entrar
 dh_x_lab_w_end=La puerta del fondo está en la casilla 34, 3 de su sala, a la que se llega desde la sala de la entrada por la puerta de la casilla 78, 6
-fa_oak_lab=Laboratorio del profesor Oak
 fa_o_rock_single=Roca del Golpe Único: al pisarla, el Kubfu evoluciona a Urshifu de Golpe Único
 fa_o_rock_rapid=Roca del Golpe Rápido: al pisarla, el Kubfu evoluciona a Urshifu de Golpe Rápido
 fa_o_clemont_door=Puerta %{n} de 5

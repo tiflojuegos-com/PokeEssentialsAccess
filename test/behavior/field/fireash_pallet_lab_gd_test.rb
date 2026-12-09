@@ -3,6 +3,8 @@ class FireAshPalletLabGdTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     require File.join(Harness::ROOT, "test", "support", "world_builder")
 
+    def pbGetMapNameFromId(id); { 42 => "Pallet House", 48 => "Professor Oak's Lab" }.fetch(id, ""); end
+
     class PalletDoor < TestGameEvent
       attr_reader :trigger
 
@@ -29,7 +31,7 @@ class FireAshPalletLabGdTest < ProfileProcessTest
         PokeAccess::Locator.target_name(lab)
       end
       PokeAccess::Config.language = :en
-      looped = PalletDoor.new(33, 11, [44, 19], "Lab door", "doors3", [42, 32, 27], 1, [TestCmd.new(112, [])])
+      looped = PalletDoor.new(33, 11, [44, 19], "Lab door", "doors3", [42, 32, 27], 1, [TestCmd.new(117, [46])])
       named + [PokeAccess::Locator.target_name(looped)]
     end
 
@@ -71,8 +73,8 @@ class FireAshPalletLabGdTest < ProfileProcessTest
 
   profile "fireash", WORLD, PLAY, "gamedata"
 
-  test "says the laboratory's own name in English and Polish, past a loop the walk to its warp cannot read" do
-    assert_equal ["entrance to Professor Oak's Lab", "wejście do: Laboratorium profesora Oaka",
+  test "names the laboratory's door by the lab's own map in each language, past a common event the walk cannot read" do
+    assert_equal ["entrance to Professor Oak's Lab", "wejście do: Professor Oak's Lab",
                   "entrance to Professor Oak's Lab"], played(:label)
   end
 

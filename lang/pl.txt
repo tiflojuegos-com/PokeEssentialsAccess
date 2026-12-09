@@ -5790,7 +5790,6 @@ dh_x_lab_w_code2=Dociera się tam przez centralną strefę, którą otwierają d
 dh_x_lab_w_code3=Orville jest za drzwiami kodu 2, na polu 4, 7 jego korytarza. Z pokoju wejściowego do korytarza dochodzi się drzwiami na polu 73, 5, potem 74, 7 i 99, 8
 dh_x_lab_w_code4=Drzwi kodu 3 są na polu 18, 8 pokoju obok pokoju Randalla: robotnik daje notes po wejściu
 dh_x_lab_w_end=Drzwi w głębi są na polu 34, 3 swojego pokoju, do którego dochodzi się z pokoju wejściowego drzwiami na polu 78, 6
-fa_oak_lab=Laboratorium profesora Oaka
 fa_o_rock_single=Skała Single Strike: wejście na nią ewoluuje Kubfu w Single Strike Urshifu
 fa_o_rock_rapid=Skała Rapid Strike: wejście na nią ewoluuje Kubfu w Rapid Strike Urshifu
 fa_o_clemont_door=Drzwi %{n} z 5

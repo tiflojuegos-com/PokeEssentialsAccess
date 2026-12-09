@@ -120,7 +120,8 @@ module PokeAccess
     end
 
     # The name for an event with no name of its own or the one of its sprite sheet: a torch's word, or the one speaker
-    # whose portrait its live page shows (MUGSHOT, own_portrait?) as the map translates it; nil leaves it to core.
+    # whose portrait its live page shows (MUGSHOT, own_portrait?) as the map translates it; nil leaves it to core, and
+    # leaves a shop keeper named as its sheet ("Mercante") to say what it is.
     def self.event_name(event)
       locator = PokeAccess::Locator
       if torch?(event)
@@ -130,8 +131,9 @@ module PokeAccess
       end
       sprite = event.character_name.to_s
       name = locator.own_name(event)
-      fallback = locator.placeholder_name?(name) ? sprite : name
-      return nil if sprite.empty? || fallback.casecmp(sprite) != 0
+      unnamed = locator.placeholder_name?(name)
+      fallback = unnamed ? sprite : name
+      return nil if sprite.empty? || fallback.casecmp(sprite) != 0 || (!unnamed && locator.shop_event?(event))
       list = PokeAccess.ivar(event, :@list)
       return nil unless list.is_a?(Array)
       names = []
