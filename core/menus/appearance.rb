@@ -32,18 +32,23 @@ module PokeAccess
 
     # Speaks the appearance number and gender after a preview change.
     def self.announce(id)
-      g = gender_word(id)
-      base = PokeAccess::I18n.t(:ap_number, :n => one_based? ? id : id + 1)
-      PokeAccess.speak("#{base}#{g ? ', ' + g : ''}", true)
+      PokeAccess.speak(description(id), true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
     end
 
-    # An appearance's gender word or nil, by its trainer type (readable before the player exists), else the player's.
-    def self.gender_word(id)
+    # The number and, when its trainer type has one, the gender of an appearance.
+    def self.description(id, fallback_to_player = true)
+      gender = gender_word(id, fallback_to_player)
+      number = PokeAccess::I18n.t(:ap_number, :n => one_based? ? id : id + 1)
+      [number, gender].compact.join(', ')
+    end
+
+    # A pending choice must use its own trainer type, even if a player already exists.
+    def self.gender_word(id, fallback_to_player = true)
       gv = trainertype_gender(id)
-      gv = (PokeAccess::Engine.player.gender rescue nil) if gv.nil?
+      gv = (PokeAccess::Engine.player.gender rescue nil) if gv.nil? && fallback_to_player
       case gv
       when 0 then PokeAccess::I18n.t(:ap_boy)
       when 1 then PokeAccess::I18n.t(:ap_girl)
@@ -71,6 +76,45 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # A directional choice can show the characters as pictures and only reveal
+    # the appearance after confirmation. Read literal player changes in the
+    # two choice branches, including changes inside their confirmation menus.
+    def self.directional_choice_ids(interpreter)
+      list = PokeAccess.ivar(interpreter, :@list)
+      index = PokeAccess.ivar(interpreter, :@index)
+      return unless list.is_a?(Array) && index.is_a?(Integer) && index >= 0
+      choice = list[index]
+      return unless choice && choice.code == EventPages::CHOICES && choice.parameters[0] == ['Left', 'Right']
+
+      targets = [[], []]
+      option = nil
+      list[(index + 1)..-1].each_with_index do |command, offset|
+        return if command.indent < choice.indent
+        if command.indent == choice.indent
+          if command.code == 404
+            return targets.map { |ids| ids[0] } if targets.all? { |ids| ids.length == 1 }
+            return
+          end
+          option = command.code == EventPages::WHEN ? command.parameters[0] : nil
+          next
+        end
+        next unless [0, 1].include?(option) && command.code == EventPages::SCRIPT
+        script = EventPages.script_at(list, index + offset + 1)
+        change = /\A\s*pbChangePlayer\(\s*(\d+)\s*\)\s*\z/.match(script)
+        targets[option].push(change[1].to_i) if change
+      end
+      nil
+    end
+
+    def self.describe_directional_choices(interpreter, result)
+      return unless result.is_a?(Array) && result[2] == [0, 1]
+      labels = result[0]
+      return unless labels.is_a?(Array) && labels.length == 2 && labels.all? { |label| label.is_a?(String) }
+      ids = directional_choice_ids(interpreter)
+      return unless ids && ids.uniq.length == 2 && ids.all? { |id| trainer_type(id) }
+      labels.replace(labels.zip(ids).map { |label, id| "#{label}, #{description(id, false)}" })
     end
 
     @last_picture_gender = nil
@@ -126,6 +170,9 @@ end
 # pbChangePlayer is a global function: note the appearance before it, speak the new one after.
 PokeAccess::Hooks.wrap_global("pbChangePlayer", "hook_pbChangePlayer_before", :before) { |_args, _r| PokeAccess::Appearance.note_before }
 PokeAccess::Hooks.wrap_global("pbChangePlayer", "hook_pbChangePlayer", :after) { |args, _r| PokeAccess::Appearance.changed(args[0]) }
+PokeAccess::Hooks.after_hook("Interpreter", :setup_choices, :optional => true) do |interpreter, result, _args|
+  PokeAccess::Appearance.describe_directional_choices(interpreter, result)
+end
 
 PokeAccess::Caches.register(:appearance_gender) { PokeAccess::Appearance.forget_picture_gender }
 

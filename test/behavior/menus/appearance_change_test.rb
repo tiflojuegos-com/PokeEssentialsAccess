@@ -80,7 +80,53 @@ class AppearanceChangeTest < PokeAccessTest
     end
   end
 
+  test "describes both directional character choices before the player selects either one" do
+    interpreter = directional_choice('pbChangePlayer(1)', 'pbChangePlayer(2)')
+    result = [['Left', 'Right'], 2, [0, 1]]
+    with_game_data(PlayerMetadata) do
+      genders = { :POKEMONTRAINER_1 => BOY, :POKEMONTRAINER_2 => GIRL }
+      GameFunctions.with(:pbGetTrainerTypeGender => lambda { |type| genders[type] }) do
+        PokeAccess::Appearance.describe_directional_choices(interpreter, result)
+      end
+    end
+
+    assert_equal ["Left, #{t(:ap_number, :n => 1)}, #{t(:ap_boy)}",
+                  "Right, #{t(:ap_number, :n => 2)}, #{t(:ap_girl)}"], result[0]
+    assert_equal [2, [0, 1]], result[1..-1]
+    assert_equal ['Left', 'Right'], interpreter.instance_variable_get(:@list)[0].parameters[0]
+  end
+
+  test "leaves movement choices, unavailable appearances and hidden choice mappings alone" do
+    cases = [[directional_choice('pbMoveRoute(1)', 'pbMoveRoute(2)'), [['Left', 'Right'], 2, [0, 1]]],
+             [directional_choice('pbChangePlayer(1)', 'pbChangePlayer(2)'), [['Right'], 1, [1]]],
+             [directional_choice('pbChangePlayer(1)', 'pbChangePlayer(1)'), [['Left', 'Right'], 2, [0, 1]]]]
+    with_game_data(PlayerMetadata) do
+      cases.each do |interpreter, result|
+        before = result[0].dup
+        PokeAccess::Appearance.describe_directional_choices(interpreter, result)
+        assert_equal before, result[0]
+      end
+    end
+    result = [['Left', 'Right'], 2, [0, 1]]
+    PokeAccess::Appearance.describe_directional_choices(directional_choice('pbChangePlayer(1)', 'pbChangePlayer(2)'), result)
+    assert_equal ['Left', 'Right'], result[0]
+  end
+
   private
+
+  def directional_choice(left, right)
+    command = Struct.new(:code, :indent, :parameters)
+    list = [command.new(102, 0, [['Left', 'Right'], 2])]
+    [left, right].each_with_index do |script, option|
+      list.push(command.new(402, 0, [option]), command.new(102, 1, [['Yes', 'No'], 2]),
+                command.new(402, 1, [0]), command.new(355, 2, [script]), command.new(404, 1, []))
+    end
+    list.push(command.new(404, 0, []))
+    interpreter = Object.new
+    interpreter.instance_variable_set(:@list, list)
+    interpreter.instance_variable_set(:@index, 0)
+    interpreter
+  end
 
   # The mod's line for key in the running language.
   def t(key, args = {})
