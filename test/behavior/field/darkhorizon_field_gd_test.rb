@@ -49,7 +49,7 @@ class DarkhorizonFieldGdTest < PokeAccessTest
     SubmarineGallop_Scene.new.pbStartScene(true)
     Bikegallop_Scene.new.pbStartScene(false, false)
     Bikegallop_Scene.new.pbStartScene(true, true)
-    assert_equal [[t(:dh_gallop_sea), false], [t(:dh_gallop_sub), false], [t(:dh_gallop_bike), false],
+    assert_equal [[t(:gallop_sea), false], [t(:dh_gallop_sub), false], [t(:dh_gallop_bike), false],
                   [t(:dh_gallop_bike_duo), false]], SpeakCapture.log
   end
 

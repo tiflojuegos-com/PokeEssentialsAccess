@@ -39,7 +39,9 @@ class XenoverseProfileTest < ProfileProcessTest
 
     module MessageTypes
       def self.getFromMapHash(map_id, name)
-        map_id == $game_map.map_id && name == "Aster" ? "Professor Aster" : name
+        return name unless map_id == $game_map.map_id
+        { "Aster" => "Professor Aster", "Capitano" => "Captain",
+          "Emilio" => "Emil", "Egidio" => "Elliot" }.fetch(name, name)
       end
     end
 
@@ -669,6 +671,98 @@ class XenoverseProfileTest < ProfileProcessTest
       end
     end
 
+    def sheet_named_mugshots_play
+      probe(:sheet_named_mugshots) do
+        captain = [[355, 'fbNewMugshot("Capitano","ludopoli/capitano","default",:left)']]
+        emilio = [[355, 'fbNewMugshot("Emilio","allenatori/marinaio","default",:left)']]
+        egidio = [[355, 'fbNewMugshot("Egidio","allenatori/marinaio","default",:left)']]
+        merchant = [[355, 'fbNewMugshot("Mariano","elpidio/mercante","default",:left)'],
+                    [355, "pbPokemonMart([:MIRACLESEED,:POKEBALL])"]]
+        mother = [[355, "Kernel.pbSetPokemonCenter"], [355, 'fbNewMugshot("Edera","ranch/mamma","default",:left)']]
+        [mugshot_target_name(captain, "capitano", "Capitano"),
+         mugshot_target_name(emilio, "marinaio", "Marinaio"),
+         mugshot_target_name(egidio, "marinaio", "Marinaio"),
+         mugshot_target_name(captain, "capitano", "Ferry guide"),
+         mugshot_target_name(captain, "marinaio", "Marinaio"),
+         mugshot_target_name([], "capitano", "Capitano"),
+         mugshot_target_name(merchant, "mercante", "Mercante"),
+         mugshot_target_name(mother, "Mamma", "Mamma")]
+      end
+    end
+
+    def comet_event(id, x, y, list, sprite = "", trigger = 0)
+      page = TestPage.new(:trigger => trigger, :sprite => sprite, :list => list)
+      event = TestGameEvent.new(:id => id, :x => x, :y => y, :pages => [page], :active_page => page)
+      $game_map.events[id] = event
+      event
+    end
+
+    def comet_filed(event)
+      locator = PokeAccess::Locator
+      [locator.target_name(event)] + [:all, :objects, :exits, :people, :extras, :signs].select { |c| locator.in_category?(event, c) }
+    end
+
+    def comet_play
+      probe(:comet) do
+        say = lambda { |text| [TestCmd.new(101, [text])] }
+        key = say.call("[old]C'è qualcosa nel cestino.") + [TestCmd.new(355, ["pbReceiveItemPop(:CHIAVENAVE)"])]
+        empty = say.call("[old]Il cestino è vuoto.")
+        before = $game_map.map_id
+        begin
+          $game_map.map_id = 4
+          bin = [comet_filed(comet_event(20, 11, 28, key)), comet_filed(comet_event(20, 11, 28, empty))]
+          not_bin = [comet_event(21, 11, 28, key), comet_event(20, 11, 28, say.call("[old]Finestra."))]
+          PokeAccess::Tags.set_category(4, 20, :signs)
+          tagged = comet_filed(comet_event(20, 11, 28, empty))
+          $game_map.map_id = 43
+          locked = comet_event(8, 15, 17, say.call("[old]La porta sembra chiusa a chiave."), "Porte1")
+          door = [comet_filed(locked), PokeAccess::Locator.event_category(locked),
+                  comet_filed(comet_event(8, 15, 17, say.call("[old]Vuoi usare la chiave?"), "Porte1"))]
+          opened = comet_event(8, 15, 17, [TestCmd.new(201, [0, 4, 23, 28, 0, 0])], "Porte1", 1)
+          not_door = [opened, comet_event(9, 15, 17, say.call("[old]La porta."), "Porte1")]
+          $game_map.map_id = 4
+          elsewhere = comet_event(8, 15, 17, say.call("[old]La porta sembra chiusa a chiave."), "Porte1")
+          others = (not_bin + not_door + [elsewhere]).map { |ev| PokeAccess::XenoverseComet.bin?(ev) || PokeAccess::XenoverseComet.locked_door?(ev) }
+          $game_map.map_id = 48
+          wall = comet_event(7, 20, 15, say.call("[old]La porta sembra chiusa a chiave."), "e4wall")
+          [bin, tagged, door, comet_filed(opened)[1..-1], others, [comet_filed(wall), PokeAccess::Locator.event_category(wall)]]
+        ensure
+          $game_map.map_id = before
+        end
+      end
+    end
+
+    def merchant_chest(id, name, active, gate)
+      fight = [TestCmd.new(101, ["[old]Vuoi provare ad aprire la cassa?"]), TestCmd.new(102, [["Sì", "No"], 2]),
+               TestCmd.new(402, [0, "Sì"]),
+               TestCmd.new(355, ["fbNewMugshot(\"Mariano\",\"elpidio/mercante\",\"default\",:left)"], 1),
+               TestCmd.new(111, [12, "pbTrainerBattle(PBTrainers::MERCANTEELDIW,\"Mariano\",_I(\"Scusa!\"),false,0,true)"], 1),
+               TestCmd.new(111, [12, "Kernel.pbReceiveItem(::PBItems::RARECANDY)"], 2), TestCmd.new(412, [], 2),
+               TestCmd.new(123, ["A", 0], 2), TestCmd.new(411, [], 1), TestCmd.new(201, [0, 43, 13, 25, 8, 0], 2),
+               TestCmd.new(412, [], 1), TestCmd.new(404)]
+      pages = [TestPage.new(:sprite => "CloseOpen", :list => fight),
+               TestPage.new(:sprite => "CloseOpen", :condition => gate, :list => [TestCmd.new(101, ["[old]Meglio non rischiare..."])])]
+      event = TestGameEvent.new(:id => id, :name => name, :x => 39, :y => 24, :pages => pages, :active_page => pages[active])
+      $game_map.events[id] = event
+      event
+    end
+
+    def merchant_chest_play
+      probe(:merchant_chest) do
+        own = { :self_switch_valid => true, :self_switch_ch => "A" }
+        shared = { :switch1_valid => true, :switch1_id => 1026 }
+        chests = [merchant_chest(17, "Cassa", 0, own), merchant_chest(17, "Cassa", 1, own),
+                  merchant_chest(16, "EV016", 0, shared), merchant_chest(16, "EV016", 1, shared)]
+        filed = chests.map { |chest| comet_filed(chest) + [PokeAccess::Locator.event_category(chest)] }
+        plain = TestPage.new(:sprite => "CloseOpen", :list => [TestCmd.new(111, [12, "Kernel.pbReceiveItem(::PBItems::DAMPROCK)"])])
+        merchant = TestPage.new(:sprite => "mercante", :list => [TestCmd.new(355, ["pbTrainerBattle(PBTrainers::MERCANTEELDIW,\"Mariano\")"])])
+        others = [plain, merchant].map do |page|
+          PokeAccess::XenoverseNaming.merchant_chest?(TestGameEvent.new(:id => 30, :pages => [page], :active_page => page))
+        end
+        [filed, others]
+      end
+    end
+
     def compat_play
       load File.join(Harness::ROOT, "games", "xenoverse", "compat.rb")
       FontInstaller.module_eval("def self.install; :installed; end")
@@ -692,6 +786,9 @@ class XenoverseProfileTest < ProfileProcessTest
     mart_play
     naming_play
     mugshot_naming_play
+    sheet_named_mugshots_play
+    comet_play
+    merchant_chest_play
     compat_play
     gender_play
     starter_play
@@ -765,6 +862,27 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do
     assert_equal ["Professor Aster", "Professor Aster", "Ezio", "Other", "Guide"], played(:mugshot_naming)
+  end
+
+  test "files the S.S. Comet's bin with the objects on both pages, and its locked doors with the exits until they open" do
+    bin = [t(:loc_sign_bin), :all, :objects]
+    door = [t(:loc_sign_locked), :all, :exits]
+    assert_equal [[bin, bin], [t(:loc_sign_bin), :all, :signs], [door, :objects, door], [:all, :exits], [false] * 5,
+                  [door, :objects]],
+                 played(:comet)
+  end
+
+  test "a merchant's chest is a chest among the objects, closed until its merchant is beaten, and never says its reward" do
+    filed, others = played(:merchant_chest)
+    closed = ["#{t(:loc_chest)}, #{t(:loc_container_closed)}", :all, :objects, :objects]
+    opened = ["#{t(:loc_chest)}, #{t(:loc_container_open)}", :all, :objects, :objects]
+    assert_equal [closed, opened, closed, opened], filed
+    assert_equal [false, false], others
+  end
+
+  test "a sheet-named character uses its own live translated mugshot, but for a service and other authored names" do
+    assert_equal ["Captain", "Emil", "Elliot", "Ferry guide", "Marinaio", "Capitano", "Mercante", "Mamma"],
+                 played(:sheet_named_mugshots)
   end
 
   test "the preload script turns the font installer the game defines later into a no-op" do

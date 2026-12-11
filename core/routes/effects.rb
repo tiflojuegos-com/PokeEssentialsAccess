@@ -98,7 +98,7 @@ module PokeAccess
         return nil unless list.is_a?(Array) && (list.any? { |c| TOUCHY.include?((c.code rescue 0)) } || floor_page?(list))
         on = fires_on_arrival?(ev)
         mid = ($game_map.map_id rescue 0)
-        front = !on && PokeAccess::Routes::Sight.trainer?(r) ? facing_watcher(r) : nil
+        front = !on && PokeAccess::Routes::Sight.sighted?(r) ? facing_watcher(r) : nil
         lv = level_page?(list)
         shared = PokeAccess::EventPages.varies_by_tile?(list) ? nil : touch_effects(ev, on, mid, nil, nil, false, lv)
         r.tiles.each do |x, y|
@@ -109,7 +109,7 @@ module PokeAccess
         out.empty? ? nil : out
       end
 
-      # The facing a bump starts a watcher started by sight from (Sight.trainer?): toward it from the tile in front, as
+      # The facing a bump starts a watcher started by sight from (Sight.sighted?): toward it from the tile in front, as
       # pbEventCanReachPlayer? asks; 0 for a watcher that sees nothing, which no bump starts.
       def self.facing_watcher(r)
         return 0 if sight_range(r) <= 0
@@ -119,14 +119,15 @@ module PokeAccess
       # How far a watcher sees, by the number in its name as the running era reads it (Sight.name_re).
       def self.sight_range(r); r.name.to_s[PokeAccess::Routes::Sight.name_re, 1].to_i; end
 
-      # The touch effects a watcher's sight may have on its line: what moves the player within the map, and an exit.
-      SIGHT_KINDS = [:carry, :warp, :exit]
+      # The touch effects a watcher's sight may have on its line: what moves the player within the map, an exit, and a
+      # story block that shoves them back.
+      SIGHT_KINDS = [:carry, :warp, :exit, :barrier]
 
-      # One event's :sight_touch facet, for a watcher started by sight (Sight.trainer?) whose page moves the player:
+      # One event's :sight_touch facet, for a watcher started by sight (Sight.sighted?) whose page moves the player:
       # pkey of each tile of its line (Sight.line) => [true, { facing => effect }, :sight, pkey of its own tile].
       # nil for any other event, one that fires on arrival, one that moves no one there, and one a plugin reader takes.
       def self.sight_facet(r)
-        return nil unless PokeAccess::Routes::Sight.trainer?(r)
+        return nil unless PokeAccess::Routes::Sight.sighted?(r)
         ev = r.ev
         list = PokeAccess.ivar(ev, :@list)
         return nil unless list.is_a?(Array) && moves_player?(list)
@@ -206,15 +207,19 @@ module PokeAccess
         out
       end
 
-      # The four facings' effects of a watcher's page started with the player on (x,y), from a page that says nothing,
-      # fights no one and is read to its end: a carry, which sets nothing that stays, a warp within the map, or an exit.
+      # The four facings' effects of a watcher's page started with the player on (x,y), from a page read to its end that
+      # fights no one: a carry, which sets nothing that stays, a warp within the map, an exit or a story block
+      # (SIGHT_KINDS); from a page that talks, one that sets nothing lasting of someone who fights no one anywhere
+      # (Locator.sight_role), only a block: a warp there is a watcher sending the player back, never a way to take.
       def self.sight_effects(ev, mid, x, y)
         effects = {}
+        fights = PokeAccess::Routes::Sight::TRAINER_ROLES.include?(PokeAccess::Locator.sight_role(ev))
         [2, 4, 6, 8].each do |d|
           o = PokeAccess::EventPages.outcome(ev, d, [x, y])
-          next if o.nil? || o.talks || o.unknown
+          next if o.nil? || o.unknown || o.battle || (o.talks && (o.changes || fights))
           e = touch_effect_of(o, d, true, mid)
-          effects[d] = e if e && SIGHT_KINDS.include?(e[0])
+          next unless e && (o.talks ? e[0] == :barrier : SIGHT_KINDS.include?(e[0]))
+          effects[d] = e
         end
         effects
       end
@@ -234,6 +239,24 @@ module PokeAccess
           return f.keys.sort.map { |k| [k / Routes::PKEY_STRIDE, k % Routes::PKEY_STRIDE] } if f
         end
         nil
+      end
+
+      # True when the watcher on (tx,ty) whose sight takes the player on (sight_line) is seen (World::Events.visible?)
+      # and does nothing on its line but shove them back (:barrier, one that talks): a sighted player walks up to it.
+      def self.talking_watcher?(tx, ty)
+        PokeAccess::World::Events.at(tx, ty).each do |r|
+          f = PokeAccess::World::Events.facet(r, :sight_touch)
+          next unless f
+          shoves = f.values.all? { |t| t[1].values.all? { |e| e[0] == :barrier } }
+          return shoves && PokeAccess::World::Events.visible?(r)
+        end
+        false
+      end
+
+      # True when (x,y) is on the line of a watcher that talking_watcher? holds for.
+      def self.talking_watcher_at?(x, y)
+        key = sight_watcher(x, y)
+        key ? talking_watcher?(key / Routes::PKEY_STRIDE, key % Routes::PKEY_STRIDE) : false
       end
 
       # True when a page's list may move the player: a Set Move Route on them, a transfer or a script that is one.

@@ -150,6 +150,15 @@ keishou|pbSurf|_PluginScripts/Following Pokemon EX/Script Additions/Field Moves.
 keishou|pbWaterfall|0230_Overworld_FieldMoves.rb:1020|||WATERFALL
 keishou|pbWaterfall|_PluginScripts/Advanced Items - Field Moves/03_Item Handler.rb:1117|||
 keishou|pbWaterfall|_PluginScripts/Following Pokemon EX/Script Additions/Field Moves.rb:118||__followingpkmn__pbWaterfall|WATERFALL
+nightmare|pbCut|0230_Overworld_FieldMoves.rb:192|||CUT
+nightmare|pbDive|0230_Overworld_FieldMoves.rb:301|||DIVE
+nightmare|pbDive|_PluginScripts/Following Pokemon EX/Script Additions/Field Moves.rb:55||__followingpkmn__pbDive|DIVE
+nightmare|pbRockSmash|0230_Overworld_FieldMoves.rb:639|||ROCKSMASH
+nightmare|pbStrength|0230_Overworld_FieldMoves.rb:684|||STRENGTH
+nightmare|pbSurf|0230_Overworld_FieldMoves.rb:737|||SURF
+nightmare|pbSurf|_PluginScripts/Following Pokemon EX/Script Additions/Field Moves.rb:6||__followingpkmn__pbSurf|SURF
+nightmare|pbWaterfall|0230_Overworld_FieldMoves.rb:1005|||WATERFALL
+nightmare|pbWaterfall|_PluginScripts/Following Pokemon EX/Script Additions/Field Moves.rb:118||__followingpkmn__pbWaterfall|WATERFALL
 opalo|pbCut|102_PField_HiddenMoves.rb:269|||CUT
 opalo|pbDive|102_PField_HiddenMoves.rb:704|||DIVE
 opalo|pbRockSmash|102_PField_HiddenMoves.rb:381|||ROCKSMASH

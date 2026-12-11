@@ -224,6 +224,17 @@
       "engine": "gamedata"
     },
     {
+      "key": "nightmare",
+      "display": "Pokémon Nightmare",
+      "titles": [
+        "pokémon nightmare",
+        "pokemon nightmare"
+      ],
+      "detect": "nightmare",
+      "exes": [],
+      "engine": "gamedata"
+    },
+    {
       "key": "opalo",
       "display": "Pokemon Ópalo",
       "titles": [

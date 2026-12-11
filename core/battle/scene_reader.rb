@@ -1,6 +1,6 @@
 module PokeAccess
-  # Spoken content for the modern Battle::Scene menus (command, fight, target), shared by v19-v22; the v21 and v22
-  # files own the hooks that call it.
+  # Spoken content for the modern battle menus (command, fight, target), shared by v19-v22, and the battle scene's
+  # namespace, which v22 renamed; the v21 and v22 files own the hooks that call it.
   module BattleScene
     # Menu mode => the i18n keys of its four command labels, by position, for the v19-v21 CommandMenu (no @texts or
     # #command): 0-2 regular battles, 3 the Safari Zone, 4 the Bug Contest, 5-8 the Deluxe Battle Kit's.
@@ -20,10 +20,39 @@ module PokeAccess
                  :throw_ball => :bt_cmd_ball, :throw_ball_contest => :bt_cmd_ball,
                  :throw_bait => :bt_cmd_bait, :throw_rock => :bt_cmd_rock }
 
+    # The battle scene's namespace, resolved once: Battle::Visuals, as v22 renamed it, where defined, else
+    # Battle::Scene (v19-v21.1 and the Sky fork); a hook under it binds nothing on an engine with neither.
+    def self.namespace
+      @namespace ||= PokeAccess.const_at("Battle::Visuals") ? "Battle::Visuals" : "Battle::Scene"
+    end
+
+    # The name of the battle scene's class inner (a menu, the databox), or of the scene itself without one.
+    def self.scene_name(inner = nil)
+      inner ? "#{namespace}::#{inner}" : namespace
+    end
+
+    # True when obj is an instance of the battle scene's class inner ("CommandMenu", "FightMenu", "TargetMenu").
+    def self.scene_kind?(obj, inner)
+      k = PokeAccess.const_at(scene_name(inner))
+      k.is_a?(Module) && obj.is_a?(k) ? true : false
+    end
+
+    # True on v22, whose scene hands its messages and prompts to pbMessageDisplay, which the dialogue reader says.
+    def self.visuals?
+      namespace == "Battle::Visuals"
+    end
+
+    # A battle menu's cursor set through index=: reads the option it lands on. On v22 a target menu opening also sets
+    # it, so the update_input hook's dedup ivar is synced and that hook reads only real navigation.
+    def self.index_set(menu)
+      menu.instance_variable_set(:@access_tgt_idx, (menu.index rescue nil)) if scene_kind?(menu, "TargetMenu")
+      read_menu(menu)
+    end
+
     # The fight menu's special-action button set to mode v: says the mechanic on or off, by the name noted for it, then
     # the renamed focused move again, queued.
     def self.mechanic_mode(menu, v)
-      return unless defined?(::Battle::Scene::FightMenu) && menu.is_a?(::Battle::Scene::FightMenu)
+      return unless scene_kind?(menu, "FightMenu")
       k = PokeAccess::Battle.special_key(menu.instance_variable_get(:@access_mega), v)
       menu.instance_variable_set(:@access_mega, v) if v.is_a?(Integer)
       if k.is_a?(Array)
@@ -38,12 +67,12 @@ module PokeAccess
     # param interrupt false on open, so the read does not cut the hp and turn lines
     def self.read_menu(menu, interrupt = true)
       t = nil; foe = false; move = nil
-      if defined?(::Battle::Scene::CommandMenu) && menu.is_a?(::Battle::Scene::CommandMenu)
+      if scene_kind?(menu, "CommandMenu")
         t = command_label(menu); foe = true
-      elsif defined?(::Battle::Scene::FightMenu) && menu.is_a?(::Battle::Scene::FightMenu)
+      elsif scene_kind?(menu, "FightMenu")
         move = fight_move(menu)
         t = move_text(move, (menu.battler rescue nil)) if move
-      elsif defined?(::Battle::Scene::TargetMenu) && menu.is_a?(::Battle::Scene::TargetMenu)
+      elsif scene_kind?(menu, "TargetMenu")
         t = target_label(menu)
       end
       if t && !t.to_s.empty?
@@ -208,11 +237,11 @@ module PokeAccess
     # Frames a held strip waits for its line: the battle often plays the ability's animation in between.
     STRIP_WAIT = 120
 
-    # Whether a battle scene will show the message it was just handed, so that it is said; a game whose scene may
-    # swallow one overrides it.
+    # Whether the hook on a battle scene's message method says the message it was just handed: not on v22, whose scene
+    # hands it to pbMessageDisplay, which the dialogue reader says; a game whose scene may swallow one overrides it.
     # param args the arguments of the scene's message method
     def self.message_shown?(_scene, _args)
-      true
+      !visuals?
     end
 
     # Spoken hp change for a battler (lost for damage): in hit points for the player's own and, for a foe, whose box

@@ -1,12 +1,17 @@
-# Enhanced UI 1.1.x by Lucidious89, for Essentials Deluxe (Keishou; Soulstones 2 ships it edited), an older release than
-# plugins/dbk_enhanced_ui.rb's, with the same method names and other arities, so each serves only its own probe:
+# Enhanced UI 1.1.x by Lucidious89, for Essentials Deluxe (Keishou, Ashen Frost and Nightmare's 1.1.3; Soulstones 2
+# ships it edited), an older release than plugins/dbk_enhanced_ui.rb's, with the same method names and other arities,
+# so each serves only its own probe:
 #   pbUpdateMoveInfoWindow(battler, index)       against (battler, specialAction, cw)
 #   pbUpdateBattlerInfo(battler)                 against (battler, effects, idxEffect = 0)
 #   pbUpdateBattlerSelection([side, i], select)  against (idxSide, idxPoke, select)
 # The effectiveness verdict comes from the icons the game drew, as a copy may use custom types and abilities. Past the
-# battle panels: the egg groups and the happiness meter on the summary, each where its setting turns it on.
+# battle panels, each where its setting turns it on: the egg groups and the happiness meter on the summary, and the IV
+# ratings and the shiny leaves on the summary and in the PC panel (Essentials Deluxe's patch draws them there).
 module PokeAccess
   module EnhancedUIV1
+    GRADES = %w[F D C B A S]
+    STARS = [:mui_iv_star_0, :mui_iv_star_1, :mui_iv_star_2, :mui_iv_star_3, :mui_iv_star_4, :mui_iv_star_5]
+
     # The states of the effectiveness strip, in the frame order it draws them: the release draws the first five, and
     # Soulstones 2's edit the two past them, four times and a quarter.
     EFFECT_KEYS = [:mv_eff_unknown, :mv_eff_none, :mv_eff_weak, :mv_eff_super, :mv_eff_neutral,
@@ -387,6 +392,41 @@ module PokeAccess
       PokeAccess.swallowed(e)
       nil
     end
+
+    # The icon the release picks for one IV (pbDisplayIVRatings): the maximum, one under it, none, and three bands
+    # between.
+    def self.grade(iv)
+      max = (::Pokemon::IV_STAT_LIMIT rescue 31)
+      return 5 if iv == max
+      return 4 if iv == max - 1
+      return 0 if iv == 0
+      return 3 if iv > max - (max / 4)
+      return 2 if iv > max - (max / 2)
+      1
+    end
+
+    # Every stat with its rating as the release draws it, in its order: a star in style 0, a letter otherwise; nil when
+    # the stats cannot be walked.
+    def self.iv_ratings(pk)
+      stars = shows?(:IV_DISPLAY_STYLE) == 0
+      rows = []
+      GameData::Stat.each_main do |s|
+        g = grade(pk.iv[s.id].to_i)
+        rows.push("#{s.name} #{stars ? PokeAccess::I18n.t(STARS[g]) : GRADES[g]}")
+      end
+      return nil if rows.empty?
+      PokeAccess::I18n.t(stars ? :mui_iv_stars : :mui_iv_ratings, :list => rows.join(", "))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The shiny leaves as they are drawn, the crown or how many, or nil for none.
+    def self.leaves(pk)
+      return PokeAccess::I18n.t(:mui_leaf_crown) if (pk.shiny_crown? rescue false)
+      n = (pk.shiny_leaf rescue 0).to_i
+      n > 0 ? PokeAccess::I18n.t(:mui_leaves, :n => n) : nil
+    end
   end
 end
 
@@ -482,4 +522,25 @@ PokeAccess::Hooks.override(PokeAccess::SummaryGameData, :info_text, :tag => "enh
   t = original.call
   meter = ui.shows?(:SUMMARY_HAPPINESS_METER) ? ui.happiness(args[0]) : nil
   (t && meter) ? "#{t.strip} #{meter}" : t
+end
+
+PokeAccess::Hooks.override(PokeAccess::SummaryGameData, :stats_extras, :tag => "enhanced_ui_v1") do |_m, original, args|
+  ui = PokeAccess::EnhancedUIV1
+  ratings = ui.shows?(:SUMMARY_IV_RATINGS) ? ui.iv_ratings(args[0]) : nil
+  original.call + [ratings].compact
+end
+
+PokeAccess::Hooks.override(PokeAccess::Summary, :header_icons, :tag => "enhanced_ui_v1") do |_m, original, args|
+  icons = original.call
+  ui = PokeAccess::EnhancedUIV1
+  leaf = ui.shows?(:SUMMARY_SHINY_LEAF) ? ui.leaves(args[0]) : nil
+  leaf ? [icons, leaf].reject { |s| s.to_s.empty? }.join(", ") : icons
+end
+
+PokeAccess::Hooks.override(PokeAccess::Party, :pc_details, :tag => "enhanced_ui_v1") do |_m, original, args|
+  ui = PokeAccess::EnhancedUIV1
+  extra = []
+  extra.push(ui.leaves(args[0])) if ui.shows?(:STORAGE_SHINY_LEAF)
+  extra.push(ui.iv_ratings(args[0])) if ui.shows?(:STORAGE_IV_RATINGS)
+  original.call + extra.compact
 end

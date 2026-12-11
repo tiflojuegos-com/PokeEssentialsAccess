@@ -1,7 +1,8 @@
 module PokeAccess
   module Routes
-    # What the map's watchers see: the events a profile declares (watchers) and, with avoid_trainers, the trainers still
-    # to battle. Each sees its own tiles and those ahead of it as Essentials' pbEventCanReachPlayer? reads them, from
+    # What the map's watchers see: the events a profile declares (watchers), those named for their sight who send the
+    # player back or block the way (Locator.sight_role :watch, :block) and, with avoid_trainers, the trainers still to
+    # battle. Each sees its own tiles and those ahead of it as Essentials' pbEventCanReachPlayer? reads them, from
     # every pose its page's moves take it to (poses). Walks keep off what they see while another way exists
     # (Planner.searched_off), the guide plans again when it changes (stamp) and the free camera says who sees a tile.
     module Sight
@@ -14,15 +15,22 @@ module PokeAccess
       Watcher = Struct.new(:rec, :range, :through)
 
       # The sight range Essentials reads from a watcher's name: from the GameData era on, "trainer(n)" or "sight(n)"
-      # anywhere in it, whatever the case; before it, the name "Trainer(n)" alone.
+      # anywhere in it, whatever the case; before it, the name "Trainer(n)" alone, unless a game's engine reads its own
+      # (name_marks).
       NAME_RE = /(?:sight|trainer)\((\d+)\)/i
       OLD_NAME_RE = /^Trainer\((\d+)\)$/
+      # "Trainer(n)" anywhere in the name, for an older engine that reads it so (its own
+      # Game_Player#pbTriggeredTrainerEvents), declared by the game (name_marks).
+      ANYWHERE_NAME_RE = /Trainer\((\d+)\)/
       # The same for a counter, which sees n tiles ahead past whatever stands between (pbEventFacesPlayer?):
       # "counter(n)" anywhere from the GameData era on, the name "Counter(n)" alone before it.
       COUNTER_RE = /counter\((\d+)\)/i
       OLD_COUNTER_RE = /^Counter\((\d+)\)$/
       # How far from where it was read a watcher that moves at random or by the player is taken to roam, in tiles.
       ROAM = 2
+      # The roles of those named for their sight that always watch, and of the trainers avoid_trainers adds.
+      CATCHER_ROLES = [:watch, :block]
+      TRAINER_ROLES = [:trainer, :wild]
       # The keys watchers takes.
       OPTS = [:events, :range, :through]
       # The steps of the four ways an event faces.
@@ -71,12 +79,21 @@ module PokeAccess
         @rounds = {}
       end
 
-      # True when watchers may see on this map: a declaration holds here, or avoid_trainers is on.
+      # Takes re as the way the running game's engine reads a watcher's sight from its name, the range in $1, in place of
+      # its era's (name_re): one that reads "Trainer(n)" anywhere in the name, or other words as well.
+      def self.name_marks(re)
+        @name_marks = re
+        @declared += 1
+        forget
+      end
+
+      # True when watchers may see on this map: a declaration holds here, avoid_trainers is on, or someone named for
+      # their sight watches (watchers).
       def self.watched?
         return true if (PokeAccess::Config.avoid_trainers rescue false)
-        return false if @watches.empty?
         id = ($game_map.map_id rescue nil)
-        @watches.any? { |w| w.maps.nil? || w.maps.include?(id) }
+        return true if @watches.any? { |w| w.maps.nil? || w.maps.include?(id) }
+        !watchers.empty?
       end
 
       # The tiles the map's watchers see now, as pkey => the engine event of the first that sees it: read at most once a
@@ -128,17 +145,18 @@ module PokeAccess
       end
 
       # What the free camera says of (x,y) when a watcher sees it from where it stands and faces now (seen_now), as a
-      # sighted player sees: in sight of whom, by the name the locator gives it (the player's tag first); nothing on the
-      # watcher's own tiles.
+      # sighted player sees: in sight of whom, by the name the locator gives it without what its role adds
+      # (Locator.plain_name: the player's tag first); nothing on the watcher's own tiles.
       def self.camera_line(x, y)
         ev = seen_now[Routes.pkey(x, y)]
         return nil if ev.nil? || PokeAccess::World::Events.tiles_of(ev).include?([x, y])
-        PokeAccess::I18n.t(:sight_in_view, :name => PokeAccess::Locator.target_name(ev))
+        PokeAccess::I18n.t(:sight_in_view, :name => PokeAccess::Locator.plain_name(ev))
       end
 
       # The map's watchers that watch now, kept until any event or declaration changes: each declared one while it may
-      # watch (watching?), and with avoid_trainers each trainer still to battle (trainer?). One picked by its name's
-      # sight is a watcher only on a page started by event touch, and a counter sees past what stands between.
+      # watch (watching?), each one named for its sight that sends the player back or blocks the way (catcher?), and
+      # with avoid_trainers each trainer still to battle (trainer?). One picked by its name's sight is a watcher only on
+      # a page started by event touch, and a counter sees past what stands between.
       def self.watchers
         trainers = (PokeAccess::Config.avoid_trainers rescue false) ? true : false
         id = ($game_map.map_id rescue nil)
@@ -150,7 +168,7 @@ module PokeAccess
             if w
               through = w.through.nil? ? (w.pick.nil? && counter?(r)) || r.through : w.through
               out.push(Watcher.new(r, range_of(w.range, r), through ? true : false))
-            elsif trainers && trainer?(r)
+            elsif catcher?(r) || (trainers && trainer?(r))
               out.push(Watcher.new(r, r.name.to_s[name_re, 1].to_i, r.through))
             end
           end
@@ -159,7 +177,7 @@ module PokeAccess
       end
 
       # The way the running era reads a watcher's sight from its name (NAME_RE, OLD_NAME_RE).
-      def self.name_re; PokeAccess::Engine.gamedata? ? NAME_RE : OLD_NAME_RE; end
+      def self.name_re; @name_marks || (PokeAccess::Engine.gamedata? ? NAME_RE : OLD_NAME_RE); end
 
       # The way the running era reads a counter's sight from its name (COUNTER_RE, OLD_COUNTER_RE).
       def self.counter_re; PokeAccess::Engine.gamedata? ? COUNTER_RE : OLD_COUNTER_RE; end
@@ -167,12 +185,12 @@ module PokeAccess
       # True when record r's event is named a counter as the running era reads it.
       def self.counter?(r); !(r.name.to_s =~ counter_re).nil?; end
 
-      # True when record r's event may watch as the engine starts one by sight: drawn on its page, or with no graphic
-      # where the player cannot stand over it (a statue drawn on the map, Effects.fires_on_arrival?); an invisible event
-      # the player walks onto never does.
+      # True when record r's event may watch as the engine starts one by sight: seen on its page
+      # (World::Events.visible?), or unseen where the player cannot stand over it (a statue drawn on the map,
+      # Effects.fires_on_arrival?); an invisible event the player walks onto never does.
       def self.watching?(r)
         return false if r.page.nil?
-        drawn?(r) || !PokeAccess::Routes::Effects.fires_on_arrival?(r.ev)
+        PokeAccess::World::Events.visible?(r) || !PokeAccess::Routes::Effects.fires_on_arrival?(r.ev)
       end
 
       # True when a declaration's pick takes record r's event: its id among a list, its name matching a Regexp, a yes from
@@ -199,14 +217,21 @@ module PokeAccess
         0
       end
 
-      # True when record r's event is drawn on a page: a sprite or a tile.
-      def self.drawn?(r)
-        !r.page.nil? && (!r.char.to_s.empty? || r.tile.to_i > 0)
+      # True for a trainer still to battle: one the engine starts by sight (sighted?) that fights a trainer or a wild
+      # Pokemon (Locator.sight_role).
+      def self.trainer?(r)
+        sighted?(r) && TRAINER_ROLES.include?(PokeAccess::Locator.sight_role(r.ev))
       end
 
-      # True for a trainer still to battle as the engine starts one by sight: named for its sight, its page started by
-      # event touch, one that may watch (watching?), and not one the player would stand over (over_trigger?).
-      def self.trainer?(r)
+      # True for one the engine starts by sight (sighted?) who sends the player back or blocks the way
+      # (Locator.sight_role :watch, :block): a watcher with avoid_trainers off too.
+      def self.catcher?(r)
+        sighted?(r) && CATCHER_ROLES.include?(PokeAccess::Locator.sight_role(r.ev))
+      end
+
+      # True for an event the engine starts by sight: named for its sight, its page started by event touch, one that may
+      # watch (watching?), and not one the player would stand over (over_trigger?).
+      def self.sighted?(r)
         return false unless r.trigger == 2 && !(r.name.to_s =~ name_re).nil? && watching?(r)
         !(r.ev.respond_to?(:over_trigger?) && r.ev.over_trigger?)
       rescue StandardError => e

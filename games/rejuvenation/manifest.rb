@@ -106,5 +106,5 @@
     puzzles/garufa_zorua
     puzzles/zorrialyn_labyrinth
   ],
-  :plugins => %w[quest_ui fl_roulette]
+  :plugins => %w[quest_ui fl_roulette cable_car]
 }

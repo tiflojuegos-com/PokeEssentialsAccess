@@ -420,7 +420,20 @@ module PokeAccess
       row = (c2.is_a?(Array) && c2[i].is_a?(Array)) ? c2[i] : nil
       pair = [row[0], row[1]] if pair.nil? && row
       tot = (row && row[2].is_a?(Integer) && row[2] > 0) ? row[2] : nil
-      next base unless pair
+      pair ? dex_region_row(base, pair, tot) : base
+    end
+
+    # v22's list (UI::PokedexDexesVisualsList): each dex is [number, name, seen, owned, length], Exit a bare name.
+    def_extractor("UI::PokedexDexesVisualsList") do |win, i|
+      base = generic_focus(win, i).to_s
+      dex = (PokeAccess.ivar(win, :@dexes) || [])[i]
+      tot = (dex.is_a?(Array) && dex[4].is_a?(Integer) && dex[4] > 0) ? dex[4] : nil
+      dex.is_a?(Array) ? dex_region_row(base, [dex[2], dex[3]], tot) : base
+    end
+
+    # A region row said as the Pokedex reading's level asks, the info key keeping it whole with its marks.
+    # param pair the seen and owned counts; tot the region's length, or nil where the row has none
+    def self.dex_region_row(base, pair, tot)
       marks = []
       marks.push(PokeAccess::I18n.t(:dex_region_complete)) if tot && pair[1].to_i >= tot
       marks.push(PokeAccess::I18n.t(:dex_region_all_seen)) if tot && pair[1].to_i < tot && pair[0].to_i >= tot

@@ -14,6 +14,10 @@ module PokeAccess
       Instance = Struct.new(:spec, :kind, :type, :map_id, :data, :controls, :pieces, :gen, :near)
 
       NONE = [].freeze
+      # A script's pbSetSelfSwitch (or setSelfSwitch) call by event number: the events (one id, a list or a range, see
+      # event_ids), the letter and the value.
+      SELF_SWITCH_CALL_RE = /(?:pbS|s)etSelfSwitch\(\s*(\d+|\[[\d\s,]*\]|\(?\s*\d+\s*\.\.\.?\s*\d+\s*\)?)\s*,
+                             \s*["']([^"']*)["']\s*,\s*(true|false)\b/x
 
       @defs = {}
       @types = {}
@@ -324,16 +328,27 @@ module PokeAccess
         id && pr[0] && pr[1] && id >= pr[0] && id <= pr[1] ? true : false
       end
 
-      # What a script command sets watch entry w's self switch of this map to, by the event's number (pbSetSelfSwitch):
-      # true or false; nil when it does not.
+      # What a script command sets watch entry w's self switch of this map to, by the event's number (pbSetSelfSwitch,
+      # its first call naming that event): true or false; nil when it does not.
       def self.self_write(cmd, w)
         return nil unless [355, 655].include?((cmd.code rescue nil))
         id, ch, map = w[:self]
         return nil if map && map != $game_map.map_id
-        letter = Regexp.escape(ch.to_s)
-        re = /(?:pbS|s)etSelfSwitch\(\s*#{id.to_i}\s*,\s*["']#{letter}["']\s*,\s*(true|false)\b/
-        m = (cmd.parameters[0] rescue nil).to_s.match(re)
-        m ? m[1] == "true" : nil
+        (cmd.parameters[0] rescue nil).to_s.scan(SELF_SWITCH_CALL_RE) do |who, letter, value|
+          ids = event_ids(who)
+          return value == "true" if letter == ch.to_s && ids && ids.include?(id.to_i)
+        end
+        nil
+      end
+
+      # The event ids the first argument of a pbSetSelfSwitch call names: one number, a list ([3, 5]) or a range (3..5,
+      # (3...6)), as Essentials 22 takes them; nil for anything else (the event itself, a variable).
+      def self.event_ids(arg)
+        s = arg.to_s.strip
+        return [s.to_i] if s =~ /\A\d+\z/
+        return s.scan(/\d+/).map { |n| n.to_i } if s =~ /\A\[[\d\s,]*\]\z/
+        m = s.match(/\A\(?\s*(\d+)\s*(\.\.\.?)\s*(\d+)\s*\)?\z/)
+        m ? Range.new(m[1].to_i, m[3].to_i, m[2] == "...") : nil
       end
 
       # What a page sets watch entry w's switch or self switch to, one value per write: true (on) or false (off).

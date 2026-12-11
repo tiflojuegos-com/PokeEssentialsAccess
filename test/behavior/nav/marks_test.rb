@@ -45,6 +45,23 @@ class NavMarksTest < PokeAccessTest
     PokeAccess::World::Mechanics.instance_variable_get(:@defs).delete($game_map.map_id) rescue nil
   end
 
+  test "a puzzle spot on an event follows it in Everything as the same target, and the assist alone lists none there" do
+    World.event(:id => 31, :x => 4, :y => 4, :sprite => "boulder", :list => [TestCmd.new(355, ["pbPushThisBoulder"])])
+    PokeAccess::World::Mechanics.define(:state, $game_map.map_id) { spot :event => 31, :label => "Rock" }
+    World.next_frame
+    PokeAccess::Config.puzzle_assist = true
+    refute Locator.candidates(:all).any? { |t| Locator.target_name(t) == "Rock" }, "the assist alone"
+    PokeAccess::Config.everything_extras = true
+    first = Locator.candidates(:all).find { |t| Locator.target_name(t) == "Rock" }
+    $game_map.events[31].x = 5
+    World.next_frame
+    moved = Locator.candidates(:all).find { |t| Locator.target_name(t) == "Rock" }
+    assert_equal [[4, 4], [5, 4], 31], [[first.x, first.y], [moved.x, moved.y], moved.ref]
+    assert_equal Locator.identity(first), Locator.identity(moved)
+  ensure
+    PokeAccess::World::Mechanics.instance_variable_get(:@defs).delete($game_map.map_id) rescue nil
+  end
+
   test "a puzzle spot stands for the event on its tile, and for none elsewhere" do
     ev = World.event(:id => 30, :x => 4, :y => 4)
     spot = Locator::SurfaceTarget

@@ -3,6 +3,7 @@
 # the distinct signatures they declare. Run: ruby test/static/build_arity_census.rb ["path\to\decompiled Scripts"]
 require "find"
 require File.expand_path("reader_sites", File.dirname(__FILE__))
+require File.expand_path("pinned_sources", File.dirname(__FILE__))
 
 DEFAULT_DUMPS = File.expand_path("../../../../decompiled Scripts", File.dirname(__FILE__))
 ROOT = File.expand_path("../..", File.dirname(__FILE__))
@@ -43,7 +44,6 @@ def names_of(params)
   split_params(params).map { |p| p.sub(/\s*=.*\z/, "").sub(/:\s*.*\z/, "").sub(/\A\*\*/, "*").strip }.join(",")
 end
 
-VANILLA = File.expand_path("../../../../pokemon-essentials/Data/Scripts", File.dirname(__FILE__))
 
 wanted = ReaderSites.hooked_pairs
 seen = {}
@@ -72,7 +72,7 @@ Dir.entries(dumps).sort.each do |g|
   path = File.join(dumps, g)
   sources[g] = path if File.directory?(path)
 end
-vanilla = ENV["PA_VANILLA"] || VANILLA
+vanilla = PinnedSources.vanilla.to_s
 if File.directory?(vanilla)
   sources["vanilla"] = vanilla
 else

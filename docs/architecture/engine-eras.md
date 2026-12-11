@@ -15,12 +15,21 @@ Each fangame starts from one Essentials version and keeps its API, so the mod me
 | gen-6 | v16 and v17 | `PB*` tables | `PokeBattle_Scene` |
 | GameData | v18 | `GameData::*` | `PokeBattle_Scene` |
 | GameData | v19 to v21.1 | `GameData::*` | `Battle::Scene` |
-| GameData with the v22 interface | v22 | `GameData::*` | `Battle::Scene` |
+| GameData with the v22 interface | v22 | `GameData::*` | `Battle::Visuals` |
+
+v22 renames the battle scene `Battle::Visuals`, with its menus under it (`Battle::Visuals::CommandMenu`, `FightMenu`
+and `TargetMenu`), and `Battle#scene` becomes `Battle#visuals`. `BattleScene.namespace` (`core/battle/scene_reader.rb`)
+resolves the name once, `Battle::Visuals` where it exists and `Battle::Scene` otherwise: the menu readers tell the
+menus apart under it and the v22 menu hooks bind under it. The v21 hooks whose method v22 keeps bind under both names
+written out, so the static censuses read both, and each binds only where the game defines it. Three are left out on
+purpose and bind only under `Battle::Scene`: `pbDisplayPausedMessage` and `pbShowCommands`, because the v22 scene hands
+that text to `pbMessageDisplay`, which the dialogue reader already says, and `pbFightMenu`, whose v22 argument names no
+mechanic. For the same reason the v22 message hook keeps only the battle, for the hp and field keys.
 
 The Sky fork puts the v22 interface, `UI::BaseScreen` and the `UI::*Visuals` classes, on a v21.1 base. Añil, Royal
 and World Frontier run it: they define `Essentials::VERSION` as `"21.1"` and `UI::BaseScreen` (Añil's
-`297_UI_base.rb`). Their screens take the v22 readers and their battles the v21 one. Revival is built on an earlier
-release of the same base, without the v22 interface.
+`297_UI_base.rb`). Their screens take the v22 readers and their battles the v21 one, on `Battle::Scene`. Revival is
+built on an earlier release of the same base, without the v22 interface.
 
 `Engine.kind` tells only two eras apart, `:gen6` and `:gamedata`. Every finer distinction is a capability.
 
@@ -68,11 +77,11 @@ Any exception answers false. An unregistered symbol answers false too, and is lo
 otherwise silence its readers without a trace.
 
 The registered symbols are `:gamedata`, `:gen6` and `:sky_fork` for the era and the fork, `:ui_rework` for
-`UI::BaseScreen`, and `:battle_scene` for `Battle::Scene`. `:dbk` (Deluxe Battle Kit) and `:mui` (Modular UI Scenes)
-name third-party plugins; the diagnostic dump lists them, and they gate nothing. Readers pass a class name or
-`Class#method` directly, as `core/menus/v22/screen_v22.rb` does with `"UI::BaseScreen"`. The engine line of the
-diagnostic dump walks `CAPABILITIES` and prints the ones that hold (`core/input/diag.rb`), and the boot matches the
-plugin [probes](../reference/glossary.md) of `plugins/manifest.rb` with `has?` (`loader/boot.rb`).
+`UI::BaseScreen`, and `:battle_scene` for `Battle::Scene` or `Battle::Visuals`. `:dbk` (Deluxe Battle Kit) and
+`:mui` (Modular UI Scenes) name third-party plugins; the diagnostic dump lists them, and they gate nothing. Readers
+pass a class name or `Class#method` directly, as `core/menus/v22/screen_v22.rb` does with `"UI::BaseScreen"`. The
+engine line of the diagnostic dump walks `CAPABILITIES` and prints the ones that hold (`core/input/diag.rb`), and the
+boot matches the plugin [probes](../reference/glossary.md) of `plugins/manifest.rb` with `has?` (`loader/boot.rb`).
 
 ## Era folders
 

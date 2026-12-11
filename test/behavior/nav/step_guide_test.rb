@@ -337,7 +337,7 @@ class StepGuideTest < PokeAccessTest
         started = [SpeakCapture.log.dup, G.on?(kind)]
         SpeakCapture.clear
         G.toggle(kind)
-        assert_equal [[[T.t(on, :name => "npc"), true]], true, [[T.t(off), true]], false],
+        assert_equal [[[T.t(on, :name => T.t(:loc_person)), true]], true, [[T.t(off), true]], false],
                      started + [SpeakCapture.log.dup, G.on?(kind)], "the #{kind}"
       end
     end
@@ -350,7 +350,7 @@ class StepGuideTest < PokeAccessTest
     with_guide_state do |loc|
       loc.instance_variable_set(:@target, nil)
       G.toggle(:steps)
-      assert_equal [[[T.t(:loc_steps_to, :name => "npc"), true]], true, $game_map.events[1]],
+      assert_equal [[[T.t(:loc_steps_to, :name => T.t(:loc_person)), true]], true, $game_map.events[1]],
                    [SpeakCapture.log, G.on?(:steps), loc.target]
     end
   end

@@ -1,20 +1,22 @@
 module PokeAccess
   # Invisible events that start a scene, located only with scene_triggers on (off by default: knowing where a scene
-  # waits gives part of it away): an active page with no sprite nor tile, run by touch, that from every side says
-  # something and changes something that stays, with no transfer. The page is read by the walk the routes use, never
+  # waits gives part of it away): an active page a sighted player does not see (World::Events.visible?), run by touch,
+  # that from every side says something and changes something that stays, taking the player nowhere but on this map and
+  # then only where it is no exit (Locator.transfer_event?). The page is read by the walk the routes use, never
   # run. Neighbouring triggers running the same page are one scene (EventRows): one target, sounding from its middle.
   module SceneTriggers
     # How the engine starts a recognized scene: :onto on its tile, :touch from beside it; nil for any other event.
     def self.inspect_record(r)
       return nil unless r.page && (r.trigger == 1 || r.trigger == 2)
-      return nil unless r.char.to_s.empty? && r.tile.to_i == 0
+      return nil if PokeAccess::World::Events.visible?(r)
       return nil if PokeAccess::World::Mechanics.piece_of(r.ev)
       on = PokeAccess::Routes::Effects.fires_on_arrival?(r.ev)
       [2, 4, 6, 8].each do |d|
         dx, dy = PokeAccess::DIR_DELTA[d]
         o = PokeAccess::EventPages.outcome(r.ev, d, on ? [r.x, r.y] : [r.x - dx, r.y - dy])
         return nil unless o && o.talks && o.changes
-        return nil if o.unknown || o.transfer || o.maybe_transfer
+        return nil if o.unknown || o.maybe_transfer
+        return nil if o.transfer && (o.transfer[0] != ($game_map.map_id rescue nil) || PokeAccess::Locator.transfer_event?(r.ev))
       end
       on ? :onto : :touch
     end

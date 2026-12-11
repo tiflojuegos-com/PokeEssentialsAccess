@@ -23,7 +23,12 @@ module PokeAccess
                 :deep_water => :surf_deepwater, :waterfall => :surf_waterfall,
                 :waterfall_crest => :surf_waterfall, :ice => :surf_ice, :bridge => :surf_bridge,
                 :puddle => :surf_puddle, :soot_grass => :surf_sootgrass, :underwater_grass => :surf_seaweed,
-                :lava => :surf_lava, :snow => :surf_snow, :mud => :surf_mud, :cliff => :surf_cliff }
+                :lava => :surf_lava, :snow => :surf_snow, :mud => :surf_mud, :cliff => :surf_cliff,
+                :current_up => :surf_water_current_up, :current_down => :surf_water_current_down,
+                :current_left => :surf_water_current_left, :current_right => :surf_water_current_right }
+      # Essentials 22's water currents: the way a tag pushes (its force_direction) => kind, and kind => direction code.
+      CURRENT_KINDS = { :up => :current_up, :down => :current_down, :left => :current_left, :right => :current_right }
+      CURRENT_DIRS = { :current_down => 2, :current_left => 4, :current_right => 6, :current_up => 8 }
       GRASS_KINDS = [:grass, :tall_grass, :soot_grass]
       FALLING_KINDS = [:waterfall, :waterfall_crest]
       LIQUID_KINDS = [:water, :still_water, :deep_water, :waterfall, :waterfall_crest, :lava]
@@ -37,6 +42,7 @@ module PokeAccess
       GRASS = 16
       FALLING = 32
       WILD = 64
+      CURRENT = 128
 
       # Tile ids below this share their kind of tile's tag; a higher one, past any tileset's, is asked on its own.
       ID_SPAN = 8192
@@ -108,11 +114,11 @@ module PokeAccess
         @extra_fields = raw && !(raw.instance_variables.map { |v| v.to_s } - MAP_FIELDS).empty? ? true : false
       end
 
-      # How many tile layers the engine reads: Game_Map::LAYERS_COUNT where the game sets one (Essentials after 21.1
-      # lets a game add layers), else RMXP's three.
+      # How many tile layers the engine reads: all the map's data holds where the engine reads them all (Essentials 22,
+      # which loads maps through Game_Map.load_map_data), else RMXP's three.
       def self.layers
         return @layers if @layers
-        n = defined?(Game_Map::LAYERS_COUNT) ? Game_Map::LAYERS_COUNT : nil
+        n = Game_Map.respond_to?(:load_map_data) ? ($game_map.data.zsize rescue nil) : nil
         @layers = n.is_a?(Integer) && n > 0 ? n : 3
       end
 
@@ -152,8 +158,8 @@ module PokeAccess
         @h = nil
       end
 
-      # The tag tests at (x,y) as cell bits (SURF, LEDGE, ICE, DEEP, GRASS, FALLING); count_bridge reads a bridge tile
-      # as the bridge at any height.
+      # The tag tests at (x,y) as cell bits (SURF, LEDGE, ICE, DEEP, GRASS, FALLING, WILD, CURRENT); count_bridge reads a
+      # bridge tile as the bridge at any height.
       def self.cell(x, y, count_bridge = false)
         Epoch.settle
         @bits[index(x, y, count_bridge)]
@@ -185,6 +191,8 @@ module PokeAccess
       def self.wild?(x, y); (cell(x, y) & WILD) != 0; end
       # True on a waterfall or its crest.
       def self.falling?(x, y); (cell(x, y) & FALLING) != 0; end
+      # The direction code a water current at (x,y) pushes the player (Essentials 22), nil off one.
+      def self.current(x, y); CURRENT_DIRS[kind(x, y)]; end
 
       # True when the tag at (x,y) carries a flag a plugin or a game adds to the modern tag object (a current, a
       # climbable rock, a rail, a slide); no gen-6 tag carries one.
@@ -226,13 +234,16 @@ module PokeAccess
         LIQUID_KINDS.include?(kind(x, y)) || (cell(x, y) & SURF) != 0
       end
 
-      # The class index of (x,y), read on first sight (read_class).
+      # The class index of (x,y), read on first sight (read_class); not kept while a tile animation runs there
+      # (Epoch.animated?), whose frame is no tile of the map.
       def self.index(x, y, count_bridge)
         return 0 if outside?(x, y)
         row = (@rows[y] ||= [])
         v = (count_bridge ? 2 : 0) + (bridge_at?(x, y) && Engine.bridge_height > 0 ? 1 : 0)
         i = row[x * 4 + v]
-        i.nil? ? (row[x * 4 + v] = read_class(x, y, count_bridge, v)) : i
+        return i unless i.nil?
+        i = read_class(x, y, count_bridge, v)
+        Epoch.animated?(x, y) ? i : (row[x * 4 + v] = i)
       end
 
       # The class index of (x,y) in variant v (count_bridge and the bridge height, see index): the engine's tag for the
@@ -260,13 +271,15 @@ module PokeAccess
         x < 0 || y < 0 || x >= @w || y >= @h
       end
 
-      # True when a layer of (x,y) holds a tile the tileset tags as a bridge, kept per tile; an unreadable map counts
-      # as one, so the bridge height is kept in play.
+      # True when a layer of (x,y) holds a tile the tileset tags as a bridge, kept per tile but while a tile animation
+      # runs there; an unreadable map counts as one, so the bridge height is kept in play.
       def self.bridge_at?(x, y)
         return false if outside?(x, y)
         row = (@bridges[y] ||= [])
         v = row[x]
-        v.nil? ? (row[x] = layered_bridge?(x, y)) : v
+        return v unless v.nil?
+        v = layered_bridge?(x, y)
+        Epoch.animated?(x, y) ? v : (row[x] = v)
       end
 
       # Reads every layer of (x,y) for a bridge tile; an unreadable map counts as one.
@@ -323,6 +336,7 @@ module PokeAccess
         b |= DEEP if probe(t, :can_dive, :isDeepWater?) { |n| n == 5 }
         b |= GRASS if GRASS_KINDS.include?(k)
         b |= FALLING if FALLING_KINDS.include?(k)
+        b |= CURRENT if CURRENT_DIRS.key?(k)
         b |= WILD if GRASS_KINDS.include?(k) || probe(t, :land_wild_encounters, :isGrass?, :pbIsGrassTag?) { |_n| false }
         b
       end
@@ -360,10 +374,12 @@ module PokeAccess
         t.is_a?(Integer) ? t : nil
       end
 
-      # The stable kind of a raw value: the tag object's id when it maps, else its number read through the game's
-      # PBTerrain names. The Integer guard is for 1.8.7, where Object#id exists and warns.
+      # The stable kind of a raw value: a water current by the way it pushes, the tag object's id when it maps, else its
+      # number read through the game's PBTerrain names. The Integer guard is for 1.8.7, where Object#id exists and warns.
       def self.kind_of(t)
         return nil if t.nil?
+        k = t.is_a?(Integer) ? nil : current_kind(t)
+        return k if k
         if !t.is_a?(Integer) && t.respond_to?(:id)
           k = IDS[(t.id rescue nil)]
           return k if k
@@ -371,6 +387,16 @@ module PokeAccess
         n = number_of(t)
         named = named_kinds
         named.key?(n) ? named[n] : KIND[n]
+      end
+
+      # The kind of a tag object that is a water current (Essentials 22's water_current), by the way it pushes; nil for
+      # any other.
+      def self.current_kind(t)
+        return nil unless t.respond_to?(:water_current) && t.water_current
+        CURRENT_KINDS[(t.force_direction rescue nil)]
+      rescue StandardError => e
+        PokeAccess.swallowed(e)
+        nil
       end
 
       # number => kind by the game's PBTerrain constant names: a number given another name maps to nil (Insurgence's 4

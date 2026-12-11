@@ -1,14 +1,25 @@
 # Drimer's Trainer Sensor as La Base de Sky ships it ("Barras entrenadores": Anil, Royal, Revival), and as World Frontier
-# edits it, its bars fading in by closeness: two dark bars come in while a trainer not yet beaten is in range and go out
-# when none is, with no text. Their coming in is said once, as soon as they can be seen; their leaving is silent.
+# edits it, its bars fading in by closeness: two dark bars, or from Sky 1.3 a frame round the screen (:SQUARE), come in
+# while a trainer not yet beaten is in range and go out when none is, with no text. Their coming in is said once, as
+# soon as they can be seen; their leaving is silent.
 module PokeAccess
   module SkyTrainerBars
     @said = false
 
-    # Whether the bars can be seen: their top row holds some colour (World Frontier's fade in starts clear).
+    # The sprites the sensor may paint on, in order: the top bar, else Sky 1.3's frame, which leaves the bars bare.
+    CANVASES = [:@top, :@frame]
+
+    # Whether the bars can be seen: the first row of what they are painted on holds some colour (World Frontier's
+    # fade in starts clear).
     def self.opaque?(sensor)
-      top = PokeAccess.ivar(sensor, :@top)
-      (top.bitmap.get_pixel(0, 0).alpha > 0 rescue true)
+      sprite = CANVASES.map { |iv| PokeAccess.ivar(sensor, iv) }.detect { |s| painted_on?(s) }
+      (sprite.bitmap.get_pixel(0, 0).alpha > 0 rescue true)
+    end
+
+    # Whether a sprite holds a bitmap to paint on.
+    def self.painted_on?(sprite)
+      bitmap = (sprite.bitmap rescue nil)
+      bitmap && !(bitmap.disposed? rescue false) ? true : false
     end
 
     # One frame of the bars: says their coming in once while they are in, the first frame they can be seen.

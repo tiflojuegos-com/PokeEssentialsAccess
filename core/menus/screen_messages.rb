@@ -76,9 +76,9 @@ end
 # command; PokemonMenu_Scene on gen-6, PokemonPauseMenu_Scene from v19.
 module PokeAccess
   # Says an info box's text, queued: a line of the box per piece, a line ending in a colon (a heading) joined to the
-  # line under it.
+  # line under it. Answers whether anything was said.
   def self.say_info_box(text)
-    return unless text.is_a?(String)
+    return false unless text.is_a?(String)
     parts = []
     text.split(/\n/).map { |l| PokeAccess.clean(l) }.reject { |l| l.empty? }.each do |l|
       if parts.last.to_s =~ /:\z/
@@ -87,7 +87,9 @@ module PokeAccess
         parts.push(l)
       end
     end
-    PokeAccess.speak(parts.join(", "), false) unless parts.empty?
+    return false if parts.empty?
+    PokeAccess.speak(parts.join(", "), false)
+    true
   end
 end
 

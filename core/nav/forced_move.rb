@@ -23,7 +23,7 @@ module PokeAccess
       forced = m == :forced || m == :sliding || @carried
       if forced
         @from ||= @last || here
-        @slid ||= m == :sliding
+        @slid ||= slide(m)
       end
       if @from
         forced || !PokeAccess::Control.free? ? follow(here, run) : finish(here)
@@ -31,6 +31,13 @@ module PokeAccess
       @last = here
       @drawn = drawn
       @serial = PokeAccess::Frame.serial
+    end
+
+    # What carries the player this frame, for the line the move leaves (Routes::Text.moved_path): :current on a water
+    # current, true on ice, nil when nothing slides them.
+    def self.slide(motion)
+      return nil unless motion == :sliding
+      PokeAccess::Control.riding_current? ? :current : true
     end
 
     # True when, since the map frame just before, the player went two tiles or more one way, stepping (motion), while

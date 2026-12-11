@@ -183,8 +183,10 @@ edited by hand.
   builder's first argument or `PA_DUMPS` names another folder. A script dump's folder takes its profile's name;
   `ReaderSites::PROFILE_OF` maps the folders named otherwise. `tools/dump_scripts.rb "<game folder>" [out_dir]` makes
   a script dump.
-- The vanilla Essentials scripts, at `../../pokemon-essentials/Data/Scripts` or `PA_VANILLA`. The arity, era, fangame
-  and reader builders survey them as one more source, `vanilla`, when the folder exists.
+- The vanilla Essentials scripts: the clone at `../../pokemon-essentials` (or `PA_ESSENTIALS`) as it stood at its v22
+  release tag, extracted once to the temp folder by `pinned_sources.rb`, whatever branch the clone has checked out;
+  `PA_VANILLA` names a scripts folder instead. The arity, era, fangame and reader builders survey them as one more
+  source, `vanilla`, when the folder exists.
 - Reference copies: third-party plugins no surveyed game ships, under `../../../repositorios genericos/_refmods`, in its
   `pokeliberty`, `FL-essentials` and `eeveeexpo` collections, which hold one plugin per folder, and in `Essentials-BES`,
   a whole base read from its `Data/Scripts` folder. `build_reference_census.rb` takes another folder as its first

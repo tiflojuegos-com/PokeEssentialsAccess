@@ -29,6 +29,7 @@
     pokewes
     field_screens
     tournament
+    comet
     puzzles/root_gym
     puzzles/tide_gym
     puzzles/rhythm_gym

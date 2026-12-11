@@ -60,6 +60,25 @@ module PokeAccess
       nil
     end
 
+    # Speaks the active page's tab once per page: the name its handler gives (the block answers it for a page, a proc
+    # or a string), with its place among the pages.
+    def self.announce_tab(vis, pages, active)
+      return unless pages.is_a?(Array) && active
+      PokeAccess::Cursor.announce(vis, :opt_tab, active, true) do
+        nm = yield(active)
+        nm = (nm.respond_to?(:call) ? nm.call : nm).to_s
+        pos = pages.index(active)
+        if nm.empty?
+          nil
+        elsif pos
+          PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:opt_tab_name, :name => PokeAccess.clean(nm)), pos + 1,
+                                           pages.length)
+        else
+          PokeAccess.clean(nm)
+        end
+      end
+    end
+
     # Speaks the focused option when its index or value changes.
     def self.poll(win)
       opts = PokeAccess.ivar(win, :@options)
@@ -101,22 +120,20 @@ PokeAccess::Hooks.frame_hook("UI::OptionsVisualsList", :update) do |win, _a|
   PokeAccess::OptionsV22.poll(win)
 end if PokeAccess::Engine.has?("UI::OptionsVisualsList")
 
-# The page tabs (index -1): the active page's name from the game's page handler, with its place among the pages.
-PokeAccess::Hooks.after_hook("UI::OptionsVisuals", :draw_page_tabs, :optional => true) do |vis, _r, args|
-  pages = args[0]; active = args[2]
-  if pages.is_a?(Array) && active
-    PokeAccess::Cursor.announce(vis, :opt_tab, active, true) do
-      h = (PageHandlers.call(PokeAccess.ivar(vis, :@menu), active) rescue nil)
-      nm = (h.is_a?(Hash) ? (h[:name].respond_to?(:call) ? h[:name].call : h[:name]) : nil).to_s
-      pos = (pages.index(active) rescue nil)
-      if nm.empty?
-        nil
-      elsif pos
-        PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:opt_tab_name, :name => PokeAccess.clean(nm)), pos + 1,
-                                         pages.length)
-      else
-        PokeAccess.clean(nm)
-      end
+# The page tabs (index -1). Sky paints its bars (the main one and a submenu's) through draw_page_tabs, its pages named
+# by PageHandlers; v22 repaints its one bar in refresh_page_tabs, on opening and on every page change, its pages named
+# by PAGE_HANDLERS. Only one of the two binds, so a page is never said twice.
+if PokeAccess::Engine.has?("UI::OptionsVisuals#draw_page_tabs")
+  PokeAccess::Hooks.after_hook("UI::OptionsVisuals", :draw_page_tabs) do |vis, _r, args|
+    PokeAccess::OptionsV22.announce_tab(vis, args[0], args[2]) do |page|
+      h = (PageHandlers.call(PokeAccess.ivar(vis, :@menu), page) rescue nil)
+      h.is_a?(Hash) ? h[:name] : nil
+    end
+  end
+elsif PokeAccess::Engine.has?("UI::OptionsVisuals")
+  PokeAccess::Hooks.after_hook("UI::OptionsVisuals", :refresh_page_tabs, :optional => true) do |vis, _r, _a|
+    PokeAccess::OptionsV22.announce_tab(vis, (vis.all_pages rescue nil), PokeAccess.ivar(vis, :@page)) do |page|
+      (vis.class::PAGE_HANDLERS[page][:name] rescue nil)
     end
   end
 end

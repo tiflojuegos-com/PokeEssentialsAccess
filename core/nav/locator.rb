@@ -54,22 +54,23 @@ module PokeAccess
     end
 
     # True if an event belongs in the given target category: the player's override (Ctrl+K) wins over detection, and
-    # an exit never counts as a person or an object, sprite or not.
+    # an exit, a locked door's included (locked_door?), never counts as a person or an object, sprite or not. A sheet
+    # counts where a sighted player sees it (visible?), not one left transparent or drawn at no opacity.
     def self.in_category?(ev, cat)
       ov = tag_override(ev)
       if ov
         return true if cat == :all
         return cat == ov
       end
-      named = !ev.character_name.to_s.empty? || pc_terminal?(ev) || PokeAccess::HealingFloors.event?(ev)
+      named = (!ev.character_name.to_s.empty? && visible?(ev)) || pc_terminal?(ev) || PokeAccess::HealingFloors.event?(ev)
       case cat
-      when :exits  then transfer_event?(ev)
+      when :exits  then transfer_event?(ev) || locked_door?(ev)
       when :signs  then sign_event?(ev)
       when :extras then !named && examinable?(ev) && !sign_event?(ev) && !transfer_event?(ev)
       when :lens   then lens_tile?(ev)
       when :scenes then PokeAccess::SceneTriggers.event?(ev)
       when :all    then named || transfer_event?(ev) || examinable?(ev) || lens_tile?(ev)
-      else              named && !transfer_event?(ev) && event_category(ev) == cat
+      else              named && !transfer_event?(ev) && !locked_door?(ev) && event_category(ev) == cat
       end
     end
 
@@ -173,9 +174,8 @@ module PokeAccess
 
     # The event a puzzle spot stands on, or nil for a spot of its own tile.
     def self.puzzle_event_of(t)
-      return nil unless t.is_a?(SurfaceTarget)
-      id = t.ref.is_a?(Integer) ? t.ref : (t.ref.nil? ? PokeAccess::Puzzles.spot_event_at(t.x, t.y) : nil)
-      ev = id && $game_map.events[id]
+      return nil unless t.is_a?(SurfaceTarget) && t.ref.is_a?(Integer)
+      ev = $game_map.events[t.ref]
       ev && ev.x == t.x && ev.y == t.y ? ev : nil
     end
 

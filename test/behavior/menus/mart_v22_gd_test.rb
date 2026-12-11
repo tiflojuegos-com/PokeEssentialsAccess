@@ -22,8 +22,18 @@ class MartV22GdTest < PokeAccessTest
     assert_equal [[item_line("ItemELIXIR", "$500"), true]], SpeakCapture.log
   end
 
+  test "opening says the focused item, which the cursor callback on it does not repeat" do
+    vis = UI::MartVisuals.new(UI::MartStockWrapper.new([:POTION, :ELIXIR]))
+    assert_equal [[item_line("ItemPOTION", "$500"), true]], SpeakCapture.log
+    SpeakCapture.clear
+    vis.set_index(0)
+    assert_nothing_spoken
+  end
+
   test "the row past the last item is cancel" do
-    UI::MartVisuals.new(UI::MartStockWrapper.new([:POTION, :ELIXIR])).set_index(2)
+    vis = UI::MartVisuals.new(UI::MartStockWrapper.new([:POTION, :ELIXIR]))
+    SpeakCapture.clear
+    vis.set_index(2)
     assert_equal [[PokeAccess::I18n.t(:pc_cancel), true]], SpeakCapture.log
   end
 

@@ -77,6 +77,17 @@ module PokeAccess
       false
     end
 
+    # True for one of the merchants' chests, a "closeopen" chest whose first page has its merchant fight the player who
+    # opens it: told by that page, so it stays one on the second, once the merchant is beaten.
+    def self.merchant_chest?(event)
+      return false unless sprite_key(event.character_name) == "closeopen"
+      first = PokeAccess.ivar(event, :@event).pages[0]
+      PokeAccess::Locator.script_calls(first.list).any? { |script| script =~ PokeAccess::Locator::BATTLE_SCRIPT_RE }
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
+    end
+
     # True if an indoor map holds the game's nurse (center_nurse?): these centers lack HealingSpot metadata.
     def self.pokecenter?(api, map_id)
       return false unless map_id.is_a?(Integer) && map_id > 0
@@ -114,22 +125,36 @@ module PokeAccess
       false
     end
 
+    # True for whom the player looks for by what they do: a shop's keeper ("Mercante") or who heals and keeps the return
+    # point outside a centre ("Mamma").
+    def self.service?(event)
+      locator = PokeAccess::Locator
+      locator.shop_event?(event) || !!locator.script_call_find(event) { |s| s =~ PokeAccess::Locator::CENTER_CALL_RE }
+    end
+
     # Forgets the centers read from the map files, when the world caches reset.
     def self.forget_centers
       @centers = {}
     end
 
-    # The name for an event with no name of its own: a torch's word, or the one speaker whose portrait its live page
-    # shows (MUGSHOT, own_portrait?) as the map translates it; nil leaves it to core.
+    # The name for a merchant's chest (merchant_chest?), the word for a chest and whether it was opened, never what it
+    # holds; else, for an event with no name of its own (a "Trainer" that fights no one among them, Locator.marked_role)
+    # or the one of its sprite sheet, a torch's word or the one speaker whose portrait its live page shows (MUGSHOT,
+    # own_portrait?) as the map translates it. Nil leaves it to core, and leaves a service named as its sheet (service?)
+    # to say what it is.
     def self.event_name(event)
       locator = PokeAccess::Locator
+      return locator.container_name(event, PokeAccess::I18n.t(:loc_chest)) if merchant_chest?(event)
       if torch?(event)
         name = locator.own_name(event)
         return PokeAccess::I18n.t(:xenoverse_torch) if name.downcase == "fiaccola" || locator.placeholder_name?(name)
         return nil
       end
       sprite = event.character_name.to_s
-      return nil if sprite.empty? || !locator.placeholder_name?(locator.own_name(event))
+      name = locator.own_name(event)
+      unnamed = locator.placeholder_name?(name) || ![nil, :trainer, :wild].include?(locator.marked_role(event))
+      fallback = unnamed ? sprite : name
+      return nil if sprite.empty? || fallback.casecmp(sprite) != 0 || (!unnamed && service?(event))
       list = PokeAccess.ivar(event, :@list)
       return nil unless list.is_a?(Array)
       names = []
@@ -141,7 +166,7 @@ module PokeAccess
       end
       names.uniq!
       return nil unless names.length == 1 && names[0] !~ /\A\?+\z/
-      return nil unless locator.event_name(event) == sprite
+      return nil unless locator.event_name(event) == fallback
       return nil unless defined?(MessageTypes) && MessageTypes.respond_to?(:getFromMapHash) && $game_map
       name = MessageTypes.getFromMapHash($game_map.map_id, names[0])
       return nil unless name.is_a?(String) && !name.strip.empty?
@@ -167,5 +192,7 @@ PokeAccess::Game.define("xenoverse") do
     original.call || PokeAccess::XenoverseNaming.pokecenter?(metadata, args[0])
   end
   event_name { |event| PokeAccess::XenoverseNaming.event_name(event) }
-  event_category(:objects) { |event| PokeAccess::XenoverseNaming.torch?(event) }
+  event_category(:objects) do |event|
+    PokeAccess::XenoverseNaming.torch?(event) || PokeAccess::XenoverseNaming.merchant_chest?(event)
+  end
 end

@@ -20,7 +20,7 @@ class LocatorNamingGdTest < PokeAccessTest
         page = TestPage.new(:trigger => 0, :sprite => g, :list => [TestCmd.new(101, ["..."])])
         Loc.target_name(TestGameEvent.new(:id => 10 + i, :pages => [page]))
       end
-      assert_equal ["SpeciesGEODUDE_1", "SpeciesMILTANK", "NPC_GUARD"], said
+      assert_equal ["SpeciesGEODUDE_1", "SpeciesMILTANK", "Guard"], said
     end
   end
 

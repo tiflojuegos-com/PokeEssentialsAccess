@@ -8,4 +8,6 @@ PokeAccess::Game.define("decades") do
   remap_extra(:decades_type_chart, :T, :decades_key_t)
   remap_extra(:decades_ctrl, 0x11, :decades_key_ctrl, :button => :CTRL)
   key_defaults(:decades_type_chart => "Alt+T", :decades_ctrl => "Tab")
+  # Battle Paradise's battle machines carry the editor names "Trainer V4" and "Trainer NPC".
+  trainer_names(/\ATrainer (?:V4|NPC)\z/)
 end

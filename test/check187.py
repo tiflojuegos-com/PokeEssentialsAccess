@@ -6,7 +6,7 @@ MODERN = ("games/anil/", "games/ashenfrost/", "games/fireash/", "games/royal/", 
           "games/infinitefusion_hoenn/", "games/infinitefusion/", "games/infinitefusion_common/",
           "games/emerald/", "games/gruelinggold/", "games/goldencrown/",
           "games/decades/", "games/herolegacy/", "games/keishou/", "games/revival/", "games/darkhorizon/", "games/royal_common/", "games/worldfrontier/",
-          "games/slld_anime/")
+          "games/slld_anime/", "games/nightmare/")
 def is_modern(path):
     p = path.replace("\\", "/")
     return any(m in p for m in MODERN)

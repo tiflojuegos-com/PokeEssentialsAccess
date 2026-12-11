@@ -177,9 +177,9 @@ class LocatorNamingTest < PokeAccessTest
     end
   end
 
-  test "a sprite named like a constant outside the species, a numeric setting's, is said by its file name" do
+  test "a sprite named like a constant outside the species, a numeric setting's, is said by its file name's words" do
     Object.const_set(:LEVELCAP, 50)
-    assert_equal "LEVELCAP", locator.target_name(event(68, "LEVELCAP", [TestCmd.new(101, ["..."])]))
+    assert_equal "Levelcap", locator.target_name(event(68, "LEVELCAP", [TestCmd.new(101, ["..."])]))
   ensure
     Object.send(:remove_const, :LEVELCAP) if Object.const_defined?(:LEVELCAP, false)
   end
@@ -193,15 +193,15 @@ class LocatorNamingTest < PokeAccessTest
         locator.target_name(event(90 + i, g, [TestCmd.new(101, ["..."])]))
       end
     end
-    assert_equal ["MonMALAMAR", "MonSWABLU", "pkmn_celebi4"], said
+    assert_equal ["MonMALAMAR", "MonSWABLU", "celebi"], said
   end
 
-  test "a sprite no species is named after, or any with species names off, is said by its file name" do
+  test "a sprite no species is named after, or any with species names off, is said by its file name's words" do
     with_species(:GROWLITHE => 58) do
       guard = locator.target_name(event(66, "NPC_GUARD", [TestCmd.new(101, ["Alto."])]))
       PokeAccess::Config.name_species = false
       dog = locator.target_name(event(67, "pkmn_growlithe", [TestCmd.new(101, ["¡Grr!"])]))
-      assert_equal ["NPC_GUARD", "pkmn_growlithe"], [guard, dog]
+      assert_equal ["Guard", "growlithe"], [guard, dog]
     end
   end
 
@@ -211,9 +211,52 @@ class LocatorNamingTest < PokeAccessTest
               "La porte est verrouillée." => :loc_sign_locked, "A breeze is coming through the window." => :loc_sign_window,
               "It's a TV. A cartoon is on." => :loc_sign_tv, "Nada interesante en este PC." => :loc_sign_computer,
               "ROUTE 117 [R] MAUVILLE CITY" => :loc_sign, "\"Los libros que no se ven son la clave\"." => :loc_sign,
-              "MELIA: We can't stand on the shelves all day." => :loc_sign }
+              "MELIA: We can't stand on the shelves all day." => :loc_sign,
+              "[old]La porta sembra chiusa a chiave." => :loc_sign_locked }
     said = texts.keys.each_with_index.map { |s, i| locator.target_name(event(70 + i, "", [TestCmd.new(101, [s])])) }
     assert_equal texts.values.map { |k| t(k) }, said
+  end
+
+  test "a drawn door whose live page says it is locked is a locked door among the exits, in each game's own words" do
+    doors = [["doors1", "It's locked."], ["beatvilleporte", "[old]La porta sembrerebbe chiusa a chiave..."],
+             ["Ludopoliporte2", "[old] La porta sembra essere chiusa a chiave..."], ["porta1", "Está cerrada con llave."],
+             ["Porte1", "[old]La porta è chiusa..."], ["doors3", "Está firmemente cerrada."],
+             ["doors5", "Parece cerrada a cal y canto..."], ["door_house", "Closed for renovations."],
+             ["doors16", "\\xn[Mordecai]\\c[49](The door is locked.)"]]
+    filed = doors.each_with_index.map do |(sprite, text), i|
+      ev = event(150 + i, sprite, [TestCmd.new(101, [text])])
+      [locator.target_name(ev), [:all, :people, :objects, :exits, :signs].select { |c| locator.in_category?(ev, c) }]
+    end
+    assert_equal [[t(:loc_sign_locked), [:all, :exits]]] * doors.length, filed
+  end
+
+  test "an unseen door named as one that its touch finds locked is a locked door, not an exit with nowhere to go" do
+    page = TestPage.new(:trigger => 1, :sprite => "", :list => [TestCmd.new(101, ["\\xn[\\PN](The door is locked.)"])])
+    door = $game_map.events[166] = TestGameEvent.new(:id => 166, :name => "Locked Door", :pages => [page])
+    assert_equal [t(:loc_sign_locked), [:all, :exits]],
+                 [locator.target_name(door), [:all, :people, :objects, :exits, :signs].select { |c| locator.in_category?(door, c) }]
+  end
+
+  test "a door that says something else, someone who says a door is locked and a reporter are no locked door" do
+    others = [event(160, "door_house", [TestCmd.new(101, ["Ring the bell and wait."])]),
+              event(161, "NPC 05", [TestCmd.new(101, ["The door is locked."])]),
+              event(162, "NPC_Reportera", [TestCmd.new(101, ["La porta sembra chiusa a chiave."])])]
+    filed = others.map { |ev| [locator.target_name(ev), [:people, :objects, :exits].select { |c| locator.in_category?(ev, c) }] }
+    assert_equal [["door house", [:objects]], [t(:loc_person), [:people]], ["Reportera", [:people]]], filed
+  end
+
+  test "an unseen door read by the action key stays a sign, and a locked door stays one past a common event of its page" do
+    page = TestPage.new(:trigger => 0, :sprite => "", :list => [TestCmd.new(101, ["The door is locked."])])
+    sign = $game_map.events[167] = TestGameEvent.new(:id => 167, :name => "Door", :pages => [page])
+    outfit = event(168, "doors10", [TestCmd.new(101, ["Está cerrada, hay un cartel."]), TestCmd.new(117, [8])])
+    assert_equal [[:all, :signs], [:all, :exits]],
+                 [sign, outfit].map { |ev| [:all, :people, :objects, :exits, :signs].select { |c| locator.in_category?(ev, c) } }
+    assert_equal t(:loc_sign_locked), locator.target_name(outfit)
+  end
+
+  test "a door drawn in Italian that takes the player elsewhere by the action key is an exit, not a person" do
+    door = event(165, "LudopoliPorte", [TestCmd.new(201, [0, 5, 1, 1, 0, 0])])
+    assert_equal [:exits], [:people, :objects, :exits].select { |c| locator.in_category?(door, c) }
   end
 
   test "a sign's text read as the bytes a map keeps it in is named all the same" do
@@ -319,7 +362,7 @@ class LocatorNamingTest < PokeAccessTest
       note = event(26, "HGSS_135", [TestCmd.new(355, ["# pbSetPokemonCenter"]), greeting, recover_party])
       one = event(27, "HGSS_135", [center, TestCmd.new(314, [2])])
       floor = event(28, "", [center, recover_party])
-      assert_equal [t(:loc_healing_attendant)] * 2 + ["Nurse Mollie"] + ["HGSS_135"] * 4 + [t(:loc_object)],
+      assert_equal [t(:loc_healing_attendant)] * 2 + ["Nurse Mollie"] + [t(:loc_person)] * 4 + [t(:loc_object)],
                    [attendant, healer, named, idle, cutscene, note, one, floor].map { |ev| locator.target_name(ev) }
     end
   end
@@ -331,8 +374,8 @@ class LocatorNamingTest < PokeAccessTest
     kit = event(31, "HealBell", [center, recover_party])
     leader = event(32, "PU-Maria", [battle, TestCmd.new(355, ["Kernel.pbSetPokemonCenter(43,8,13,8)"]), recover_party])
     inn = event(33, "HGSS_129", [center, recover_party])
-    assert_equal ["HealBell", "PU-Maria"], [kit, leader].map { |ev| locator.target_name(ev) }
-    with_healing_spot([0, 0, 0]) { assert_equal "HGSS_129", locator.target_name(inn) }
+    assert_equal ["Heal Bell", "Maria"], [kit, leader].map { |ev| locator.target_name(ev) }
+    with_healing_spot([0, 0, 0]) { assert_equal t(:loc_person), locator.target_name(inn) }
   end
 
   test "a door to a map with no name is an exit, unless the door has a name of its own" do
@@ -489,10 +532,10 @@ class LocatorNamingTest < PokeAccessTest
     mons.each { |mon, want| assert_equal want, locator.target_name(mon), "the sprite #{mon.character_name}" }
   end
 
-  test "a trainer charset names its class, else keeps its file name; a name of punctuation alone is no name" do
+  test "a trainer charset names its class, else a person or its file name's words; a name of punctuation alone is no name" do
     people = [["trchar065", "EV1", "Posadera"], ["trcharHIKER_2", "EV2", "Montanero"],
-              ["trainer_HIKER_M", "EV3", "Montanero"], ["trchar099", "EV4", "trchar099"],
-              ["trcharUNKNOWN", "EV5", "trcharUNKNOWN"], ["npc_girl", "EV6", "npc_girl"], ["trchar065", "'", "Posadera"],
+              ["trainer_HIKER_M", "EV3", "Montanero"], ["trchar099", "EV4", t(:loc_person)],
+              ["trcharUNKNOWN", "EV5", "Unknown"], ["npc_girl", "EV6", "girl"], ["trchar065", "'", "Posadera"],
               ["trchar065", "Rosa", "Rosa"]].each_with_index.map do |(sprite, name, want), i|
       [World.event(:id => 30 + i, :name => name, :sprite => sprite), want]
     end

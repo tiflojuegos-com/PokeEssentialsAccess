@@ -175,19 +175,27 @@ module PokeAccess
       cursor.instance_variable_set(:@pa_mine, sig)
       w = mine_size[0]
       scene = @mine_scene
-      parts = [PokeAccess::I18n.t(:mg_rowcol, :row => pos / w + 1, :col => pos % w + 1)]
       tile = scene ? mining_tile(scene, pos) : nil
-      parts << tile if tile
-      if prev.nil? || prev[1] != mode
-        parts << (mode == 0 ? PokeAccess::I18n.t(:mg_pick) : PokeAccess::I18n.t(:mg_hammer))
-        left = (prev && scene) ? mining_left(scene, mode == 1) : nil
-        parts << PokeAccess::I18n.t(:mg_wall_left, :n => left) if left
-      end
-      PokeAccess.speak(parts.join(", "), true, :menu)
+      taken = prev.nil? || prev[1] != mode
+      tool = taken ? PokeAccess::I18n.t(mode == 0 ? :mg_pick : :mg_hammer) : nil
+      left = (taken && prev && scene) ? mining_left(scene, mode == 1) : nil
+      PokeAccess.speak(mining_cursor_line(pos / w + 1, pos % w + 1, tile, tool, left), true, :menu)
       publish(scene, mining_board(scene)) if scene
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The mining cursor's line: its square, what the square shows (nil, nothing) and, given the tool just taken as
+    # said, that tool and the blows it has left (nil, none to say).
+    def self.mining_cursor_line(row, col, tile, tool, left)
+      parts = [PokeAccess::I18n.t(:mg_rowcol, :row => row, :col => col)]
+      parts << tile if tile
+      if tool
+        parts << tool
+        parts << PokeAccess::I18n.t(:mg_wall_left, :n => left) if left
+      end
+      parts.join(", ")
     end
 
     # The mine being played, for the cursor, which only knows its own square; set when the board is built.
@@ -244,9 +252,8 @@ module PokeAccess
       [items, iron, dug]
     end
 
-    # Wall squares as said, row and column each.
-    def self.mine_squares(list)
-      w = mine_size[0]
+    # Wall squares as said, row and column each, on a wall w squares wide.
+    def self.mine_squares(list, w = mine_size[0])
       list.map { |pos| PokeAccess::I18n.t(:mg_rowcol, :row => pos / w + 1, :col => pos % w + 1) }.join(", ")
     end
 
@@ -255,9 +262,15 @@ module PokeAccess
     def self.mining_board(scene)
       items, iron, dug = mining_sights(scene)
       hits = (PokeAccess.sprite(scene, "crack").hits rescue 0).to_i
-      parts = [PokeAccess::I18n.t(:mg_mine_cracks, :n => hits, :max => COLLAPSE_HITS)]
-      parts << PokeAccess::I18n.t(:mg_item_at, :where => mine_squares(items)) unless items.empty?
-      parts << PokeAccess::I18n.t(:mg_iron_at, :where => mine_squares(iron)) unless iron.empty?
+      mining_board_line(hits, COLLAPSE_HITS, items, iron, dug)
+    end
+
+    # The info key's line for a wall w squares wide: its cracks out of those that cave it in, the squares where part of
+    # an item not yet dug out shows and those where iron does, and how many squares are dug through.
+    def self.mining_board_line(cracks, max, items, iron, dug, w = mine_size[0])
+      parts = [PokeAccess::I18n.t(:mg_mine_cracks, :n => cracks, :max => max)]
+      parts << PokeAccess::I18n.t(:mg_item_at, :where => mine_squares(items, w)) unless items.empty?
+      parts << PokeAccess::I18n.t(:mg_iron_at, :where => mine_squares(iron, w)) unless iron.empty?
       parts << PokeAccess::I18n.t(:mg_mine_dug, :n => dug)
       parts.join(". ")
     end
@@ -266,21 +279,27 @@ module PokeAccess
     # under the cursor as it is now; republishes the wall for the info key.
     def self.mining_after_hit(scene)
       items, iron = mining_sights(scene)
-      seen = scene.instance_variable_get(:@pa_mine_seen) || [[], []]
-      scene.instance_variable_set(:@pa_mine_seen, [items, iron])
       pos = (PokeAccess.sprite(scene, "cursor").position rescue 0).to_i
-      new_items = items.reject { |sq| sq == pos || seen[0].include?(sq) }
-      new_iron = iron.reject { |sq| sq == pos || seen[1].include?(sq) }
-      parts = []
-      parts << PokeAccess::I18n.t(:mg_item_at, :where => mine_squares(new_items)) unless new_items.empty?
-      parts << PokeAccess::I18n.t(:mg_iron_at, :where => mine_squares(new_iron)) unless new_iron.empty?
-      tile = mining_tile(scene, pos)
-      parts << tile if tile
-      PokeAccess.speak(parts.join(", "), false, :menu) unless parts.empty?
+      line = mining_blow_line(scene, items, iron, pos, mining_tile(scene, pos))
+      PokeAccess.speak(line, false, :menu) if line
       publish(scene, mining_board(scene))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # A blow's line on a wall w squares wide, nil with nothing to say: the squares where part of an item, or iron, came
+    # into sight since the holder's last blow, the one under the cursor (pos) aside, then what that one shows.
+    def self.mining_blow_line(holder, items, iron, pos, tile, w = mine_size[0])
+      seen = holder.instance_variable_get(:@pa_mine_seen) || [[], []]
+      holder.instance_variable_set(:@pa_mine_seen, [items, iron])
+      new_items = items.reject { |sq| sq == pos || seen[0].include?(sq) }
+      new_iron = iron.reject { |sq| sq == pos || seen[1].include?(sq) }
+      parts = []
+      parts << PokeAccess::I18n.t(:mg_item_at, :where => mine_squares(new_items, w)) unless new_items.empty?
+      parts << PokeAccess::I18n.t(:mg_iron_at, :where => mine_squares(new_iron, w)) unless new_iron.empty?
+      parts << tile if tile
+      parts.empty? ? nil : parts.join(", ")
     end
 
     # Voices every item a Mining hit unearthed (one blow can uncover two).
@@ -289,13 +308,18 @@ module PokeAccess
       prev = scene.instance_variable_get(:@pa_mine_won).to_i
       return unless won.length > prev
       scene.instance_variable_set(:@pa_mine_won, won.length)
-      names = won[prev..-1].to_a.map { |it| PokeAccess::Data.item_name(it) }
-      names = names.compact.reject { |n| n.to_s.empty? }
-      return if names.empty?
-      PokeAccess.speak(names.map { |n| PokeAccess::I18n.t(:mg_found, :name => n) }.join(". "), false, :menu)
+      line = mining_found_line(won[prev..-1].to_a.map { |it| PokeAccess::Data.item_name(it) })
+      PokeAccess.speak(line, false, :menu) if line
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The line naming the items a blow unearthed, nil when none has a name.
+    def self.mining_found_line(names)
+      names = names.compact.reject { |n| n.to_s.empty? }
+      return nil if names.empty?
+      names.map { |n| PokeAccess::I18n.t(:mg_found, :name => n) }.join(". ")
     end
 
     # The wall caves in after 49 hits, its crack bar grows a block per 6 hits, and a hammer blow costs 2 hits.
@@ -345,17 +369,23 @@ module PokeAccess
     # info key's line.
     def self.slot_open(scene)
       publish(scene, slot_info(scene))
-      credit = slot_credit(scene)
+      line = slot_open_line(slot_credit(scene))
+      PokeAccess.speak(line, false, :menu) if line
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The slot machine's opening line, nil with nothing to say: the credit (nil, none shown), then its three keys as
+    # a hint.
+    def self.slot_open_line(credit)
       parts = []
       parts << PokeAccess::I18n.t(:mg_slot_credit, :n => credit.to_i) if credit
       if PokeAccess::Verbosity.hints?
         parts << PokeAccess::I18n.t(:mg_slot_keys, :wager => PokeAccess::KeyHints.key(:down, PokeAccess::I18n.t(:key_arrow_down)),
                                     :spin => PokeAccess::KeyHints.key(:c, "C"), :quit => PokeAccess::KeyHints.key(:b, "X"))
       end
-      PokeAccess.speak(parts.join(". "), false, :menu) unless parts.empty?
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
+      parts.empty? ? nil : parts.join(". ")
     end
 
     # Voices the wager (@wager, 0..3) as a coin goes in, with the credit left and, while the reels wait for C, the
@@ -365,24 +395,32 @@ module PokeAccess
       return unless PokeAccess::Cursor.changed?(scene, :slot_wager, w)
       publish(scene, slot_info(scene))
       return if w <= 0 || scene.instance_variable_get(:@replay)
-      credit = slot_credit(scene)
-      text = PokeAccess::I18n.t(:mg_slot_wager, :n => w)
-      text = "#{text}, #{PokeAccess::I18n.t(:mg_slot_credit, :n => credit.to_i)}" if credit
-      if w < 3 && credit.to_i > 0
-        text = PokeAccess::Verbosity.with_hint(text, PokeAccess::I18n.t(:mg_slot_spin_hint, :key => PokeAccess::KeyHints.key(:c, "C")))
-      end
-      PokeAccess.speak(text, true, :menu)
+      PokeAccess.speak(slot_wager_line(w, slot_credit(scene)), true, :menu)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The line for a coin going in: the wager w, the credit left (nil, none shown) and, while the reels wait for C,
+    # the key that spins them.
+    def self.slot_wager_line(w, credit)
+      text = PokeAccess::I18n.t(:mg_slot_wager, :n => w)
+      text = "#{text}, #{PokeAccess::I18n.t(:mg_slot_credit, :n => credit.to_i)}" if credit
+      return text unless w < 3 && credit.to_i > 0
+      PokeAccess::Verbosity.with_hint(text, PokeAccess::I18n.t(:mg_slot_spin_hint, :key => PokeAccess::KeyHints.key(:c, "C")))
     end
 
     # Voices, queued, the reels starting to spin (gameRunning turning true), with the key that stops them.
     def self.slot_spin(scene)
       running = (scene.gameRunning rescue false) ? true : false
       return unless PokeAccess::Cursor.changed?(scene, :slot_spin, running) && running
+      PokeAccess.speak(slot_spin_line, false, :menu)
+    end
+
+    # The reels starting to spin, with the key that stops them as a hint.
+    def self.slot_spin_line
       hint = PokeAccess::I18n.t(:mg_slot_stop_hint, :key => PokeAccess::KeyHints.key(:c, "C"))
-      PokeAccess.speak(PokeAccess::Verbosity.with_hint(PokeAccess::I18n.t(:mg_slot_spinning), hint), false, :menu)
+      PokeAccess::Verbosity.with_hint(PokeAccess::I18n.t(:mg_slot_spinning), hint)
     end
 
     # Voices a reel's centre symbol (showing => [top, middle, bottom]) on the frame @spinning goes false; the reel
@@ -405,12 +443,16 @@ module PokeAccess
       (scene.instance_variable_get(:@sprites)["credit"].score rescue nil)
     end
 
-    # The info key's slot machine line: the credit, the coins in, and the prize table painted under the reels.
+    # The info key's slot machine line, from the scene's credit counter and @wager.
     def self.slot_info(scene)
+      slot_info_line(slot_credit(scene), scene.instance_variable_get(:@wager).to_i)
+    end
+
+    # The info key's slot machine line: the credit (nil, none shown), the coins in (w), and the prize table painted
+    # under the reels.
+    def self.slot_info_line(credit, w)
       parts = []
-      credit = slot_credit(scene)
       parts << PokeAccess::I18n.t(:mg_slot_credit, :n => credit.to_i) if credit
-      w = scene.instance_variable_get(:@wager).to_i
       parts << PokeAccess::I18n.t(:mg_slot_wager, :n => w) if w > 0
       parts << PokeAccess::I18n.t(:mg_slot_paytable)
       parts.join(". ")
@@ -424,17 +466,24 @@ module PokeAccess
       after = slot_credit(scene)
       won = (before && after) ? (after.to_i - before.to_i) : 0
       replay = scene.instance_variable_get(:@replay) ? true : false
-      parts, bonus = slot_board_lines(scene, wager)
+      lines, bonus = slot_board_lines(scene, wager)
+      PokeAccess.speak(slot_result_line(lines, bonus, won, replay, after), false, :menu)
+      publish(scene, slot_info(scene))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # A spin's result: the lines played as said, the coins won, the bonus sign lit (0 none), the free game or the
+    # loss, then the credit (after, nil for none shown).
+    def self.slot_result_line(lines, bonus, won, replay, after)
+      parts = lines.dup
       parts.push(PokeAccess::I18n.t(:mg_slot_won, :n => won)) if won > 0
       parts.push(PokeAccess::I18n.t(bonus == 2 ? :mg_slot_bonus_big : :mg_slot_bonus_reg)) if bonus > 0
       parts.push(PokeAccess::I18n.t(:mg_slot_replay_win)) if replay
       parts.push(PokeAccess::I18n.t(:mg_slot_lost)) if won <= 0 && !replay
       parts.push(PokeAccess::I18n.t(:mg_slot_credit, :n => after.to_i)) if after
-      PokeAccess.speak(parts.join(". "), false, :menu)
-      publish(scene, slot_info(scene))
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
+      parts.join(". ")
     end
 
     # What one line pays as pbPayout counts it, [coins, bonus]: bonus 2 for three sevens of one colour, 1 for sevens
@@ -456,13 +505,22 @@ module PokeAccess
       end
     end
 
-    # [the lines the coins played as said, the bonus sign the best one lights (0 none)]: the centre, whose symbols
-    # were said reel by reel, only when it pays, the others always, each paying line with its prize.
+    # slot_lines over the scene's three reels; none when a reel cannot be read.
     def self.slot_board_lines(scene, wager = nil)
       wager = (wager.nil? ? scene.instance_variable_get(:@wager) : wager).to_i
       sprites = scene.instance_variable_get(:@sprites)
       cols = [1, 2, 3].map { |i| (sprites["reel#{i}"].showing rescue nil) }
       return [[], 0] if cols.any? { |c| !c.is_a?(Array) }
+      slot_lines(cols, wager)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      [[], 0]
+    end
+
+    # [the lines the coins played as said, the bonus sign the best one lights (0 none)], over each reel's symbols by
+    # number, top to bottom: the centre, whose symbols were said reel by reel, only when it pays, the others always,
+    # each paying line with its prize.
+    def self.slot_lines(cols, wager)
       played = wager >= 3 ? 5 : (wager == 2 ? 3 : 1)
       bonus = 0
       out = []

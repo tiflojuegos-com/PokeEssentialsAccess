@@ -11,4 +11,8 @@ PokeAccess::Game.define("anil") do
   # Its pbSurf is its copy of Advanced Items - Field Moves', which asks nothing of who walks along: the stock
   # can_ride_vehicle_with_follower? check it replaces is gone.
   surf_company(:anyone)
+
+  # Its summary and its relearner paint a move's power by display_power, the modified figure; its display_damage is
+  # the plain one.
+  painted_move_power(:display_power)
 end

@@ -4,7 +4,7 @@ require "tmpdir"
 
 class EraCallsTest < PokeAccessTest
   CENSUS = File.join(File.dirname(__FILE__), "era_census.txt")
-  SOURCES = 38
+  SOURCES = 39
   KNOWN = {
     # Ladders: the gen-6 spelling is tried and the modern one follows (or the other way round).
     "pbIsImportantItem?" => "gen-6 bag predicate; GameData::Item#is_important? follows (menus.rb bag_hides_qty?)",
@@ -61,7 +61,9 @@ class EraCallsTest < PokeAccessTest
     "pbBugContestState" => "the contest status for the field key, rescued where the game has no contest (battle.rb field_event_text)",
     "pbBuyTriads" => "the Triple Triad card shop, wrapped by name where the minigame exists (minigame_text.rb)",
     "pbSellTriads" => "the same shop's selling half, wrapped by name (minigame_text.rb)",
-    "pbTriadList" => "the player's card list, an event's call, wrapped by name (minigame_text.rb)"
+    "pbTriadList" => "the player's card list, an event's call, wrapped by name (minigame_text.rb)",
+    # La Base de Sky 1.3's player, which no surveyed source has yet.
+    "pbTerrainTagAtCoords" => "the bridge flag of a tile, asked only where the player has bridge_route_for_move (probe.rb)"
   }.freeze
 
   test "the census was built from every surveyed source and saw a realistic number of names" do

@@ -3,6 +3,6 @@
 # would.
 PokeAccess::Game.define("perseida") do
   before("Seagallop_Scene", :pbStartScene, :optional => true) do |_scene, args|
-    PokeAccess.speak(PokeAccess::I18n.t(args.last.to_s == "empoleon" ? :perseida_gallop_empoleon : :dh_gallop_sea), false)
+    PokeAccess.speak(PokeAccess::I18n.t(args.last.to_s == "empoleon" ? :perseida_gallop_empoleon : :gallop_sea), false)
   end
 end

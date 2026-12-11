@@ -209,6 +209,22 @@ class PuzzleAutoTest < PokeAccessTest
     end
   end
 
+  test "a spot a mechanic declares on a lever lists that lever once, by the spot's name" do
+    on_map(:medium) do
+      reader_of(SWITCH, 30)
+      lever_at(5, 5, 20)
+      lever_at(6, 5, 21)
+      PokeAccess::World::Mechanics.define(:state, MAP) do
+        auto
+        spot :event => 20, :label => "Red lever"
+      end
+      PokeAccess::World::Events.sync(true)
+      listed = PokeAccess::Puzzles.category_targets.map { |tg| [tg.x, tg.name] }
+      assert_equal [[5, "Red lever"]], listed.select { |x, _name| x == 5 }
+      assert_equal 2, listed.length
+    end
+  end
+
   test "a mechanic that asks for it keeps all this, its names going before what would be listed by itself" do
     on_map(:medium) do
       reader_of(SWITCH, 30)

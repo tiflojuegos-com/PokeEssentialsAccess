@@ -217,6 +217,25 @@ module PokeAccess
       # by default) and :through whether their sight passes walls and events (by default, when they walk through).
       def watchers(maps = nil, opts = {}); PokeAccess::Routes::Sight.declare(maps, opts); end
 
+      # How the game's engine reads a watcher's sight from its name, the range in $1, where it is not its era's
+      # (Routes::Sight.name_marks).
+      def sight_names(re); PokeAccess::Routes::Sight.name_marks(re); end
+
+      # Declares the figure this game's pages paint a move's power by where it is not display_damage
+      # (SummaryGameData.painted_power).
+      def painted_move_power(name); PokeAccess::SummaryGameData.painted_power(name); end
+
+      # Declares the words some of this game's sheets are said by where nothing better names an event (see
+      # Locator.sheet_names), as { file name => words }.
+      def sheet_names(map); PokeAccess::Locator.sheet_names(map); end
+
+      # A name of the game's own that, as "Trainer(3)" does, only marks an event for its sight: the locator says it by what
+      # the event does (Locator.register_trainer_name).
+      def trainer_names(re); PokeAccess::Locator.register_trainer_name(re); end
+
+      # A call of the game's own that starts a battle, fought as kind, :trainer or :wild (Locator.register_battle_call).
+      def battle_call(re, kind); PokeAccess::Locator.register_battle_call(re, kind); end
+
       # Adds what the free camera says of the tiles of owner as it steps there and with the info key (see
       # Camera.tile_reader): the block gets x and y and answers a line, a list of them, or nil.
       def camera_tile(owner = nil, &blk); PokeAccess::Camera.tile_reader(owner, &blk); end
@@ -234,6 +253,10 @@ module PokeAccess
       # Declares that this game's player passability reads nothing an event can change but the map's tiles, tileset
       # and events, as checked against its scripts (see World::Probe.plain!).
       def plain_passability; PokeAccess::World::Probe.plain!; end
+
+      # Declares that this game's Conditional Branch reads a switch named "s:<script>" as stored, not by its script
+      # (see World::Flags.raw_branches!).
+      def raw_branch_switches; PokeAccess::World::Flags.raw_branches!; end
 
       # Declares that this game pushes its pushables after the plain passable? check, not the strict one (see
       # World::Probe.loose_pushes!).

@@ -64,7 +64,7 @@ module PokeAccess
         o.nil? ? live?(id) : o
       end
 
-      # Whether switch id is on as the game stands.
+      # Whether switch id is on as the game stands, as stored (a scripted one's page answer is Flags.switch's).
       def self.live?(id); $game_switches && $game_switches[id] ? true : false; end
 
       # Takes view v and tells the hooks.
@@ -128,9 +128,9 @@ module PokeAccess
         pages.reverse.find do |pg|
           c = pg.condition
           next true unless c
-          next false if (c.switch1_valid rescue false) && !(c.switch1_id == sw ? on : Flags.switch(c.switch1_id))
-          next false if (c.switch2_valid rescue false) && !(c.switch2_id == sw ? on : Flags.switch(c.switch2_id))
-          next false if (c.variable_valid rescue false) && Flags.variable(c.variable_id).to_i < c.variable_value.to_i
+          next false if (c.switch1_valid rescue false) && !(c.switch1_id == sw ? on : Flags.switch(c.switch1_id, ev))
+          next false if (c.switch2_valid rescue false) && !(c.switch2_id == sw ? on : Flags.switch(c.switch2_id, ev))
+          next false if (c.variable_valid rescue false) && Flags.variable(c.variable_id, ev).to_i < c.variable_value.to_i
           !(c.self_switch_valid rescue false) || Flags.self_switch([mid, ev.id, c.self_switch_ch])
         end
       end

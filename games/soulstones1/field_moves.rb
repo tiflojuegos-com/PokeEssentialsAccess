@@ -17,6 +17,8 @@ end
 
 PokeAccess::Game.define("soulstones1") do
   PokeAccess::Soulstones1FieldMoves::APPS.each { |move, app| field_move_item(move, app) }
+  # Its engine reads a watcher's "Trainer(n)" anywhere in the name (Game_Player#pbTriggeredTrainerEvents).
+  sight_names(PokeAccess::Routes::Sight::ANYWHERE_NAME_RE)
 
   # Its Kernel.pbSurf refuses while anyone walks along as a dependent event, the following Pokemon let past by its
   # switch only with IUSEFOLLOWINGPOKEMON on (off as it ships).

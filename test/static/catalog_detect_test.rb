@@ -58,6 +58,13 @@ class CatalogDetectTest < PokeAccessTest
     end
   end
 
+  test "Pokemon Nightmare goes to its own profile, by declared title and by folder" do
+    ["Pok\u00e9mon Nightmare", "Pokemon Nightmare"].each do |title|
+      assert_equal "nightmare", by_title(title), "for #{title.inspect}"
+    end
+    assert_equal "nightmare", by_folder("f:/fangames/pokemon nightmare/game.exe")
+  end
+
   test "the games on Essentials BES go to their own profiles, by declared title and by folder" do
     { "Pokemon Edas" => "edas", "Pokemon Perseida" => "perseida", "Pokemon GS Vitro" => "vitro" }.each do |title, key|
       assert_equal key, by_title(title), "for #{title.inspect}"

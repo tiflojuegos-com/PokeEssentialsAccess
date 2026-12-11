@@ -2,6 +2,7 @@
 # and all_classes.txt (hooked_classes_test) from the decompiled dumps, which are absent on CI. Run by hand after
 # adding or refreshing a dump: ruby test/static/build_fangame_census.rb ["path\to\decompiled Scripts"]
 require File.expand_path("reader_sites", File.dirname(__FILE__))
+require File.expand_path("pinned_sources", File.dirname(__FILE__))
 
 DEFAULT_DUMPS = File.expand_path("../../../../decompiled Scripts", File.dirname(__FILE__))
 OUT = File.join(File.dirname(__FILE__), "fangame_classes.txt")
@@ -20,8 +21,7 @@ if games.empty?
 end
 
 # Vanilla Essentials counts as a source: a name upstream defines is not one fangame's, even if only one backports it.
-VANILLA = File.expand_path("../../../../pokemon-essentials/Data/Scripts", File.dirname(__FILE__))
-vanilla = ENV["PA_VANILLA"] || VANILLA
+vanilla = PinnedSources.vanilla.to_s
 sources_of = {}
 games.each { |g| sources_of[g] = File.join(dumps, g) }
 if File.directory?(vanilla)

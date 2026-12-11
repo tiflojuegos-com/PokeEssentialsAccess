@@ -9,8 +9,23 @@ module PokeAccess
     # The common event every secret base door runs.
     SECRET_BASE_DOOR = 6
 
+    # The text a fingerprint scanner door's locked page opens with (door_bottom, lower_door and one unnamed).
+    SCANNER_TEXT = "The door is locked, with a fingerprint scanner."
+    # The common events the hieroglyph walls (genericruin) and the Pikataxi drivers call.
+    HIEROGLYPHS = 57
+    PIKATAXI = 32
+    # The Darkrai cultists' robe, whose trainer type the game names "Darkrai"; the event named "darkrai" wearing it is
+    # Darkrai itself, talking to the player in the Darkness.
+    CULTIST_SHEET = "trchar163"
+    # The ritual on map 42: two tiles call Darkrai_Event (DARKRAI_EVENT) and the other three walk toward those tiles.
+    DARKRAI_EVENT = 26
+    RITUAL_STARTS = { 34 => "tempdark", 38 => "3" }
+    RITUAL_APPROACHES = { 39 => ["EV039", [2, 0]], 40 => ["EV040", [3, 0]], 51 => ["EV051", [2, 2, 0]] }
+
     # The name to say for an event of these families, or nil to leave it to the core.
     def self.name(ev)
+      landmark = landmark(ev)
+      return PokeAccess::I18n.t(landmark) if landmark
       n = ev.name.to_s
       return current(n) if n =~ CURRENT
       return PokeAccess::I18n.t(:ins_hoopa_ring) if n == "Hoopa_Hole" && !PokeAccess::Locator.transfer_event?(ev)
@@ -23,6 +38,64 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The key naming what a sighted player tells apart under a mapper's label: a fingerprint scanner door, a wall of
+    # hieroglyphs, a bookshelf, Pikataxi and its driver, a Darkrai cultist that does not fight, and the Cult of
+    # Darkrai's opening landmarks; nil for any other event.
+    def self.landmark(ev)
+      list = PokeAccess.ivar(ev, :@list)
+      list = [] unless list.is_a?(Array)
+      first = list[0]
+      return :ins_scanner_door if PokeAccess.ivar(ev, :@trigger) == 0 && first && first.code == 101 &&
+                                  first.parameters[0].to_s.index(SCANNER_TEXT) == 0
+      return :ins_hieroglyphs if calls_common?(list, HIEROGLYPHS)
+      return :ins_pikataxi_driver if calls_common?(list, PIKATAXI)
+      sheet = ev.character_name.to_s
+      return :ins_pikataxi if sheet == "pikataxi"
+      return :ins_bookshelf if ev.name == "boringbook"
+      return :ins_cultist if sheet == CULTIST_SHEET && ev.name != "darkrai" && !PokeAccess::Locator.fights?(list)
+      cult_landmark(ev)
+    end
+
+    # True when the page's commands call common event id.
+    def self.calls_common?(list, id)
+      list.any? { |c| c && c.code == 117 && c.parameters[0] == id }
+    end
+
+    # The Cult of Darkrai's opening landmarks whose active pages use internal labels.
+    def self.cult_landmark(ev)
+      return unless ev.respond_to?(:map_id)
+      return :ins_cult_cloak if cult_cloak?(ev)
+      return unless PokeAccess::Config.scene_triggers && PokeAccess.ivar(ev, :@trigger) == 1
+      if ev.map_id == 70 && (11..14).include?(ev.id) &&
+         PokeAccess::Locator.live_text(ev).start_with?("Mew is holding a small note!")
+        return :ins_cult_note
+      end
+      :ins_cult_ritual if ev.map_id == 42 && ritual_entry?(ev)
+    end
+
+    # The same cloak remains on the table after its DNA is taken.
+    def self.cult_cloak?(ev)
+      ev.respond_to?(:map_id) && ev.map_id == 383 && ev.id == 13 && ev.name == "EV013" &&
+        PokeAccess.ivar(ev, :@trigger) == 0 && ev.character_name.to_s == "darkrai_clothes" &&
+        PokeAccess::Locator.live_text(ev).start_with?("A used Darkrai cloak lies on the table.")
+    end
+
+    # True for one of the ritual's five tiles on map 42, told by its name and by the common event it calls or the
+    # walk toward the others it makes the player take.
+    def self.ritual_entry?(ev)
+      list = PokeAccess.ivar(ev, :@list)
+      return false unless list.is_a?(Array)
+      start = RITUAL_STARTS[ev.id]
+      if start && ev.name == start
+        return calls_common?(list, DARKRAI_EVENT)
+      end
+      approach = RITUAL_APPROACHES[ev.id]
+      return false unless approach && ev.name == approach[0]
+      move = list.find { |c| c.code == 209 && c.parameters[0] == -1 }
+      route = move && move.parameters[1]
+      route && route.list.map { |c| c.code } == approach[1]
     end
 
     # What a Tesseract spot holds that is no item: a wild Pokemon by the species its sprite shows, or a boulder that
@@ -51,8 +124,9 @@ module PokeAccess
       codes == [117] && (list.find { |c| (c.code rescue 0) == 117 }.parameters[0] rescue nil) == SECRET_BASE_DOOR
     end
 
-    # The families that are things, not people: currents, rings and statues.
+    # The families that are things, not people: currents, rings, statues, the used cloak and Pikataxi.
     def self.object?(ev)
+      return true if cult_cloak?(ev) || ev.character_name.to_s == "pikataxi"
       n = ev.name.to_s
       !!(n =~ CURRENT) || n == "Hoopa_Hole" || (n.index("HeartSwap_S") == 0 && statue?(ev))
     rescue StandardError => e

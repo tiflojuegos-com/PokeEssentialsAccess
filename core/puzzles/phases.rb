@@ -208,31 +208,20 @@ module PokeAccess
       nil
     end
 
-    # The id of the event a mechanic's spot (of its own or of a phase's) is declared on that stands at x, y, or nil.
-    def self.spot_event_at(x, y)
-      PokeAccess::World::Mechanics.instances.each do |inst|
-        lists = [inst.spec[:spots]] + (inst.spec[:phases] || []).map { |s| s[:spots] }
-        lists.compact.flatten.each do |sp|
-          next if sp[:at] || !sp[:event]
-          ev = ($game_map.events[sp[:event]] rescue nil)
-          return ev.id if ev && ev.x == x && ev.y == y
-        end
-      end
-      nil
-    end
-
     # Named points as targets, while they are listed: a fixed tile or one a lambda answers as things stand (none: not
     # listed), or where an event stands.
     def self.spot_targets(spots)
       (spots || []).map do |sp|
         next nil if (sp[:assist] && !assist?) || (sp[:when] && !PokeAccess::World::Mechanics.truth(sp[:when]))
         xy = sp[:at]
+        ref = nil
         xy = xy.call if xy.respond_to?(:call)
         unless xy
           ev = ($game_map.events[sp[:event]] rescue nil)
           xy = ev && [ev.x, ev.y]
+          ref = ev.id if ev && !sp[:at]
         end
-        xy ? PokeAccess::Locator::SurfaceTarget.new(xy[0], xy[1], label_of(sp[:label]), sp[:onto] ? :puzzle_cell : :puzzle_spot) : nil
+        xy ? PokeAccess::Locator::SurfaceTarget.new(xy[0], xy[1], label_of(sp[:label]), sp[:onto] ? :puzzle_cell : :puzzle_spot, ref) : nil
       end.compact
     end
 

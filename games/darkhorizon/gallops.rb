@@ -3,7 +3,7 @@
 # on the bike map; pbStartScene's second argument), and the submarine under the sea (Submarine Gallop, map events).
 # Each is said briefly, queued, as it starts: pbStartScene runs the whole crossing before it returns.
 PokeAccess::Game.define("darkhorizon") do
-  read_on_open("Seagallop_Scene", :pbStartScene, :timing => :before) { |_scene| PokeAccess::I18n.t(:dh_gallop_sea) }
+  read_on_open("Seagallop_Scene", :pbStartScene, :timing => :before) { |_scene| PokeAccess::I18n.t(:gallop_sea) }
   read_on_open("SubmarineGallop_Scene", :pbStartScene, :timing => :before) { |_scene| PokeAccess::I18n.t(:dh_gallop_sub) }
 
   before("Bikegallop_Scene", :pbStartScene) do |_scene, args|

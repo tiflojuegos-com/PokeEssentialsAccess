@@ -207,7 +207,7 @@ class VitroMapTest < ProfileProcessTest
       end
       probe(:people_stay) do
         on_map(8) do
-          ev = event(1, "Nina", "Nina")
+          ev = event(1, "Nina", "Nina", [TestCmd.new(101, ["Hola."])])
           [loc.target_name(ev), loc.event_category(ev), loc.target_name(event(2, "aspas man", "Senor"))]
         end
       end

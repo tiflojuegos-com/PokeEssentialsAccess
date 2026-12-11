@@ -260,9 +260,9 @@ module PokeAccess
     def self.shown_with?(c, ev, letter)
       return true unless c
       f = PokeAccess::World::Flags
-      return false if (c.switch1_valid rescue false) && !f.switch(c.switch1_id)
-      return false if (c.switch2_valid rescue false) && !f.switch(c.switch2_id)
-      return false if (c.variable_valid rescue false) && f.variable(c.variable_id).to_i < c.variable_value.to_i
+      return false if (c.switch1_valid rescue false) && !f.switch(c.switch1_id, ev)
+      return false if (c.switch2_valid rescue false) && !f.switch(c.switch2_id, ev)
+      return false if (c.variable_valid rescue false) && f.variable(c.variable_id, ev).to_i < c.variable_value.to_i
       return true unless (c.self_switch_valid rescue false)
       ch = c.self_switch_ch.to_s
       ch == letter || f.self_switch([($game_map.map_id rescue 0), (ev.id rescue 0), ch])
@@ -480,12 +480,12 @@ module PokeAccess
     end
 
     # A conditional branch against live state: true, false, or nil when it cannot be answered here. RMXP stores
-    # "is ON" as 0 for switches and self switches.
+    # "is ON" as 0 for switches and self switches; a switch is compared as the engine's branch reads it for ev.
     def self.condition(pars, st, ev)
       face = st[:face]
       case pars[0]
-      when 0 then (PokeAccess::World::Flags.switch(pars[1]) == (pars[2].to_i == 0))
-      when 1 then variable_condition(pars, st[:vars])
+      when 0 then (PokeAccess::World::Flags.branch_switch(pars[1], ev) == (pars[2].to_i == 0))
+      when 1 then variable_condition(pars, st[:vars], ev)
       when 2
         key = [($game_map.map_id rescue 0), (ev.id rescue 0), pars[1].to_s]
         (PokeAccess::World::Flags.self_switch(key) == (pars[2].to_i == 0))
@@ -527,15 +527,23 @@ module PokeAccess
       at ? [at[0] + st[:x], at[1] + st[:y]] : nil
     end
 
-    # A game variable as the walk sees it: an answer given during the walk, else the live value.
+    # A game variable as the walk sees it: an answer given during the walk, else the value stored, as Control
+    # Variables, a transfer and a script read it.
     def self.variable(id, vars)
       (vars && vars.key?(id)) ? vars[id] : PokeAccess::World::Flags.variable(id)
     end
 
-    # Variable comparison: pars[2] says whether pars[3] is a constant (0) or another variable.
-    def self.variable_condition(pars, vars = nil)
-      v = variable(pars[1], vars)
-      n = pars[2].to_i == 0 ? pars[3] : variable(pars[3], vars)
+    # A variable as a Conditional Branch of event ev reads it: a scripted one by its script (Flags.branch_variable),
+    # whatever the walk set it to, as the engine's branch runs it; else as variable reads it.
+    def self.branch_variable(id, vars, ev)
+      return variable(id, vars) unless ev && PokeAccess::World::Flags.script(:variable, id)
+      PokeAccess::World::Flags.branch_variable(id, ev)
+    end
+
+    # Variable comparison for event ev: pars[2] says whether pars[3] is a constant (0) or another variable.
+    def self.variable_condition(pars, vars = nil, ev = nil)
+      v = branch_variable(pars[1], vars, ev)
+      n = pars[2].to_i == 0 ? pars[3] : branch_variable(pars[3], vars, ev)
       return nil unless v.is_a?(Integer) && n.is_a?(Integer)
       case pars[4].to_i
       when 0 then v == n

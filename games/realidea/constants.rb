@@ -23,4 +23,6 @@ PokeAccess::Game.define("realidea") do
 
   # Key hints for the default letters, but not Q and W, which also fire the game's own pause-menu teleport.
   key_hints "Z" => :a, "X" => :b, "C" => :c, "A" => :x, "S" => :y, "D" => :z, "M" => :rea_m
+  # Its bosses are wild Pokemon fought with pbBossFight, the species first.
+  battle_call(/\bpbBossFight\b/, :wild)
 end

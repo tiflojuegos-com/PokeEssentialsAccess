@@ -51,8 +51,8 @@ module PokeAccess
 
       # The sound an event pings with, or nil when it does not ping: a tag override first, then the puzzle piece it is
       # (World::Mechanics), a rock to push, and the locator's kinds; a scene trigger or a healing spot from the middle of
-      # its row only; a lever, a person or an object needs a graphic (a healing spot, none) and to be interactable, and a
-      # lever pings as a control.
+      # its row only; a lever, a person or an object needs a graphic a sighted player sees (Locator.visible?; a healing
+      # spot, none) and to be interactable, and a lever pings as a control.
       def self.family_of(ev)
         return nil if (PokeAccess::Locator.hidden?(ev) rescue false)
         ov = (PokeAccess::Locator.tag_override(ev) rescue nil)
@@ -73,7 +73,7 @@ module PokeAccess
         return (PokeAccess::SceneTriggers.lead?(ev) ? :scene : nil) if (PokeAccess::SceneTriggers.event?(ev) rescue false)
         heal = (PokeAccess::HealingFloors.event?(ev) rescue false)
         return nil if heal && !PokeAccess::HealingFloors.lead?(ev)
-        return nil unless heal || (PokeAccess::Locator.has_graphic?(ev) || PokeAccess::Locator.pc_terminal?(ev) rescue false)
+        return nil unless heal || (PokeAccess::Locator.visible?(ev) || PokeAccess::Locator.pc_terminal?(ev) rescue false)
         return nil unless (PokeAccess::Locator.interactable?(ev) rescue true)
         return nil unless reachable_by_keys?(ev)
         return :control if (PokeAccess::Locator.lever?(ev) rescue false)

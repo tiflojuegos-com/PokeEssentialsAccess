@@ -178,6 +178,7 @@ module PokeAccess
       o.push("trainer_line: #{dv { c.trainer_parts.inspect }}")
       o.push("rebinds=#{dv { c.rebinds.inspect }}")
       o.push("f1=#{dv { PokeAccess::NativeKeys.native_input? ? PokeAccess::NativeKeys.table.inspect : 'entrada en Ruby, F1 no aplica' }}")
+      o.push("teclas_del_juego=#{dv { PokeAccess::NativeKeys.game_table.inspect }}")
     end
 
     # Which pbMessageDisplay forms the game defines: gen-6 Kernel singleton, modern bare function, both or neither.

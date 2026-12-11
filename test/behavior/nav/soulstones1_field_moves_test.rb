@@ -70,10 +70,13 @@ class Soulstones1FieldMovesTest < PokeAccessTest
     restore(saved) if saved
   end
 
-  # Evaluates the profile file and answers what it registered, everything it registered taken out again.
+  # Evaluates the profile file and answers what it registered, everything it registered taken out again, the sight
+  # marks it declares for watchers' names (Routes::Sight.name_marks) included.
   def loaded
     before = registries
+    marks = PokeAccess::Routes::Sight.instance_variable_get(:@name_marks)
     eval(Harness.source(PROFILE), TOPLEVEL_BINDING, PROFILE)
+    PokeAccess::Routes::Sight.instance_variable_set(:@name_marks, marks)
     now = registries
     meta = FM.singleton_class
     added = { :items => now[:items].map { |move, list| [move, list - (before[:items][move] || [])] },
