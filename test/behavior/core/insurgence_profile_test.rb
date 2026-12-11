@@ -7,6 +7,12 @@ class InsurgenceProfileTest < PokeAccessTest
   # The Insurgence-shaped classes, declared before the profile loads so its hooks find them.
   WORLD = <<-'RUBY'
     class Game_System; attr_accessor :hm7; end
+    class CultLandmarkEvent
+      attr_reader :map_id, :id, :name, :trigger, :character_name
+      def initialize(map_id, id, name, trigger, character_name, list)
+        @map_id, @id, @name, @trigger, @character_name, @list = map_id, id, name, trigger, character_name, list
+      end
+    end
     module FontInstaller; def self.install; :installed; end; end
     class PokemonSummaryScene; def drawPageSix(pk = nil); (@pokemon = pk) if pk; end; end
     class InsBox; attr_accessor :text; def initialize(t = ""); @text = t; end; end
@@ -107,6 +113,49 @@ class InsurgenceProfileTest < PokeAccessTest
     end
 
     def insurgence_play
+      probe(:cult_landmarks) do
+        original_guidance = PokeAccess::Config.scene_triggers
+        begin
+          PokeAccess::Config.set(:scene_triggers, true)
+          command = Struct.new(:code, :parameters)
+          cloak_text = command.new(101, ["A used Darkrai cloak lies on the table."])
+          dna_text = command.new(101, ["Obtained DNA of Darkrai Cultist."])
+          scanner_text = command.new(101, ["The door is locked, with a fingerprint scanner."])
+          note_text = command.new(101, ["Mew is holding a small note!"])
+          guard_text = command.new(101, ["Persephone's down there, checking on the prisoner."])
+          cloak = CultLandmarkEvent.new(383, 13, "EV013", 0, "darkrai_clothes", [cloak_text, dna_text])
+          cloak_used = CultLandmarkEvent.new(383, 13, "EV013", 0, "darkrai_clothes", [cloak_text])
+          other_cloak = CultLandmarkEvent.new(71, 13, "EV013", 0, "darkrai_clothes", [cloak_text])
+          other_sprite = CultLandmarkEvent.new(383, 13, "EV013", 0, "trchar163", [cloak_text])
+          scanner = CultLandmarkEvent.new(70, 9, "door_bottom", 0, "", [scanner_text])
+          scanner_open = CultLandmarkEvent.new(70, 9, "door_bottom", 0, "", [])
+          guard = CultLandmarkEvent.new(70, 9, "door_bottom", 0, "trchar163", [guard_text])
+          notes = (11..14).map { |id| CultLandmarkEvent.new(70, id, "EV0#{id}", 1, "", [note_text]) }
+          empty_note = CultLandmarkEvent.new(70, 12, "EV012", 0, "", [])
+          same_text_elsewhere = CultLandmarkEvent.new(42, 12, "EV012", 1, "", [note_text])
+          ritual_starts = [[34, "tempdark"], [38, "3"]].map do |id, name|
+            CultLandmarkEvent.new(42, id, name, 1, "", [command.new(117, [26])])
+          end
+          route = Struct.new(:list)
+          moves = lambda { |codes| route.new(codes.map { |opcode| command.new(opcode, []) }) }
+          ritual_approaches = [[39, "EV039", [2, 0]], [40, "EV040", [3, 0]], [51, "EV051", [2, 2, 0]]].map do |id, name, codes|
+            CultLandmarkEvent.new(42, id, name, 1, "", [command.new(108, ["comment"]), command.new(209, [-1, moves.call(codes)])])
+          end
+          wrong_common_event = CultLandmarkEvent.new(42, 38, "3", 1, "", [command.new(117, [27])])
+          wrong_neighbor = CultLandmarkEvent.new(42, 51, "EV051", 1, "", [command.new(209, [2, moves.call([2, 2, 0])])])
+          wrong_route = CultLandmarkEvent.new(42, 40, "EV040", 1, "", [command.new(209, [-1, moves.call([2, 0])])])
+          name = lambda { |event| PokeAccess::Locator.ruled_name(event) }
+          names = [cloak, cloak_used, other_cloak, other_sprite, scanner, scanner_open, guard].map(&name)
+          categories = [cloak, cloak_used, other_cloak, other_sprite, scanner, guard].map { |event| PokeAccess::Locator.ruled_category(event) }
+          scenes = (notes + [empty_note, same_text_elsewhere] + ritual_starts + ritual_approaches + [wrong_common_event, wrong_neighbor, wrong_route]).map(&name)
+          PokeAccess::Config.set(:scene_triggers, false)
+          disabled = [notes.first, ritual_starts.first, ritual_approaches.last, cloak, scanner].map(&name)
+          [names, categories, scenes, disabled]
+        ensure
+          PokeAccess::Config.set(:scene_triggers, original_guidance)
+        end
+      end
+
       probe(:load_errors) { ERRS }
       probe(:missing_hooks) { PokeAccess::Hooks.missing - CORE_MISSING }
       probe(:overrides) { PokeAccess::Hooks.overrides.select { |o| o.include?("Summary.speak_page") } }
@@ -201,6 +250,18 @@ class InsurgenceProfileTest < PokeAccessTest
       end
     end
   RUBY
+
+  test "names the opening landmarks using their live pages and respects optional scene guidance" do
+    names, categories, scenes, disabled = played(:cult_landmarks)
+    cloak = t(:ins_cult_cloak)
+    scanner = t(:ins_cult_scanner)
+    note = t(:ins_cult_note)
+    ritual = t(:ins_cult_ritual)
+    assert_equal [cloak, cloak, nil, nil, scanner, nil, nil], names
+    assert_equal [:objects, :objects, nil, nil, nil, nil], categories
+    assert_equal [note, note, note, note, nil, nil, ritual, ritual, ritual, ritual, ritual, nil, nil, nil], scenes
+    assert_equal [nil, nil, nil, cloak, scanner], disabled
+  end
 
   test "loads whole" do
     assert_equal [], played(:load_errors)
