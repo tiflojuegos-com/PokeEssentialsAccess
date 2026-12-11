@@ -4152,6 +4152,7 @@ ins_relic_items=makes items appear around the cave
 ins_relic_cave=opens the entrance of a cave nearby
 ins_relic_climb=turns it into a wall to climb, until the area is left
 ins_relic_ring=makes a Hoopa ring appear that leads to the Nightmare Badlands
+ura_opening_menu=Opening the game menu.
 ura_nuzlocke=Nuzlocke
 ura_randomizer=Randomizer
 ura_opt_unavailable=unavailable

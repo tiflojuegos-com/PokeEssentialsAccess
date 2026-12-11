@@ -87,6 +87,9 @@ PokeAccess::Game.define("uranium") do
   after("GenCustomStyle", :intro, :hook_container => true) do |_s, _r, _a|
     PokeAccess.speak(PokeAccess::TitleScreen.prompt(:title_screen, :key_space), true)
   end
+  before("Scene_Intro", :closeTitle, :optional => true) do |_scene, _args|
+    PokeAccess.speak(PokeAccess::I18n.t(:ura_opening_menu), true, :menu)
+  end
   around("PokemonLoadPanel", :refresh) { |panel, nxt, _a| PokeAccess::UraniumLoad.capture(panel) { nxt.call } }
   read_on_open("PokemonLoadScene", :pbStartScene2, :hook_container => true) { |scene| PokeAccess::UraniumLoad.summary(scene) }
   before("PokemonLoadScene", :pbDrawSaveCommands) { |scene, _a| PokeAccess::Cursor.reset(scene, :ura_slot) }

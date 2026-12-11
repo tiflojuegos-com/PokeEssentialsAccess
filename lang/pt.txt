@@ -4166,6 +4166,7 @@ ins_relic_items=faz aparecer itens pela caverna
 ins_relic_cave=abre a entrada de uma caverna próxima
 ins_relic_climb=a transforma em uma parede escalável, até sair da área
 ins_relic_ring=faz aparecer um anel do Hoopa que leva às Nightmare Badlands
+ura_opening_menu=Abrindo o menu do jogo.
 ura_nuzlocke=Nuzlocke
 ura_randomizer=Randomizer
 ura_opt_unavailable=indisponível

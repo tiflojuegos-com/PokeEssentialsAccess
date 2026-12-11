@@ -4149,6 +4149,7 @@ ins_relic_items=lässt in der Höhle Gegenstände erscheinen
 ins_relic_cave=öffnet den Eingang einer nahen Höhle
 ins_relic_climb=macht sie zu einer Kletterwand, bis man das Gebiet verlässt
 ins_relic_ring=lässt einen Hoopa-Ring erscheinen, der zu den Nightmare Badlands führt
+ura_opening_menu=Das Spielmenü wird geöffnet.
 ura_nuzlocke=Nuzlocke
 ura_randomizer=Randomizer
 ura_opt_unavailable=nicht verfügbar

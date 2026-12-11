@@ -29,6 +29,13 @@ class UraniumProfileTest < PokeAccessTest
       def busy?; @curchar < @textchars.length; end
     end
     class GenCustomStyle; def initialize; end; def intro; :shown; end; end
+    class Scene_Intro
+      attr_reader :heard_before_close
+      def closeTitle
+        @heard_before_close = SpeakCapture.log.dup
+        :closed
+      end
+    end
 
     UraTrainer = Struct.new(:name, :party)
     class UraSave
@@ -406,7 +413,7 @@ class UraniumProfileTest < PokeAccessTest
   RUBY
 
   # The classes built above that the mod hooks.
-  SCREENS = %w[GenCustomStyle PokemonLoadPanel PokemonLoadScene Window_PokemonNuzOption PokemonRulesetScene
+  SCREENS = %w[GenCustomStyle Scene_Intro PokemonLoadPanel PokemonLoadScene Window_PokemonNuzOption PokemonRulesetScene
                GenderSelectorScene Window_TextEntry IconMenu PokemonMenu_Scene Window_DrawableCommandBag
                PokemonBag_Scene Window_DrawableCommandDex PokedexFormScene].freeze
 
@@ -500,6 +507,16 @@ class UraniumProfileTest < PokeAccessTest
     built, shown, said = outcome(:title)
     assert_equal [[], :shown, [[prompt, true]]],
                  [built.select { |_text, cut| cut }, shown, said.select { |_text, cut| cut }]
+  end
+
+  scenario :title_menu_opening, <<-'RUBY'
+    title = Scene_Intro.new
+    result = title.closeTitle
+    [result, title.heard_before_close, SpeakCapture.log]
+  RUBY
+  test "says the menu opening status once before the title closes and preserves the original return" do
+    notice = [[t(:ura_opening_menu), true]]
+    assert_equal [:closed, notice, notice], outcome(:title_menu_opening)
   end
 
   scenario :continue_panel, <<-'RUBY'
