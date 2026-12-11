@@ -15,6 +15,7 @@
     splashes
     cards
     centers
+    counters
     puzzles/avalon_castle
     puzzles/ranger_base
     puzzles/tunia_hack

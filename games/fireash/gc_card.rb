@@ -19,6 +19,9 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("fireash") do
+  # The Grandeur Club's duet challenge fights two trainers with duetBattle (392_Grandeur Club.rb), from an autorun
+  # page the duet leaders' sight turns on.
+  battle_call(/\bduetBattle\b/, :trainer)
   # page drawing method => [page, [[name as painted, game variable, top tier or tier thresholds]]]; the tops were
   # measured on the icon strips (the script does not clamp them).
   gc_pages = {

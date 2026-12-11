@@ -57,9 +57,16 @@ module Battle
     def pbToggleBattleInfo; nil; end
   end
 end
-# The plugin's panels, cut before its overrides: the suite has evaluated the file once already, and those would stack.
+# The plugin's panels, cut before its overrides: the suite has evaluated the file once already, and those would stack;
+# its constants, defined again, are left unwarned.
 eui_path = File.join(Harness::ROOT, "plugins", "enhanced_ui_v1.rb")
-eval(Harness.source(eui_path)[/\A.*?(?=^PokeAccess::Hooks\.override)/m], TOPLEVEL_BINDING, eui_path)
+verbose = $VERBOSE
+begin
+  $VERBOSE = nil
+  eval(Harness.source(eui_path)[/\A.*?(?=^PokeAccess::Hooks\.override)/m], TOPLEVEL_BINDING, eui_path)
+ensure
+  $VERBOSE = verbose
+end
 ss2_path = File.join(Harness::ROOT, "games", "soulstones2", "enhanced_ui.rb")
 eval(Harness.source(ss2_path), TOPLEVEL_BINDING, ss2_path)
 

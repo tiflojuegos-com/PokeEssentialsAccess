@@ -54,14 +54,15 @@ module PokeAccess
     end
 
     # True if an event belongs in the given target category: the player's override (Ctrl+K) wins over detection, and
-    # an exit, a locked door's included (locked_door?), never counts as a person or an object, sprite or not.
+    # an exit, a locked door's included (locked_door?), never counts as a person or an object, sprite or not. A sheet
+    # counts where a sighted player sees it (visible?), not one left transparent or drawn at no opacity.
     def self.in_category?(ev, cat)
       ov = tag_override(ev)
       if ov
         return true if cat == :all
         return cat == ov
       end
-      named = !ev.character_name.to_s.empty? || pc_terminal?(ev) || PokeAccess::HealingFloors.event?(ev)
+      named = (!ev.character_name.to_s.empty? && visible?(ev)) || pc_terminal?(ev) || PokeAccess::HealingFloors.event?(ev)
       case cat
       when :exits  then transfer_event?(ev) || locked_door?(ev)
       when :signs  then sign_event?(ev)

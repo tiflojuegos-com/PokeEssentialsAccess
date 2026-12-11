@@ -26,9 +26,9 @@ class RelictTowerGdTest < PokeAccessTest
     attr_accessor :tower_rules
   end
 
-  test "without the tower's rules, the core reads a floor copy by its raw name, among the people" do
+  test "without the tower's rules, the core reads a floor copy by its editor name in words, among the people" do
     potion = floor_event(12, "item_copy12_POTION", "item_potion")
-    assert_equal ["item_copy12_POTION", :people], [loc.target_name(potion), loc.event_category(potion)]
+    assert_equal ["item copy Potion", :people], [loc.target_name(potion), loc.event_category(potion)]
   end
 
   test "names a floor item by the item it gives while item names are on" do

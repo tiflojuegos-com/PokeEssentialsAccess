@@ -116,12 +116,17 @@ module PokeAccess
       end
 
       # What a route to (tx,ty) ends on: the press into the sight of a watcher there that takes the player on (its line,
-      # its tile as the entry), the tiles a doorway is entered from with the press through it from each (door_goal), or
-      # a healing spot's, the spot itself with onto, else the tiles it is acted on from.
+      # its tile as the entry), and beside one seen who talks and only shoves them back (Effects.talking_watcher?), as
+      # the action key starts its page from any side; the tiles a doorway is entered from with the press through it from
+      # each (door_goal), or a healing spot's, the spot itself with onto, else the tiles it is acted on from.
       def self.goal_for(tx, ty, onto)
         return Goal.onto(tx, ty) if onto
         line = Effects.sight_line(tx, ty)
-        return Goal.new(line + [[tx, ty]], tx, ty) if line
+        if line
+          line.push([tx, ty])
+          line.concat(PokeAccess::Pathfinder.reach_tiles(tx, ty)) if Effects.talking_watcher?(tx, ty)
+          return Goal.new(line.uniq, tx, ty)
+        end
         door = door_goal(tx, ty)
         return door if door
         sides = PokeAccess::HealingFloors.entries(tx, ty) || answering_sides(tx, ty)

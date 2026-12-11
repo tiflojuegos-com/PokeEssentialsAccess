@@ -77,6 +77,20 @@ module PokeAccess
       name
     end
 
+    # The direction held as the game's Input.dir4 answers it, 0 for none, leaving the game's memory of it as it was:
+    # Essentials 22 keeps its last answer (@@previous_dir4) to zigzag a held diagonal, which a read of the mod's would
+    # overwrite.
+    def self.dir4
+      kept = Input.class_variable_defined?(:@@previous_dir4)
+      was = Input.send(:class_variable_get, :@@previous_dir4) if kept
+      Input.dir4
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      0
+    ensure
+      Input.send(:class_variable_set, :@@previous_dir4, was) if kept
+    end
+
     # True while a registered plugin moves the player along (see carrier).
     def self.carrier?
       @carriers.any? { |_n, probe| (probe.call rescue false) ? true : false }
@@ -93,11 +107,12 @@ module PokeAccess
       flag(p, :moving?) ? :moving : :still
     end
 
-    # True while an ice slide carries the player: the engine's flag (sliding up to v20, ice_sliding in v21), or the
-    # frame they step onto ice before it is set, where the step on from it is open, as every engine checks to slide.
+    # True while an ice slide or a water current carries the player: the engine's flag (sliding up to v20, ice_sliding
+    # in v21), or the frame they step onto ice before it is set, where the step on from it is open, as every engine
+    # checks to slide; a current as riding_current? tells.
     def self.sliding?
       g = $PokemonGlobal
-      return true if flag(g, :sliding) || flag(g, :ice_sliding)
+      return true if flag(g, :sliding) || flag(g, :ice_sliding) || riding_current?
       p = $game_player
       return false unless flag(p, :moving?) && PokeAccess::World::Terrain.ice?(p.x, p.y)
       PokeAccess::World::Probe.step?(p.x, p.y, p.direction)
@@ -106,8 +121,21 @@ module PokeAccess
       false
     end
 
-    # True while the engine carries the player on by itself: an ice slide (sliding?), v21's forced movement (a
-    # waterfall's descent or climb, a plugin's whirlpool) or a plugin's carrier (a spin, a rock climb).
+    # True while a water current carries the player (Essentials 22's riding_water_current), or the frame they step onto
+    # one before it is set, where the step its way is open, as pbRideWaterCurrent checks to carry them.
+    def self.riding_current?
+      return true if flag($PokemonGlobal, :riding_water_current)
+      p = $game_player
+      return false unless flag(p, :moving?)
+      d = PokeAccess::World::Terrain.current(p.x, p.y)
+      d ? PokeAccess::World::Probe.step?(p.x, p.y, d) : false
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
+    end
+
+    # True while the engine carries the player on by itself: an ice slide or a current (sliding?), v21's forced
+    # movement (a waterfall's descent or climb, a plugin's whirlpool) or a plugin's carrier (a spin, a rock climb).
     def self.carried?
       sliding? || flag($PokemonGlobal, :forced_movement?) || carrier?
     end

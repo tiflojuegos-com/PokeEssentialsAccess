@@ -106,6 +106,7 @@
   field/hud_text
   field/field_states
   field/minigames
+  field/minigames_ui
   puzzles/puzzles
   puzzles/phases
   field/location_banner
@@ -190,6 +191,7 @@
   menus/save_panel
   field/berry
   nav/locator_naming
+  nav/sight_roles
   nav/locator_surfaces
   party/summary
   party/gen6/summary_g6

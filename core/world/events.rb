@@ -29,7 +29,7 @@ module PokeAccess
       # One event as last seen: the engine's object and id, its place in the engine's order, its generation, the
       # fields compared to tell it changed, the tiles it covers, and its facets ([value, flags read]) by name.
       Record = Struct.new(:ev, :id, :order, :gen, :x, :y, :w, :h, :page, :trigger, :char, :tile, :through, :name,
-                          :tiles, :facets, :seen)
+                          :tiles, :facets, :seen, :shown)
 
       # The packing of a tile into one index key, the routes' own (Routes.pkey).
       STRIDE = 100000
@@ -185,7 +185,7 @@ module PokeAccess
       # own.
       def self.stand_in_record(r, ev, page)
         Record.new(ev, r.id, r.order, r.gen, r.x, r.y, r.w, r.h, page, page && page.trigger, ev.character_name,
-                   (ev.tile_id rescue nil), (ev.through rescue false) ? true : false, r.name, r.tiles, {}, r.seen)
+                   (ev.tile_id rescue nil), (ev.through rescue false) ? true : false, r.name, r.tiles, {}, r.seen, r.shown)
       end
 
       # The record of an engine event, or nil for one not among them; on another floor (Floors), a stand-in's for its
@@ -197,6 +197,14 @@ module PokeAccess
         return s if s && s.ev.equal?(ev)
         r = @records[id]
         r && r.ev.equal?(ev) ? r : nil
+      end
+
+      # True where a sighted player sees record r's event on its page: a tile drawn, or a sheet whose frame shows
+      # (Locator.sprite_seen?).
+      def self.visible?(r)
+        return false if r.page.nil?
+        return true if r.tile.to_i > 0
+        !r.char.to_s.empty? && PokeAccess::Locator.sprite_seen?(r.ev)
       end
 
       # The tiles event ev covers: its record's, else read now.
@@ -309,7 +317,8 @@ module PokeAccess
         name = (ev.name rescue nil)
         kept = page.equal?(r.page) && trig == r.trigger && ev.character_name == r.char &&
                (ev.tile_id rescue nil) == r.tile && ((ev.through rescue false) ? true : false) == r.through &&
-               name == r.name && PokeAccess.ivar(ev, :@width) == r.w && PokeAccess.ivar(ev, :@height) == r.h
+               name == r.name && PokeAccess.ivar(ev, :@width) == r.w && PokeAccess.ivar(ev, :@height) == r.h &&
+               PokeAccess::Locator.shown?(ev) == r.shown
         return if kept && ev.x == r.x && ev.y == r.y
         old = r.tiles
         turned = !page.equal?(r.page)
@@ -334,6 +343,7 @@ module PokeAccess
         r.tile = (ev.tile_id rescue nil)
         r.through = (ev.through rescue false) ? true : false
         r.name = (ev.name rescue nil)
+        r.shown = PokeAccess::Locator.shown?(ev)
         r.w = PokeAccess.ivar(ev, :@width)
         r.h = PokeAccess.ivar(ev, :@height)
         r.tiles = area(r.x, r.y, r.w, r.h, r.name)

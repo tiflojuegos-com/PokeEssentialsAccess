@@ -21,6 +21,7 @@ module PokeAccess
       # straight on), or nil when it goes nowhere: the first rule that owns the tile decides, else the tile itself.
       def self.arrive(x, y, d)
         r = waterfall_descent(x, y, d)
+        r = current_ride(x, y, d) if r.nil?
         return (r ? r : nil) unless r.nil?
         @arrival_rules.each do |rule|
           next unless owns?(rule.owner, x, y)
@@ -60,6 +61,50 @@ module PokeAccess
       # True if (x,y) is a waterfall or its crest.
       def self.falling_water?(x, y)
         PokeAccess::World::Terrain.falling?(x, y)
+      end
+
+      # Where a water current carries a step that arrives on (x,y) facing d (Essentials 22's pbRideWaterCurrent): on
+      # along each tile's own way while the step that way is open, to the first tile off the current or the one whose way
+      # is shut, so no step goes against it; a touch event ridden over decides it (slid_over). nil off a current, false
+      # for a ride the game would never end.
+      def self.current_ride(x, y, d)
+        terrain = PokeAccess::World::Terrain
+        k = terrain.current(x, y)
+        return nil unless k
+        face = d
+        guard = 0
+        while k
+          dd = PokeAccess::DIR_DELTA[k]
+          break unless PokeAccess::World::Probe.step?(x, y, k) && !obstacle_at?(x + dd[0], y + dd[1])
+          e = Effects.touch_at(x, y, face, true)
+          return slid_over(x, y, e) if e && e[0] != :ramp && !IN_PLACE.include?(e[0])
+          guard += 1
+          return false if guard > ARRIVAL_CAP
+          x += dd[0]; y += dd[1]
+          face = k
+          k = terrain.current(x, y)
+        end
+        [x, y]
+      end
+
+      # True where La Base de Sky 1.3's eventless bridges decide the bridge height step by step (Probe.bridge_route) and
+      # this map has a bridge: its searches move between the heights (Pathfinder.with_level_kept).
+      def self.auto_bridges?
+        $game_player.respond_to?(:bridge_route_for_move) && map_scan[2] ? true : false
+      end
+
+      # How an eventless bridge (auto_bridges?) takes a step from (cx,cy) onto (nx,ny) toward d at level lvl, as
+      # Game_Player#move_generic plays it: nil where it has no say (no such bridges, no bridge tile at either end), false
+      # where it bars the step, else [the level the step is asked at, the level it ends on: on the bridge only when it
+      # was taken over it onto a bridge tile].
+      def self.auto_bridge(cx, cy, nx, ny, d, lvl)
+        t = PokeAccess::World::Terrain
+        return nil unless auto_bridges? && (t.bridge_at?(cx, cy) || t.bridge_at?(nx, ny))
+        r = PokeAccess::World::Probe.bridge_route(cx, cy, d)
+        return nil if r.nil? || r[0].nil?
+        return false if r[0] == :blocked
+        over = r[0] == :bridge
+        [ramp_level(over ? 2 : 0, lvl), ramp_level(over && r[1] ? 2 : 0, lvl)]
       end
 
       # A ledge hop from (cx,cy) toward d as the engine plays it: [x, y] two tiles on, false when the jump cannot land

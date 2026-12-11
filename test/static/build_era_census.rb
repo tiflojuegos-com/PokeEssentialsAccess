@@ -2,11 +2,11 @@
 # calls, and which sources define it, from the decompiled dumps (absent on CI). Names in strings, the mod's own and
 # wrapper aliases are dropped. Run: ruby test/static/build_era_census.rb ["path\to\decompiled Scripts"]
 require "find"
+require File.expand_path("pinned_sources", File.dirname(__FILE__))
 
 DEFAULT_DUMPS = File.expand_path("../../../../decompiled Scripts", File.dirname(__FILE__))
 ROOT = File.expand_path("../..", File.dirname(__FILE__))
 OUT = File.join(File.dirname(__FILE__), "era_census.txt")
-VANILLA = File.expand_path("../../../../pokemon-essentials/Data/Scripts", File.dirname(__FILE__))
 ERA_DIR = %r{/(gen6|v21|v22)/}
 CALL = /(?<![A-Za-z0-9_:@$])\.?(pb[A-Z][A-Za-z0-9_]*[?!]?)/
 DEF = /^\s*def\s+(?:[A-Za-z_][\w:]*\.)?(pb[A-Z][A-Za-z0-9_]*[?!]?)/
@@ -49,7 +49,7 @@ Dir.entries(dumps).sort.each do |g|
   path = File.join(dumps, g)
   sources[g] = path if File.directory?(path)
 end
-vanilla = ENV["PA_VANILLA"] || VANILLA
+vanilla = PinnedSources.vanilla.to_s
 if File.directory?(vanilla)
   sources["vanilla"] = vanilla
 else

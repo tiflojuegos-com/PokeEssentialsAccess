@@ -199,13 +199,15 @@ module PokeAccess
         kind = :jump
         nbr = departure(cx, cy, dir)
         kind = :walk if nbr && nbr[2]
-        if nbr.nil?
+        bridge = nbr.nil? ? auto_bridge(cx, cy, nx, ny, d, lvl) : nil
+        if nbr.nil? && bridge != false
           c = PokeAccess::World::Terrain.cell(nx, ny)
           if (c & PokeAccess::World::Terrain::LEDGE) != 0
             nbr = (mode & LEDGE) != 0 ? ledge_jump(cx, cy, dx, dy, d) : nil
             return nil if nbr == false
             nbr = ice_slide(nbr[0], nbr[1], dx, dy, d) if nbr && PokeAccess::World::Terrain.ice?(nbr[0], nbr[1])
-          elsif PokeAccess::World::Probe.step?(cx, cy, d)
+          elsif bridge ? PokeAccess::Pathfinder.on_level(bridge[0], lvl) { PokeAccess::World::Probe.step?(cx, cy, d) } :
+                PokeAccess::World::Probe.step?(cx, cy, d)
             nbr = (c & PokeAccess::World::Terrain::ICE) != 0 ? ice_slide(nx, ny, dx, dy, d) : arrive(nx, ny, d)
             kind = (nbr && !nbr[2] && (nbr[0] != nx || nbr[1] != ny)) ? :slide : :walk
             if kind == :slide && @passing == :wall
@@ -220,7 +222,8 @@ module PokeAccess
             kind = :walk
           end
         end
-        nbr ? landed(nbr, lvl, d, kind, mode, [cx, cy]) : bump(cx, cy, lvl, dir, mode)
+        return bump(cx, cy, lvl, dir, mode) unless nbr
+        landed(nbr, bridge && kind == :walk ? bridge[1] : lvl, d, kind, mode, [cx, cy])
       end
 
       # The Step a move onto nbr facing d ends as once the touch event there fires: the tile, a ramp's other level, a
@@ -241,8 +244,10 @@ module PokeAccess
       end
 
       # The Step a move onto nbr ends as once touch effect e there fires (see landed); for an option of a menu (menu),
-      # an exit is the press into it. A stair that sets the floor switch leaves the player on its tile on the other
-      # floor, and a carry that sets it lands them as that floor has it.
+      # an exit is the press into it, as is the line of a watcher seen who talks and shoves the player back
+      # (Effects.talking_watcher_at?): walking into it gets to that watcher, and nowhere past. A stair that sets the floor
+      # switch leaves the player on its tile on the other floor, and a carry that sets it lands them as that floor has
+      # it.
       def self.arrival(e, nbr, lvl, p, gate, kind, from, menu = false)
         x = nbr[0]; y = nbr[1]
         if e.nil? || IN_PLACE.include?(e[0])
@@ -251,7 +256,8 @@ module PokeAccess
         end
         case e[0]
         when :exit then sight_exit(Effects.sight_watcher(x, y) || (menu ? Routes.pkey(x, y) : nil), from, x, y, lvl, kind)
-        when :barrier then nil
+        when :barrier
+          Effects.talking_watcher_at?(x, y) ? sight_exit(Effects.sight_watcher(x, y), from, x, y, lvl, kind) : nil
         when :ramp then Step.new(x, y, ramp_level(e[1], lvl), p, gate, false, false, :ramp)
         when :floor then Step.new(x, y, PokeAccess::Pathfinder.with_floor(lvl, e[1]), p, gate, false, false, kind)
         else

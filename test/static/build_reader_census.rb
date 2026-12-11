@@ -3,6 +3,7 @@
 # profile, a dump or a test file:
 #   ruby test/static/build_reader_census.rb ["path\to\decompiled Scripts"]
 require File.expand_path("reader_sites", File.dirname(__FILE__))
+require File.expand_path("pinned_sources", File.dirname(__FILE__))
 
 DEFAULT_DUMPS = File.expand_path("../../../../decompiled Scripts", File.dirname(__FILE__))
 OUT = File.join(File.dirname(__FILE__), "ivar_census.txt")
@@ -21,8 +22,7 @@ if games.empty?
 end
 
 # Vanilla Essentials joins the survey, so the v22 readers, which no surveyed fangame runs, are checked too.
-VANILLA = File.expand_path("../../../../pokemon-essentials/Data/Scripts", File.dirname(__FILE__))
-vanilla = ENV["PA_VANILLA"] || VANILLA
+vanilla = PinnedSources.vanilla.to_s
 sources_of = {}
 games.each { |g| sources_of[g] = File.join(dumps, g) }
 if File.directory?(vanilla)

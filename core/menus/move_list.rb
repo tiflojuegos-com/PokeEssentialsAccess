@@ -26,8 +26,10 @@ module PokeAccess
     end
 
     # Speaks the focused move's detail at the learn move reading's level, led once per scene by its title where a
-    # profile gives one; the info key keeps the move whole. A list with no Pokemon reads the move's own data.
-    def self.detail(scene)
+    # profile gives one; the info key keeps the move whole. A list with no Pokemon reads the move's own data. Power
+    # is the figure first names where the reader gives one, else the game's (SummaryGameData.display_figure), else the
+    # plain one.
+    def self.detail(scene, first = nil)
       pk = PokeAccess.ivar(scene, :@pokemon)
       id = focused_id(scene)
       return unless id
@@ -35,7 +37,8 @@ module PokeAccess
       return unless d
       nm = (d.name rescue PokeAccess::I18n.t(:info_move))
       ty = (GameData::Type.get((d.display_type(pk) rescue d.type)).name rescue nil)
-      pw = (d.display_damage(pk) rescue PokeAccess.attr_of(d, :power, :base_damage))
+      pw = PokeAccess::SummaryGameData.display_figure(d, [pk], first)
+      pw = PokeAccess.attr_of(d, :power, :base_damage) if pw.nil?
       pw = pw.to_i if pw
       acc = (d.display_accuracy(pk) rescue (d.accuracy rescue nil))
       acc = acc.to_i if acc

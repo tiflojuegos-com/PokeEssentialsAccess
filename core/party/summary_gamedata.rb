@@ -209,11 +209,26 @@ module PokeAccess
       nil
     end
 
-    # A move's power as the moves page shows it, asked the way each era names it: display_power (v20+),
-    # display_damage (Soulstones 2), or the plain figure, power in v20+ and base_damage in v19.
+    # The figure a game's pages paint a move's power by first: display_damage, from v20 to v21.1 and on La Base de Sky
+    # and Royal, which have display_power too; a game whose pages paint display_power says so (painted_power).
+    @painted_power = :display_damage
+
+    # Declares the figure the game's pages paint a move's power by, :display_power or :display_damage.
+    def self.painted_power(name); @painted_power = name; end
+
+    # A move's figure under the display name a page paints it by (first, else painted_power), else under the other
+    # one, as v22 has display_power alone; nil for neither. args go to the call as given.
+    def self.display_figure(data, args, first = nil)
+      first ||= @painted_power
+      other = first == :display_power ? :display_damage : :display_power
+      pw = (data.send(first, *args) rescue nil)
+      pw.nil? ? (data.send(other, *args) rescue nil) : pw
+    end
+
+    # A move's power as the moves page shows it: its display figure (display_figure), else the plain one, power in
+    # v20+ and base_damage in v19.
     def self.move_power(data, pk, move)
-      pw = (data.display_power(pk, move) rescue nil)
-      pw = (data.display_damage(pk, move) rescue nil) if pw.nil?
+      pw = display_figure(data, [pk, move])
       pw = PokeAccess.attr_of(data, :power, :base_damage) if pw.nil?
       pw.to_i
     end

@@ -235,18 +235,40 @@ module UI
     attr_reader :pocket
 
     def initialize(bag, mode = :normal)
-      super()
       @bag = bag
       @mode = mode
       @pocket = bag.last_viewed_pocket
       @index = bag.last_viewed_index(@pocket)
+      super()
+      initialize_sprites
+      refresh
     end
+
+    # The sprites the screen builds before its first paint, as BaseVisuals' initialize does; none here.
+    def initialize_sprites; end
 
     # The focused item id, or nil on the trailing "CLOSE BAG" row.
     def item
-      e = @bag.pockets[@pocket][@index]
+      e = pocket_items[@index]
       e && e[0]
     end
+
+    # The current pocket's entries, past the filter if one is set.
+    def pocket_items
+      (@filtered_list || @bag.pockets)[@pocket]
+    end
+
+    # Keeps the entries filter_proc accepts and moves to the first pocket left with any, through set_pocket, as v22's
+    # does before the screen's loop starts.
+    def set_filter_proc(filter_proc)
+      @filtered_list = {}
+      @bag.pockets.each { |p, entries| @filtered_list[p] = entries.select { |e| filter_proc.call(e[0]) } }
+      set_pocket(@filtered_list.keys.find { |p| !@filtered_list[p].empty? } || @pocket)
+    end
+
+    # The screen's loops, here returning at once: the item list's and the choose-item one.
+    def navigate; end
+    def navigate_choose_item; end
 
     def set_index(value)
       @index = value
@@ -257,7 +279,7 @@ module UI
       @pocket = new_pocket
       @bag.last_viewed_pocket = @pocket
       @index = @bag.last_viewed_index(@pocket)
-      @index = 0 if @index > @bag.pockets[@pocket].length
+      @index = 0 if @index > pocket_items.length
       refresh
     end
 

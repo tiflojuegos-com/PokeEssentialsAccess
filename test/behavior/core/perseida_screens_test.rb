@@ -715,7 +715,7 @@ class PerseidaScreensTest < ProfileProcessTest
 
   test "each crossing is said as it starts, Empoleon's by its picture" do
     boat, empoleon, ret = played(:crossing)
-    assert_equal [[t(:dh_gallop_sea), false]], boat
+    assert_equal [[t(:gallop_sea), false]], boat
     assert_equal [[t(:perseida_gallop_empoleon), false]], empoleon
     assert_equal :crossed, ret
   end

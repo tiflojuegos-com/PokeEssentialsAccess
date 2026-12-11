@@ -1,5 +1,6 @@
 # The v22 bag (UI::BagVisuals), whose item list is inactive: the focused item is read on the screen's cursor callback
-# (refresh_on_index_changed) and a pocket change on set_pocket, which primes the callback so neither repeats the other.
+# (refresh_on_index_changed), a pocket change on set_pocket and the opening as its first loop starts, each priming the
+# callback so none repeats another.
 class BagV22GdTest < PokeAccessTest
   T = PokeAccess::I18n
   ITEMS = [[:POTION, 3], [:REPEL, 2], [:TM01, 1], [:KEYCARD, 1]]
@@ -132,6 +133,31 @@ class BagV22GdTest < PokeAccessTest
     vis = UI::BagVisuals.new(TestBag.new({ :Items => ITEMS, :Medicine => [[:NAMELESS, 1]] }, :Items))
     with_item_data(:NAMELESS => blank) { vis.set_pocket(:Medicine) }
     assert_equal [[T.t(:bag_pocket, :name => "Medicine"), true]], SpeakCapture.log
+  end
+
+  test "the opening says the pocket and its focused item as the loop starts, not while the screen is built" do
+    vis = UI::BagVisuals.new(TestBag.new({ :Items => ITEMS, :Medicine => MEDICINE }, :Items))
+    assert_nothing_spoken
+    vis.navigate
+    assert_equal [["#{T.t(:bag_pocket, :name => 'Items')}. #{T.t(:bag_item, :name => 'ItemPOTION', :qty => 3)}", true]],
+                 SpeakCapture.log
+  end
+
+  test "the choose-item loop says the opening too, and neither loop says it again" do
+    vis = UI::BagVisuals.new(TestBag.new({ :Items => ITEMS, :Medicine => MEDICINE }, :Items), :choose_item)
+    vis.navigate_choose_item
+    vis.refresh_on_index_changed(0)
+    vis.navigate_choose_item
+    vis.navigate
+    assert_equal 1, SpeakCapture.log.length
+  end
+
+  test "a filter set before the loop says the filtered pocket once, never the unfiltered one" do
+    vis = UI::BagVisuals.new(TestBag.new({ :Items => ITEMS, :Medicine => MEDICINE }, :Items), :choose_item)
+    vis.set_filter_proc(proc { |id| id == :ELIXIR })
+    vis.navigate_choose_item
+    want = "#{T.t(:bag_pocket, :name => 'Medicine')}. #{T.t(:bag_item, :name => 'ItemELIXIR', :qty => 7)}"
+    assert_equal [[want, true]], SpeakCapture.log
   end
 
   private

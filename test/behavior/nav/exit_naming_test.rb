@@ -54,12 +54,48 @@ class ExitNamingTest < PokeAccessTest
     end
   end
 
+  test "names a door into a gatehouse named like this map by the one place outdoors its far side leads to" do
+    with_metadata([1, 40, 41]) do
+      with_map_names(35 => "Mapa 1", 40 => "Ruta 2", 41 => "Ruta 3", 42 => "Mapa 1") do
+        said = [[1, 1, 40, 40], [1, 40, 41], [1], [1, 42]].each_with_index.map do |far, i|
+          with_transfers(35 => far) { Loc.target_name(door(130 + i, 35)) }
+        end
+        assert_equal [t(:loc_gate_to, :map => "Ruta 2"), t(:loc_building), t(:loc_building), t(:loc_building)], said
+        taken = with_transfers(35 => [1, 40]) { Loc.target_name(guide(140, 35)) }
+        assert_equal "#{t(:loc_person)}, #{t(:loc_takes_to, :map => "Ruta 2")}", taken
+      end
+    end
+    with_metadata([1, 40], 35 => [1, 5, 5]) do
+      with_map_names(35 => "Mapa 1", 40 => "Ruta 2") do
+        assert_equal t(:loc_pokecenter), with_transfers(35 => [1, 40]) { Loc.target_name(door(141, 35)) }, "a centre"
+      end
+    end
+  end
+
+  test "counts toward a gatehouse's far side only its doors: a touch page on no condition, the transfer at its top" do
+    page = Struct.new(:trigger, :condition, :list)
+    cond = Struct.new(:switch1_valid, :switch2_valid, :variable_valid, :self_switch_valid)
+    free = cond.new(false, false, false, false)
+    holder = Struct.new(:pages)
+    door = lambda { |trig, c, indent, dest| holder.new([page.new(trig, c, [TestCmd.new(201, [0, dest, 1, 1], indent)])]) }
+    data = Struct.new(:events).new({ 1 => door.call(1, free, 0, 40), 2 => door.call(0, free, 0, 41),
+                                     3 => door.call(2, cond.new(true, false, false, false), 0, 42),
+                                     4 => door.call(1, free, 1, 43), 5 => door.call(3, free, 0, 44),
+                                     6 => door.call(2, free, 0, 45) })
+    Loc.define_singleton_method(:load_data) { |_path| data }
+    begin
+      assert_equal [40, 45], Loc.map_transfers(35).sort
+    ensure
+      Loc.singleton_class.send(:remove_method, :load_data)
+    end
+  end
+
   test "says where someone takes the player to a place named like this one by what it leads to, as a door does" do
     with_metadata([1, 40], 36 => [1, 5, 5]) do
       with_map_names(35 => "Mapa 1", 36 => "Mapa 1", 40 => "Mapa 1") do
         { 35 => t(:loc_takes_to_building), 36 => t(:loc_takes_to_pokecenter),
           40 => t(:loc_takes_to_area_other, :map => "Mapa 1") }.each do |dest, takes|
-          assert_equal "NPC 07, #{takes}", Loc.target_name(guide(80 + dest, dest)), "to map #{dest}"
+          assert_equal "#{t(:loc_person)}, #{takes}", Loc.target_name(guide(80 + dest, dest)), "to map #{dest}"
         end
       end
     end
@@ -121,9 +157,9 @@ class ExitNamingTest < PokeAccessTest
     assert_equal t(:loc_object_named, :name => potion), Loc.target_name(clerk(96, "EV096", "pbStoreItem(:POTION)"))
   end
 
-  test "names an item on a counter after its sprite with item names turned off" do
+  test "names an item on a counter after the person its sprite draws with item names turned off" do
     PokeAccess::Config.name_items = false
-    assert_equal "HGSS_008", Loc.target_name(clerk(96, "EV096", "pbStoreItem(:POTION)"))
+    assert_equal t(:loc_person), Loc.target_name(clerk(96, "EV096", "pbStoreItem(:POTION)"))
   end
 
   test "keeps a named shop attendant's own name" do
@@ -304,6 +340,19 @@ class ExitNamingTest < PokeAccessTest
   # A player-touch door on (3, 3), event id, transferring to map dest.
   def door(id, dest)
     World.touch(:id => id, :x => 3, :y => 3, :list => [TestCmd.new(201, [0, dest, 1, 1])])
+  end
+
+  # Runs the block with the maps each map's doors lead to as given (map id => map ids), its kept gatehouses forgotten
+  # before and after.
+  def with_transfers(maps)
+    loc = PokeAccess::Locator
+    saved = loc.method(:map_transfers)
+    loc.define_singleton_method(:map_transfers) { |mid| maps.fetch(mid, []) }
+    loc.instance_variable_set(:@gates, nil)
+    yield
+  ensure
+    loc.define_singleton_method(:map_transfers, saved)
+    loc.instance_variable_set(:@gates, nil)
   end
 
   # Someone the engine starts by sight, event id, drawn as NPC 07, who talks and takes the player to map dest.

@@ -33,11 +33,99 @@ module PokeAccess
         false
       end
 
-      # Whether a switch is on.
-      def self.switch(id); note([:switch, id], read([:switch, id])); end
+      # Whether a switch is on as a page's condition reads it for event ev (Game_Event#switchIsOn?): a scripted one
+      # (script) by its script; with no event, as stored, as a script reading $game_switches gets it.
+      def self.switch(id, ev = nil); k = key_of(:switch, id, ev); note(k, read(k)); end
 
-      # A variable's value.
-      def self.variable(id); note([:variable, id], read([:variable, id])); end
+      # A switch as a Conditional Branch on it reads it for event ev (Interpreter#command_111): a scripted one by its
+      # script's own answer, run in the event's interpreter and compared as it comes.
+      def self.branch_switch(id, ev); k = key_of(:switch, id, ev, :branch); note(k, read(k)); end
+
+      # A variable's value as a page's condition reads it for event ev (variableIsLessThan?): a scripted one (script) by
+      # its script; with no event, as stored, as Control Variables, a transfer and a script reading $game_variables
+      # get it.
+      def self.variable(id, ev = nil); k = key_of(:variable, id, ev); note(k, read(k)); end
+
+      # A variable as a Conditional Branch on it reads it for event ev (Essentials 22's command_111): a scripted one by
+      # its script run in the event's interpreter.
+      def self.branch_variable(id, ev); k = key_of(:variable, id, ev, :branch); note(k, read(k)); end
+
+      # A switch's or variable's value as a page's condition reads it for event ev (switch, variable), not noted.
+      def self.page_value(kind, id, ev); read(key_of(kind, id, ev)); end
+
+      # The key a switch or variable is read and noted by: a scripted one (script) asked for an event carries the
+      # event's id and, for a Conditional Branch, where.
+      def self.key_of(kind, id, ev, where = nil)
+        return [kind, id] unless ev && script(kind, id) && !(where == :branch && @raw_branches)
+        k = [kind, id, (ev.id rescue nil)]
+        where ? k.push(where) : k
+      end
+
+      # The engine's Game_Event method telling it reads switches or variables named "s:<script>" by running the script
+      # in place of their value (switchIsOn?; for variables, variableIsLessThan?, from Essentials 22 and La Base de Sky
+      # on), and where the names are kept.
+      SCRIPTED = { :switch => [:switchIsOn?, :switches], :variable => [:variableIsLessThan?, :variables] }
+
+      # The script a switch or variable stands for where the engine runs it in place of its value, else nil, read off
+      # its name as the engine does; kept until the world is reset.
+      def self.script(kind, id)
+        k = [kind, id]
+        return @scripts[k] if @scripts.key?(k)
+        probe, names = SCRIPTED[kind]
+        live = defined?(::Game_Event) && ::Game_Event.method_defined?(probe)
+        n = live ? ($data_system.send(names)[id] rescue nil) : nil
+        @scripts[k] = n.is_a?(String) && n =~ /^s\:/ ? $~.post_match : nil
+      end
+
+      # Declares that the game's Conditional Branch reads a switch as stored, its script left unrun, though its pages'
+      # conditions run it (Essentials 16's command_111).
+      def self.raw_branches!; @raw_branches = true; end
+
+      # Forgets the scripts read and their answers, as the world is reset.
+      def self.forget_scripts
+        @scripts = {}
+        @answers = nil
+        @failing = {}
+      end
+      forget_scripts
+
+      # A scripted switch's or variable's answer (key_of), kept for the frame (Epoch.frame): the events' check of their
+      # flags asks it every frame, as a facet's read each time it is used.
+      def self.scripted(k)
+        f = PokeAccess::World::Epoch.frame
+        @answers = [f, {}] unless @answers && @answers[0] == f
+        memo = @answers[1]
+        memo.key?(k) ? memo[k] : (memo[k] = answer(k))
+      end
+
+      # A scripted switch's or variable's answer as the engine gets it: its script run on the map event for a page's
+      # condition (a switch true or false), in that event's interpreter for a Conditional Branch. A script that fails,
+      # or an event not on the map, reads the stored value, as it was read before scripts were run.
+      def self.answer(k)
+        kind, id, evid, where = k
+        ev = evid ? $game_map.events[evid] : nil
+        return stored(kind, id) if ev.nil? || @failing[k]
+        v = (where == :branch ? interpreter_on(ev) : ev).instance_eval(script(kind, id))
+        kind == :switch && where.nil? ? (v ? true : false) : v
+      rescue StandardError, ScriptError => e
+        PokeAccess.swallowed(e)
+        @failing[k] = true
+        stored(kind, id)
+      end
+
+      # An interpreter on map event ev as the engine's runs that event's commands, left without its own setup: the
+      # context a Conditional Branch's script runs in (tsOn?, get_character(0) and the like read the event through it).
+      def self.interpreter_on(ev)
+        i = ::Interpreter.allocate
+        i.instance_variable_set(:@map_id, $game_map.map_id)
+        i.instance_variable_set(:@event_id, ev.id)
+        i
+      end
+
+      # A switch's or variable's stored value, a switch as the floor looked at has it (Floors).
+      def self.stored(kind, id)
+        kind == :switch ? Floors.on?(id) : $game_variables[id]
+      end
 
       # Whether a self switch ([map, event, letter]) is on.
       def self.self_switch(key); note([:self_switch, key], read([:self_switch, key])); end
@@ -62,12 +150,12 @@ module PokeAccess
       # Whether the Lens of Truth is in use (World::Lens.on?).
       def self.lens; note([:lens], read([:lens])); end
 
-      # The live value behind a key, a switch as the floor looked at has it (Floors). A read that fails raises, as the
-      # page reader takes a condition it cannot read for unknown; only a facing nobody has reads as nil.
+      # The live value behind a key, a switch as the floor looked at has it (Floors), a scripted switch or variable for
+      # an event by its script (scripted). A read that fails raises, as the page reader takes a condition it cannot read
+      # for unknown; only a facing nobody has reads as nil.
       def self.read(k)
         case k[0]
-        when :switch then Floors.on?(k[1])
-        when :variable then $game_variables[k[1]]
+        when :switch, :variable then k.length > 2 ? scripted(k) : stored(k[0], k[1])
         when :self_switch then ($game_self_switches[k[1]] ? true : false)
         when :vehicle then ($PokemonGlobal.send(k[1]) ? true : false)
         when :bag then PokeAccess::Engine.bag_quantity(k[1])
@@ -97,3 +185,5 @@ module PokeAccess
     end
   end
 end
+
+PokeAccess::World::Epoch.on(:reset) { PokeAccess::World::Flags.forget_scripts }

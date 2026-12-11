@@ -92,7 +92,7 @@ module PokeAccess
           next yield if c.depth > 1
           PokeAccess::World::Probe.session do
             begin
-              c.levels_live = Routes::Effects.ramp_map?
+              c.levels_live = Routes::Effects.ramp_map? || Routes::Moves.auto_bridges?
               c.floor = Routes::Effects.level_switch
               was = PokeAccess::World::Engine.bridge_height
               PokeAccess::World::Floors.check if c.floor

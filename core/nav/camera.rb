@@ -71,7 +71,7 @@ module PokeAccess
     def self.pulse
       return unless @guard
       kb = PokeAccess::Keyboard
-      held = kb.down?(VK_RETURN) || kb.down?(VK_ESCAPE) || lend { (Input.dir4 rescue 0) != 0 }
+      held = kb.down?(VK_RETURN) || kb.down?(VK_ESCAPE) || lend { PokeAccess::Control.dir4 != 0 }
       @guard = false unless held
     end
 

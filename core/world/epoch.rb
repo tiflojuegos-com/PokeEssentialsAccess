@@ -81,17 +81,46 @@ module PokeAccess
         touch(:tiles)
       end
 
-      # The map's tiles as they stand: the id, the layers, the tileset's passage, priority and terrain tables, its name
-      # and the autotiles, dumped whole; nil when they cannot be read, which no later read equals.
+      # The map's tiles as they stand: the id, the layers (settled_data), the tileset's passage, priority and terrain
+      # tables, its name and the autotiles, dumped whole; nil when they cannot be read, which no later read equals.
       def self.fingerprint
         m = $game_map
         return nil unless m
-        [m.map_id, Marshal.dump(m.data), Marshal.dump(table(m, :passages)), Marshal.dump(table(m, :priorities)),
+        [m.map_id, Marshal.dump(settled_data(m)), Marshal.dump(table(m, :passages)), Marshal.dump(table(m, :priorities)),
          Marshal.dump(table(m, :terrain_tags)), Marshal.dump(table(m, :tileset_name)),
          Marshal.dump(table(m, :autotile_names))]
       rescue StandardError => e
         PokeAccess.swallowed(e)
         nil
+      end
+
+      # The map's layers as they stand once its tile animations end (Essentials 22's rustling grass, from
+      # Game_Map#animate_tile): in a copy, each tile a live animation changes back to the one it started from, the
+      # earliest animation's where several share a tile; the layers themselves with none live.
+      def self.settled_data(m)
+        d = m.data
+        live = live_animations(m)
+        return d if live.empty?
+        copy = Marshal.load(Marshal.dump(d))
+        live.reverse_each do |a|
+          at = animated_tile(a)
+          copy[at[0], at[1], at[2]] = PokeAccess.ivar(a, :@start_tile_id)
+        end
+        copy
+      end
+
+      # The tile animations of map m still running (Game_Map#animate_tile), none in an engine without them.
+      def self.live_animations(m)
+        (PokeAccess.ivar(m, :@tile_animations) || []).reject { |a| PokeAccess.ivar(a, :@disposed) }
+      end
+
+      # The [x, y, layer] a tile animation changes.
+      def self.animated_tile(a); [:@x, :@y, :@layer].map { |v| PokeAccess.ivar(a, v) }; end
+
+      # True while a tile animation of the map changes a layer of (x,y): what is read there now is a frame of it, which
+      # no memo of the tile should keep.
+      def self.animated?(x, y)
+        live_animations($game_map).any? { |a| animated_tile(a)[0, 2] == [x, y] }
       end
 
       # One of the map's tileset readers, nil where the engine has none.

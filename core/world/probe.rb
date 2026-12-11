@@ -144,6 +144,33 @@ module PokeAccess
         v == OPEN || (v == ERROR && on_error)
       end
 
+      # How La Base de Sky 1.3's eventless bridges take a step from (x,y) toward d at the bridge height the engine has
+      # now, asked with the player placed on (x,y) as the game has them: [its Game_Player#bridge_route_for_move (nil
+      # with no bridge tile at either end, else :blocked, :bridge or :ground), whether the tile stepped onto is a
+      # bridge's]; nil where the engine has no such bridges or fails to answer.
+      def self.bridge_route(x, y, d)
+        pl = $game_player
+        return nil unless pl.respond_to?(:bridge_route_for_move)
+        dd = PokeAccess::DIR_DELTA[d]
+        nx = x + dd[0]
+        ny = y + dd[1]
+        spot = [pl.x, pl.y, pl.direction]
+        through = (pl.through rescue false)
+        @asking += 1
+        begin
+          place(pl, x, y, d)
+          pl.through = false if through
+          [pl.bridge_route_for_move(d, nx, ny), pl.pbTerrainTagAtCoords(nx, ny, true).bridge ? true : false]
+        ensure
+          pl.through = through if through
+          place(pl, spot[0], spot[1], spot[2])
+          @asking -= 1
+        end
+      rescue StandardError => e
+        PokeAccess.swallowed(e)
+        nil
+      end
+
       # True when the engine lets a jump from (x,y) facing d land on (lx,ly): its passable?(lx, ly, 0), the check a jump
       # makes, asked with the player placed on the jump's origin as the game has them. Asked of the engine every time.
       def self.lands?(x, y, d, lx, ly)

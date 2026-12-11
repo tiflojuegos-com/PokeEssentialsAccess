@@ -144,13 +144,24 @@ class InsurgenceProfileTest < PokeAccessTest
           wrong_common_event = CultLandmarkEvent.new(42, 38, "3", 1, "", [command.new(117, [27])])
           wrong_neighbor = CultLandmarkEvent.new(42, 51, "EV051", 1, "", [command.new(209, [2, moves.call([2, 2, 0])])])
           wrong_route = CultLandmarkEvent.new(42, 40, "EV040", 1, "", [command.new(209, [-1, moves.call([2, 0])])])
+          lower_door = CultLandmarkEvent.new(433, 22, "lower_door", 0, "", [scanner_text, command.new(111, [])])
+          scanner_unnamed = CultLandmarkEvent.new(503, 25, "EV025", 0, "", [scanner_text])
+          hieroglyphs = CultLandmarkEvent.new(448, 24, "genericruin", 0, "", [command.new(117, [57])])
+          taxi = CultLandmarkEvent.new(109, 97, "EV097", 0, "pikataxi", [])
+          driver = CultLandmarkEvent.new(109, 98, "EV098", 0, "NPC 16", [command.new(117, [32])])
+          shelf = CultLandmarkEvent.new(600, 4, "boringbook", 0, "", [command.new(101, ["This book isn't very interesting."])])
+          cultist = CultLandmarkEvent.new(42, 35, "grunty", 0, "trchar163", [command.new(101, ["Don't distract me."])])
+          fighter = CultLandmarkEvent.new(523, 7, "Trainer", 2, "trchar163", [command.new(355, ["pbTrainerBattle(PBTrainers::DARKRAI,\"Cultist\")"])])
+          darkrai = CultLandmarkEvent.new(284, 1, "darkrai", 0, "trchar163", [command.new(101, ["I'm only here to talk."])])
+          other_common = CultLandmarkEvent.new(448, 30, "genericruin", 0, "", [command.new(117, [58])])
+          labels = [lower_door, scanner_unnamed, hieroglyphs, taxi, driver, shelf, cultist, fighter, darkrai, other_common]
           name = lambda { |event| PokeAccess::Locator.ruled_name(event) }
           names = [cloak, cloak_used, other_cloak, other_sprite, scanner, scanner_open, guard].map(&name)
           categories = [cloak, cloak_used, other_cloak, other_sprite, scanner, guard].map { |event| PokeAccess::Locator.ruled_category(event) }
           scenes = (notes + [empty_note, same_text_elsewhere] + ritual_starts + ritual_approaches + [wrong_common_event, wrong_neighbor, wrong_route]).map(&name)
           PokeAccess::Config.set(:scene_triggers, false)
           disabled = [notes.first, ritual_starts.first, ritual_approaches.last, cloak, scanner].map(&name)
-          [names, categories, scenes, disabled]
+          [names, categories, scenes, disabled, labels.map(&name), PokeAccess::Locator.ruled_category(taxi)]
         ensure
           PokeAccess::Config.set(:scene_triggers, original_guidance)
         end
@@ -252,15 +263,23 @@ class InsurgenceProfileTest < PokeAccessTest
   RUBY
 
   test "names the opening landmarks using their live pages and respects optional scene guidance" do
-    names, categories, scenes, disabled = played(:cult_landmarks)
+    names, categories, scenes, disabled, = played(:cult_landmarks)
     cloak = t(:ins_cult_cloak)
-    scanner = t(:ins_cult_scanner)
+    scanner = t(:ins_scanner_door)
     note = t(:ins_cult_note)
     ritual = t(:ins_cult_ritual)
-    assert_equal [cloak, cloak, nil, nil, scanner, nil, nil], names
+    cultist = t(:ins_cultist)
+    assert_equal [cloak, cloak, nil, cultist, scanner, nil, cultist], names
     assert_equal [:objects, :objects, nil, nil, nil, nil], categories
     assert_equal [note, note, note, note, nil, nil, ritual, ritual, ritual, ritual, ritual, nil, nil, nil], scenes
     assert_equal [nil, nil, nil, cloak, scanner], disabled
+  end
+
+  test "names its mappers' labels by what a sighted player sees: scanner doors, hieroglyphs, Pikataxi, shelves, cultists" do
+    labels, taxi_category = played(:cult_landmarks)[4, 2]
+    assert_equal [t(:ins_scanner_door), t(:ins_scanner_door), t(:ins_hieroglyphs), t(:ins_pikataxi),
+                  t(:ins_pikataxi_driver), t(:ins_bookshelf), t(:ins_cultist), nil, nil, nil], labels
+    assert_equal :objects, taxi_category
   end
 
   test "loads whole" do

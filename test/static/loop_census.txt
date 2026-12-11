@@ -7,11 +7,11 @@
 #
 #
 # format: Class#method = <profile>, <profile>...
-# surveyed sources (38): africanus, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, opalo, perseida, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
+# surveyed sources (39): africanus, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
 # A row marked NO-DUMP is one no surveyed game defines: it was not checked and found clean, it
 # could not be checked at all. The two used to print identically, which made a sixth of the file
 # read as evidence it was not.
-# after-style hook sites: 463 / blocking somewhere: 1 / no dump defines it: 2
+# after-style hook sites: 472 / blocking somewhere: 1 / no dump defines it: 2
 # after-style sites the extractor cannot resolve (computed class or method): 44
 AdvancedPokedexScene#displayPage = 
 AdvancedPokedexScene#pbStartScene = 
@@ -46,6 +46,7 @@ Battle::Scene::MenuBase#index= =
 Battle::Scene::MenuBase#mode= = 
 Battle::Scene::MenuBase#setIndexAndMode = 
 Battle::Scene::RaidPokemonDataBox#draw_plugin_elements = 
+Battle::Visuals::MenuBase#index= = 
 BattleHistoryScene#pbRefresh = 
 BattlePointShop_Scene#pbRefresh = 
 BattleRouletteUI#draw_overlay = 
@@ -429,18 +430,26 @@ TipCard_Scene#pbDrawTip =
 TipMenu_Scene#pbRedrawList = 
 TradeUI_Base#refreshOverlay = 
 TypeMatch_Scene#pbChooseTypeFromList = 
+UI::BagSellVisuals#refresh_unit_price_window = 
+UI::BagSellVisuals#set_pocket = 
 UI::BagVisuals#set_pocket = 
 UI::LoadVisuals#set_index = 
 UI::LoadVisuals#set_slot_index = 
 UI::MoveReminderVisuals#refresh_on_index_changed = 
 UI::OptionsVisuals#draw_page_tabs = 
+UI::OptionsVisuals#refresh_page_tabs = 
 UI::OptionsVisuals#refresh_selected_option = 
+UI::PartyVisuals#set_help_text = 
 UI::PauseMenuVisuals#set_commands = 
 UI::PauseMenuVisuals#update_visuals = 
+UI::PokedexEntryVisuals#choose_region = 
+UI::PokedexSearchCursor#index= = 
+UI::PokemonSummaryVisuals#refresh_markings_cursor = 
 UI::PokemonSummaryVisuals#refresh_move_cursor = 
 UI::PokemonSummaryVisuals#refresh_ribbon_cursor = 
 UI::PokemonSummaryVisuals#set_party_index = 
 UI::SaveVisuals#set_index = 
+UI::TownMapVisuals#refresh_markings_cursor = 
 UI::TownMapVisuals#refresh_on_cursor_move = 
 UI::TrainerCard#start_screen = 
 VideoPoker::Scene#update_all = 
@@ -480,7 +489,7 @@ WonderCardScene#pbStartScene =
 # UNRESOLVED: registered with a computed class or method, so the blocking check never saw them.
 # core/battle/gen6/battle_g6.rb: PokeAccess::Hooks.after_hook("FightMenuDisplay",
 # core/battle/gen6/battle_g6.rb: PokeAccess::Hooks.after_hook("FightMenuDisplay", setter.to_sym) do |disp, _r, args|
-# core/battle/v22/battle_v22.rb: PokeAccess::Hooks.after_hook("Battle::Scene::#{name}", meth, :optional => true, &blk)
+# core/battle/v22/battle_v22.rb: PokeAccess::Hooks.after_hook(PokeAccess::BattleScene.scene_name(name), meth, :optional => true, &blk)
 # core/battle/v22/pokedex_v22.rb: PokeAccess::Hooks.after_hook("UI::PokedexEntryVisuals", m) do |vis, _ret, _args|
 # core/field/minigame_text.rb: PokeAccess::Hooks.after_hook(cn, :pbUpdateScore, :optional => true) do |scene, _r, _a|
 # core/field/minigame_text.rb: PokeAccess::Hooks.after_hook(cn, :pbOpponentPlaceCard, :optional => true) do |_scene, _r, args|

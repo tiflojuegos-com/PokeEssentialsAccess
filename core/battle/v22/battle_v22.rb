@@ -1,10 +1,11 @@
 module PokeAccess
-  # Battle::Scene menu bindings under the v22 method names (set_index_and_commands, set_battler_and_index,
-  # update_input, mega_evolution_state=), each bound only where it exists; the spoken content is BattleScene's.
+  # Battle menu bindings under the v22 method names (set_index_and_commands, set_battler_and_index, update_input,
+  # mega_evolution_state=), on the battle scene's namespace (Battle::Visuals on v22), each bound only where it exists;
+  # the spoken content is BattleScene's.
   module BattleV22
-    # After-hooks Battle::Scene::<name>#<meth> as :optional, so an era without it binds nothing and logs no typo.
+    # After-hooks the battle scene's <name>#<meth> as :optional, so an era without it binds nothing and logs no typo.
     def self.bind(name, meth, &blk)
-      PokeAccess::Hooks.after_hook("Battle::Scene::#{name}", meth, :optional => true, &blk)
+      PokeAccess::Hooks.after_hook(PokeAccess::BattleScene.scene_name(name), meth, :optional => true, &blk)
     end
 
     # Reads the focused option after a menu's update_input when @index changed, deduped on its own ivar (v22 menus
@@ -22,13 +23,15 @@ module PokeAccess
 end
 
 # Menu opening on v22 (set_index_and_commands, set_battler_and_index): the first option, queued, with the
-# update_input dedup ivar primed so the next frame does not read it again.
+# update_input dedup ivar primed so the next frame does not read it again. The fight menu is one object for the whole
+# battle, so its opening also forgets the Mega button's last state: the state pbFightMenu sets next is said as new.
 PokeAccess::BattleV22.bind("CommandMenu", :set_index_and_commands) do |menu, _ret, _args|
   menu.instance_variable_set(:@access_cmd_idx, (menu.index rescue nil))
   PokeAccess::BattleScene.read_menu(menu, false)
 end
 PokeAccess::BattleV22.bind("FightMenu", :set_battler_and_index) do |menu, _ret, _args|
   menu.instance_variable_set(:@access_fight_idx, (menu.index rescue nil))
+  menu.instance_variable_set(:@access_mega, nil)
   PokeAccess::BattleScene.read_menu(menu, false)
 end
 # Cursor navigation on v22, where the target, command and fight menus move @index inside update_input.

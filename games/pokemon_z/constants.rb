@@ -1,5 +1,20 @@
 # Pokemon Z 2.18 profile: only what differs from core/foundation/config.rb.
 PokeAccess::Game.define("pokemon_z") do
+  # Its overworld sheets carry an "ow" or "w" glued to their name ("burguesaow", "mosqueterow"); the Azoth members are
+  # AZOTHA and AZOTHO in its texts.
+  sheet_names("burguesaow" => "burguesa", "burguesow" => "burgués", "campesinow" => "campesino",
+              "campesinaw" => "campesina", "azothaow" => "Azotha", "azothow" => "Azotho", "druidaow" => "druida",
+              "mosqueteraw" => "mosquetera", "mosqueterow" => "mosquetero", "cazadorow" => "cazador",
+              "obrerow" => "obrero", "carabineraow" => "carabinera", "carabinerow" => "carabinero",
+              "meliaow" => "Melia", "curanderaow" => "curandera", "crisantow" => "Crisanto", "sanadoraow" => "sanadora",
+              "espectrow" => "espectro", "cantanteow" => "cantante", "zafraow" => "Zafra", "vampirow" => "vampiro",
+              "canolaow" => "Canola", "mirraow" => "Mirra", "merlotow" => "Merlot", "olivierow" => "Olivier",
+              "lantow" => "Lanto", "lotoow" => "Loto", "azow" => "AZ", "wolframow" => "Wolfram", "hisopow" => "Hisopo",
+              "rupicow" => "Rupico", "flareow" => "Flare", "clemow" => "Clem", "alcaow" => "Alca", "malvow" => "Malva",
+              "primulaow" => "Prímula", "tornasolaow" => "Tornasola", "arrayanow" => "Arrayán",
+              "belladonaow" => "Belladona", "pinotow" => "Pinot", "nubilaow" => "Núbila", "giniaow" => "Ginia",
+              "hibisow" => "Hibis")
+
   # Per-game button relabels for the remap menu (Z maps X/Y/Z to its field actions); added to the core
   # defaults, never replacing them.
   button_labels :x => "Pokevial", :y => "PokeRider", :z => "DexNav"

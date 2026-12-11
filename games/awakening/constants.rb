@@ -24,4 +24,15 @@ PokeAccess::Game.define("awakening") do
 
   # Its v17 party panel draws pokerus in the state slot.
   override("PokeAccess::Party", :panel_pokerus?) { |_mod, _original, _args| true }
+
+  # Its engine reads a watcher's "Trainer(n)" anywhere in the name (Game_Player#pbTriggeredTrainerEvents).
+  sight_names(PokeAccess::Routes::Sight::ANYWHERE_NAME_RE)
+  # Dimitri, Claude and Edelgard are fought with pbBossFight, a trainer's battle, and called by who speaks first.
+  boss_fight = /\bpbBossFight\b/
+  battle_call(boss_fight, :trainer)
+  event_name do |event|
+    locator = PokeAccess::Locator
+    boss = locator.marked_role(event) == :trainer && locator.script_call_find(event) { |s| s =~ boss_fight }
+    boss ? locator.text_speaker(event) : nil
+  end
 end

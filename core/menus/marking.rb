@@ -1,8 +1,9 @@
 module PokeAccess
-  # The screen that marks a Pokemon, in its three shapes:
+  # The screen that marks a Pokemon, in its four shapes:
   #   - the summary's (modern era and Awakening): six mark pictures, three by two, then OK and Cancel, cursor sprite;
   #   - the PC's in those games: the same grid, pointed at by the box arrow;
-  #   - the gen-6 PC's: a command list, a row per mark, set or not told only by its sign's colour tag.
+  #   - the gen-6 PC's: a command list, a row per mark, set or not told only by its sign's colour tag;
+  #   - v22's summary panel: the same grid, its slot and marks kept on the screen itself.
   # The grids keep cursor and marks in the game loop's locals: the slot is read off the cursor sprite or the arrow
   # call, each mark tracked by the loop's rule for the button (v17 and v19 flip a bit; v20 on cycle a value).
   module Marking
@@ -146,10 +147,53 @@ module PokeAccess
       PokeAccess.speak(state_word(@marks[i]), true)
     end
 
+    # Starts watching v22's marking panel in the summary (UI::PokemonSummaryVisuals#navigate_markings), whose slot
+    # (@marking_index) and marks (@markings, the screen's working copy) are read off the screen, not predicted; its
+    # title is said, queued, and its buttons kept, as the panel paints them through the game's translation.
+    def self.open_panel(vis)
+      pk = PokeAccess.ivar(vis, :@pokemon)
+      open(vis, pk, :panel)
+      @variants = panel_variants(vis)
+      @buttons = [(_INTL("OK") rescue nil), (_INTL("Cancel") rescue nil)].compact
+      title = PokeAccess.clean((_INTL("Mark {1}", (pk.name rescue "")) rescue "").to_s)
+      PokeAccess.speak(title, false) unless title.empty?
+    end
+
+    # How many states a mark has on the v22 panel: the rows of its marks picture, two at the least.
+    def self.panel_variants(vis)
+      h = (PokeAccess.ivar(vis, :@bitmaps)[:markings].bitmap.height rescue nil)
+      mh = (vis.class::MARKING_HEIGHT rescue nil)
+      (h.is_a?(Integer) && mh.is_a?(Integer) && mh > 0 && h / mh > 2) ? h / mh : 2
+    end
+
+    # The panel's marks as the screen holds them now.
+    def self.panel_marks(vis)
+      m = PokeAccess.ivar(vis, :@markings)
+      m.is_a?(Array) ? (0...6).map { |i| m[i].to_i } : nil
+    end
+
+    # The panel's cursor placed: the slot it is on, its mark's state as the screen holds it.
+    def self.panel_focus(vis)
+      return unless @scene.equal?(vis)
+      @marks = panel_marks(vis) || @marks
+      focus(PokeAccess.ivar(vis, :@marking_index))
+    end
+
+    # After a frame of the panel's input: the focused mark's new state, said interrupting, when the frame changed it.
+    # param before the marks as they were before the frame
+    def self.panel_input(vis, before)
+      return unless @scene.equal?(vis)
+      now = panel_marks(vis)
+      i = PokeAccess.ivar(vis, :@marking_index)
+      return unless now && before && i.is_a?(Integer) && i >= 0 && i < 6 && now[i] != before[i]
+      @marks = now
+      PokeAccess.speak(state_word(now[i]), true)
+    end
+
     # One frame of a picture grid, polled inside the loop's Input.update: after the cursor is placed, before the loop
-    # reads the button.
+    # reads the button; the v22 panel reads itself through its own hooks.
     def self.poll
-      return if @scene.nil? || @cursor == :list
+      return if @scene.nil? || @cursor == :list || @cursor == :panel
       focus(slot_at(PokeAccess.sprite(@scene, "markingsel"))) if @cursor == :sprite
       press
     end
@@ -187,6 +231,38 @@ end
 
 PokeAccess::Hooks.after_hook("PokemonStorageScene", :pbMarkingSetArrow, :optional => true) do |_s, _r, args|
   PokeAccess::Marking.focus(args[1])
+end
+
+if PokeAccess::Engine.has?("UI::PokemonSummaryVisuals#navigate_markings")
+  PokeAccess::Hooks.around_hook("UI::PokemonSummaryVisuals", :navigate_markings) do |vis, nxt, _a|
+    begin
+      PokeAccess::Marking.open_panel(vis)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+    end
+    begin
+      nxt.call
+    ensure
+      (PokeAccess::Marking.close rescue nil)
+    end
+  end
+
+  PokeAccess::Hooks.after_hook("UI::PokemonSummaryVisuals", :refresh_markings_cursor,
+                               :optional => true) do |vis, _r, _a|
+    PokeAccess::Marking.panel_focus(vis)
+  end
+
+  PokeAccess::Hooks.around_hook("UI::PokemonSummaryVisuals", :update_input_marking,
+                                :optional => true) do |vis, nxt, _a|
+    before = (PokeAccess::Marking.panel_marks(vis) rescue nil)
+    r = nxt.call
+    begin
+      PokeAccess::Marking.panel_input(vis, before)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+    end
+    r
+  end
 end
 
 PokeAccess::Menus.def_extractor("Window_AdvancedCommandPokemon") { |win, i| PokeAccess::Marking.list_row(win, i) }

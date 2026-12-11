@@ -98,7 +98,7 @@ module PokeAccess
       :gen6      => lambda { gen6? },
       :sky_fork  => lambda { fork == :sky },
       :ui_rework => "UI::BaseScreen",
-      :battle_scene => "Battle::Scene",
+      :battle_scene => lambda { has?("Battle::Visuals") || has?("Battle::Scene") },
       :dbk => "Battle#pbToggleSpecialActions",
       :mui => "UIHandlers"
     }

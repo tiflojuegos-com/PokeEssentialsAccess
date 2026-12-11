@@ -99,10 +99,12 @@ module PokeAccess
       end
 
       # The way a forced move went, leg by leg (moves: a direction code per tile), for the info key: "you slide 4 up,
-      # 3 right and 2 down" for a slide, else "you moved ...".
+      # 3 right and 2 down" for a slide (slid true), "the current carries you ..." for a water current's (:current),
+      # else "you moved ...".
       def self.moved_path(moves, slid)
         parts = legs(moves, []).map { |d, n, _transfer| leg(d, n) }
-        PokeAccess::I18n.t(slid ? :loc_slid : :loc_moved_path, :legs => and_list(parts))
+        key = slid == :current ? :loc_current_path : (slid ? :loc_slid : :loc_moved_path)
+        PokeAccess::I18n.t(key, :legs => and_list(parts))
       end
 
       # Parts said as a list, "a, b and c".

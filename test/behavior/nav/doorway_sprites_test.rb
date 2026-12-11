@@ -89,7 +89,8 @@ class DoorwaySpritesTest < PokeAccessTest
     here = doorway_case(2, "NPC 07", 2, [TestCmd.new(101, ["Out!"]), TestCmd.new(201, [0, $game_map.map_id, 1, 1])])
     nowhere = doorway_case(3, "NPC 07", 2, [TestCmd.new(101, ["In?"]), TestCmd.new(201, [0, 77, 1, 1])])
     takes = PokeAccess::I18n.t(:loc_takes_to, :map => "Mapa 35")
-    assert_equal ["NPC 07, #{takes}", "NPC 07", "NPC 07"], [there, here, nowhere].map { |ev| Loc.target_name(ev) }
+    person = PokeAccess::I18n.t(:loc_person)
+    assert_equal ["#{person}, #{takes}", person, person], [there, here, nowhere].map { |ev| Loc.target_name(ev) }
   end
 
   test "a touch event whose sheet draws nothing in the frame it shows, or that is drawn see-through, stays an exit" do
@@ -114,6 +115,16 @@ class DoorwaySpritesTest < PokeAccessTest
     end
   end
 
+  test "loads a sheet once for every frame asked of it while the map lasts, and anew once the map changes" do
+    with_sheets("Graphics/Characters/NPC 07" => 255) do
+      [[2, 0], [4, 1], [8, 3]].each { |d, p| Loc.frame_drawn?("NPC 07", d, p) }
+      once = Sheet.loads
+      Loc.forget_sheets
+      Loc.frame_drawn?("NPC 07", 2, 0)
+      assert_equal [1, 2], [once, Sheet.loads]
+    end
+  end
+
   test "reads a frame from its bottom row up, where a character stands, to find it drawn" do
     with_sheets("Graphics/Characters/NPC 07" => lambda { |_x, y| y == 31 ? 255 : 0 }) do
       assert_equal true, Loc.frame_drawn?("NPC 07", 2, 0)
@@ -129,8 +140,10 @@ class DoorwaySpritesTest < PokeAccessTest
     Pixel = Struct.new(:alpha)
     @alphas = {}
     @reads = 0
-    class << self; attr_accessor :alphas, :reads; end
+    @loads = 0
+    class << self; attr_accessor :alphas, :reads, :loads; end
     def initialize(path)
+      Sheet.loads += 1
       @alpha = Sheet.alphas.fetch(path, 255)
       raise ::SDLError, "Error loading image '#{path}'" if @alpha == :undecodable
     end
@@ -165,12 +178,15 @@ class DoorwaySpritesTest < PokeAccessTest
     Object.const_set(:Bitmap, Sheet)
     Sheet.alphas = alphas
     Sheet.reads = 0
+    Sheet.loads = 0
     Loc.instance_variable_set(:@frames_drawn, {})
+    Loc.instance_variable_set(:@sheet_bitmaps, {})
     yield
   ensure
     Object.send(:remove_const, :Bitmap)
     Object.const_set(:Bitmap, real) if real
     Loc.instance_variable_set(:@frames_drawn, {})
+    Loc.instance_variable_set(:@sheet_bitmaps, {})
   end
 
   # A one-page event, id, on the map's row 6 with that sprite, trigger and commands (a command list, or :warp, :ask

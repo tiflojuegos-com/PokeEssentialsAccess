@@ -80,19 +80,6 @@ module PokeAccess
       end
     end
 
-    # The two original Route 03 doors that enter the gate leading north to Burole Town.
-    BUROLE_GATE_ARRIVALS = { 10 => 5, 20 => 6 }.freeze
-
-    def self.burole_gate?(ev)
-      return false unless $game_map && $game_map.map_id == 59 && ev.character_name == "door2"
-      x = BUROLE_GATE_ARRIVALS[ev.id]
-      return false unless x && PokeAccess.ivar(ev, :@trigger) == 1
-      list = PokeAccess.ivar(ev, :@list)
-      list.is_a?(Array) && list.any? do |command|
-        command.code == 201 && command.parameters[0, 4] == [0, 1, x, 11]
-      end
-    end
-
     # The trainer name one of the event's pages battles under (BATTLE_NAME_RE), or nil.
     def self.battle_name(ev)
       PokeAccess::Locator.event_command_lists(ev).each do |list|
@@ -118,6 +105,8 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("uranium") do
+  # Its engine reads a watcher's "Trainer(n)" anywhere in the name (Game_Player#pbTriggeredTrainerEvents).
+  sight_names(PokeAccess::Routes::Sight::ANYWHERE_NAME_RE)
   event_category(:objects) { |ev| PokeAccess::UraniumField.starter_machine?(ev) }
   event_name do |ev|
     PokeAccess::I18n.t(:ura_starter_machine) if PokeAccess::UraniumField.starter_machine?(ev)
@@ -127,7 +116,6 @@ PokeAccess::Game.define("uranium") do
   PokeAccess::Info.map_owner(:uranium_gym) { PokeAccess::UraniumField.gym_text }
   around("ScoreWindow", :initialize) { |_w, nxt, _a| PokeAccess::UraniumField.scoreboard { nxt.call } }
   event_name { |ev| PokeAccess::UraniumField.nowtoch_landmark(ev) }
-  event_name { |ev| PokeAccess::I18n.t(:ura_burole_gate) if PokeAccess::UraniumField.burole_gate?(ev) }
   event_name { |ev| PokeAccess::I18n.t(:ura_gym_guide) if PokeAccess::UraniumField.gym_guide?(ev) }
   before("Scene_Gameover", :main) { |_s, _a| PokeAccess.speak(PokeAccess::TitleScreen.prompt(:ura_gameover), false) }
   kernel("pbDisplayLetter", :before) { |args, _r| PokeAccess::UraniumField.letter(args[0], args[1]) }

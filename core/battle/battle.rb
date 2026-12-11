@@ -108,9 +108,11 @@ module PokeAccess
       pk || b
     end
 
-    # The battler's databox when a databoxStyle battle rule styled it (Deluxe Battle Kit), or nil for a plain box.
+    # The battler's databox when a databoxStyle battle rule styled it (Deluxe Battle Kit), from the battle's scene
+    # (Battle#visuals on v22), or nil for a plain box.
     def self.styled_box(b)
-      box = (PokeAccess.sprite(b.battle.scene, "dataBox_#{b.index}") rescue nil)
+      scene = (b.battle.scene rescue nil) || (b.battle.visuals rescue nil)
+      box = scene ? PokeAccess.sprite(scene, "dataBox_#{b.index}") : nil
       box && PokeAccess.ivar(box, :@style) ? box : nil
     end
 

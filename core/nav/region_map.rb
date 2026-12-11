@@ -47,12 +47,18 @@ module PokeAccess
       sprite = PokeAccess.sprite(scene, "map2")
       return false unless sprite && sprite.is_a?(::BitmapSprite)
       w, h = square_size(scene)
-      EXTRA_SPOTS.any? do |a|
-        EXTRA_SPOTS.any? { |b| sprite.bitmap.get_pixel(x * w + a * w / 8, y * h + b * h / 8).alpha > 0 }
-      end
+      painted_in?(sprite.bitmap, x * w, y * h, w, h)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
+    end
+
+    # Whether a picture covers part of a w by h square whose top left is at (left, top) on bitmap, sampled at the
+    # EXTRA_SPOTS of it.
+    def self.painted_in?(bitmap, left, top, w, h)
+      EXTRA_SPOTS.any? do |a|
+        EXTRA_SPOTS.any? { |b| bitmap.get_pixel(left + a * w / 8, top + b * h / 8).alpha > 0 }
+      end
     end
 
     # A map square's size in pixels, under either era's constants.
@@ -171,7 +177,7 @@ module PokeAccess
 end
 
 # The region map under both class names (PokemonRegionMapScene, and PokemonRegionMap_Scene of Arcky's plugin and
-# some fangames); v22's is in nav/v22/town_map_v22.
+# some fangames); v22's UI::TownMapVisuals is read by nav/v22/town_map_v22, which says the same line from its data.
 PokeAccess::Engine.scene_classes("PokemonRegionMapScene", "PokemonRegionMap_Scene").each do |cn|
   PokeAccess::Hooks.after_hook(cn, :pbGetMapLocation) do |s, ret, args|
     PokeAccess::RegionMap.announce(s, ret, args[0], args[1])

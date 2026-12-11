@@ -97,15 +97,29 @@ module PokeAccess
       nil
     end
 
+    # Says a main grid row, deduped on [index, value]: the filter and its value, or the button; nothing for an index
+    # that names neither. Every era's grid speaks its rows through here.
+    def self.say_row(holder, i, val)
+      label = field_label(i)
+      return if label.nil?
+      PokeAccess::Cursor.announce(holder, :dex_search, [i, val], true) do
+        val ? "#{label}, #{val}" : label
+      end
+    end
+
+    # Says a filter sub-screen's option after the filter's name, deduped on [filter, index]; nothing without an option.
+    def self.say_option(holder, mode, i, opt)
+      return if opt.nil? || opt.to_s.empty?
+      title = FIELDS[mode.to_i] ? PokeAccess::I18n.t(FIELDS[mode.to_i]) : nil
+      PokeAccess::Cursor.announce(holder, :dex_search_param, [mode, i], true) do
+        title ? "#{title}, #{opt}" : opt.to_s
+      end
+    end
+
     # Voices the focused row of the main search grid: the filter and its current value, or the button.
     def self.main(scene, params, idx)
       i = idx.to_i
-      label = field_label(i)
-      return if label.nil?
-      val = field_value(scene, i, params)
-      PokeAccess::Cursor.announce(scene, :dex_search, [i, val], true) do
-        val ? "#{label}, #{val}" : label
-      end
+      say_row(scene, i, field_value(scene, i, params))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -116,16 +130,12 @@ module PokeAccess
     def self.param(scene, mode, cmds, idx)
       @param = [scene, mode, cmds]
       i = idx.to_i
-      title = FIELDS[mode.to_i] ? PokeAccess::I18n.t(FIELDS[mode.to_i]) : nil
       opt = if i < 0
               PokeAccess::I18n.t(below_key(mode.to_i, i))
             elsif cmds.is_a?(Array) && cmds[i]
               value_text(mode.to_i, cmds, i)
             end
-      return if opt.nil? || opt.to_s.empty?
-      PokeAccess::Cursor.announce(scene, :dex_search_param, [mode, i], true) do
-        title ? "#{title}, #{opt}" : opt.to_s
-      end
+      say_option(scene, mode, i, opt)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil

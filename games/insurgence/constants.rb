@@ -9,9 +9,16 @@ PokeAccess::Game.define("insurgence") do
   # carries them into battle (086_PokemonField.rb); it has no PBFieldWeather, whose 4 and 5 the core reads.
   names(:field_weather_names, 4 => :w_sandstorm, 5 => :w_sun)
 
+  # Its Conditional Branch reads a scripted switch as stored (020_Interpreter.rb command_111); its pages run it.
+  raw_branch_switches
+
   # M and T are the mod's coordinates and info keys; by default its Input moves Speed-Up (Input::I, 167_Turbo) to M and
   # the fourth registered item (Input::T, 021_Scene_Map) to T.
   remap_extra(:ins_speed, 0x4D, :ins_key_m, :button => :I)
   remap_extra(:ins_item4, 0x54, :ins_key_t, :button => :T)
   key_defaults(:ins_speed => "Alt+M", :ins_item4 => "Alt+T")
+  # Its engine also starts by sight the events named "Angry(n)", "Nervous(n)", "Sleepy(n)" and "Romantic(n)"
+  # (Game_Player#pbTriggeredTrainerEvents), trainers too.
+  sight_names(/^(?:Trainer|Angry|Nervous|Sleepy|Romantic)\((\d+)\)$/)
+  trainer_names(/\A(?:Angry|Nervous|Sleepy|Romantic)\(\d+\)\z/)
 end

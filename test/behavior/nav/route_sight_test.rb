@@ -265,8 +265,9 @@ class RouteSightTest < PokeAccessTest
 
   test "with avoid_trainers, the trainers still to battle are gone round; one battled, or with the option off, not" do
     room(ROOM) do
-      watcher(4, 3, 8, "Trainer(1)")
-      watcher(2, 1, 2, "Trainer(1)", :trigger => 0)
+      fight = [TestCmd.new(355, ["pbTrainerBattle(:HIKER)"]), TestCmd.new(0, [])]
+      watcher(4, 3, 8, "Trainer(1)", :list => fight)
+      watcher(2, 1, 2, "Trainer(1)", :trigger => 0, :list => fight)
       off = Sight.seen?(4, 2)
       PokeAccess::Config.avoid_trainers = true
       assert_equal [false, true, false, 8], [off, Sight.seen?(4, 2), Sight.seen?(2, 2), walk_route(7, 2, true).to_a.length]
@@ -306,11 +307,12 @@ class RouteSightTest < PokeAccessTest
   end
 
   # An event at (x,y) facing d, named name, drawn unless :sprite says, its page started by event touch unless :trigger
-  # says, moving as :move_type and :move_route say.
+  # says, moving as :move_type and :move_route say and running :list.
   def watcher(x, y, d, name, opts = {})
     id = $game_map.events.length + 1
     page = TestPage.new(:trigger => opts.fetch(:trigger, 2), :sprite => opts.fetch(:sprite, "trainer"), :direction => d,
-                        :move_type => opts.fetch(:move_type, 0), :move_route => opts[:move_route])
+                        :move_type => opts.fetch(:move_type, 0), :move_route => opts[:move_route],
+                        :list => opts.fetch(:list, []))
     ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page])
     ev.direction = d
     $game_map.events[id] = ev

@@ -7,6 +7,8 @@ module PokeAccess
       # The game's own bump by file name, lowercased: "bump" in the gen-6 era, "Player bump" from v18 on. Every era
       # plays it through pbSEPlay, whose param is the name or an RPG::AudioFile carrying it.
       GAME_BUMP_NAMES = ["bump", "player bump"]
+      # The game's own bump by its name in Settings::AUDIO_SE_FILES, which pbSEPlay takes from Essentials after 22 on.
+      GAME_BUMP_SOUND = :bump_into_wall
       # Seconds past the cue's cooldown, and past releasing the arrow, during which a game bump still counts as the same
       # push: a touch event on a solid tile bumps one frame after the push.
       SAME_PUSH = 0.25
@@ -32,8 +34,8 @@ module PokeAccess
         ledge
       end
 
-      # A step when the player's tile changes, none while an ice slide carries them: water-flavoured afloat or diving,
-      # grass on grass, else the ground.
+      # A step when the player's tile changes, none while an ice slide or a water current carries them: water-flavoured
+      # afloat or diving, grass on grass, else the ground.
       def self.footstep
         x = $game_player.x; y = $game_player.y
         if @last_x && (x != @last_x || y != @last_y)
@@ -46,11 +48,11 @@ module PokeAccess
         @last_x = x; @last_y = y
       end
 
-      # Whether the engine slides the player on ice (sliding up to v20, ice_sliding in v21): the step onto the ice is
-      # the player's, the tiles slid are not.
+      # Whether the engine slides the player on ice (sliding up to v20, ice_sliding in v21) or a water current carries
+      # them (riding_water_current, v22): the step onto the ice or the current is the player's, the tiles carried are not.
       def self.sliding?
         g = $PokemonGlobal
-        PokeAccess::Control.flag(g, :sliding) || PokeAccess::Control.flag(g, :ice_sliding)
+        [:sliding, :ice_sliding, :riding_water_current].any? { |f| PokeAccess::Control.flag(g, f) }
       end
 
       # Forgets the player's tile, so a move the game makes while it holds control gives no step when control returns.
@@ -73,7 +75,7 @@ module PokeAccess
       def self.wall_cue
         return if Scheduler.nav_off?
         return if (Mixer.volume(:wall) || 0) <= 0 && (Mixer.volume(:interact) || 0) <= 0
-        if (Input.dir4 rescue 0) == 0 || walking?
+        if PokeAccess::Control.dir4 == 0 || walking?
           @was_blocked = false
           return
         end
@@ -155,8 +157,11 @@ module PokeAccess
         nil
       end
 
-      # Whether a sound the game plays is its own bump: the file's name, or that of the RPG::AudioFile carrying it.
+      # Whether a sound the game plays is its own bump: the file's name, or that of the RPG::AudioFile carrying it; a
+      # Symbol (Essentials after 22) is the bump's own, or stands for the file Settings::AUDIO_SE_FILES gives it.
       def self.game_bump?(param)
+        return true if param == GAME_BUMP_SOUND
+        param = (::Settings::AUDIO_SE_FILES[param] rescue nil) if param.is_a?(Symbol)
         name = param.is_a?(String) ? param : (param.name rescue nil)
         return false if name.nil?
         GAME_BUMP_NAMES.include?(File.basename(name.to_s, ".*").downcase.strip)
@@ -168,7 +173,7 @@ module PokeAccess
       # Whether the mod's bump answers for this one: wall_cue's test (a held push into a wall, not walking), without
       # the cooldown on purpose, so only bumps against a wall are muted.
       def self.takes_over?
-        return false if (Input.dir4 rescue 0) == 0
+        return false if PokeAccess::Control.dir4 == 0
         return false if walking?
         return false if PokeAccess::World::Probe.step?($game_player.x, $game_player.y, $game_player.direction, true)
         Sound.bump_audible?(interact_ahead?)
@@ -195,7 +200,7 @@ module PokeAccess
       def self.just_cued?
         return false if @bump_time.nil? || !@bump_heard
         return false if @bump_dir && @bump_dir != ($game_player.direction rescue nil)
-        held = (Input.dir4 rescue 0) != 0 || (!@push_seen.nil? && PokeAccess.clock - @push_seen < SAME_PUSH)
+        held = PokeAccess::Control.dir4 != 0 || (!@push_seen.nil? && PokeAccess.clock - @push_seen < SAME_PUSH)
         held && (PokeAccess.clock - @bump_time) < cooldown + SAME_PUSH
       end
     end

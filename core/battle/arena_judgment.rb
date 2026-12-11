@@ -1,8 +1,8 @@
 module PokeAccess
-  # The Battle Arena's judgment, stock in every era (PokeBattle_Scene and Battle::Scene#updateJudgment): after three
-  # turns the referee judges three categories, and each repaint of the judgment box marks the newest one with a picture
-  # per side, a win, a loss or a tie. Its only text is the names, the category labels and the totals, so each
-  # category's marks are said, with the label it paints, after the referee's line that judges it.
+  # The Battle Arena's judgment, stock in every era (updateJudgment of PokeBattle_Scene, Battle::Scene or v22's
+  # Battle::Visuals): after three turns the referee judges three categories, and each repaint of the judgment box marks
+  # the newest one with a picture per side, a win, a loss or a tie. Its only text is the names, the category labels and
+  # the totals, so each category's marks are said, with the label it paints, after the referee's line that judges it.
   module ArenaJudgment
     # The category labels as the box paints them, top to bottom: the column of its VS row, between that row and the
     # judgment row; nil when the paint has another shape.
@@ -40,7 +40,7 @@ module PokeAccess
   end
 end
 
-PokeAccess::Engine.scene_classes("PokeBattle_Scene", "Battle::Scene").each do |cn|
+PokeAccess::Engine.scene_classes("PokeBattle_Scene", "Battle::Scene", "Battle::Visuals").each do |cn|
   PokeAccess::Hooks.on_paint(cn, :updateJudgment, :optional => true) do |_scene, rows, args|
     PokeAccess::ArenaJudgment.judged(args, rows)
   end

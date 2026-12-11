@@ -37,6 +37,6 @@
     puzzles/fortree_gym
     puzzles/distortion_world
   ],
-  :plugins => %w[cable_club dp_pausemenu easy_questing ebs_scene ebs_ui fl_diploma fl_set_controls hatcher luka_title
+  :plugins => %w[cable_car cable_club dp_pausemenu easy_questing ebs_scene ebs_ui fl_diploma fl_set_controls hatcher luka_title
                  simple_encounter_list summary_six_pages]
 }

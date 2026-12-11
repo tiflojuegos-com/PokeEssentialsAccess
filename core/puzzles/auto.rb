@@ -509,9 +509,11 @@ module PokeAccess
         j < list.length && list[j].indent == level && [404, 412].include?(list[j].code) ? j + 1 : j
       end
 
-      # True for a Conditional Branch on a variable being equal to a constant.
+      # True for a Conditional Branch on a variable being equal to a constant; never on a scripted variable, whose value
+      # the engine takes from its script (World::Flags.script).
       def self.comparison_of?(c, var)
-        c.code == 111 && c.parameters[0] == 1 && c.parameters[1] == var && c.parameters[2] == 0 && c.parameters[4] == 0
+        c.code == 111 && c.parameters[0] == 1 && c.parameters[1] == var && c.parameters[2] == 0 && c.parameters[4] == 0 &&
+          !PokeAccess::World::Flags.script(:variable, var)
       end
 
       # The commands a branch holds: those after list[i] that sit deeper than it.

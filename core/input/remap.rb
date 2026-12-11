@@ -12,7 +12,8 @@ module PokeAccess
     TIMED_REPEAT_SINCE = [2, 1, 1]
 
     # Base buttons: [action symbol, Input constant name, label key]. Alt is the engine's modifier button
-    # the fangames' turbo scripts read (Input::ALT), which the engine's own F1 menu cannot rebind.
+    # the fangames' turbo scripts read (Input::ALT), which the engine's own F1 menu cannot rebind; its row also answers
+    # for the turbo action of La Base de Sky 1.3's engine (BUTTON_ALIASES).
     BUTTONS = [
       [:down,  :DOWN,  :btn_down],
       [:left,  :LEFT,  :btn_left],
@@ -29,6 +30,10 @@ module PokeAccess
       [:alt,   :ALT,   :btn_alt]
     ]
     DIR_CODE = { :up => 8, :down => 2, :left => 4, :right => 6 }
+
+    # Engine buttons read as a base button's own: [Input constant name, action symbol]. Input::TURBO is La Base de Sky
+    # 1.3's turbo, an action of its engine on Alt by default where its turbo read Input::ALT before.
+    BUTTON_ALIASES = [[:TURBO, :alt]]
 
     # The mod's own hotkeys (Config.keys), in the same remap list: locator keys, then readers, then modifiers.
     MOD_KEYS = [
@@ -176,10 +181,17 @@ module PokeAccess
       end
     end
 
-    # The reverse map: Input button integer => action symbol, resolved once.
+    # The reverse map: Input button integer => action symbol, with the engine's aliases (BUTTON_ALIASES) it has,
+    # resolved once.
     def self.int_sym_map
       @int_sym_map ||= begin
-        m = {}; btn_int_map.each { |sym, i| m[i] = sym }; m
+        m = {}
+        btn_int_map.each { |sym, i| m[i] = sym }
+        BUTTON_ALIASES.each do |const, sym|
+          c = (Input.const_get(const) rescue nil)
+          m[c] = sym unless c.nil? || m.key?(c)
+        end
+        m
       end
     end
 
@@ -190,10 +202,11 @@ module PokeAccess
       PokeAccess::I18n.t(raw)
     end
 
-    # The engine's buttons a Ctrl+Alt gesture of the mod's presses on its way, as Input integers resolved once: Alt (the
-    # games' turbo), F8 (their screenshot) and F9; those the engine's Input lacks are left out.
+    # The engine's buttons a Ctrl+Alt gesture of the mod's presses on its way, as Input integers resolved once: Alt and
+    # Sky 1.3's turbo action on it (the games' turbo), F8 (their screenshot) and F9; those the engine's Input lacks are
+    # left out.
     def self.chord_buttons
-      @chord_buttons ||= [:ALT, :F8, :F9].map { |c| (Input.const_get(c) rescue nil) }.compact
+      @chord_buttons ||= [:ALT, :TURBO, :F8, :F9].map { |c| (Input.const_get(c) rescue nil) }.compact
     end
 
     # True for one of chord_buttons while Ctrl and Alt are both held: the game reads it as up, so the mod's gestures
@@ -297,12 +310,19 @@ module PokeAccess
       nil
     end
 
-    # The keys mkxp-z answers each standard button by, {action => [virtual keys]}: its F1 bindings, else its own
-    # defaults (MKXP_DEFAULT_KEYS, the only modifier A's left Shift; under RGSS1 Z on A and C on C, later Z on C); none
-    # in a game that reads the keyboard itself.
+    # The keys each standard button answers by outside the mod, {action => [virtual keys]}: mkxp-z's F1 bindings, else
+    # its own defaults (mkxp_buttons), with the game's own over the buttons it binds in Ruby (v22,
+    # NativeKeys.game_table); none in a game that reads the keyboard itself.
     def self.native_buttons
       return {} unless PokeAccess::NativeKeys.native_input?
-      return PokeAccess::NativeKeys.table if PokeAccess::NativeKeys.active?
+      keys = PokeAccess::NativeKeys.table
+      keys = mkxp_buttons if keys.empty?
+      keys.dup.merge!(PokeAccess::NativeKeys.game_table)
+    end
+
+    # mkxp-z's own keys of each standard button with no F1 bindings: MKXP_DEFAULT_KEYS, the only modifier A's left
+    # Shift; under RGSS1 Z on A and C on C, later Z on C.
+    def self.mkxp_buttons
       keys = {}
       MKXP_DEFAULT_KEYS.each { |sym, vks| keys[sym] = vks.dup }
       if engine_config[2]

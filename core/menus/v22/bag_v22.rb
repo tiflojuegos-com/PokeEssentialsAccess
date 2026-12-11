@@ -23,23 +23,34 @@ module PokeAccess
       return nil unless p
       (GameData::BagPocket.get(p).name rescue p.to_s)
     end
+
+    # Says the pocket and its focused item in one line, interrupting, and primes the cursor callback's dedup with
+    # that item.
+    def self.say_pocket(vis)
+      line = item_line(vis)
+      name = pocket_name(vis)
+      parts = []
+      parts.push(PokeAccess::I18n.t(:bag_pocket, :name => name)) if name && !name.to_s.empty?
+      parts.push(line) if line && !line.to_s.empty?
+      return if parts.empty?
+      PokeAccess::V22.mark_entry(vis, line)
+      PokeAccess.speak(parts.join(". "), true)
+    end
   end
 end
 
 # Item navigation (fires in both the normal and choose-item loops).
 PokeAccess::V22.on_nav("UI::BagVisuals") { |vis| PokeAccess::BagV22.item_line(vis) }
 
-# A pocket change (set_pocket, which skips the nav callback): the pocket and its focused item, priming the nav dedup.
+# A pocket change (set_pocket, which skips the nav callback), and the opening, whose initialize sets the pocket without
+# set_pocket and never calls the nav callback: the pocket and its focused item. The opening is said as its first loop
+# starts, past the filter a caller sets after building it (its set_pocket says the filtered pocket), and only if
+# nothing has said them yet (the sell screen's price box does on its first paint).
 if PokeAccess::Engine.has?("UI::BagVisuals")
-  PokeAccess::Hooks.after_hook("UI::BagVisuals", :set_pocket) do |vis, _ret, _args|
-    line = PokeAccess::BagV22.item_line(vis)
-    name = PokeAccess::BagV22.pocket_name(vis)
-    parts = []
-    parts.push(PokeAccess::I18n.t(:bag_pocket, :name => name)) if name && !name.to_s.empty?
-    parts.push(line) if line && !line.to_s.empty?
-    unless parts.empty?
-      vis.instance_variable_set(:@access_v22_key, [(vis.index rescue nil), line])
-      PokeAccess.speak(parts.join(". "), true)
+  PokeAccess::Hooks.after_hook("UI::BagVisuals", :set_pocket) { |vis, _ret, _args| PokeAccess::BagV22.say_pocket(vis) }
+  [:navigate, :navigate_choose_item].each do |loop_method|
+    PokeAccess::Hooks.before_hook("UI::BagVisuals", loop_method, :optional => true) do |vis, _args|
+      PokeAccess::BagV22.say_pocket(vis) if PokeAccess.ivar(vis, :@access_v22_key).nil?
     end
   end
 end

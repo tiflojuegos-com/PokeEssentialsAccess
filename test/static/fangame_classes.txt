@@ -3,8 +3,8 @@
 # regenerate with test/static/build_fangame_census.rb (see its header). Do not edit by hand.
 # format: <ClassName> = <game>, <plugin|script>  -- plugin means it arrived in that game's
 # _PluginScripts/, i.e. it is a third-party class only this game installs, not a class of the game.
-# surveyed games (38): africanvs, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, opalo, perseida, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse, z218
-# names seen: 5064 / exclusive: 1844
+# surveyed games (39): africanvs, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse, z218
+# names seen: 5071 / exclusive: 1845
 AAI_SwitchTurnGuard = darkhorizon, plugin
 AIFMHandlers = anil, plugin
 AIImprovements = worldfrontier, script
@@ -405,6 +405,7 @@ EnemyBuffs = fireash, script
 EnemyBuffsScreen = fireash, script
 EnemyBuffs_Scene = fireash, script
 Entry = worldfrontier, plugin
+EpialtesGrunt = nightmare, script
 EquipScreen = awakening, script
 EscapeGaulClass = africanvs, script
 EscapeGaulScene = africanvs, script
@@ -613,7 +614,6 @@ LegendariosComp7 = awakening, script
 LegendariosComp8 = awakening, script
 LegendariosComp9 = awakening, script
 LevelCap = perseida, script
-Level_Cap = gruelinggold, plugin
 Level_Scaling = gruelinggold, plugin
 LightCircleEffect = relict, script
 Light_Source = rejuvenation, script
@@ -728,7 +728,6 @@ NTP = uranium, script
 NVDATextToSpeech = rejuvenation, script
 NamePoffin = reminiscencia, script
 NameSearchType = rejuvenation, script
-NavNums = gruelinggold, plugin
 NeoCI = uranium, script
 NetError = gruelinggold, plugin
 NewBagScreen = xenoverse, script
@@ -790,7 +789,6 @@ PVPCore = uranium, script
 PWCRestriction = fireash, script
 PWT = xenoverse, script
 PWTConfetti = worldfrontier, plugin
-PageGroup = relict, script
 ParallelAnimation = rejuvenation, script
 ParalyzeTargetSuperEffectiveAgainstDragon = decades, script
 ParalyzeTargetSuperEffectiveAgainstFairy = decades, script
@@ -1454,6 +1452,8 @@ Screen_Values = desolation, script
 ScriptPassword = rejuvenation, script
 ScrollTree = reminiscencia, script
 SeaScene = reminiscencia, script
+SeagallopSnd_Scene = nightmare, script
+SeagallopSnd_Screen = nightmare, script
 SecretBagParedSueloScreen = royal, plugin
 SecretBagParedSuelo_Scene = royal, plugin
 SecretBagParedesSuelos = royal, plugin
@@ -1681,6 +1681,7 @@ UserFaintsRemovesHazardsExplosive = decades, script
 UserInputPassword = rejuvenation, script
 VN_Scene = reminiscencia, script
 VPM_TrainerAbility = darkhorizon, plugin
+VSEpialtesAdmin = nightmare, script
 VSTeamRocket = anil, plugin
 Vaya_valla = awakening, script
 Velocity = awakening, script

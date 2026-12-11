@@ -107,9 +107,9 @@ module PokeAccess
         # Whether a page's conditions hold.
         def self.holds?(c, ev, over)
           return true unless c
-          return false if (c.switch1_valid rescue false) && !switch(c.switch1_id, over)
-          return false if (c.switch2_valid rescue false) && !switch(c.switch2_id, over)
-          return false if (c.variable_valid rescue false) && variable(c.variable_id, over) < c.variable_value.to_i
+          return false if (c.switch1_valid rescue false) && !switch(c.switch1_id, over, ev)
+          return false if (c.switch2_valid rescue false) && !switch(c.switch2_id, over, ev)
+          return false if (c.variable_valid rescue false) && variable(c.variable_id, over, ev) < c.variable_value.to_i
           return false if (c.self_switch_valid rescue false) && !self_switch(ev.id, c.self_switch_ch, over)
           true
         end
@@ -121,16 +121,19 @@ module PokeAccess
           $game_self_switches && $game_self_switches[[$game_map.map_id, id, ch]] ? true : false
         end
 
-        # A switch as over gives it, else as it stands.
-        def self.switch(id, over)
+        # A switch as over gives it, else as it stands for event ev's page: a scripted one by its script
+        # (Flags.page_value), any other as stored.
+        def self.switch(id, over, ev = nil)
           k = [:switch, id]
-          over.key?(k) ? over[k] : ($game_switches[id] ? true : false)
+          return over[k] if over.key?(k)
+          f = PokeAccess::World::Flags
+          ev && f.script(:switch, id) ? f.page_value(:switch, id, ev) : PokeAccess::World::Floors.live?(id)
         end
 
-        # A variable as over gives it, else as it stands.
-        def self.variable(id, over)
+        # A variable as over gives it, else as it stands for event ev's page (Flags.page_value).
+        def self.variable(id, over, ev = nil)
           k = [:var, id]
-          over.key?(k) ? over[k] : ($game_variables[id] || 0).to_i
+          over.key?(k) ? over[k] : (PokeAccess::World::Flags.page_value(:variable, id, ev) || 0).to_i
         end
 
         # The tiles what stands in the way blocks with the flags in over, as Events.key (the routes' own) => true.

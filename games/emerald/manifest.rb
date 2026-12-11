@@ -20,5 +20,5 @@
     puzzles/seafoam_islands
     puzzles/sky_base
   ],
-  :plugins => %w[bag_screen_party bw_mystery_gift challenge_rules encounter_list_ui enhanced_pokemon_ui event_indicators hgss_dexlist pwt item_crafting item_find multi_save quest_ui regicode rse_starters secret_bases video_poker wardrobe dbk_battle dbk_enhanced_ui modular_title sv_summary_prompts]
+  :plugins => %w[bag_screen_party bw_mystery_gift cable_car challenge_rules encounter_list_ui enhanced_pokemon_ui event_indicators hgss_dexlist pwt item_crafting item_find multi_save quest_ui regicode rse_starters secret_bases video_poker wardrobe dbk_battle dbk_enhanced_ui modular_title sv_summary_prompts]
 }

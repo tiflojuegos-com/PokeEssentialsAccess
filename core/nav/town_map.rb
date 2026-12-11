@@ -161,8 +161,8 @@ PokeAccess::TownMap.register(
   lambda { |s| m = PokeAccess.ivar(s, :@map); (m && m[2] ? m[2] : []).map { |p| [p[0], p[1]] } }
 )
 
-# The v21+ UI rework: snake_case ivars, the sprite placed by the scene's point_x_to_screen_x helpers, and points
-# in @map.point or, where the ivars came a version before the data, in the old @map[2].
+# The v20.1 and v21 region map: snake_case ivars, the sprite placed by the scene's point_x_to_screen_x helpers, and
+# points in @map.point or, where the ivars came a version before the data, in the old @map[2].
 PokeAccess::TownMap.register(
   :ui_rework,
   lambda { |s| !PokeAccess.ivar(s, :@map_x).nil? },
@@ -183,7 +183,37 @@ PokeAccess::TownMap.register(
   end
 )
 
-# The locator keys as jump directions while the map is up; the locator's driver does not run inside its loop.
+# v22's UI::TownMapVisuals, a shape no older scene has: the cursor in the @cursor_pos Hash, moved through the screen's
+# own set_cursor_pos (whose refresh says the point) with its sprite and scrolled map left as an arrow press leaves
+# them; the points of its GameData map, and the fly points generate_fly_icons offers: a fly spot whose switch, if
+# any, is on, on a visited map.
+PokeAccess::TownMap.register(
+  :v22,
+  lambda { |s| PokeAccess.ivar(s, :@cursor_pos).is_a?(Hash) && PokeAccess.ivar(s, :@map_data).respond_to?(:points) },
+  lambda { |s| [PokeAccess.ivar(s, :@cursor_pos)[:x], PokeAccess.ivar(s, :@cursor_pos)[:y]] },
+  lambda do |s, x, y|
+    s.instance_variable_set(:@cursor_offset, { :x => 0, :y => 0 })
+    s.instance_variable_set(:@cursor_timer_start, nil)
+    s.set_cursor_pos(x, y)
+    cur = PokeAccess.sprite(s, :cursor)
+    cur.x, cur.y = s.point_to_screen(x, y) if cur && s.respond_to?(:point_to_screen)
+    s.update_map_offset if s.respond_to?(:update_map_offset)
+  end,
+  lambda { |s| PokeAccess.ivar(s, :@map_data).points.map { |pt| pt[:position] }.uniq },
+  lambda do |s|
+    out = []
+    s.each_fly_point do |pt|
+      sw = pt[:switch]
+      next if sw && (sw <= 0 || !$game_switches[sw])
+      next unless PokeAccess::TownMap.visited?(pt[:fly_spot])
+      out.push(pt[:position]) unless out.include?(pt[:position])
+    end
+    out
+  end
+)
+
+# The locator keys as jump directions while the map is up, not while a panel over it (@access_tm_panel) reads the keys;
+# the locator's driver does not run inside its loop.
 PokeAccess::TownMap::DIRS = [[:prev, :left], [:next, :right], [:route, :up], [:where, :down]]
 
 # Drops the open scene on a map change too, in case a close hook failed to bind and left the keys hijacked.
@@ -191,7 +221,8 @@ PokeAccess::Caches.register(:town_map_open) { PokeAccess::TownMap.closed(nil) }
 
 PokeAccess::Frame.each_pulse do
   scene = PokeAccess::TownMap.open_scene
-  if scene && (PokeAccess::Keys.enabled rescue true) && (PokeAccess::Keys.focused? rescue true)
+  if scene && !PokeAccess.ivar(scene, :@access_tm_panel) && (PokeAccess::Keys.enabled rescue true) &&
+     (PokeAccess::Keys.focused? rescue true)
     PokeAccess::TownMap::DIRS.each do |sym, dir|
       if PokeAccess::Keys.key(sym)
         PokeAccess::TownMap.jump(scene, dir)

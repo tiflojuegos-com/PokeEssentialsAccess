@@ -1,7 +1,7 @@
 module PokeAccess
   # The keys the games name in their hints ("[A] Curar", "Pulsa C para acceder"), said as the player has them now:
-  # the key bound with the mod's remap, else the one mkxp-z's F1 moved it to. Only the key token changes, and only
-  # for the letters the profile lists as buttons (Config.key_hint_letters).
+  # the key bound with the mod's remap, else the one mkxp-z's F1 or the game's own Options (v22) moved it to. Only the
+  # key token changes, and only for the letters the profile lists as buttons (Config.key_hint_letters).
   module KeyHints
     # The letters RPG Maker XP's default keyboard gives the standard buttons, for a game that keeps them.
     RGSS_LETTERS = { "Z" => :a, "X" => :b, "C" => :c, "A" => :x, "S" => :y, "D" => :z, "Q" => :l, "W" => :r }
@@ -50,7 +50,8 @@ module PokeAccess
       code ? PokeAccess::ConfigMenu.keyname(code) : nil
     end
 
-    # The key to say for an action: the one bound with the mod, else the one F1 moved it to, else the game's.
+    # The key to say for an action: the one bound with the mod, else the one F1 or the game's Options moved it to, else
+    # the painted one.
     # param painted the key's name as the game has it by default
     def self.key(sym, painted)
       bound_name(sym) || PokeAccess::NativeKeys.name(sym, painted) || painted

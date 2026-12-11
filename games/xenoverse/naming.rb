@@ -138,9 +138,10 @@ module PokeAccess
     end
 
     # The name for a merchant's chest (merchant_chest?), the word for a chest and whether it was opened, never what it
-    # holds; else, for an event with no name of its own or the one of its sprite sheet, a torch's word or the one
-    # speaker whose portrait its live page shows (MUGSHOT, own_portrait?) as the map translates it. Nil leaves it to
-    # core, and leaves a service named as its sheet (service?) to say what it is.
+    # holds; else, for an event with no name of its own (a "Trainer" that fights no one among them, Locator.marked_role)
+    # or the one of its sprite sheet, a torch's word or the one speaker whose portrait its live page shows (MUGSHOT,
+    # own_portrait?) as the map translates it. Nil leaves it to core, and leaves a service named as its sheet (service?)
+    # to say what it is.
     def self.event_name(event)
       locator = PokeAccess::Locator
       return locator.container_name(event, PokeAccess::I18n.t(:loc_chest)) if merchant_chest?(event)
@@ -151,7 +152,7 @@ module PokeAccess
       end
       sprite = event.character_name.to_s
       name = locator.own_name(event)
-      unnamed = locator.placeholder_name?(name)
+      unnamed = locator.placeholder_name?(name) || ![nil, :trainer, :wild].include?(locator.marked_role(event))
       fallback = unnamed ? sprite : name
       return nil if sprite.empty? || fallback.casecmp(sprite) != 0 || (!unnamed && service?(event))
       list = PokeAccess.ivar(event, :@list)

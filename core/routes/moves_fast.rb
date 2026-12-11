@@ -9,7 +9,7 @@ module PokeAccess
 
       # A tile's class: a ledge, ice, falling water (a waterfall or its crest), owned by an arrival rule, owned by a
       # departure rule, a touch event's tile (an effect on arrival or on a bump, a run armed, ground to hold), a bridge
-      # tile (whose terrain changes with the bridge height), on the map's border, off the map.
+      # tile (whose terrain changes with the bridge height), on the map's border, off the map, a water current.
       C_LEDGE = 1
       C_ICE = 2
       C_FALL = 4
@@ -19,11 +19,12 @@ module PokeAccess
       C_BRIDGE = 64
       C_BORDER = 128
       C_OFF = 256
+      C_CURRENT = 512
       # The classes a move out of a tile, or into it, may be special from.
       FROM_SPECIAL = C_OUT | C_EVENT | C_BRIDGE
-      INTO_SPECIAL = C_LEDGE | C_ICE | C_IN | C_EVENT | C_BRIDGE | C_OFF
+      INTO_SPECIAL = C_LEDGE | C_ICE | C_IN | C_EVENT | C_BRIDGE | C_OFF | C_CURRENT
       # The classes of a tile that moves the player by itself (forcing?).
-      FORCING = C_ICE | C_IN | C_OUT
+      FORCING = C_ICE | C_IN | C_OUT | C_CURRENT
 
       # A tile's class in an assisted search: an obstacle a field move clears or the Lens of Truth opens, an action-button
       # event's tile, a tile in front a registered assisted step owns.
@@ -128,18 +129,18 @@ module PokeAccess
 
       # A planned surf's move as far as the terrain and the probe tell: true from water onto water that does not fall,
       # open afloat, one press as water_step takes it; nil when a surfer cannot make it; SPECIAL for any other (a shore,
-      # a touch event or a bridge on the way, water an arrival rule owns ahead).
+      # a touch event or a bridge on the way, water an arrival rule owns or a current ahead).
       def self.water_fast(cx, cy, dir)
         nx = cx + dir[0]; ny = cy + dir[1]
         return SPECIAL unless surf_water?(cx, cy) && surf_water?(nx, ny)
         k = klass(nx, ny)
-        return SPECIAL if ((klass(cx, cy) | k) & (C_EVENT | C_BRIDGE)) != 0 || (k & C_IN) != 0
+        return SPECIAL if ((klass(cx, cy) | k) & (C_EVENT | C_BRIDGE)) != 0 || (k & (C_IN | C_CURRENT)) != 0
         probe = PokeAccess::World::Probe
         probe.afloat { probe.flat_step?(cx, cy, dir[2], nx, ny) } ? true : nil
       end
 
-      # True when (x,y) or a tile beside it moves the player by itself (ice, a tile an arrival or leave rule owns): a
-      # character standing there stops a slide.
+      # True when (x,y) or a tile beside it moves the player by itself (ice, a current, a tile an arrival or leave rule
+      # owns): a character standing there stops a slide.
       def self.forcing?(x, y)
         g = PokeAccess::World::Events.gen
         forget_classes unless g == @kgen
@@ -169,6 +170,7 @@ module PokeAccess
         k |= C_OUT if @leave_rules.any? { |r| owns?(r.owner, x, y) }
         k |= C_EVENT if Effects.touch_index[Routes.pkey(x, y)]
         k |= C_BORDER if border_tile?(x, y)
+        k |= C_CURRENT if (c & t::CURRENT) != 0
         k
       end
 
@@ -197,13 +199,13 @@ module PokeAccess
         relocating? ? nil : base_speed(mode)
       end
 
-      # speed but for the touch events that move the player: nil with ice, falling water afloat or in a planned surf,
-      # a rule that may move the player, and in an assisted search an action-button event or a registered assisted
-      # step that owns a tile here.
+      # speed but for the touch events that move the player: nil with ice or a current, falling water afloat or in a
+      # planned surf, a rule that may move the player, and in an assisted search an action-button event or a registered
+      # assisted step that owns a tile here.
       def self.base_speed(mode)
         t = PokeAccess::World::Terrain
         bits, ice, _bridges, _ledges, assisted = map_scan
-        return nil if ice || ruled_terrain?
+        return nil if ice || (bits & t::CURRENT) != 0 || ruled_terrain?
         return nil if (bits & t::FALLING) != 0 && ((mode & SURF_PLAN) != 0 || ($PokemonGlobal.surfing rescue false))
         return nil if (mode & ASSIST) != 0 && (assisted.any? { |r| live?(r.owner) } || !Effects.act_index.empty?)
         ((mode & LEDGE) != 0 && (bits & t::LEDGE) != 0) ? 2 : 1

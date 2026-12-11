@@ -28,16 +28,19 @@ class ProviderFallbackTest < PokeAccessTest
     assert_equal FALLBACK_SERVES, in_fresh_ruby("serving")
   end
 
-  test "gives way to gen-6's provider, at priority 10, only where the PB* tables are and GameData is not" do
+  test "gives way to gen-6's provider, at priority 10, only where the PB* tables are and GameData keeps no species" do
     probe = <<-'PROBE'
       none = serving("core/data/gen6/data_g6.rb")
       Object.const_set(:PBMoves, Module.new)
       tables = serving("core/data/gen6/data_g6.rb")
       Object.const_set(:GameData, Module.new)
-      [none, tables, serving("core/data/gen6/data_g6.rb")]
+      ported = serving("core/data/gen6/data_g6.rb")
+      GameData.const_set(:Species, Module.new)
+      [none, tables, ported, serving("core/data/gen6/data_g6.rb")]
     PROBE
-    assert_equal [FALLBACK_SERVES, ["PokeAccess::DataG6", 10], FALLBACK_SERVES],
-                 in_fresh_ruby(probe, ["core/data/gen6/data_g6.rb"]), "with no tables, with PBMoves, with GameData beside it"
+    assert_equal [FALLBACK_SERVES, ["PokeAccess::DataG6", 10], ["PokeAccess::DataG6", 10], FALLBACK_SERVES],
+                 in_fresh_ruby(probe, ["core/data/gen6/data_g6.rb"]),
+                 "with no tables, with PBMoves, with the GameData of BES's ported animations, with GameData's species"
   end
 
   test "gives way to GameData's provider, at priority 20, only where GameData has its Move registry" do
