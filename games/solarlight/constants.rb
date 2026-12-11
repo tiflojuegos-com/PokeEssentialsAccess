@@ -1,5 +1,5 @@
 # Pokemon Solar Light & Lunar Dark 1.0.1: its field moves, by 0116_PField_FieldMoves.rb and 0216_Following Pokemon.rb,
-# and the one person the map's editor name misnames.
+# and landmark names for people identified by internal event labels.
 PokeAccess::Game.define("solarlight") do
   # Its engine reads a watcher's "Trainer(n)" anywhere in the name (Game_Player#pbTriggeredTrainerEvents).
   sight_names(PokeAccess::Routes::Sight::ANYWHERE_NAME_RE)
@@ -8,6 +8,9 @@ PokeAccess::Game.define("solarlight") do
     if PokeAccess.ivar(event, :@map_id) == 242 && event.id == 3 && event.character_name == "BWKeira" &&
        PokeAccess::Locator.own_name(event) == "Keira Room"
       PokeAccess::I18n.t(:solar_keira)
+    elsif PokeAccess.ivar(event, :@map_id) == 7 && event.id == 3 && event.character_name == "BWLass" &&
+          PokeAccess::Locator.own_name(event) == "poiton girl"
+      PokeAccess::I18n.t(:solar_potion_girl)
     end
   end
 
