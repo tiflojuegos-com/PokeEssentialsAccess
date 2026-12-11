@@ -1128,6 +1128,36 @@ class UraniumProfileTest < PokeAccessTest
                   [nil, t(:ura_maria_house)], [nil, nil], ["Maria", nil, nil, nil]], outcome(:nowtoch_landmarks)
   end
 
+  scenario :burole_gate, <<-'RUBY'
+    previous_map = $game_map
+    begin
+      $game_map = Struct.new(:map_id).new(59)
+      command = Struct.new(:code, :parameters)
+      event = Struct.new(:id, :character_name)
+      gate = lambda do |id, graphic, trigger, map_id, x, y|
+        door = event.new(id, graphic)
+        door.instance_variable_set(:@trigger, trigger)
+        door.instance_variable_set(:@list, [command.new(201, [0, map_id, x, y, 0, 0])])
+        door
+      end
+      west = gate.call(10, "door2", 1, 1, 5, 11)
+      east = gate.call(20, "door2", 1, 1, 6, 11)
+      blocked = gate.call(10, "door2", 3, 1, 5, 11)
+      wrong_destination = gate.call(20, "door2", 1, 177, 6, 11)
+      other_building = gate.call(23, "PU-doorsdew", 1, 54, 7, 9)
+      locator = PokeAccess::Locator
+      names = [west, east, blocked, wrong_destination, other_building].map { |door| locator.ruled_name(door) }
+      $game_map.map_id = 1
+      names << locator.ruled_name(west)
+    ensure
+      $game_map = previous_map
+    end
+  RUBY
+  test "names both active Burole gate doors and leaves the other transfers to their usual readers" do
+    name = t(:ura_burole_gate)
+    assert_equal [name, name, nil, nil, nil, nil], outcome(:burole_gate)
+  end
+
   scenario :gym_guides, <<-'RUBY'
     previous_map = $game_map
     begin
