@@ -126,11 +126,35 @@ module PokeAccess
       @centers = {}
     end
 
+    # The merchant's CloseOpen chest starts a battle and activates its second page on victory.
+    # The ship and island copies use different editor names for the same object.
+    def self.battle_chest?(event)
+      return false unless sprite_key(event.character_name) == "closeopen" && PokeAccess.ivar(event, :@trigger) == 0
+      data = PokeAccess.ivar(event, :@event)
+      pages = data.respond_to?(:pages) && data.pages
+      return false unless pages.is_a?(Array) && pages.length == 2
+      return false unless pages.all? { |page| page.trigger == 0 && sprite_key(page.graphic.character_name) == "closeopen" }
+
+      closed, opened = pages
+      gate = opened.condition
+      return false unless gate.switch1_valid && gate.switch1_id.to_i > 0
+      switch_id = gate.switch1_id
+      closed.list.any? { |command|
+        command.code == 111 && command.parameters[0] == 12 &&
+          command.parameters[1].to_s =~ /\A\s*(?:Kernel\.)?pbTrainerBattle\s*\(/
+      } && closed.list.any? { |command| command.code == 121 && command.parameters == [switch_id, switch_id, 0] }
+    end
+
     # The name for an event with no name of its own or the one of its sprite sheet: a torch's word, or the one speaker
     # whose portrait its live page shows (MUGSHOT, own_portrait?) as the map translates it; nil leaves it to core, and
     # leaves a service named as its sheet (service?) to say what it is.
     def self.event_name(event)
       locator = PokeAccess::Locator
+      if battle_chest?(event)
+        name = locator.own_name(event)
+        name = PokeAccess::I18n.t(:loc_chest) if locator.placeholder_name?(name) || name.casecmp("cassa") == 0
+        return locator.container_name(event, name)
+      end
       if torch?(event)
         name = locator.own_name(event)
         return PokeAccess::I18n.t(:xenoverse_torch) if name.downcase == "fiaccola" || locator.placeholder_name?(name)
@@ -178,5 +202,7 @@ PokeAccess::Game.define("xenoverse") do
     original.call || PokeAccess::XenoverseNaming.pokecenter?(metadata, args[0])
   end
   event_name { |event| PokeAccess::XenoverseNaming.event_name(event) }
-  event_category(:objects) { |event| PokeAccess::XenoverseNaming.torch?(event) }
+  event_category(:objects) do |event|
+    PokeAccess::XenoverseNaming.torch?(event) || PokeAccess::XenoverseNaming.battle_chest?(event)
+  end
 end
