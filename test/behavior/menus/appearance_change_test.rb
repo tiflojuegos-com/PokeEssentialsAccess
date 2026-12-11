@@ -96,6 +96,36 @@ class AppearanceChangeTest < PokeAccessTest
     assert_equal ['Left', 'Right'], interpreter.instance_variable_get(:@list)[0].parameters[0]
   end
 
+  test "describes all three visual choices when each branch picks one distinct appearance" do
+    labels = ['Left', 'Middle', 'Right']
+    interpreter = directional_choice('pbChangePlayer(3)', 'pbChangePlayer(1)', 'pbChangePlayer(5)')
+    result = [labels.dup, 3, [0, 1, 2]]
+    with_game_data(PlayerMetadata) do
+      genders = { :POKEMONTRAINER_3 => GIRL, :POKEMONTRAINER_1 => GIRL, :POKEMONTRAINER_5 => GIRL }
+      GameFunctions.with(:pbGetTrainerTypeGender => lambda { |type| genders[type] }) do
+        PokeAccess::Appearance.describe_directional_choices(interpreter, result)
+      end
+    end
+    refute_equal labels, result[0]
+    assert_equal labels.zip([3, 1, 5]).map { |label, id| "#{label}, #{t(:ap_number, :n => id)}, #{t(:ap_girl)}" }, result[0]
+    assert_equal [3, [0, 1, 2]], result[1..-1]
+    assert_equal labels, interpreter.instance_variable_get(:@list)[0].parameters[0]
+  end
+
+  test "leaves a three-way choice alone when a branch is duplicated or the menu filters it" do
+    labels = ['Left', 'Middle', 'Right']
+    unrelated = directional_choice('pbChangePlayer(3)', 'pbChangePlayer(3)', 'pbChangePlayer(5)')
+    real = directional_choice('pbChangePlayer(3)', 'pbChangePlayer(1)', 'pbChangePlayer(5)')
+    with_game_data(PlayerMetadata) do
+      duplicate = [labels.dup, 3, [0, 1, 2]]
+      PokeAccess::Appearance.describe_directional_choices(unrelated, duplicate)
+      assert_equal labels, duplicate[0]
+      filtered = [['Left', 'Right'], 3, [0, 2]]
+      PokeAccess::Appearance.describe_directional_choices(real, filtered)
+      assert_equal ['Left', 'Right'], filtered[0]
+    end
+  end
+
   test "leaves movement choices, unavailable appearances and hidden choice mappings alone" do
     cases = [[directional_choice('pbMoveRoute(1)', 'pbMoveRoute(2)'), [['Left', 'Right'], 2, [0, 1]]],
              [directional_choice('pbChangePlayer(1)', 'pbChangePlayer(2)'), [['Right'], 1, [1]]],
@@ -114,10 +144,11 @@ class AppearanceChangeTest < PokeAccessTest
 
   private
 
-  def directional_choice(left, right)
+  def directional_choice(*scripts)
     command = Struct.new(:code, :indent, :parameters)
-    list = [command.new(102, 0, [['Left', 'Right'], 2])]
-    [left, right].each_with_index do |script, option|
+    labels = scripts.length == 2 ? ['Left', 'Right'] : ['Left', 'Middle', 'Right']
+    list = [command.new(102, 0, [labels, labels.length])]
+    scripts.each_with_index do |script, option|
       list.push(command.new(402, 0, [option]), command.new(102, 1, [['Yes', 'No'], 2]),
                 command.new(402, 1, [0]), command.new(355, 2, [script]), command.new(404, 1, []))
     end

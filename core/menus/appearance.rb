@@ -80,15 +80,18 @@ module PokeAccess
 
     # A directional choice can show the characters as pictures and only reveal
     # the appearance after confirmation. Read literal player changes in the
-    # two choice branches, including changes inside their confirmation menus.
+    # choice branches, including changes inside their confirmation menus.
     def self.directional_choice_ids(interpreter)
       list = PokeAccess.ivar(interpreter, :@list)
       index = PokeAccess.ivar(interpreter, :@index)
       return unless list.is_a?(Array) && index.is_a?(Integer) && index >= 0
       choice = list[index]
-      return unless choice && choice.code == EventPages::CHOICES && choice.parameters[0] == ['Left', 'Right']
+      return unless choice && choice.code == EventPages::CHOICES
 
-      targets = [[], []]
+      options = choice.parameters[0]
+      return unless options == ['Left', 'Right'] || options == ['Left', 'Middle', 'Right']
+
+      targets = Array.new(options.length) { [] }
       option = nil
       list[(index + 1)..-1].each_with_index do |command, offset|
         return if command.indent < choice.indent
@@ -100,7 +103,7 @@ module PokeAccess
           option = command.code == EventPages::WHEN ? command.parameters[0] : nil
           next
         end
-        next unless [0, 1].include?(option) && command.code == EventPages::SCRIPT
+        next unless option.is_a?(Integer) && option >= 0 && option < targets.length && command.code == EventPages::SCRIPT
         script = EventPages.script_at(list, index + offset + 1)
         change = /\A\s*pbChangePlayer\(\s*(\d+)\s*\)\s*\z/.match(script)
         targets[option].push(change[1].to_i) if change
@@ -109,11 +112,12 @@ module PokeAccess
     end
 
     def self.describe_directional_choices(interpreter, result)
-      return unless result.is_a?(Array) && result[2] == [0, 1]
+      return unless result.is_a?(Array)
       labels = result[0]
-      return unless labels.is_a?(Array) && labels.length == 2 && labels.all? { |label| label.is_a?(String) }
+      return unless labels.is_a?(Array) && labels.all? { |label| label.is_a?(String) }
       ids = directional_choice_ids(interpreter)
-      return unless ids && ids.uniq.length == 2 && ids.all? { |id| trainer_type(id) }
+      return unless ids && ids.length == labels.length && result[2] == (0...ids.length).to_a
+      return unless ids.uniq.length == ids.length && ids.all? { |id| trainer_type(id) }
       labels.replace(labels.zip(ids).map { |label, id| "#{label}, #{description(id, false)}" })
     end
 

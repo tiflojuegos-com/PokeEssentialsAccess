@@ -6,7 +6,17 @@ require "tempfile"
 class InsurgenceProfileTest < PokeAccessTest
   # The Insurgence-shaped classes, declared before the profile loads so its hooks find them.
   WORLD = <<-'RUBY'
-    class Game_System; attr_accessor :hm7; end
+    class Game_System; attr_accessor :hm7, :map_interpreter; end
+    class InsInterpreter
+      attr_accessor :running
+      def initialize(list, event_id); @list = list; @event_id = event_id; @index = 0; @running = true; end
+      def running?; @running; end
+    end
+    class Window_CommandPokemonEx
+      attr_reader :commands
+      attr_accessor :index
+      def initialize(commands); @commands = commands; @index = 0; end
+    end
     module FontInstaller; def self.install; :installed; end; end
     class PokemonSummaryScene; def drawPageSix(pk = nil); (@pokemon = pk) if pk; end; end
     class InsBox; attr_accessor :text; def initialize(t = ""); @text = t; end; end
@@ -107,6 +117,42 @@ class InsurgenceProfileTest < PokeAccessTest
     end
 
     def insurgence_play
+      probe(:opening_appearance) do
+        original_map = $game_map
+        original_system = $game_system
+        begin
+          $game_map = Struct.new(:map_id).new(79)
+          $game_system = Game_System.new
+          command = Struct.new(:code, :indent, :parameters)
+          names = ['Left', 'Middle', 'Right']
+          read = lambda do |ids, event_id, labels = names, running = true|
+            list = [command.new(102, 1, [names, 3])]
+            ids.each_with_index do |id, option|
+              list.push(command.new(402, 1, [option]), command.new(102, 2, [['Yes', 'No'], 2]),
+                        command.new(402, 2, [0]), command.new(355, 3, ["pbChangePlayer(#{id})"]),
+                        command.new(404, 2, []))
+            end
+            list.push(command.new(404, 1, []))
+            $game_system.map_interpreter = InsInterpreter.new(list, event_id)
+            $game_system.map_interpreter.running = running
+            window = Window_CommandPokemonEx.new(labels)
+            heard = labels.each_index.map do |index|
+              window.index = index
+              PokeAccess::Menus.focused_text(window)
+            end
+            [heard, window.commands.dup]
+          end
+          saved = [read.call([2, 0, 4], 15), read.call([3, 1, 5], 15),
+                   read.call([2, 0, 4], 16), read.call([0, 2, 4], 15),
+                   read.call([3, 1, 5], 15, ['Yes', 'No']), read.call([3, 1, 5], 15, names, false)]
+          $game_map.map_id = 70
+          saved.push(read.call([3, 1, 5], 15))
+        ensure
+          $game_map = original_map
+          $game_system = original_system
+        end
+      end
+
       probe(:load_errors) { ERRS }
       probe(:missing_hooks) { PokeAccess::Hooks.missing - CORE_MISSING }
       probe(:overrides) { PokeAccess::Hooks.overrides.select { |o| o.include?("Summary.speak_page") } }
@@ -201,6 +247,18 @@ class InsurgenceProfileTest < PokeAccessTest
       end
     end
   RUBY
+
+  test "speaks both sets of opening portraits without changing command window text" do
+    names = ['Left', 'Middle', 'Right']
+    hair = [:ins_appearance_blond, :ins_appearance_purple, :ins_appearance_brown].map { |key| t(key) }
+    captions = [[3, 1, 5], [4, 2, 6]].map do |numbers|
+      spoken = names.zip(numbers, hair).map { |label, number, color| "#{label}, #{t(:ap_number, :n => number)}, #{color}" }
+      [spoken, names]
+    end
+    normal = [names, names]
+    yes_no = [['Yes', 'No'], ['Yes', 'No']]
+    assert_equal captions + [normal, normal, yes_no, normal, normal], played(:opening_appearance)
+  end
 
   test "loads whole" do
     assert_equal [], played(:load_errors)
