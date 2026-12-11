@@ -4153,6 +4153,7 @@ ins_relic_cave=abre la entrada de una cueva cercana
 ins_relic_climb=la vuelve una pared que se escala, hasta salir de la zona
 ins_relic_ring=hace aparecer un aro de Hoopa que lleva a las Nightmare Badlands
 ura_opening_menu=Abriendo el menú del juego.
+ura_burole_gate=Paso hacia Burole Town
 ura_nuzlocke=Nuzlocke
 ura_randomizer=Randomizer
 ura_opt_unavailable=no disponible
