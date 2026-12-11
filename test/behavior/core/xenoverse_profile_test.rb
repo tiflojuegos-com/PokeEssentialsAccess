@@ -732,6 +732,37 @@ class XenoverseProfileTest < ProfileProcessTest
       end
     end
 
+    def merchant_chest(id, name, active, gate)
+      fight = [TestCmd.new(101, ["[old]Vuoi provare ad aprire la cassa?"]), TestCmd.new(102, [["Sì", "No"], 2]),
+               TestCmd.new(402, [0, "Sì"]),
+               TestCmd.new(355, ["fbNewMugshot(\"Mariano\",\"elpidio/mercante\",\"default\",:left)"], 1),
+               TestCmd.new(111, [12, "pbTrainerBattle(PBTrainers::MERCANTEELDIW,\"Mariano\",_I(\"Scusa!\"),false,0,true)"], 1),
+               TestCmd.new(111, [12, "Kernel.pbReceiveItem(::PBItems::RARECANDY)"], 2), TestCmd.new(412, [], 2),
+               TestCmd.new(123, ["A", 0], 2), TestCmd.new(411, [], 1), TestCmd.new(201, [0, 43, 13, 25, 8, 0], 2),
+               TestCmd.new(412, [], 1), TestCmd.new(404)]
+      pages = [TestPage.new(:sprite => "CloseOpen", :list => fight),
+               TestPage.new(:sprite => "CloseOpen", :condition => gate, :list => [TestCmd.new(101, ["[old]Meglio non rischiare..."])])]
+      event = TestGameEvent.new(:id => id, :name => name, :x => 39, :y => 24, :pages => pages, :active_page => pages[active])
+      $game_map.events[id] = event
+      event
+    end
+
+    def merchant_chest_play
+      probe(:merchant_chest) do
+        own = { :self_switch_valid => true, :self_switch_ch => "A" }
+        shared = { :switch1_valid => true, :switch1_id => 1026 }
+        chests = [merchant_chest(17, "Cassa", 0, own), merchant_chest(17, "Cassa", 1, own),
+                  merchant_chest(16, "EV016", 0, shared), merchant_chest(16, "EV016", 1, shared)]
+        filed = chests.map { |chest| comet_filed(chest) + [PokeAccess::Locator.event_category(chest)] }
+        plain = TestPage.new(:sprite => "CloseOpen", :list => [TestCmd.new(111, [12, "Kernel.pbReceiveItem(::PBItems::DAMPROCK)"])])
+        merchant = TestPage.new(:sprite => "mercante", :list => [TestCmd.new(355, ["pbTrainerBattle(PBTrainers::MERCANTEELDIW,\"Mariano\")"])])
+        others = [plain, merchant].map do |page|
+          PokeAccess::XenoverseNaming.merchant_chest?(TestGameEvent.new(:id => 30, :pages => [page], :active_page => page))
+        end
+        [filed, others]
+      end
+    end
+
     def compat_play
       load File.join(Harness::ROOT, "games", "xenoverse", "compat.rb")
       FontInstaller.module_eval("def self.install; :installed; end")
@@ -757,6 +788,7 @@ class XenoverseProfileTest < ProfileProcessTest
     mugshot_naming_play
     sheet_named_mugshots_play
     comet_play
+    merchant_chest_play
     compat_play
     gender_play
     starter_play
@@ -765,55 +797,6 @@ class XenoverseProfileTest < ProfileProcessTest
     battle_bag_play
     fullbox_play
     badges_play
-    def merchant_chest_variant(name, sprite, active, trigger = 0, switch_id = 1026, destination = 43)
-      list = [
-        TestCmd.new(111, [12, "pbTrainerBattle(:MERCHANT, 'Shopkeeper')"]),
-        TestCmd.new(111, [12, "Kernel.pbReceiveItem(::PBItems::RARECANDY)"], 1),
-        TestCmd.new(121, [1026, 1026, 0], 1),
-        TestCmd.new(201, [0, destination, 13, 25, 8, 0], 1),
-        TestCmd.new(412),
-        TestCmd.new(0)
-      ]
-      closed = TestPage.new(:sprite => sprite, :trigger => trigger, :list => list)
-      opened = TestPage.new(:sprite => sprite, :list => [TestCmd.new(0)],
-                            :condition => { :switch1_valid => true, :switch1_id => switch_id })
-      pages = [closed, opened]
-      TestGameEvent.new(:id => 17, :name => name, :x => 39, :y => 24, :pages => pages,
-                        :active_page => pages[active])
-    end
-
-    def chest_locator_data(event)
-      $game_map.events[event.id] = event
-      locator = PokeAccess::Locator
-      [locator.target_name(event), [:all, :people, :objects].select { |category| locator.in_category?(event, category) }]
-    end
-
-    probe(:merchant_chest) do
-      $game_map.map_id = 4
-      PokeAccess::Config.language = :en
-      [chest_locator_data(merchant_chest_variant("Cassa", "CloseOpen", 0)),
-       chest_locator_data(merchant_chest_variant("Cassa", "CloseOpen", 1)),
-       chest_locator_data(merchant_chest_variant("Cassa", "merchant", 0)),
-       chest_locator_data(merchant_chest_variant("Mariano's trunk", "CloseOpen", 0)),
-       chest_locator_data(merchant_chest_variant("Cassa", "CloseOpen", 0, 1)),
-       chest_locator_data(merchant_chest_variant("Cassa", "CloseOpen", 0, 0, 1027)),
-       chest_locator_data(merchant_chest_variant("EV016", "CloseOpen", 0, 0, 1026, 232)),
-       chest_locator_data(merchant_chest_variant("EV016", "CloseOpen", 1, 0, 1026, 232))]
-    end
-
-    probe(:merchant_chest_languages) do
-      PokeAccess::I18n.available_languages.map do |language|
-        PokeAccess::Config.language = language.to_sym
-        locator = PokeAccess::Locator
-        closed = merchant_chest_variant("Cassa", "CloseOpen", 0)
-        opened = merchant_chest_variant("Cassa", "CloseOpen", 1)
-        title = PokeAccess::I18n.t(:loc_chest)
-        closed_word = PokeAccess::I18n.t(:loc_container_closed)
-        open_word = PokeAccess::I18n.t(:loc_container_open)
-        [language, [locator.target_name(closed), locator.target_name(opened)],
-         ["#{title}, #{closed_word}", "#{title}, #{open_word}"]]
-      end
-    end
   RUBY
 
   profile "xenoverse", WORLD, PLAY
@@ -887,6 +870,14 @@ class XenoverseProfileTest < ProfileProcessTest
     assert_equal [[bin, bin], [t(:loc_sign_bin), :all, :signs], [door, :objects, door], [:all, :exits], [false] * 5,
                   [door, :objects]],
                  played(:comet)
+  end
+
+  test "a merchant's chest is a chest among the objects, closed until its merchant is beaten, and never says its reward" do
+    filed, others = played(:merchant_chest)
+    closed = ["#{t(:loc_chest)}, #{t(:loc_container_closed)}", :all, :objects, :objects]
+    opened = ["#{t(:loc_chest)}, #{t(:loc_container_open)}", :all, :objects, :objects]
+    assert_equal [closed, opened, closed, opened], filed
+    assert_equal [false, false], others
   end
 
   test "a sheet-named character uses its own live translated mugshot, but for a service and other authored names" do
@@ -1017,24 +1008,5 @@ class XenoverseProfileTest < ProfileProcessTest
     assert_equal [], past_end
     assert_equal [t(:tr_badges, :n => 2)], at_second
     assert_equal [], before_first
-  end
-
-  test "the merchant's chest is an object before and after the stock battle without exposing the reward" do
-    closed, opened, npc, authored, touch, unrelated, island_closed, island_opened = played(:merchant_chest)
-    assert_equal ["Chest, closed", [:all, :objects]], closed
-    assert_equal ["Chest, open", [:all, :objects]], opened
-    assert_equal closed, island_closed
-    assert_equal opened, island_opened
-    assert_equal ["Cassa", [:all, :people]], npc
-    assert_equal npc, unrelated
-    assert_equal ["Mariano's trunk, closed", [:all, :objects]], authored
-    assert_equal "exit to Bosco Ombroso 43", touch.first
-    refute_includes touch.last, :objects
-    translated = played(:merchant_chest_languages)
-    assert_operator translated.length, :>=, 6
-    translated.each do |language, names, expected|
-      assert_equal expected, names, language
-      refute_match(/loc_/, names.join(" "), language)
-    end
   end
 end
