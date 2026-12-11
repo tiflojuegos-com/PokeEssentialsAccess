@@ -9205,6 +9205,7 @@ loc_sight_watch=%{name}, olhando para o %{dir}
 loc_sight_block=%{name}, bloqueia a passagem
 nmr_choose_character=Dois personagens. À esquerda: um menino de boné vermelho, jaqueta vermelha e preta e calça preta. À direita: uma menina de gorro rosa, cabelo loiro comprido, blusa amarela e saia azul.
 nmr_machine_part=%{item}: uma peça comprida e cinza com uma faixa amarela.
+nmr_mom=Mãe
 cablecar_up=O teleférico sobe.
 cablecar_down=O teleférico desce.
 tm22_marked=marcado

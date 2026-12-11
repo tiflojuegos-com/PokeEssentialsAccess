@@ -9225,6 +9225,7 @@ loc_sight_watch=%{name}, patrzy: %{dir}
 loc_sight_block=%{name}, blokuje przejście
 nmr_choose_character=Dwie postacie. Po lewej: chłopak w czerwonej czapce z daszkiem, czerwono-czarnej kurtce i czarnych spodniach. Po prawej: dziewczyna w różowej czapce, z długimi blond włosami, w żółtej koszulce i niebieskiej spódnicy.
 nmr_machine_part=%{item}: podłużna szara część z żółtym paskiem.
+nmr_mom=Mama
 cablecar_up=Kolejka linowa jedzie w górę.
 cablecar_down=Kolejka linowa jedzie w dół.
 tm22_marked=oznaczone

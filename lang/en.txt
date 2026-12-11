@@ -9189,6 +9189,7 @@ loc_sight_watch=%{name}, facing %{dir}
 loc_sight_block=%{name}, blocks the way
 nmr_choose_character=Two characters. Left: a boy with a red cap, a red and black jacket and black trousers. Right: a girl with a pink hat, long blonde hair, a yellow top and a blue skirt.
 nmr_machine_part=%{item}: a long grey part with a yellow band.
+nmr_mom=Mom
 cablecar_up=The cable car goes up.
 cablecar_down=The cable car goes down.
 tm22_marked=marked

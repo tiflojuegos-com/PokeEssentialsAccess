@@ -9183,6 +9183,7 @@ loc_sight_watch=%{name}, Blick nach %{dir}
 loc_sight_block=%{name}, versperrt den Weg
 nmr_choose_character=Zwei Figuren. Links: ein Junge mit roter Kappe, rot-schwarzer Jacke und schwarzer Hose. Rechts: ein Mädchen mit rosa Mütze, langen blonden Haaren, gelbem Oberteil und blauem Rock.
 nmr_machine_part=%{item}: ein längliches graues Teil mit einem gelben Streifen.
+nmr_mom=Mama
 cablecar_up=Die Seilbahn fährt hinauf.
 cablecar_down=Die Seilbahn fährt hinunter.
 tm22_marked=markiert
