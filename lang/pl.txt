@@ -4171,6 +4171,7 @@ ins_relic_items=sprawia, że w jaskini pojawiają się przedmioty
 ins_relic_cave=otwiera wejście do pobliskiej jaskini
 ins_relic_climb=zamienia ją w ścianę do wspinaczki, do opuszczenia obszaru
 ins_relic_ring=przywołuje pierścień Hoopy prowadzący do Nightmare Badlands
+ura_opening_menu=Otwieranie menu gry.
 ura_nuzlocke=Nuzlocke
 ura_randomizer=Randomizer
 ura_opt_unavailable=niedostępne
