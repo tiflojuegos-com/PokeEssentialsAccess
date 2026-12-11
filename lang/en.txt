@@ -4430,6 +4430,7 @@ ura_nowtoch_gym_closed=Nowtoch Gym, closed
 ura_maria_house=Maria's house
 ura_maria_admirer=Maria's admirer
 ura_gym_guide=Gym Guy
+ura_moki_professor_scene=Meet Professor Bamb'o
 ura_r2_xenomite=Escaped Xenomite
 ura_r2_xeno_above_or_left=Speak to the Xenomite from above it or from its left.
 ura_r2_xeno_any=Speak to the Xenomite from any side.

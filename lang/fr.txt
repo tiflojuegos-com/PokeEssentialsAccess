@@ -4434,6 +4434,7 @@ ura_nowtoch_gym_closed=Arène de Nowtoch, fermée
 ura_maria_house=Maison de Maria
 ura_maria_admirer=Admirateur de Maria
 ura_gym_guide=Guide de l'Arène
+ura_moki_professor_scene=Rencontre avec le professeur Bamb'o
 ura_r2_xenomite=Xenomite échappé
 ura_r2_xeno_above_or_left=Parle au Xenomite depuis le haut ou depuis sa gauche.
 ura_r2_xeno_any=Parle au Xenomite depuis n'importe quel côté.

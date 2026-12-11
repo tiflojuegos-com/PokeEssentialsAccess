@@ -1128,6 +1128,43 @@ class UraniumProfileTest < PokeAccessTest
                   [nil, t(:ura_maria_house)], [nil, nil], ["Maria", nil, nil, nil]], outcome(:nowtoch_landmarks)
   end
 
+  scenario :moki_professor_scene, <<-'RUBY'
+    previous_map = $game_map
+    begin
+      $game_map = Struct.new(:map_id).new(32)
+      event = Struct.new(:id, :name, :character_name)
+      command = Struct.new(:code, :parameters)
+      transfer = command.new(201, [0, 50, 14, 7, 8, 1])
+      build = lambda do |id, sprite, trigger, commands|
+        ev = event.new(id, "Trainer(6)", sprite)
+        ev.instance_variable_set(:@list, commands)
+        ev.instance_variable_set(:@trigger, trigger)
+        ev
+      end
+      meeting = build.call(78, "HGSS_026", 2, [transfer])
+      others = [
+        build.call(79, "HGSS_026", 2, [transfer]),
+        build.call(78, "", 2, [transfer]),
+        build.call(78, "HGSS_026", 0, [transfer]),
+        build.call(78, "HGSS_026", 2, [command.new(201, [0, 50, 14, 8, 8, 1])]),
+        build.call(78, "HGSS_026", 2, [])
+      ]
+      inactive = build.call(78, "HGSS_026", nil, nil)
+      page = Struct.new(:list).new([transfer])
+      inactive.instance_variable_set(:@event, Struct.new(:pages).new([page]))
+      loc = PokeAccess::Locator
+      names = [meeting, *others, inactive].map { |ev| loc.ruled_name(ev) }
+      override = loc.ruled_category(meeting)
+      $game_map.map_id = 31
+      [names, override, loc.ruled_name(meeting)]
+    ensure
+      $game_map = previous_map
+    end
+  RUBY
+  test "names the active Moki meeting with the professor and keeps its normal category" do
+    assert_equal [[t(:ura_moki_professor_scene), nil, nil, nil, nil, nil, nil], nil, nil], outcome(:moki_professor_scene)
+  end
+
   scenario :gym_guides, <<-'RUBY'
     previous_map = $game_map
     begin

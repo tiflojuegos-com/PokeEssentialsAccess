@@ -4454,6 +4454,7 @@ ura_nowtoch_gym_closed=Sala Pokémon w Nowtoch, zamknięta
 ura_maria_house=Dom Marii
 ura_maria_admirer=Wielbiciel Marii
 ura_gym_guide=Przewodnik po sali
+ura_moki_professor_scene=Spotkanie z profesorem Bamb'o
 ura_r2_xenomite=Zbiegły Xenomite
 ura_r2_xeno_above_or_left=Porozmawiaj z Xenomite z góry albo z jego lewej strony.
 ura_r2_xeno_any=Porozmawiaj z Xenomite z dowolnej strony.
