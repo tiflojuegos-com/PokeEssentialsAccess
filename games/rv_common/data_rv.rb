@@ -193,6 +193,14 @@ module PokeAccess
       engine? && !($cache.types[sym] rescue nil).nil?
     end
 
+    # Whether the bag paints an item's quantity, by the game's own shouldShowQuantity? (Rejuvenation 14.0.32, which
+    # shows it for an important item flagged showQuantity); nil where the game has no such call.
+    def self.shows_quantity?(itemid)
+      fn = :shouldShowQuantity?
+      return nil unless Object.private_method_defined?(fn) || Object.method_defined?(fn)
+      shouldShowQuantity?(itemid) ? true : false
+    end
+
     # The short description the summary's skills and EV & IV pages paint under an ability, where getAbilityDesc
     # gives the full one only its ability page paints; nil off the engine.
     def self.ability_summary(id)

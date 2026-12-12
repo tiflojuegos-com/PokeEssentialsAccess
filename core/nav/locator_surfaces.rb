@@ -269,9 +269,10 @@ module PokeAccess
       []
     end
 
-    # A map-edge exit aimed at its open border tile the fewest presses away on foot. When none can be reached on foot,
-    # try the assisted regions so the route planner can identify the field action needed. If neither tells, keep its
-    # own tile when open and still possible, or fall back to a known reachable or nearest tile. Nil if none is open.
+    # A map-edge exit aimed at its open border tile (edge_open?) the fewest presses away on foot, else past a field
+    # gate (edge_past_gate); when the regions cannot tell, at its own tile if open and not known out of reach, else at
+    # the nearest open one that can be got to or, its own being shut, of them all; else left as it is. Nil when no
+    # tile of the edge is open.
     def self.aim_connection(t)
       all = (@conn_edges || {})[t.ref]
       return t if all.nil?
@@ -281,10 +282,7 @@ module PokeAccess
       return t if own && edges.length == 1
       reg = PokeAccess::Routes::Regions.foot
       px, py = PokeAccess::Camera.focus
-      x, y = edge_with_fewest_presses(edges, reg, px, py)
-      if x.nil? && !PokeAccess::Camera.active? && reg.known(edges)[0] == :no && PokeAccess::Pathfinder.assist_possible?
-        x, y = edge_with_fewest_presses(edges, PokeAccess::Routes::Regions.assisted, px, py)
-      end
+      x, y = edge_with_fewest_presses(edges, reg, px, py) || edge_past_gate(edges, reg, px, py)
       if x.nil?
         return t if own && reg.status([[t.x, t.y]])[0] != :no
         open = edges.select { |ex, ey| reg.status([[ex, ey]])[0] == :yes }
@@ -330,6 +328,15 @@ module PokeAccess
     # sonar asks it); a tile with no way out given counts as open.
     def self.edge_open?(e)
       e[2].nil? || PokeAccess::World::Probe.step?(e[0], e[1], e[2], true)
+    end
+
+    # The border tile the assisted regions reach in the fewest presses (edge_with_fewest_presses), where the regions
+    # on foot reg are known to reach none and something could open a way (Pathfinder.assist_possible?): a stretch past
+    # a field gate, which the route planner then leads through. Nil with the free camera on, whose routes take no
+    # assisted step.
+    def self.edge_past_gate(edges, reg, px, py)
+      return nil if PokeAccess::Camera.active? || reg.known(edges)[0] != :no || !PokeAccess::Pathfinder.assist_possible?
+      edge_with_fewest_presses(edges, PokeAccess::Routes::Regions.assisted, px, py)
     end
 
     # The border tile the regions reach in the fewest presses, nearest the focus on a tie. Nil while the regions

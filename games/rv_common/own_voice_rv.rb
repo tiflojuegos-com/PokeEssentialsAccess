@@ -64,6 +64,15 @@ module PokeAccess
       end
     end
 
+    # The lines a block hands the game's reader, kept instead of said (a text the game words only for its reader).
+    def self.heard
+      @heard = []
+      yield
+      @heard
+    ensure
+      @heard = nil
+    end
+
     # The interrupt flag tts got. A Hash in its place is the keywords (tts(text, lowercase: false)), not the flag.
     def self.interrupt_flag(arg)
       (arg.nil? || arg == false || arg.is_a?(Hash)) ? false : true
@@ -82,6 +91,7 @@ module PokeAccess
       return unless @active
       t = speakable(text)
       return if t.strip.empty?
+      return @heard.push(t) if @heard
       if @live.empty?
         return unless @always.any? { |re| t =~ re }
         now = (Graphics.frame_count rescue 0)

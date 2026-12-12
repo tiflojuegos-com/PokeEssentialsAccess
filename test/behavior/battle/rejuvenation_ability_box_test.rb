@@ -1,5 +1,5 @@
-# Rejuvenation's ability box (games/rejuvenation/ability_box.rb): the line the box shows, the game's own
-# pbAbilityBoxToText, goes ahead of what is said next, or is dropped where the message after it names the battler and
+# Rejuvenation's ability box (games/rejuvenation/ability_box.rb): the line the box shows, worded as the game's
+# pbAbilityBoxToText logs it, goes ahead of what is said next, or is dropped where the message after it names the battler and
 # what the box shows, and is said as the box leaves, or the battle's scene ends, when nothing followed; a repaint in
 # place says the new line. The stand-ins below hold the scene's and the battler's names only while the file is
 # evaluated, so its hooks bind to them; its override of the dialogue line is kept aside and put in for each test, so
@@ -66,8 +66,9 @@ class RjAbilityScene
     abilitybox.setBattler(battler)
   end
 
-  def pbAbilityBoxToText(battler, item = nil, attrname = nil)
-    "[#{battler.name}'s #{attrname || (item ? battler.item : battler.ability)}]"
+  # As 14.0.32 has it: the line goes to the game's reader and its log, and nothing comes back.
+  def pbAbilityBoxToText(_battler, _item = nil, _attrname = nil, abilitybox: nil)
+    nil
   end
 
   def pbEndBattle(_result)
@@ -81,6 +82,11 @@ class RjAbilityScene
   def pbHPChanged(mons, oldhps, _anim = false)
     PokeAccess::Battle.hp_changed(mons, oldhps)
   end
+end
+
+# The game's wording of what a box shows: the attribute named, else the battler's item or ability.
+def getAbilityBoxAttrString(battler, item, attrname)
+  attrname || (item ? battler.item : battler.ability)
 end
 
 # A battler as Battler.rb changes its HP: the scene's bar first, then the message passed in, only for a change. Each

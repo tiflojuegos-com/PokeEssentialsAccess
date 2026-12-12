@@ -54,7 +54,7 @@ PokeAccess::Game.define("pokemon_z") do
   # would list as passages.
   sprites = { "rocaElectrica" => :z_crystal, "estatuasHypno" => :z_tower_statue, "pinchos" => :z_spikes,
               "espinasArma" => :z_arma_thorns, "floresIndicadores" => :z_arma_flower_mark }
-  named = {}
+  sprites.each { |sheet, key| name_event(key, :sprite => sheet, :category => :objects) }
   [[:z_lanto_mirror_alt, 88, [2, 18, 19]], [:z_lanto_mirror_real, 94, [9, 10, 11]], [:z_lanto_chalice, 86, [12]],
    [:z_lanto_mirror_alt, 473, [38, 64]], [:z_lanto_mirror_real, 473, [39, 65]],
    [:z_lanto_button, 109, [2]], [:z_tower_jukebox_name, 262, [18]],
@@ -65,18 +65,14 @@ PokeAccess::Game.define("pokemon_z") do
    [:z_talasia_door_n, 433, [6, 7, 11, 15, 21, 25, 29, 32]], [:z_talasia_door_s, 433, [10, 14, 18, 19, 26, 27, 34]],
    [:z_talasia_door_e, 433, [2, 9, 12, 17, 22, 23, 30, 33]],
    [:z_talasia_door_w, 433, [3, 8, 13, 16, 20, 24, 28, 31]]].each do |key, map, events|
-    events.each { |id| named[[map, id]] = key }
+    name_event(key, :map => map, :event => events)
   end
-  named[[126, 2]] = lambda { $game_switches[265] ? :z_fort_way_out : :z_fort_table }
-  named[[277, 4]] = lambda { $game_switches[479] ? :z_romantis_symbol : nil }
-  [63, 65, 66].each { |id| named[[321, id]] = lambda { $game_self_switches[[321, id, "A"]] ? nil : :z_fractal_soldier } }
-  (1..38).each { |id| named[[321, id]] = lambda { $game_self_switches[[321, id, "A"]] ? :z_ice_tile_broken : nil } }
-  event_name do |ev|
-    key = sprites[ev.character_name.to_s] || named[[$game_map.map_id, ev.id]]
-    name = key ? PokeAccess::Puzzles.label_of(key) : ""
-    name.empty? ? nil : name
-  end
-  event_category(:objects) { |ev| sprites[ev.character_name.to_s] ? true : false }
+  name_event(:z_fort_way_out, :map => 126, :event => 2, :when => lambda { $game_switches[265] })
+  name_event(:z_fort_table, :map => 126, :event => 2)
+  name_event(:z_romantis_symbol, :map => 277, :event => 4, :when => lambda { $game_switches[479] })
+  frozen = lambda { |ev| $game_self_switches[[321, ev.id, "A"]] }
+  name_event(:z_fractal_soldier, :map => 321, :event => [63, 65, 66], :when => lambda { |ev| !frozen.call(ev) })
+  name_event(:z_ice_tile_broken, :map => 321, :event => 1..38, :when => frozen)
 
   # Out of the lists and the sonar: what the player walks through wearing those sprites (the caves' decorative crystals,
   # lowered spikes), and the player's reflection in the mirror rooms, an event named "ref" the floor before each mirror

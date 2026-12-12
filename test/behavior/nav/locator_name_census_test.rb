@@ -93,6 +93,14 @@ class LocatorNameCensusTest < PokeAccessTest
     assert_equal "Aus", Loc.target_name(event(120, "Aus_noshadow", "NPC 01", ["..."]))
   end
 
+  test "a label the mapper marks as a placeholder is no name: who speaks names the event, as Nightmare's Mom" do
+    mom = event(152, "MOM(Placeholder)", "NPC 28", ["\\c[3]Mom\\c[0]: Ready for your big day?"])
+    victor = event(153, "Placeholder for Victor", "", ["..."])
+    said = [Loc.target_name(mom), Loc.target_name(victor)]
+    assert_equal "Mom", said[0]
+    refute_match(/placeholder/i, said[1])
+  end
+
   test "a sheet the game names is said by its words, whatever copy number it ends in; a name of its own still wins" do
     Loc.sheet_names("zzsheetow" => "burguesa")
     said = [Loc.target_name(event(150, "EV150", "zzsheetow2", ["..."])), Loc.target_name(event(151, "Melia", "zzsheetow", ["..."]))]

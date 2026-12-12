@@ -1,7 +1,8 @@
 module PokeAccess
   # Rejuvenation's Inspect report (pbShowBattleStats, read by rv_common's InspectRV) paints types as <icon=typeX> marks
-  # and statuses as <img=...statusX>, worded in each row and in the whole report on the info key. Ctrl's team preview,
-  # the game's own ttsPartyPreview, is relayed, and its key is hinted as an Inspect opens.
+  # and statuses as <img=...statusX>, worded in each row and in the whole report on the info key. The team preview it
+  # paints beside a trainer's battler (drawPartyPreview) ends that report, as the game's own ttsPartyPreview words it,
+  # which Blindstep's last row also says when chosen.
   module RejuvInspect
     TYPE_RUN = /(?:<icon=type(\w+)>\s*)+/
     TYPE_ICON = /<icon=type(\w+)>/
@@ -26,23 +27,26 @@ module PokeAccess
       (cmds.is_a?(Array) && cmds[i]) ? worded(cmds[i]) : nil
     end
 
-    # Notes whether a pbShowBattleStats call opens an Inspect (no battler inspected before it, not back from another
-    # screen), the one report the game hints Ctrl's team preview for.
-    def self.opening(args)
-      @preview_hint = args[1].nil? && !args[2]
+    # Notes the battler whose team the report about to show previews; nil forgets it as a report starts.
+    def self.preview=(index); @preview = index; end
+
+    # The team preview the report paints, in the game's words for its reader; nil where it paints none.
+    def self.preview_text
+      index = @preview
+      @preview = nil
+      scene = (PokeAccess::Battle.battle.scene rescue nil)
+      return nil if index.nil? || scene.nil?
+      lines = PokeAccess::OwnVoiceRV.heard { scene.send(:ttsPartyPreview, index) }
+      lines.empty? ? nil : lines.join("\n").split("\n").map { |l| PokeAccess.clean(l) }
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
-    # The team preview's hint, once, for the report that opens an Inspect.
-    def self.preview_hint
-      return [] unless @preview_hint
-      @preview_hint = false
-      [PokeAccess::I18n.t(:rj_inspect_preview, :key => "Ctrl")]
-    end
-
-    # The whole report for the info key: the message above the list, then each row worded.
+    # The whole report for the info key: the message above the list, each row worded, then the team preview.
     def self.report_text(msgwindow, rows)
       head = (msgwindow.text rescue nil)
-      PokeAccess.sentences([head].concat(Array(rows)).map { |r| worded(r) })
+      PokeAccess.sentences([head].concat(Array(rows)).map { |r| worded(r) }.concat(Array(preview_text)))
     end
   end
 end
@@ -54,10 +58,7 @@ PokeAccess::Game.define("rejuvenation") do
     PokeAccess::RejuvInspect.report_text(args[0], args[1])
   end
 
-  override("PokeAccess::InspectRV", :button_hints) do |_mod, original, _args|
-    original.call + PokeAccess::RejuvInspect.preview_hint
-  end
-
-  kernel("pbShowBattleStats", :before) { |args, _r| PokeAccess::RejuvInspect.opening(args) }
+  kernel("pbShowBattleStats", :before) { |_args, _r| PokeAccess::RejuvInspect.preview = nil }
+  kernel("drawPartyPreview", :before) { |args, _r| PokeAccess::RejuvInspect.preview = args[0] }
   kernel("ttsPartyPreview", :around) { |_args, nxt| PokeAccess::OwnVoiceRV.relayed { nxt.call } }
 end

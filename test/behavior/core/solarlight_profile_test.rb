@@ -156,6 +156,13 @@ class SolarlightProfileTest < ProfileProcessTest
       renamed_event = locator.ruled_name(event)
       [named, inactive, another_event, another_map, renamed_event]
     end
+    probe(:potion_girl_centre) do
+      event = Struct.new(:id, :name, :character_name).new(11, "poiton girl after letter", "BWLass")
+      event.instance_variable_set(:@map_id, 12)
+      named = PokeAccess::Locator.ruled_name(event)
+      event.name = "poiton girl"
+      [named, PokeAccess::Locator.ruled_name(event)]
+    end
     probe(:waytide) do
       maps = [288, 289, 290, 291, 293, 294, 295]
       defs = PokeAccess::World::Mechanics.instance_variable_get(:@defs)
@@ -223,6 +230,10 @@ class SolarlightProfileTest < ProfileProcessTest
 
   test "the active Route 1 Potion giver has a clear name on its original event only" do
     assert_equal [t(:solar_potion_girl), nil, nil, nil, nil], played(:potion_girl_name)
+  end
+
+  test "the Potion giver keeps that name waiting in Mossy Town's Pokemon Centre, by that event's own editor name" do
+    assert_equal [t(:solar_potion_girl), nil], played(:potion_girl_centre)
   end
 
   test "Waytide's floor switch is kept off the walks, its rule said on the first arrival alone, on its seven maps" do

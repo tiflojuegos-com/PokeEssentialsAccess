@@ -1,23 +1,12 @@
 module PokeAccess
   # Uranium's own overlays and screens over the field: the eighth gym's tile counter, the scoreboard of Tandor's
-  # championship, the Nuzlocke game over, the post-game letter, the name of the starter machine in Bamb'o's lab,
-  # those of the way to Nowtoch's Gym and the Gyms' guides.
+  # championship, the Nuzlocke game over, the post-game letter, and the name Maria's battle gives her.
   module UraniumField
     # A trainer battle's call, capturing the name it fights the trainer under.
     BATTLE_NAME_RE = /pbTrainerBattle\(\s*(?:PBTrainers::|:)\w+\s*,\s*"([^"\\]+)"/
 
     # The event of each Gym's guide with no name of their own, who all share the HGSS_057 sheet, by map.
     GYM_GUIDES = { 42 => 4, 66 => 24, 69 => 144, 147 => 9 }
-
-    # The visible starter machine in Bamb'o's lab, including its idle page.
-    def self.starter_machine?(ev)
-      $game_map && $game_map.map_id == 50 && ev.id == 19 && ev.character_name == "PU-PokeballMachine"
-    end
-
-    # True for a Gym's guide of GYM_GUIDES while shown.
-    def self.gym_guide?(ev)
-      $game_map && GYM_GUIDES[$game_map.map_id] == ev.id && ev.character_name == "HGSS_057"
-    end
 
     # Runs a paint of the eighth gym's counter (on creation, and when the white count changes) and says the lines it
     # painted; the first, queued, with the goal that opens the door: half of the room's tiles white. Both are kept
@@ -63,23 +52,6 @@ module PokeAccess
       ret
     end
 
-    # The names of Nowtoch's first-Gym landmarks: the Gym's door while switch 101 keeps it closed, Maria's house door,
-    # her admirer outside the Gym and, inside it, Maria by the name her battle gives her (battle_name); nil for any
-    # other event.
-    def self.nowtoch_landmark(ev)
-      return nil unless $game_map
-      case [$game_map.map_id, ev.id, ev.character_name]
-      when [40, 14, "door habidome"]
-        PokeAccess::I18n.t(:ura_nowtoch_gym_closed) if $game_switches && !$game_switches[101]
-      when [40, 17, "PU-doorsdew"]
-        PokeAccess::I18n.t(:ura_maria_house)
-      when [40, 18, "HGSS_130"]
-        PokeAccess::I18n.t(:ura_maria_admirer)
-      when [42, 3, "PU-Maria"]
-        battle_name(ev)
-      end
-    end
-
     # The trainer name one of the event's pages battles under (BATTLE_NAME_RE), or nil.
     def self.battle_name(ev)
       PokeAccess::Locator.event_command_lists(ev).each do |list|
@@ -107,16 +79,22 @@ end
 PokeAccess::Game.define("uranium") do
   # Its engine reads a watcher's "Trainer(n)" anywhere in the name (Game_Player#pbTriggeredTrainerEvents).
   sight_names(PokeAccess::Routes::Sight::ANYWHERE_NAME_RE)
-  event_category(:objects) { |ev| PokeAccess::UraniumField.starter_machine?(ev) }
-  event_name do |ev|
-    PokeAccess::I18n.t(:ura_starter_machine) if PokeAccess::UraniumField.starter_machine?(ev)
+  # The starter machine in Bamb'o's lab, with the objects, idle page included; the way to Nowtoch's first Gym: its door
+  # while switch 101 keeps it closed, Maria's house door, her admirer outside the Gym and, inside it, Maria by the name
+  # her battle gives her; and the Gyms' guides.
+  name_event(:ura_starter_machine, :map => 50, :event => 19, :sprite => "PU-PokeballMachine", :category => :objects)
+  name_event(:ura_nowtoch_gym_closed, :map => 40, :event => 14, :sprite => "door habidome",
+             :when => lambda { $game_switches && !$game_switches[101] })
+  name_event(:ura_maria_house, :map => 40, :event => 17, :sprite => "PU-doorsdew")
+  name_event(:ura_maria_admirer, :map => 40, :event => 18, :sprite => "HGSS_130")
+  name_event(lambda { |ev| PokeAccess::UraniumField.battle_name(ev) }, :map => 42, :event => 3, :sprite => "PU-Maria")
+  PokeAccess::UraniumField::GYM_GUIDES.each do |map, id|
+    name_event(:ura_gym_guide, :map => map, :event => id, :sprite => "HGSS_057")
   end
   around("GymWindow", :initialize) { |win, nxt, _a| PokeAccess::UraniumField.gym_counter(win, true) { nxt.call } }
   around("GymWindow", :update) { |win, nxt, _a| PokeAccess::UraniumField.gym_counter(win, false) { nxt.call } }
   PokeAccess::Info.map_owner(:uranium_gym) { PokeAccess::UraniumField.gym_text }
   around("ScoreWindow", :initialize) { |_w, nxt, _a| PokeAccess::UraniumField.scoreboard { nxt.call } }
-  event_name { |ev| PokeAccess::UraniumField.nowtoch_landmark(ev) }
-  event_name { |ev| PokeAccess::I18n.t(:ura_gym_guide) if PokeAccess::UraniumField.gym_guide?(ev) }
   before("Scene_Gameover", :main) { |_s, _a| PokeAccess.speak(PokeAccess::TitleScreen.prompt(:ura_gameover), false) }
   kernel("pbDisplayLetter", :before) { |args, _r| PokeAccess::UraniumField.letter(args[0], args[1]) }
 end

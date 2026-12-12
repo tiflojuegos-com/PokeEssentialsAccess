@@ -95,15 +95,13 @@ class FireashRepasoGdTest < PokeAccessTest
   end
 
   test "Striaton's leaders are named as their lines call them, not all three Cilan" do
-    rules = PokeAccess::Locator.instance_variable_get(:@rules)[:name]
-    kept = rules.length
-    path = File.join(Harness::ROOT, "games", "fireash", "striaton_leaders.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    on_map(663)
-    [[1, 17], [10, 14], [11, 20]].each { |id, x| put(id, x, 7, :name => "Cilan", :sprite => "trchar120") }
-    assert_equal ["Cilan", t(:fa_chili), t(:fa_cress)], [1, 10, 11].map { |id| PokeAccess::Locator.target_name(@events[id]) }
-  ensure
-    rules.slice!(kept..-1) if rules && kept
+    keeping_locator_rules do
+      path = File.join(Harness::ROOT, "games", "fireash", "striaton_leaders.rb")
+      eval(Harness.source(path), TOPLEVEL_BINDING, path)
+      on_map(663)
+      [[1, 17], [10, 14], [11, 20]].each { |id, x| put(id, x, 7, :name => "Cilan", :sprite => "trchar120") }
+      assert_equal ["Cilan", t(:fa_chili), t(:fa_cress)], [1, 10, 11].map { |id| PokeAccess::Locator.target_name(@events[id]) }
+    end
   end
 
   private

@@ -96,6 +96,8 @@ behavior/core/reborn_move_details_test.rb
 behavior/core/reborn_obelisks_test.rb
 behavior/core/reborn_profile_test.rb
 behavior/core/rejuvenation_battle_prompts_test.rb
+behavior/core/rejuvenation_info_box_test.rb
+behavior/core/rejuvenation_sequences_test.rb
 behavior/core/revival_counters_gd_test.rb
 behavior/core/silence_test.rb
 behavior/core/slld_anime_profile_gd_test.rb
@@ -678,6 +680,7 @@ behavior/nav/map_meta_gd_test.rb
 behavior/nav/map_names_gd_test.rb
 behavior/nav/marks_test.rb
 behavior/nav/memo_fingerprint_test.rb
+behavior/nav/name_event_test.rb
 behavior/nav/other_room_test.rb
 behavior/nav/pc_targets_gd_test.rb
 behavior/nav/pc_targets_test.rb

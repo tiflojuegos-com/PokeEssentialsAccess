@@ -649,26 +649,6 @@ class XenoverseProfileTest < ProfileProcessTest
 
     def naming_play
       probe(:naming) { PokeAccess::Locator.game_map_name(12) }
-      probe(:darkhole_passages) do
-        original_map = $game_map
-        begin
-          $game_map = Struct.new(:map_id).new(233)
-          locator = PokeAccess::Locator
-          names = [232, 234, 235].map { |area| locator.same_place_name(area, "Darkhole Island") }
-          $game_map.map_id = 235
-          names += [233, 236, 237, 239].map { |area| locator.same_place_name(area, "Darkhole Island") }
-          $game_map.map_id = 237
-          names += [235, 238, 242].map { |area| locator.same_place_name(area, "Darkhole Island") }
-          $game_map.map_id = 239
-          names += [235, 240].map { |area| locator.same_place_name(area, "Darkhole Island") }
-          names << locator.same_place_name(232, "Darkhole Island")
-          $game_map.map_id = 10
-          names << locator.same_place_name(234, "Darkhole Island")
-          names
-        ensure
-          $game_map = original_map
-        end
-      end
     end
 
     require File.join(Harness::ROOT, "test", "support", "world_builder")
@@ -878,14 +858,6 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "a map takes the name the game translates for it" do
     assert_equal "Bosco Ombroso 12", played(:naming)
-  end
-
-  test "Darkhole Island's distinct same-name passages have stable compass labels" do
-    names = [:dir_s, :dir_e, :dir_o, :dir_se, :dir_o, :dir_e, :dir_n, :dir_no, :dir_s, :dir_e, :dir_s, :dir_n].map do |dir|
-      t(:loc_passage_dir, :dir => t(dir))
-    end
-    fallback = t(:loc_area_other, :map => "Darkhole Island")
-    assert_equal names + [fallback, fallback], played(:darkhole_passages)
   end
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do

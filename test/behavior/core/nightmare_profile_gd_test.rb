@@ -53,23 +53,6 @@ class NightmareProfileGdTest < ProfileProcessTest
       end
     end
 
-    probe(:mom_name) do
-      original_map = $game_map
-      $game_map = Game_Map.new
-      [[3, 3, "MOM(Placeholder)", "NPC 28"],
-       [4, 3, "MOM(Placeholder)", "NPC 28"],
-       [3, 4, "MOM(Placeholder)", "NPC 28"],
-       [3, 3, "MOM(Placeholder)", "NPC 29"],
-       [3, 3, "Aunt", "NPC 28"]].map do |map_id, id, label, sheet|
-        $game_map.map_id = map_id
-        page = TestPage.new(:trigger => 0, :sprite => sheet)
-        ev = TestGameEvent.new(:id => id, :name => label, :pages => [page])
-        PokeAccess::Locator.ruled_name(ev)
-      end
-    ensure
-      $game_map = original_map
-    end
-
     probe(:theodore) { nm_shown(["TheodoreParts", "thanks"]) }
 
     probe(:ferry) { [said { Seagallop_Scene.new.pbStartScene(false) }, said { SeagallopSnd_Scene.new.pbStartScene(true) }] }
@@ -110,10 +93,6 @@ class NightmareProfileGdTest < ProfileProcessTest
     assert_equal [[t(:ap_boy), true]], boy
     assert_equal [[t(:nmr_choose_character), true]], again, "shown again after a No"
     assert_equal [[t(:ap_girl), true]], girl
-  end
-
-  test "reads Mom in the first house and leaves other events to their own names" do
-    assert_equal [t(:nmr_mom), nil, nil, nil, nil], played(:mom_name)
   end
 
   test "Theodore's machine part is named with its look, and the closing thanks said as painted" do

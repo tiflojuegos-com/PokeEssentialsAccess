@@ -326,11 +326,12 @@ module PokeAccess
       bag_registered?(bag, itemid)
     end
 
-    # True when the screen hides this item's quantity: by the item data's show_quantity? where it exists (v21), else
-    # for any important item (key item, machine).
+    # True when the screen hides this item's quantity: by the item data's show_quantity? where it exists (v21), or the
+    # data provider's shows_quantity? where it knows one, else for any important item (key item, machine).
     def self.bag_hides_qty?(itemid)
       data = (::GameData::Item.get(itemid) rescue nil)
       sq = (data.show_quantity? rescue nil)
+      sq = PokeAccess::Data.optional(:shows_quantity?, itemid) if sq.nil?
       return !sq unless sq.nil?
       return true if (pbIsImportantItem?(itemid) rescue false)
       (data.is_important? rescue false)
@@ -530,8 +531,7 @@ module PokeAccess
       return if before_start_row?(win, idx)
       PokeAccess::Options.consume_return(win)
       pkt = (win.respond_to?(:pocket) ? (win.pocket rescue nil) : nil)
-      wit = pkt ? (bag_witness(win, idx) rescue nil) : list_witness(win, idx)
-      key = [idx, pkt, wit]
+      key = focus_key(win, idx, pkt)
       said = PokeAccess::Cursor.announce(win, :cmd_focus, key, read_interrupts?(win, key), false) do
         t = focused_text(win)
         mark_bag_pocket(win) if pkt && t && !t.to_s.empty?
@@ -539,6 +539,27 @@ module PokeAccess
         placeholder?(t) ? PokeAccess::I18n.t(:row_empty) : checkbox_row(t)
       end
       PokeAccess::Cursor.store(win, :cmd_seq, PokeAccess.spoken_seq) if said
+    end
+  end
+end
+
+module PokeAccess
+  module Menus
+    # The key read_focus says a row on: its index, the bag pocket where there is one, and what the row shows.
+    def self.focus_key(win, idx, pkt)
+      [idx, pkt, pkt ? (bag_witness(win, idx) rescue nil) : list_witness(win, idx)]
+    end
+
+    # Marks the row win's cursor is on as said, so read_focus speaks a row only once the cursor moves: for a reader
+    # that has said the whole list as the window opens.
+    def self.mark_read(win)
+      idx = win.instance_variable_get(:@index)
+      return unless idx
+      pkt = (win.respond_to?(:pocket) ? (win.pocket rescue nil) : nil)
+      PokeAccess::Cursor.store(win, :cmd_focus, focus_key(win, idx, pkt))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
   end
 end

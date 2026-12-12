@@ -151,6 +151,10 @@ module PokeAccess
       # Names events before the core does: the block gives a name, or nil to leave it (Locator.register_rule).
       def event_name(&blk); PokeAccess::Locator.register_rule(:name, &blk); end
 
+      # Names events by place or sheet, with guards and an optional category, with no block (Locator.name_event):
+      # name_event(:key, :map => 7, :event => 3, :sprite => "BWLass", :editor => "poiton girl").
+      def name_event(label, opts); PokeAccess::Locator.name_event(label, opts); end
+
       # Files the events the block accepts under category cat; the player's own category still wins.
       def event_category(cat, &blk); PokeAccess::Locator.register_rule(:category, cat, &blk); end
 

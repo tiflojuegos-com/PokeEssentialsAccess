@@ -19,20 +19,6 @@ module PokeAccess
     # A nurse page's first command, pbSetPokemonCenter on its own.
     CENTER_START = /\A\s*(?:Kernel\.)?pbSetPokemonCenter(?:\(\s*\))?\s*\z/
 
-    # Several different outdoor passages in these areas share the Darkhole Island map name.
-    DARKHOLE_PASSAGES = {
-      233 => { 232 => :dir_s, 234 => :dir_e, 235 => :dir_o },
-      235 => { 233 => :dir_se, 236 => :dir_o, 237 => :dir_e, 239 => :dir_n },
-      237 => { 235 => :dir_no, 238 => :dir_s, 242 => :dir_e },
-      239 => { 235 => :dir_s, 240 => :dir_n }
-    }.freeze
-
-    def self.darkhole_passage(here, destination)
-      branches = DARKHOLE_PASSAGES[here]
-      direction = branches && branches[destination]
-      direction && PokeAccess::I18n.t(:loc_passage_dir, :dir => PokeAccess::I18n.t(direction))
-    end
-
     # The map's name as the game translates it (pbGetMapNameFromId, as its load screen), or nil.
     def self.map_name(locator, map_id)
       return nil unless locator.respond_to?(:pbGetMapNameFromId, true)
@@ -201,10 +187,6 @@ PokeAccess::Game.define("xenoverse") do
   end
   override("PokeAccess::Locator", :game_map_name) do |locator, original, args|
     PokeAccess::XenoverseNaming.map_name(locator, args[0]) || original.call
-  end
-  override("PokeAccess::Locator", :same_place_name) do |_locator, original, args|
-    here = $game_map && $game_map.map_id
-    PokeAccess::XenoverseNaming.darkhole_passage(here, args[0]) || original.call
   end
   override("PokeAccess::MapMeta", :pokecenter?) do |metadata, original, args|
     original.call || PokeAccess::XenoverseNaming.pokecenter?(metadata, args[0])

@@ -176,4 +176,15 @@ class RejuvenationBagTest < PokeAccessTest
   ensure
     decorators.replace(was)
   end
+
+  test "an important item 14.0.32 flags to show its count keeps it, by the game's shouldShowQuantity?" do
+    important = lambda { |_item| true }
+    shown = lambda { |item| item == :UMBRALSHARD }
+    Harness.with_provider(PokeAccess::DataRV) do
+      GameFunctions.with(:pbIsImportantItem? => important, :shouldShowQuantity? => shown) do
+        assert_equal false, PokeAccess::Menus.bag_hides_qty?(:UMBRALSHARD), "the Umbral Shard shows its count"
+        assert_equal true, PokeAccess::Menus.bag_hides_qty?(:MEGARING), "another key item hides it"
+      end
+    end
+  end
 end

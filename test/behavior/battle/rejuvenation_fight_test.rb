@@ -96,9 +96,9 @@ class RejuvenationFightTest < PokeAccessTest
   # A fight move as the details panel paints it: its figures already worked out against the foe ahead.
   Move = Struct.new(:shortname, :power, :accuracy, :priority, :flags, :desc)
   QUICK_ATTACK = Move.new("Quick Attack", "40", "100", "+1", "Contact", "The user lunges at the target first.")
-  SWORDS_DANCE = Move.new("Swords Dance", "---", "---", "0", "Dance", "A frenetic dance to uplift the fighting spirit.")
-  SEISMIC_TOSS = Move.new("Seismic Toss", "???", "100", "0", "", "Damage equal to the user's level.")
-  BLITZ = Move.new("Breakneck Blitz", "140", "---", "0", "", "The user builds up momentum and crashes into the target.")
+  SWORDS_DANCE = Move.new("Swords Dance", "---", "---", "+0", "Dance", "A frenetic dance to uplift the fighting spirit.")
+  SEISMIC_TOSS = Move.new("Seismic Toss", "???", "100", "+0", "", "Damage equal to the user's level.")
+  BLITZ = Move.new("Breakneck Blitz", "140", "---", "+0", "", "The user builds up momentum and crashes into the target.")
 
   # The battler choosing: its slot, its ally moves and the charge each has built (-1 once used), and its fight moves
   # with the Z-moves they turn into (nil where none).

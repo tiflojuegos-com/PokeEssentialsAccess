@@ -1,6 +1,8 @@
 # Marianette's second trial (The Three Trials, map 397, switch 669, variable 682): four coloured statues (events 48 to
 # 51), moved a tile the way the player faces, go on the plates of their colour (events 43 to 46): 682 to 2. At 1,
 # Tangrowth (event 24) catching up puts them back. Then Tangrowth on the white plate (event 55): 682 to 4, then 6.
+# Paid, a maid in the manor (map 390, event 46) sets switch 2214 and tells of a secret switch on the way to the statues:
+# the panel 47 at (36,38), drawn while 2214 is on, used facing up, sets 682 to 4.
 module PokeAccess
   module RejuvTrials
     # [event, start, goal, legs as [direction, pushes], its label, its plate's label], in the order they are placed.
@@ -13,6 +15,7 @@ module PokeAccess
     PLATES = { 43 => :rj_trials_plate_red, 44 => :rj_trials_plate_yellow, 45 => :rj_trials_plate_blue,
                46 => :rj_trials_plate_green, 55 => :rj_trials_plate_white }
     ROOM = [59, 85, 63, 83]
+    SECRET_PANEL = 47
 
     def self.stage
       $game_variables[682].to_i
@@ -36,6 +39,7 @@ PokeAccess::Game.define("rejuvenation") do
     auto
     trials::STATUES.each { |st| name st[0], st[4], :when => lambda { |_ev| trials.live? && trials.stage == 1 } }
     trials::PLATES.each { |id, label| name id, label, :when => lambda { |_ev| trials.live? } }
+    name trials::SECRET_PANEL, :rj_trials_secret_panel, :when => lambda { |_ev| trials.stage < 4 }
     arrival_hint lambda { trials.live? && trials.stage <= 1 ? :rj_trials_rule : nil }
     phase lambda { PokeAccess::Puzzles.assist? && trials.live? && trials.stage == 0 },
           :hint => :rj_trials_panel_hint, :hidden => right_way(54)

@@ -85,7 +85,7 @@ class RejuvenationPuzzlesETest < PokeAccessTest
     assert_nil pins.line
   end
 
-  test "the labyrinth's exit is listed until it is crossed, and its rule is the assist's" do
+  test "the labyrinth's exit is listed until its battle is won, a skip or a lost battle included, and its rule is the assist's" do
     on_map(391, 30, 50)
     place(19, 30, 16, "EV019", 1)
     assert_includes listed_names, "{rje_maze_exit}"
@@ -93,8 +93,28 @@ class RejuvenationPuzzlesETest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, "{rje_maze_hint}"
     $game_variables[679] = 3
-    refute_includes listed_names, "{rje_maze_exit}"
+    assert_includes listed_names, "{rje_maze_exit}", "a skip leaves the walk to the exit"
     refute_includes info_key, "rje_maze_hint"
+    $game_self_switches[[391, 19, "A"]] = true
+    assert_includes listed_names, "{rje_maze_exit}", "a lost battle leaves the way back to it"
+    $game_variables[679] = 5
+    refute_includes listed_names, "{rje_maze_exit}"
+  end
+
+  test "the secret switch behind the labyrinth's sign is the assist's, stood on north of the sign, until the maze is off" do
+    on_map(391, 30, 57)
+    place(12, 30, 56, "EV012")
+    secret = lambda do
+      PokeAccess::Puzzles.category_targets.select { |tg| tg.is_a?(PokeAccess::Locator::SurfaceTarget) }
+                         .map { |tg| [tg.x, tg.y, tg.name.to_s] }.select { |r| r[2] == "{rje_maze_secret}" }
+    end
+    assert_empty secret.call
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[30, 55, "{rje_maze_secret}"]], secret.call
+    $game_variables[679] = 2
+    assert_equal [[30, 55, "{rje_maze_secret}"]], secret.call, "the switch still stops Dusknoir mid-chase"
+    $game_variables[679] = 3
+    assert_empty secret.call
   end
 
   test "the maids are counted by their own self switches, named with the assist alone, and the sofa servant is not" do

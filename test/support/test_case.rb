@@ -28,6 +28,20 @@ module SpeechAssertions
 end
 
 class PokeAccessTest < Minitest::Test
+  # Runs the block, then puts the locator's profile rules and name_event entries back as they were: for a test that
+  # loads a profile's file into the suite's own process.
+  def keeping_locator_rules
+    loc = PokeAccess::Locator
+    rules = loc.instance_variable_get(:@rules)
+    named = loc.instance_variable_get(:@named)
+    kept_rules = Hash[rules.map { |kind, list| [kind, list.dup] }]
+    kept_named = Hash[named.map { |kind, index| [kind, Hash[index.map { |key, list| [key, list.dup] }]] }]
+    yield
+  ensure
+    loc.instance_variable_set(:@rules, kept_rules)
+    loc.instance_variable_set(:@named, kept_named)
+  end
+
   include SpeechAssertions
   include SpeechHelpers
   include RouteHelpers
