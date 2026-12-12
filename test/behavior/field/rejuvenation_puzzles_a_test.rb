@@ -106,6 +106,13 @@ class RejuvenationPuzzlesATest < PokeAccessTest
     assert_includes info_key, "{rj_chasm_caught}"
   end
 
+  test "Wispy Chasm's fourth Shuppet at (49,46) goes on from (52,46), the shorter way 14.0.32 opened" do
+    on_map(12, 52, 44)
+    place(59, 49, 46, "Shuppet 4")
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[52, 46, "{rj_chasm_step n=4}"]], listed
+  end
+
   test "Madelis' plates follow the seven steps, and off them the assist says how to start over" do
     lab = PokeAccess::RejuvMadelis
     on_map(124, 13, 27)
@@ -236,6 +243,15 @@ class RejuvenationPuzzlesATest < PokeAccessTest
     assert_includes info_key, "{rj_trials_reset_hint}"
     $game_variables[682] = 3
     assert_includes frame, "{rj_trials_tangrowth_hint}"
+  end
+
+  test "the maid's secret panel on the way to the Three Trials' statues is named until the trial is won" do
+    on_map(397, 36, 39)
+    panel = place(47, 36, 38, "EV047")
+    assert listed_event?(panel), "drawn once paid for, it is named without the assist"
+    assert_equal "{rj_trials_secret_panel}", PokeAccess::Puzzles.piece_name(panel)
+    $game_variables[682] = 4
+    refute listed_event?(panel)
   end
 
   test "Aquamarine counts the marks covered by any piece, and with the assist takes each piece to its own" do

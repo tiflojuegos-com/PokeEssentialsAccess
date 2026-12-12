@@ -138,6 +138,31 @@ class SolarlightProfileTest < ProfileProcessTest
       renamed_event = locator.ruled_name(event)
       [named, inactive, another_event, another_map, renamed_event]
     end
+    probe(:potion_girl_name) do
+      event = Struct.new(:id, :name, :character_name).new(3, "poiton girl", "BWLass")
+      event.instance_variable_set(:@map_id, 7)
+      locator = PokeAccess::Locator
+      named = locator.ruled_name(event)
+      event.character_name = ""
+      inactive = locator.ruled_name(event)
+      event.character_name = "BWLass"
+      event.id = 4
+      another_event = locator.ruled_name(event)
+      event.id = 3
+      event.instance_variable_set(:@map_id, 8)
+      another_map = locator.ruled_name(event)
+      event.instance_variable_set(:@map_id, 7)
+      event.name = "Another person"
+      renamed_event = locator.ruled_name(event)
+      [named, inactive, another_event, another_map, renamed_event]
+    end
+    probe(:potion_girl_centre) do
+      event = Struct.new(:id, :name, :character_name).new(11, "poiton girl after letter", "BWLass")
+      event.instance_variable_set(:@map_id, 12)
+      named = PokeAccess::Locator.ruled_name(event)
+      event.name = "poiton girl"
+      [named, PokeAccess::Locator.ruled_name(event)]
+    end
     probe(:waytide) do
       maps = [288, 289, 290, 291, 293, 294, 295]
       defs = PokeAccess::World::Mechanics.instance_variable_get(:@defs)
@@ -201,6 +226,14 @@ class SolarlightProfileTest < ProfileProcessTest
 
   test "the active person in Keira's room has her name, with other events and inactive pages left to core" do
     assert_equal [t(:solar_keira), nil, nil, nil, nil], played(:keira_room_name)
+  end
+
+  test "the active Route 1 Potion giver has a clear name on its original event only" do
+    assert_equal [t(:solar_potion_girl), nil, nil, nil, nil], played(:potion_girl_name)
+  end
+
+  test "the Potion giver keeps that name waiting in Mossy Town's Pokemon Centre, by that event's own editor name" do
+    assert_equal [t(:solar_potion_girl), nil], played(:potion_girl_centre)
   end
 
   test "Waytide's floor switch is kept off the walks, its rule said on the first arrival alone, on its seven maps" do

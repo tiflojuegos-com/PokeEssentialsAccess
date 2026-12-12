@@ -189,12 +189,12 @@ reborn|pbSurf|HiddenMoves.rb:469|||GOLDENSURFBOARD,HM03,SURF,switch:Cant_Surf,sw
 reborn|pbWaterfall|HiddenMoves.rb:836||pbWaterfallDialogue|
 reborn|pbWaterfallDialogue|HiddenMoves.rb:843|||GOLDENJETPACK,HM05,WATERFALL,switch:NotPlayerCharacter,switch:Waterfall_Convenience
 rejuvenation|pbCut|HiddenMoves.rb:207|||CUT,switch:Cut_Convenience,switch:NotPlayerCharacter
-rejuvenation|pbDive|HiddenMoves.rb:829|||DIVE,switch:NotPlayerCharacter
+rejuvenation|pbDive|HiddenMoves.rb:832|||DIVE,switch:NotPlayerCharacter
 rejuvenation|pbRockSmash|HiddenMoves.rb:318|||ROCKSMASH,switch:NotPlayerCharacter,switch:Rock_Smash_Convenience,switch:Wall_Smash
 rejuvenation|pbStrength|HiddenMoves.rb:378|||STRENGTH,switch:NotPlayerCharacter
 rejuvenation|pbSurf|HiddenMoves.rb:436|||SURF,switch:Cant_Surf,switch:NotPlayerCharacter,switch:Surf_Convenience
-rejuvenation|pbWaterfall|HiddenMoves.rb:766||pbWaterfallDialogue|
-rejuvenation|pbWaterfallDialogue|HiddenMoves.rb:773|||WATERFALL,switch:NotPlayerCharacter,switch:Waterfall_Convenience
+rejuvenation|pbWaterfall|HiddenMoves.rb:769||pbWaterfallDialogue|
+rejuvenation|pbWaterfallDialogue|HiddenMoves.rb:776|||WATERFALL,switch:NotPlayerCharacter,switch:Waterfall_Convenience
 relict|pbCut|012_Overworld/004_Overworld_FieldMoves.rb:176|||CUT
 relict|pbDive|012_Overworld/004_Overworld_FieldMoves.rb:277|||DIVE
 relict|pbRockSmash|012_Overworld/004_Overworld_FieldMoves.rb:591|||ROCKSMASH

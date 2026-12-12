@@ -169,6 +169,7 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
 | Method | Arguments | Effect |
 |---|---|---|
 | `event_name` | block given the event; answers a name or nil | Names events before core does |
+| `name_event(label, opts)` | i18n key, string or lambda; `:map` and `:event`, or `:sprite` alone; `:sprite`, `:editor`, `:when`, `:category` | Names events by place or sheet, with no block |
 | `event_category(cat)` | category; block given the event | Files the events the block accepts under `cat` |
 | `event_hidden` | block given the event | Leaves the events it accepts out of the locator and the sonar |
 | `name_mark` | block given the target; answers words or nil | Words said after the name in the target line |
@@ -178,7 +179,11 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
 | `script_edges` | block given the map id; answers nil or the ways (2, 4, 6, 8) open now | Borders the game crosses by script, listed as exits |
 
 - `event_name` rules run newest first, after the player's own label. `event_category` rules run newest first, and
-  the player's own category still wins. `name_mark` words come in registration order, none twice.
+  the player's own category still wins. `name_event` entries answer before both: by the event's own map and id
+  (`:event` takes an id, a list or a range), else by the sheet it wears anywhere. `:sprite` and `:editor` guard a
+  place, so an update that moves the event leaves it alone; `:when` and a lambda label get the event if they take an
+  argument. The first entry whose guards hold names the event, and one that names nothing leaves it to the rules; the
+  category comes from the first that gives one. An entry with neither `:map` and `:event` nor `:sprite` is refused. `name_mark` words come in registration order, none twice.
 - `PokeAccess::Locator.teleport_cause(name) { |from, to| ... }`, called from a profile, says why a teleport within the
   map happened in place of the teleport line. The block gets the places left and reached, each `[x, y, map id]`, and
   answers the line, or nil for a teleport not its own.

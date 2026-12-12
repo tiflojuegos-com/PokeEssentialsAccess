@@ -119,9 +119,9 @@ module PokeAccess
       PokeAccess::I18n.t(:mv_acc, :a => (s == "---" ? PokeAccess::I18n.t(:mv_acc_perfect) : s))
     end
 
-    # The painted priority, nothing at 0.
+    # The painted priority, nothing at 0 (painted "+0" from 14.0.32 on).
     def self.priority(s)
-      s == "0" ? nil : PokeAccess::I18n.t(:mv_priority, :n => s)
+      s.to_s =~ /\A[+-]?0\z/ ? nil : PokeAccess::I18n.t(:mv_priority, :n => s)
     end
 
     # The painted description, while descriptions are said.

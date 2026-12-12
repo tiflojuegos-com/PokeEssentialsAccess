@@ -17,18 +17,32 @@ class Window_FieldEffectNotes < Window_AdvancedCommandPokemon
   end
 end
 
+# The app's sprites for a field's notes (prepareFieldNoteSprites): its notes list, and in Rejuvenation 14.0.32 the
+# topbar that paints the switch to a field's overlay notes where the field has them, out of battle.
+def prepareFieldNoteSprites(_viewport, fieldnotes, _fieldeffect, overlay_notes: false, in_battle: false, topbar: false)
+  sprites = { "command_window" => Window_FieldEffectNotes.new(fieldnotes, 400) }
+  sprites["topbar"] = :bar if topbar && !in_battle
+  sprites
+end
+
 # A battle's field notes (Scene_FieldNotes_Battle): a notes list per field layer but the indoor one, the first built as
-# it opens and the next by pbSwitchFieldNotes; notes_of gives each field's notes.
+# it opens and the next by pbSwitchFieldNotes; notes_of gives each field's notes. Reborn passes the layers and switches
+# with the index already moved; Rejuvenation 14.0.32 passes {overlay:, fields:} and switches by an increment that moves
+# the index itself, staying put at either end.
 class Scene_FieldNotes_Battle
   def initialize(notes_of); @notes_of = notes_of; end
 
-  def pbStartScene(fieldlayers)
+  def pbStartScene(fields)
     @index = 0
-    @fieldlayers = fieldlayers - [:INDOOR]
+    @fieldlayers = fields.is_a?(Hash) ? [fields[:overlay]].compact.concat(Array(fields[:fields])) : fields - [:INDOOR]
     @window = Window_FieldEffectNotes.new(@notes_of[@fieldlayers[0]], 400)
   end
 
-  def pbSwitchFieldNotes
+  def pbSwitchFieldNotes(increment = nil)
+    if increment
+      return if (increment < 0 && @index <= 0) || (increment > 0 && @index >= @fieldlayers.length - 1)
+      @index += increment
+    end
     @window = Window_FieldEffectNotes.new(@notes_of[@fieldlayers[@index]], 400)
   end
 
@@ -190,6 +204,7 @@ class RvScreensTest < PokeAccessTest
   # besides), the engine's $cache with its fields' and types' tables, and a named entry of those tables.
   Note = Struct.new(:fieldeffect, :text, :elaboration, :cogwheeltext)
   RejuvenationNote = Struct.new(:fieldeffect, :text, :elaboration, :cogwheeltext, :note)
+  OverlayNote = Struct.new(:fieldeffect, :text, :elaboration, :cogwheeltext, :note, :overlay)
   Cache = Struct.new(:pkmn, :moves, :abil, :FEData, :types)
   Named = Struct.new(:name)
 
@@ -355,6 +370,47 @@ class RvScreensTest < PokeAccessTest
       Window_FieldEffectNotes.new(NOTES_OF[:GRASSY], 400)
     end
     assert_equal [["Grassy Terrain", true]], SpeakCapture.log
+  end
+
+  test "Rejuvenation's battle notes count the overlay and the fields its hash names" do
+    with_cache { Scene_FieldNotes_Battle.new(NOTES_OF).pbStartScene(:overlay => :ELECTRIC, :fields => [:GRASSY]) }
+    assert_equal [["Electric Terrain, #{t(:rv_note_layer, :n => 1, :m => 2)}", true]], SpeakCapture.log
+  end
+
+  test "Rejuvenation's switch says the field its increment lands on" do
+    with_cache do
+      battle = Scene_FieldNotes_Battle.new(NOTES_OF)
+      battle.pbStartScene(:fields => [:ELECTRIC, :GRASSY])
+      SpeakCapture.clear
+      battle.pbSwitchFieldNotes(1)
+    end
+    assert_equal [["Grassy Terrain, #{t(:rv_note_layer, :n => 2, :m => 2)}", true]], SpeakCapture.log
+  end
+
+  test "Rejuvenation's switch past either end stays put and leaves no place for the next list" do
+    with_cache do
+      battle = Scene_FieldNotes_Battle.new(NOTES_OF)
+      battle.pbStartScene(:fields => [:ELECTRIC, :GRASSY])
+      battle.pbSwitchFieldNotes(-1)
+      SpeakCapture.clear
+      Window_FieldEffectNotes.new(NOTES_OF[:GRASSY], 400)
+    end
+    assert_equal [["Grassy Terrain", true]], SpeakCapture.log
+  end
+
+  test "a list of overlay notes is named with the word its header adds" do
+    with_cache { Window_FieldEffectNotes.new([OverlayNote.new(:ELECTRIC, "Electric-type attacks", "", "", "", true)], 400) }
+    assert_equal [["Electric Terrain Overlay", true]], SpeakCapture.log
+  end
+
+  test "the app that paints the overlay switch hints its key after the list, which way it goes" do
+    with_cache do
+      prepareFieldNoteSprites(nil, ELECTRIC_NOTES, :ELECTRIC, :topbar => true)
+      prepareFieldNoteSprites(nil, ELECTRIC_NOTES, :ELECTRIC, :overlay_notes => true, :topbar => true)
+      prepareFieldNoteSprites(nil, ELECTRIC_NOTES, :ELECTRIC, :in_battle => true, :topbar => true)
+    end
+    hints = SpeakCapture.log.reject { |l| l[0] == "Electric Terrain" }
+    assert_equal [[t(:rv_note_to_overlay, :key => "A"), false], [t(:rv_note_to_field, :key => "A"), false]], hints
   end
 
   test "the Time & Weather app opens saying its title, the time, date and place, and both weathers" do

@@ -212,14 +212,12 @@ class RejuvenationPuzzlesDTest < PokeAccessTest
   end
 
   test "the game's puzzle skip is named by its graphic wherever it stands" do
-    rules = PokeAccess::Locator.instance_variable_get(:@rules)
-    kept = rules[:name].dup
-    eval(File.read(File.join(Harness::ROOT, "games/rejuvenation/opportunity_skip.rb")))
-    skip = place(57, 87, 35, "EV057", 0, "object_opportunityskip")
-    assert_equal "{rjd_opportunity_skip}", PokeAccess::Locator.ruled_name(skip)
-    assert_nil PokeAccess::Locator.ruled_name(place(58, 88, 35, "EV058", 0, "object_monitor4"))
-  ensure
-    rules[:name] = kept if rules
+    keeping_locator_rules do
+      eval(File.read(File.join(Harness::ROOT, "games/rejuvenation/opportunity_skip.rb")))
+      skip = place(57, 87, 35, "EV057", 0, "object_opportunityskip")
+      assert_equal "{rjd_opportunity_skip}", PokeAccess::Locator.ruled_name(skip)
+      assert_nil PokeAccess::Locator.ruled_name(place(58, 88, 35, "EV058", 0, "object_monitor4"))
+    end
   end
 
   private

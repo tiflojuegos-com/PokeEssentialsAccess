@@ -642,6 +642,12 @@ class RejuvenationScreensTest < PokeAccessTest
     assert_equal [t(:rj_sorted_number)], SpeakCapture.lines
   end
 
+  test "F2 lists the sort keys a screen offers, each as the player has it, leaving out the one it lacks" do
+    line = PokeAccess::RejuvSorts.controls([:name, :type, nil])
+    list = [t(:rj_sort_key_name, :key => "A"), t(:rj_sort_key_type, :key => "Z")].join(", ")
+    assert_equal t(:rj_sort_controls, :list => list), line
+  end
+
   test "a Pokedex sort says its order, then the first row it puts the cursor on, queued" do
     list = Window_DrawableCommand.new(["001 Bulbasaur", "002 Ivysaur", "003 Venusaur", "004 Charmander"])
     list.active = true

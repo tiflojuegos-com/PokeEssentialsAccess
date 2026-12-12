@@ -1,9 +1,9 @@
 module PokeAccess
   # Rejuvenation's ability box (AbilityBoxes on): PokeBattle_Scene#pbShowAbilityBox slides in a battler's name and its
   # ability or item, often with no message that names them, and #pbChangeAbilityBox repaints it in place. Its line,
-  # the game's own pbAbilityBoxToText, waits for what is said next, a message or an HP change, and goes ahead of it,
-  # unless that message names both the battler and what the box shows; a box nothing follows is said as it leaves,
-  # or as the battle's scene ends (#pbEndBattle) with it still on screen.
+  # worded as the game's pbAbilityBoxToText logs it, waits for what is said next, a message or an HP change, and goes
+  # ahead of it, unless that message names both the battler and what the box shows; a box nothing follows is said as
+  # it leaves, or as the battle's scene ends (#pbEndBattle) with it still on screen.
   module RejuvAbilityBox
     @pending = nil
 
@@ -61,10 +61,16 @@ module PokeAccess
     def self.hold(scene, battler, item = nil, attrname = nil)
       flush
       attr = PokeAccess.ivar(box(scene, battler), :@pokeattr)
-      @pending = [scene.pbAbilityBoxToText(battler, item, attrname), battler.name.to_s, attr.to_s]
+      @pending = [line(battler, item, attrname), battler.name.to_s, attr.to_s]
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The box's line as the game's pbAbilityBoxToText words it for its log and reader, "[name's attribute]"; built
+    # from the same parts, since that call also logs it and, from 14.0.32 on, returns nothing.
+    def self.line(battler, item, attrname)
+      "[#{_INTL("{1}'s {2}", battler.name, getAbilityBoxAttrString(battler, item, attrname))}]"
     end
 
     # Whether a line names both the waiting box's battler and what the box shows.

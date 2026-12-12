@@ -1,7 +1,7 @@
 # Rejuvenation 14's lines its own reader says and the mod's readers had left out, with its whole profile loaded: whose
-# turn the commands are for in a double battle, the Ball's target said again on each throw, Ctrl's team preview hinted
-# as an Inspect opens, and the trainer card's level cap. In a process of its own, since a class under the battle scene's name would stand
-# in the way of the other tests' stand-ins.
+# turn the commands are for in a double battle, the Ball's target said again on each throw, the team preview an
+# Inspect paints at the end of its report, and the trainer card's level cap. In a process of its own, since a class
+# under the battle scene's name would stand in the way of the other tests' stand-ins.
 class RejuvenationBattlePromptsTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     $VERBOSE = nil
@@ -20,7 +20,7 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
     LEVELCAPS = [18, 25, 30, 35, 40, 45, 50, 55, 60]
 
     Battler = Struct.new(:name, :pokemon)
-    Battle = Struct.new(:doublebattle, :battlers)
+    Battle = Struct.new(:doublebattle, :battlers, :scene)
 
     # The scene up to its menus: the command menu's opening, and the Ball's target, which B leaves at -1 without
     # deselecting (Battle_Scene.rb:4989-5019).
@@ -34,9 +34,18 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
       end
     end
 
-    # The Inspect report: its start, and the report it shows (Battle_Inspect.rb:144, 449).
+    # The Inspect report as 14.0.32 runs it (Battle_Inspect.rb:139-300, 616-651): the team preview painted beside a
+    # trainer's battler, which the game words only for its reader, then the report shown.
+    Msg = Struct.new(:text)
     def pbShowInspect(_msgwindow, _rows); nil; end
-    def pbShowBattleStats(_chosenindex, _currentindex = nil, _returning = false); pbShowInspect(nil, []); end
+    def drawPartyPreview(_pkmnindex); nil; end
+    def ttsPartyPreview(_pkmnindex)
+      tts("Youngster Ben\nRemaining Pokémon: 2, Rattata: 50% HP, 1 unrevealed Pokémon")
+    end
+    def pbShowBattleStats(chosenindex, _currentindex = nil)
+      drawPartyPreview(chosenindex) if $trainer_battle
+      pbShowInspect(Msg.new("Inspecting Rattata:"), ["Rattata", "HP: 50%"])
+    end
   RUBY
 
   PLAY = <<-'RUBY'
@@ -50,9 +59,17 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
       said { 2.times { scene.pbChooseBallTarget(0) } }
     end
     probe(:card) { said { PokemonTrainerCardScene.new(0).pbDrawTrainerCardFront }.last }
-    probe(:inspect_open) { said { pbShowBattleStats(0) } }
-    probe(:inspect_next) { said { pbShowBattleStats(2, 0) } }
-    probe(:inspect_back) { said { pbShowBattleStats(0, nil, true) } }
+    PokeAccess::Battle.set_battle(Battle.new(false, team, PokeBattle_Scene.new(nil)))
+    probe(:inspect_trainer) do
+      $trainer_battle = true
+      said = said { pbShowBattleStats(1) }
+      [said, PokeAccess::Info.info_text]
+    end
+    probe(:inspect_wild) do
+      $trainer_battle = false
+      pbShowBattleStats(1)
+      PokeAccess::Info.info_text
+    end
   RUBY
 
   profile "rejuvenation", WORLD, PLAY
@@ -74,9 +91,14 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
     assert_equal [t(:rv_level_cap, :n => 18), false], played(:card)
   end
 
-  test "Ctrl's team preview is hinted only as an Inspect opens" do
-    assert_equal [[t(:rj_inspect_preview, :key => "Ctrl"), false]], played(:inspect_open)
-    assert_equal [], played(:inspect_next), "the partner's report, reached from another"
-    assert_equal [], played(:inspect_back), "a report come back to"
+  test "an Inspect's report ends with the team preview it paints, said only on the info key" do
+    said, info = played(:inspect_trainer)
+    assert_equal [], said, "the preview the game words for its reader is kept, not said"
+    assert_equal "Inspecting Rattata: Rattata. HP: 50%. Youngster Ben. " \
+                 "Remaining Pokémon: 2, Rattata: 50% HP, 1 unrevealed Pokémon", info
+  end
+
+  test "a wild battler's report, which paints no preview, ends with its rows" do
+    assert_equal "Inspecting Rattata: Rattata. HP: 50%", played(:inspect_wild)
   end
 end

@@ -54,6 +54,26 @@ class ExitNamingTest < PokeAccessTest
     end
   end
 
+  test "doors to two or more other parts of a place named like this one say the side of the map each stands on" do
+    with_metadata([1, 40, 41, 42, 43]) do
+      with_map_names(35 => "Mapa 1", 40 => "Mapa 1", 41 => "Mapa 1", 42 => "Mapa 1", 43 => "Mapa 1") do
+        Loc.clear_verdicts
+        alone = Loc.target_name(side_door(150, 40, 10, 18))
+        doors = [[151, 41, 18, 10], [152, 42, 2, 10], [153, 43, 10, 10], [154, 35, 10, 2]].map do |id, dest, x, y|
+          side_door(id, dest, x, y)
+        end
+        Loc.clear_verdicts
+        said = ([$game_map.events[150]] + doors).map { |ev| Loc.target_name(ev) }
+        sides = [:dir_s, :dir_e, :dir_o].map { |d| t(:loc_area_other_dir, :map => "Mapa 1", :dir => t(d)) }
+        assert_equal t(:loc_area_other, :map => "Mapa 1"), alone, "the only other part"
+        assert_equal sides + [t(:loc_area_other, :map => "Mapa 1"), t(:loc_building)], said,
+                     "each by its side, the one in the middle as before, the building as before"
+      end
+    end
+  ensure
+    Loc.clear_verdicts
+  end
+
   test "names a door into a gatehouse named like this map by the one place outdoors its far side leads to" do
     with_metadata([1, 40, 41]) do
       with_map_names(35 => "Mapa 1", 40 => "Ruta 2", 41 => "Ruta 3", 42 => "Mapa 1") do
@@ -174,6 +194,26 @@ class ExitNamingTest < PokeAccessTest
                 "#########"])
       aimed = Loc.aim_connection(edge(6, 0))
       assert_equal [2, 0, "salida a Ruta 3", 3], [aimed.x, aimed.y, aimed.name, aimed.ref]
+    end
+  end
+
+  test "chooses a map-edge stretch past a field gate when no stretch is reachable on foot" do
+    with_edges([[2, 0], [6, 0]]) do
+      edge_map(["##.###.##",
+                "##.###.##",
+                "##@######",
+                "#########"])
+      rock = World.touch(:id => 70, :name => "EV070", :x => 2, :y => 1,
+                         :trigger => 0, :sprite => "obstacle",
+                         :list => [TestCmd.new(111, [12, "Kernel.pbRockSmash"])])
+      rock.blocking = true
+      PokeAccess::Pathfinder.invalidate_cache(true)
+
+      aimed = Loc.aim_connection(edge(6, 0))
+      assert_equal [2, 0], [aimed.x, aimed.y]
+      plan = Loc.route_plan(aimed)
+      assert_equal :assisted, plan.kind
+      assert_equal :ROCKSMASH, plan.gate[:move]
     end
   end
 
@@ -340,6 +380,11 @@ class ExitNamingTest < PokeAccessTest
   # A player-touch door on (3, 3), event id, transferring to map dest.
   def door(id, dest)
     World.touch(:id => id, :x => 3, :y => 3, :list => [TestCmd.new(201, [0, dest, 1, 1])])
+  end
+
+  # A player-touch door on (x, y), event id, transferring to map dest.
+  def side_door(id, dest, x, y)
+    World.touch(:id => id, :x => x, :y => y, :list => [TestCmd.new(201, [0, dest, 1, 1])])
   end
 
   # Runs the block with the maps each map's doors lead to as given (map id => map ids), its kept gatehouses forgotten

@@ -30,6 +30,12 @@
     battle_boxes
     quick_summary
     hall_of_fame
+    chapter_cards
+    pictures
+    oblitus_gym
+    key_sequences
+    real_time_bars
+    info_box
     puzzles/stolen_cargo
     puzzles/thief_dungeon
     puzzles/volcanion_terminal

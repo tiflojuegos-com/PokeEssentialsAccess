@@ -22,8 +22,67 @@ module PokeAccess
       @rules[kind].push([value, blk])
     end
 
-    # The name the newest :name rule gives ev, or nil.
+    # The events profiles name by place (name_event): :places by [map, event id], :sheets by the sheet they wear
+    # anywhere; each entry as [label, sheet, editor name, condition, category], the first whose guards hold winning.
+    @named = { :places => {}, :sheets => {} }
+
+    # Names events with label (a text key, a string, or a lambda giving either, handed the event if it takes one). opts:
+    # :map and :event (an id, a list or a range), or :sprite alone for a sheet worn anywhere; :sprite and :editor (the
+    # editor name) guard a place against an update that moves its event, :when (a lambda, handed the event if it takes
+    # one) must hold, and :category files the events named under it. An entry with neither place nor sheet is refused.
+    def self.name_event(label, opts)
+      entry = [label, opts[:sprite], opts[:editor], opts[:when], opts[:category]]
+      if opts[:map] && !opts[:event].nil?
+        ids = opts[:event].respond_to?(:each) ? opts[:event] : [opts[:event]]
+        ids.each { |id| (@named[:places][[opts[:map], id]] ||= []).push(entry) }
+      elsif opts[:map].nil? && !opts[:sprite].to_s.empty?
+        (@named[:sheets][opts[:sprite].to_s] ||= []).push(entry)
+      else
+        PokeAccess.write_marker("name_event #{label.inspect}: needs :map with :event, or :sprite alone\n")
+      end
+    end
+
+    # The first name_event entry whose guards hold for ev, by its place and then by its sheet, or nil; with
+    # filed set, only the entries that give a category count.
+    def self.named_entry(ev, filed = false)
+      return nil if @named[:places].empty? && @named[:sheets].empty?
+      sheet = ev.character_name.to_s
+      map = PokeAccess.ivar(ev, :@map_id) || ($game_map.map_id rescue nil)
+      [@named[:places][[map, ev.id]], @named[:sheets][sheet]].each do |entries|
+        hit = entries && entries.find { |e| (!filed || e[4]) && named_guards?(e, ev, sheet) }
+        return hit if hit
+      end
+      nil
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # True when a name_event entry's sheet, editor name and condition hold for ev; a condition that fails to run does
+    # not hold.
+    def self.named_guards?(entry, ev, sheet)
+      return false if entry[1] && entry[1] != sheet
+      return false if entry[2] && own_name(ev) != entry[2]
+      entry[3].nil? || (given_event(entry[3], ev) rescue false) ? true : false
+    end
+
+    # Calls a profile's lambda, handing it the event when it takes one.
+    def self.given_event(fn, ev)
+      fn.arity == 0 ? fn.call : fn.call(ev)
+    end
+
+    # The name a name_event entry gives ev: its label through i18n, or nil for an empty one.
+    def self.named_label(entry, ev)
+      label = entry[0].respond_to?(:call) ? given_event(entry[0], ev) : entry[0]
+      label = PokeAccess::I18n.t(label) if label.is_a?(Symbol)
+      label.nil? || label.to_s.empty? ? nil : label.to_s
+    end
+
+    # The name name_event or else the newest :name rule gives ev, or nil.
     def self.ruled_name(ev)
+      hit = named_entry(ev)
+      n = hit && (named_label(hit, ev) rescue nil)
+      return n if n
       @rules[:name].reverse_each do |_v, blk|
         n = (blk.call(ev) rescue nil)
         return n if n
@@ -31,8 +90,10 @@ module PokeAccess
       nil
     end
 
-    # The category the newest :category rule accepting ev forces, or nil.
+    # The category name_event or else the newest :category rule accepting ev forces, or nil.
     def self.ruled_category(ev)
+      named = named_entry(ev, true)
+      return named[4] if named
       hit = @rules[:category].reverse.find { |_cat, blk| (blk.call(ev) rescue false) }
       hit && hit[0]
     end
@@ -152,9 +213,10 @@ module PokeAccess
       yield
     end
 
-    # Drops every cached verdict (event end, map change).
+    # Drops every cached verdict and the other parts of the map its doors lead to (event end, map change).
     def self.clear_verdicts
       @verdicts = {}
+      @other_parts = nil
     end
 
     # All command lists of an event (its raw pages, plus the active page's live @list).
@@ -939,11 +1001,12 @@ module PokeAccess
       ev.name.to_s.sub(/\/.*$/, "").gsub(EDITOR_NOTE_RE, " ").gsub(TRAINER_RANGE_RE, '\1').strip.gsub(/\s{2,}/, " ")
     end
 
-    # True for a name a mapper leaves as none: empty, the editor's EV###, punctuation alone or a filler word
-    # (FILLER_NAME_RE: "NPC", "Person"); a profile may add its own.
+    # True for a name a mapper leaves as none: empty, the editor's EV###, punctuation alone, a filler word
+    # (FILLER_NAME_RE: "NPC", "Person") or a label marked as standing in for one (PLACEHOLDER_RE); a profile may add
+    # its own.
     def self.placeholder_name?(name)
       n = name.to_s
-      n.empty? || n =~ /\AEV\d+/i || n =~ SYMBOL_NAME_RE || n =~ FILLER_NAME_RE ? true : false
+      n.empty? || n =~ /\AEV\d+/i || n =~ SYMBOL_NAME_RE || n =~ FILLER_NAME_RE || n =~ PLACEHOLDER_RE ? true : false
     end
 
     # Builds the spoken name for an event: a user tag wins, then a profile's or plugin's (ruled_name), then its own
@@ -1017,7 +1080,7 @@ module PokeAccess
         dmap = (transfer_command_dest(ev) || transfer_script_dest(ev) rescue nil)
         return passage_name(ev) if dmap && dmap == ($game_map.map_id rescue nil)
         d = transfer_dest_name(ev)
-        return same_place_name(dmap, d) if d && same_place?(d)
+        return same_place_door(ev, dmap, d) if d && same_place?(d)
         return PokeAccess::I18n.t(entrance?(dmap) ? :loc_entrance_to : :loc_exit_to, :map => d) if d
         return said_name(n) unless n.empty? || n =~ EXIT_NAME_RE || n =~ /^EV\d+$/i
         return PokeAccess::I18n.t(:loc_exit)
@@ -1154,6 +1217,31 @@ module PokeAccess
       return PokeAccess::I18n.t(:loc_pokecenter) if PokeAccess::MapMeta.pokecenter?(dmap)
       beyond = gate_beyond(dmap)
       beyond ? PokeAccess::I18n.t(:loc_gate_to, :map => map_name(beyond)) : PokeAccess::I18n.t(:loc_building)
+    end
+
+    # A door ev to a place named like this one (same_place_name); where this map's doors lead to two or more other parts
+    # of it, each also says the side of the map it stands on (cardinal_of), so they do not all sound alike.
+    def self.same_place_door(ev, dmap, dname)
+      dir = !entrance?(dmap) && other_parts.length > 1 ? cardinal_of(ev.x, ev.y) : nil
+      return same_place_name(dmap, dname) unless dir
+      PokeAccess::I18n.t(:loc_area_other_dir, :map => dname, :dir => PokeAccess::I18n.t(dir))
+    end
+
+    # The other maps named like this one that its doors lead to, other than into an interior (entrance?), read from the
+    # pages in place and kept, as the verdicts are, until an event ends or the map changes (clear_verdicts).
+    def self.other_parts
+      here = ($game_map.map_id rescue nil)
+      return @other_parts[1] if @other_parts && @other_parts[0] == here
+      parts = []
+      ($game_map.events.values rescue []).each do |e|
+        next unless (transfer_event?(e) rescue false)
+        d = (transfer_command_dest(e) || transfer_script_dest(e) rescue nil)
+        next if d.nil? || d == here || parts.include?(d) || entrance?(d)
+        name = (transfer_dest_name(e) rescue nil)
+        parts.push(d) if name && same_place?(name)
+      end
+      @other_parts = [here, parts]
+      parts
     end
 
     # Where someone takes the player to a place named like this one, by the rule same_place_name names a door's.
@@ -1583,6 +1671,8 @@ module PokeAccess
     # The words mappers leave on someone they did not name ("NPC", "Person", "ppl 2", "generic"), which say no more than
     # a sprite would.
     FILLER_NAME_RE = /\A(?:npc|ppl|people|person|persona|generic|citizen)[\s_-]*\d*\z/i
+    # A label the mapper marks as standing in for a name to come ("MOM(Placeholder)", "Placeholder for Victor").
+    PLACEHOLDER_RE = /placeholder/i
     # The names mappers leave on a floor item ball ("Item", "ItemBall", "item.shadowless", "ball1", "Pokeball"), which
     # say nothing the item does not. The accent of Pokéball is any one or two bytes: an accent written here would fail
     # on a name the map keeps binary.
