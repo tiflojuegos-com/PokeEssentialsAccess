@@ -6477,6 +6477,7 @@ badgecase_title=Boîte à badges
 
 # Pokémon Solar Light & Lunar Dark (games/solarlight)
 solar_keira=Keira
+solar_potion_girl=Fille avec une Potion
 solar_waytide_switch=Interrupteur au sol
 solar_waytide_rule=Marcher sur un interrupteur au sol modifie le cours des courants de l'arène.
 solar_current=Courant, direction %{dir}

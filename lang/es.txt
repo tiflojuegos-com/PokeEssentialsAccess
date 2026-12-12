@@ -6475,6 +6475,7 @@ badgecase_title=Estuche de medallas
 
 # Pokémon Solar Light & Lunar Dark (games/solarlight)
 solar_keira=Keira
+solar_potion_girl=Chica con Poción
 solar_waytide_switch=Interruptor del suelo
 solar_waytide_rule=Pisar un interruptor del suelo cambia el curso de las corrientes del gimnasio.
 solar_current=Corriente, %{dir}

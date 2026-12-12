@@ -6489,6 +6489,7 @@ badgecase_title=Estojo de insígnias
 
 # Pokémon Solar Light & Lunar Dark (games/solarlight)
 solar_keira=Keira
+solar_potion_girl=Garota com Poção
 solar_waytide_switch=Interruptor no chão
 solar_waytide_rule=Pisar em um interruptor no chão muda o curso das correntes do ginásio.
 solar_current=Corrente %{dir}

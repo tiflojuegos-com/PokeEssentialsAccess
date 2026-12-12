@@ -6473,6 +6473,7 @@ badgecase_title=Badge case
 
 # Pokémon Solar Light & Lunar Dark (games/solarlight)
 solar_keira=Keira
+solar_potion_girl=Girl with Potion
 solar_waytide_switch=Floor switch
 solar_waytide_rule=Stepping on a floor switch changes the flow of the gym's currents.
 solar_current=Current flowing %{dir}

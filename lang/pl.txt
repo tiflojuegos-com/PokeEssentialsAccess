@@ -6506,6 +6506,7 @@ badgecase_title=Pudełko na odznaki
 
 # Pokémon Solar Light & Lunar Dark (games/solarlight)
 solar_keira=Keira
+solar_potion_girl=Dziewczyna z miksturą
 solar_waytide_switch=Przełącznik w podłodze
 solar_waytide_rule=Nadepnięcie na przełącznik w podłodze zmienia bieg prądów w sali.
 solar_current=Prąd %{dir}

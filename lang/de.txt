@@ -6467,6 +6467,7 @@ badgecase_title=Ordenbox
 
 # Pokémon Solar Light & Lunar Dark (games/solarlight)
 solar_keira=Keira
+solar_potion_girl=Mädchen mit Trank
 solar_waytide_switch=Bodenschalter
 solar_waytide_rule=Wer auf einen Bodenschalter tritt, ändert den Lauf der Strömungen in der Arena.
 solar_current=Strömung nach %{dir}
