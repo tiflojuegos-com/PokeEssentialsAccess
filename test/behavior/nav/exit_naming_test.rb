@@ -177,6 +177,26 @@ class ExitNamingTest < PokeAccessTest
     end
   end
 
+  test "chooses a map-edge stretch past a field gate when no stretch is reachable on foot" do
+    with_edges([[2, 0], [6, 0]]) do
+      edge_map(["##.###.##",
+                "##.###.##",
+                "##@######",
+                "#########"])
+      rock = World.touch(:id => 70, :name => "EV070", :x => 2, :y => 1,
+                         :trigger => 0, :sprite => "obstacle",
+                         :list => [TestCmd.new(111, [12, "Kernel.pbRockSmash"])])
+      rock.blocking = true
+      PokeAccess::Pathfinder.invalidate_cache(true)
+
+      aimed = Loc.aim_connection(edge(6, 0))
+      assert_equal [2, 0], [aimed.x, aimed.y]
+      plan = Loc.route_plan(aimed)
+      assert_equal :assisted, plan.kind
+      assert_equal :ROCKSMASH, plan.gate[:move]
+    end
+  end
+
   test "aims a map-edge exit at the stretch of the edge the fewest steps away, not the nearest in a straight line" do
     [[[1, 0], [7, 0]], [[7, 0], [1, 0]]].each do |stretches|
       with_edges(stretches) do
