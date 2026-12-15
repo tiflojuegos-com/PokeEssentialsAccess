@@ -9234,3 +9234,5 @@ rj_bar_you_gauge=Ta jauge
 rj_bar_foe_gauge=Jauge de l'adversaire
 rj_bar_you_ult=Ton ultime
 rj_bar_foe_ult=Ultime de l'adversaire
+lbl_if_cached_dex_startup=Utiliser les entrées du Pokédex en cache au démarrage
+help_if_cached_dex_startup=Utilise les entrées personnalisées enregistrées du Pokédex à l'ouverture du menu de chargement. Désactivez cette option pour que le jeu récupère les entrées actualisées au démarrage. Si le fichier est absent ou invalide, le jeu essaie de le télécharger.

@@ -9246,3 +9246,5 @@ rj_bar_you_gauge=Seu medidor
 rj_bar_foe_gauge=Medidor do oponente
 rj_bar_you_ult=Seu ataque final
 rj_bar_foe_ult=Ataque final do oponente
+lbl_if_cached_dex_startup=Usar as entradas guardadas da Pokédex ao iniciar
+help_if_cached_dex_startup=Usa as entradas personalizadas guardadas da Pokédex ao abrir o menu de carregamento. Desativa esta opção para o jogo obter entradas atualizadas ao iniciar. Se o ficheiro estiver em falta ou for inválido, o jogo tenta transferi-lo.

@@ -9266,3 +9266,5 @@ rj_bar_you_gauge=Twój wskaźnik
 rj_bar_foe_gauge=Wskaźnik przeciwnika
 rj_bar_you_ult=Twój atak ostateczny
 rj_bar_foe_ult=Atak ostateczny przeciwnika
+lbl_if_cached_dex_startup=Używaj zapisanych wpisów Pokédexu przy starcie
+help_if_cached_dex_startup=Używa zapisanych wpisów Pokédexu przy otwieraniu menu wczytywania. Wyłącz tę opcję, aby gra pobierała nowsze wpisy podczas uruchamiania. Jeśli pliku brakuje albo jest nieprawidłowy, gra spróbuje go pobrać.

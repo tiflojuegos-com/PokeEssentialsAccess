@@ -9224,3 +9224,5 @@ rj_bar_you_gauge=Deine Leiste
 rj_bar_foe_gauge=Leiste des Gegners
 rj_bar_you_ult=Dein Ultimativer
 rj_bar_foe_ult=Ultimativer des Gegners
+lbl_if_cached_dex_startup=Gespeicherte Pokédex-Einträge beim Start verwenden
+help_if_cached_dex_startup=Verwendet die lokal gespeicherten eigenen Pokédex-Einträge beim Öffnen des Lademenüs. Schalte die Option aus, damit das Spiel beim Start aktualisierte Einträge abruft. Bei einer fehlenden oder ungültigen Datei versucht das Spiel, sie herunterzuladen.
