@@ -29,7 +29,11 @@ end
 
 # The in-screen messages, confirmations and choice prompts every v22 screen inherits from UI::BaseScreen. show_menu
 # (also behind show_choice_from_menu_handler's question) and the price-multiplied quantity prompt paint their question
-# through the visuals, past show_choice_message, so each is read on its own; the absent ones bind nothing.
+# through the visuals, past show_choice_message, so each is read on its own; the absent ones bind nothing. The older
+# names the base keeps as aliases (pbDisplay, pbConfirm, pbShowCommands), which item effects and plugins call with the
+# screen as their scene, run the bodies the aliases copied, past those hooks, so they are hooked by name too; so is the
+# party screen's own pbShowCommands where it keeps one, its alias of the show_menu it inherits (its Evolve and Apply
+# Status choices).
 if PokeAccess::Engine.has?("UI::BaseScreen")
   [:show_message, :show_confirm_message, :show_confirm_serious_message, :show_choice_message].each do |meth|
     PokeAccess::Hooks.before_hook("UI::BaseScreen", meth) do |_screen, args|
@@ -41,6 +45,14 @@ if PokeAccess::Engine.has?("UI::BaseScreen")
       PokeAccess.say_screen_message(args)
     end
   end
+  [:pbDisplay, :pbConfirm, :pbShowCommands].each do |meth|
+    PokeAccess::Hooks.before_hook("UI::BaseScreen", meth, :optional => true) do |_screen, args|
+      PokeAccess.say_screen_message(args)
+    end
+  end
+  PokeAccess::Hooks.before_hook("UI::Party", :pbShowCommands, :optional => true) do |_screen, args|
+    PokeAccess.say_screen_message(args)
+  end if PokeAccess::Engine.has?("UI::Party") && UI::Party.instance_methods(false).map { |m| m.to_s }.include?("pbShowCommands")
 end
 
 # The v22 party screen's help line ("Choose a Pokemon.", "Move to where?"), said on change, queued, as the older

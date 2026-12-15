@@ -3,7 +3,7 @@
 # shaped like the game's. What is heard without the puzzle assist is the room and its state; the answers come with it.
 # Gamedata pass.
 class FireashPuzzlesGdTest < PokeAccessTest
-  MAPS = [112, 136, 189, 190, 191, 192, 193, 413, 442, 611, 673, 840, 865]
+  MAPS = [112, 136, 189, 190, 191, 192, 193, 413, 442, 611, 629, 673, 840, 865]
   CAN_AT = { 15 => [18, 11], 16 => [18, 13], 17 => [16, 13], 18 => [14, 11], 19 => [14, 13], 20 => [12, 13], 21 => [12, 11],
              22 => [10, 11], 23 => [10, 13], 24 => [8, 13], 25 => [8, 11], 26 => [6, 13], 28 => [6, 11], 29 => [16, 11] }
   CANS = CAN_AT.keys
@@ -135,6 +135,16 @@ class FireashPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     fire(@events[9])
     assert_equal t(:fa_door_sent), PokeAccess::Puzzles.sent_back_line([20, 41, 611], [24, 11, 611])
+  end
+
+  test "Snowpoint's gym, shared with Platinum Dawn, says the ice rule on arriving until Candice's badge" do
+    on_map(629)
+    assert_equal [t(:fac_ice_rule)], frame
+    $game_switches[160] = true
+    PokeAccess::World::Mechanics.forget
+    assert_equal [], frame
+  ensure
+    $game_switches[160] = false
   end
 
   test "Nacrene's bookcases are listed alike, with the assist only the one with the switch, and nothing once it is on" do

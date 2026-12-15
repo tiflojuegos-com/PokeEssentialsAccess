@@ -7,7 +7,7 @@
 #
 #
 # format: Class#method = <profile>, <profile>...
-# surveyed sources (39): africanus, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
+# surveyed sources (41): africanus, ancientplatinum, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
 # A row marked NO-DUMP is one no surveyed game defines: it was not checked and found clean, it
 # could not be checked at all. The two used to print identically, which made a sixth of the file
 # read as evidence it was not.
@@ -243,7 +243,7 @@ PlaceDecoration_Scene#pbUpdate =
 Poffin#announceStart = 
 PokeBattle_Battle#pbDynamax = 
 PokeBattle_Battler#showAbilityMessage = 
-PokeBattle_Scene#pbDamageAnimation = fireash, goldencrown, infinitefusion, infinitefusion_hoenn
+PokeBattle_Scene#pbDamageAnimation = fireash, goldencrown, infinitefusion, infinitefusion_hoenn, platinumdawn
 PokeBattle_Scene#rewriteType = 
 PokeBattle_Scene#showAbilityMessage = 
 PokeBlock#disappear_scene = 

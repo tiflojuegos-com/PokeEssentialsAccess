@@ -130,6 +130,8 @@
   :modular_title     => "ModularTitleScreen",
   :zud_raid_database => "RaidDataScene",
   :starter_selection => "PokemonStarterSelection",
+  # DiegoWT's current release, by the ball animation the older copies Vitro and Dark Horizon read in their profiles lack.
+  :diegowt_starter_selection => "DiegoWTsStarterSelection#pbBallAnimation",
   :pokemon_achievements => "Pokemon_Achievements_Scene",
   # A method probe: HallOfFameScene is also the stock gen-6 scene; only the BW rework paints a PC card.
   :hall_of_fame_bw_gen6 => "HallOfFameScene#writePokemonDataPC",

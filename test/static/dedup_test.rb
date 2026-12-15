@@ -32,7 +32,7 @@ class DedupTest < PokeAccessTest
     rea_credits hofbw6_record if2_ct_applause sv_ct_applause sv_ct_order if2_quiz_streak if2_nav_zone if2_qm_popup if2_radar_weather
     chall_applause chall_order
     sb_mart_desc fl_roulette_coins rj_dex_head rj_map rv_tutor unown_cell pgwatch_info wall_clock_open sv_clock
-    sv_credits sv_credits_end sv_drawer sv_pool new_dexnav screen_title
+    sv_credits sv_credits_end sv_drawer sv_pool new_dexnav ap_dexnav screen_title
     wf_album_card wf_album_gen wf_bpshop wf_editor_open wf_history_open wf_island wf_pshop_sort wf_rent
     wf_rent_help wf_starter wf_stat wf_stats wf_swap_help wf_turn wf_turn_top ekans_sitrus perseida_book perseida_mana perseida_type perseida_craft_bar
     vitro_controls vitro_encounters vitro_language

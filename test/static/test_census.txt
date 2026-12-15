@@ -79,6 +79,7 @@ behavior/battle/worldfrontier_damage_cap_gd_test.rb
 behavior/battle/z_ball_key_test.rb
 behavior/battle/z_battle_bag_test.rb
 behavior/battle/z_damage_numbers_test.rb
+behavior/core/ancientplatinum_profile_gd_test.rb
 behavior/core/ashenfrost_profile_gd_test.rb
 behavior/core/clara_common_test.rb
 behavior/core/desolation_profile_test.rb
@@ -92,6 +93,7 @@ behavior/core/nightmare_profile_gd_test.rb
 behavior/core/perseida_battle_test.rb
 behavior/core/perseida_profile_test.rb
 behavior/core/perseida_screens_test.rb
+behavior/core/platinumdawn_profile_gd_test.rb
 behavior/core/reborn_move_details_test.rb
 behavior/core/reborn_obelisks_test.rb
 behavior/core/reborn_profile_test.rb
@@ -115,6 +117,8 @@ behavior/field/africanus_race_test.rb
 behavior/field/africanvs_descartes_test.rb
 behavior/field/africanvs_pulido_test.rb
 behavior/field/africanvs_puzzles_test.rb
+behavior/field/ancientplatinum_puzzles_gd_test.rb
+behavior/field/ancientplatinum_routes_gd_test.rb
 behavior/field/anil_descartes_gd_test.rb
 behavior/field/anil_diploma_gd_test.rb
 behavior/field/anil_pulido_gd_test.rb
@@ -229,6 +233,7 @@ behavior/field/party_picture_gd_test.rb
 behavior/field/perf_probe_test.rb
 behavior/field/perseida_pulido_test.rb
 behavior/field/perseida_puzzles_test.rb
+behavior/field/platinumdawn_puzzles_gd_test.rb
 behavior/field/pokemon_z_repaso_test.rb
 behavior/field/pokeradar_grass_gd_test.rb
 behavior/field/pokeradar_grass_test.rb
@@ -627,6 +632,7 @@ behavior/menus/z_pokedex_test.rb
 behavior/menus/zud_max_lair_gd_test.rb
 behavior/menus/zud_raid_dens_gd_test.rb
 behavior/menus/zud_v20_gd_test.rb
+behavior/nav/ancientplatinum_stairs_test.rb
 behavior/nav/anil_healer_gd_test.rb
 behavior/nav/arcky_preview_gd_test.rb
 behavior/nav/arcky_progress_gd_test.rb

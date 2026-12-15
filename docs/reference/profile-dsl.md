@@ -68,6 +68,8 @@ end
 | Method | Arguments | Effect |
 |---|---|---|
 | `config(key, value)` | a `Config` key and its value | Assigns `Config.<key>` |
+| `setting(key, default, kind, group, label, help, opts = {})` | as `Config.define` | Adds a menu setting of the game's own |
+| `settings_menu(id, label, parent = :top)` | group id, i18n key, parent group | Adds a menu for the game's own settings |
 | `button_labels(map)` | button => i18n key | Names the game's buttons on the remap screen |
 | `key_hints(map)` | painted letter => action | Says each letter of the game's hints as the action's key now |
 | `names(table, map)` | table name; id => i18n key or literal | Adds the game's ids to a core name table |
@@ -82,6 +84,11 @@ end
   menu are set by profiles: `money_label`, the i18n key of the money amount (`:tr_money` by default), and
   `gender_numbers`, option number => label key for a gender choice drawn in pictures. The menu settings are in
   [Settings](settings.md).
+- `setting` declares a setting that only this game has, listed in the menu wherever the profile (or the common
+  declaring it) loads, and stored in `settings.ini` like the rest; its label and help keys go in `lang/`. Its group
+  is any of the mod's menus ([Settings](settings.md#menu-screens)) or one the profile declares with `settings_menu`,
+  which hangs from the top screen or from another group and is listed only while one of its settings shows. The
+  Infinite Fusion common declares `:infinitefusion` this way, for the custom Pokedex download.
 - `key_hints` fills `Config.key_hint_letters`. An action is a button such as `:a` or `:z`, or an action a profile
   registers with `remap_extra`. `PokeAccess::KeyHints::RGSS_LETTERS` holds RPG Maker XP's default letters. Only
   letters checked against the code that reads the key belong in the map; only the key token of a hint changes.

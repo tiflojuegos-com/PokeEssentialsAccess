@@ -78,8 +78,9 @@ number of games that show it. Use it before [Add a reader](add-a-reader.md) or
   evaluates its modules after the plugin readers and before the importing profile's own modules; the launcher installs
   it in `accessibility/common/<name>/`.
 - `games/lostie_common/` holds what Pokémon Z and Ópalo share, `games/royal_common/` what Royal and World Frontier share,
-  `games/infinitefusion_common/` what the two Infinite Fusion games share, and `games/clara_common/` what Clara Dragon's
-  games share.
+  `games/infinitefusion_common/` what the two Infinite Fusion games share, `games/clara_common/` what Clara Dragon's
+  games share, and `games/fireash_common/` the puzzles of the maps Fire Ash and Platinum Dawn, an older fork of its code,
+  have alike.
 - An engine only one saga uses belongs to the saga: its readers go to the shared profile, and it adds no
   [engine era](../reference/glossary.md). The engine of Reborn, Rejuvenation and Desolation lives in
   `games/rv_common/`, which registers its data provider with `PokeAccess::Data.register`.

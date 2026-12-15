@@ -295,6 +295,31 @@ class SummaryFullGdTest < PokeAccessTest
     end
   end
 
+  test "with Platinum Dawn's page the IVs and EVs follow the stats, before the nature and the ability" do
+    with_profile_file("games/platinumdawn/summary_ivs.rb") do
+      assert_equal stats_page(iv_ev(0), effect("StatATTACK", "StatSPECIAL_ATTACK"), ability_desc),
+                   SGD.stats_text(NaturedPoke.build(:name => "Chispa"))
+    end
+  end
+
+  test "Platinum Dawn's page colours by the nature the stats use, a mint's where used" do
+    with_profile_file("games/platinumdawn/summary_ivs.rb") do
+      assert_equal stats_page(iv_ev(0), effect("StatSPEED", "StatATTACK"), ability_desc),
+                   SGD.stats_text(MintedPoke.build(:name => "Chispa"))
+    end
+  end
+
+  test "Platinum Dawn's page leaves a Shadow Pokemon's nature uncoloured up to heart stage 3" do
+    with_profile_file("games/platinumdawn/summary_ivs.rb") do
+      { 3 => [], 4 => [effect("StatSPEED", "StatATTACK")] }.each do |stage, nature|
+        pk = MintedPoke.build(:name => "Chispa")
+        pk.define_singleton_method(:shadowPokemon?) { true }
+        pk.define_singleton_method(:heartStage) { stage }
+        assert_equal stats_page(iv_ev(0), *nature, ability_desc), SGD.stats_text(pk), "heart stage #{stage}"
+      end
+    end
+  end
+
   test "Soulstones 2's columns show Attack's effort on the special attack row outside purist mode" do
     with_profile_file("games/soulstones2/summary_ivs.rb") do
       assert_equal stats_page(iv_ev(252), effect("StatATTACK", "StatSPECIAL_ATTACK"), ability_desc),

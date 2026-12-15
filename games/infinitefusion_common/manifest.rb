@@ -18,6 +18,7 @@
     water_current
     moves_list
     turbo_mode
+    cached_dex
     radar_banner
     option_screens
     hat_screen

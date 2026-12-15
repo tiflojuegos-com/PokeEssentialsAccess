@@ -502,7 +502,7 @@ module PokeAccess
 
     # Whether a frame of a character sheet (its direction's row, its pattern's column) draws any pixel, as a sheet left
     # transparent to hide a walk-in trigger does not, read from its bottom row up, where a character stands; true where
-    # the engine has no Bitmap to read it or the file fails, with mkxp-z's own errors too (engine_errors).
+    # the engine has no Bitmap to read it or the file fails, with mkxp-z's own errors too (PokeAccess.engine_errors).
     def self.frame_drawn?(name, dir, pattern)
       return true unless defined?(::Bitmap) && ::Bitmap.method_defined?(:get_pixel)
       bmp = sheet_bitmap(name)
@@ -513,19 +513,19 @@ module PokeAccess
       y0 = [[(dir - 2) / 2, 0].max, 3].min * h
       (h - 1).downto(0) { |y| w.times { |x| return true if bmp.get_pixel(x0 + x, y0 + y).alpha > 0 } }
       false
-    rescue StandardError, *engine_errors => e
+    rescue StandardError, *PokeAccess.engine_errors => e
       PokeAccess.swallowed(e)
       true
     end
 
     # The bitmap of a character sheet, loaded once while the map lasts (forget_sheets); nil for one that fails to load,
-    # with mkxp-z's own errors too (engine_errors).
+    # with mkxp-z's own errors too (PokeAccess.engine_errors).
     def self.sheet_bitmap(name)
       @sheet_bitmaps ||= {}
       return @sheet_bitmaps[name] if @sheet_bitmaps.key?(name)
       @sheet_bitmaps[name] = begin
         ::Bitmap.new("Graphics/Characters/#{name}")
-      rescue StandardError, *engine_errors => e
+      rescue StandardError, *PokeAccess.engine_errors => e
         PokeAccess.swallowed(e)
         nil
       end
@@ -535,7 +535,7 @@ module PokeAccess
     # class (CHARACTER_SHEET_RE, sprite_species, sprite_species_named), its frames fit a map tile (SCENERY_FRAME), as
     # an RPG Maker XP character stands taller, and every direction's row starts with the same picture (same_rows?), as
     # a character turns and a lamp does not. Kept per sheet; false where the engine has no Bitmap or the file fails,
-    # with mkxp-z's own errors too (engine_errors).
+    # with mkxp-z's own errors too (PokeAccess.engine_errors).
     def self.scenery_sheet?(name)
       @scenery_sheets ||= {}
       @scenery_sheets[name] = scenery_sheet_uncached?(name) unless @scenery_sheets.key?(name)
@@ -552,7 +552,7 @@ module PokeAccess
       h = bmp.height / 4
       return false if w <= 0 || h <= 0 || w > SCENERY_FRAME || h > SCENERY_FRAME
       same_rows?(bmp, w, h)
-    rescue StandardError, *engine_errors => e
+    rescue StandardError, *PokeAccess.engine_errors => e
       PokeAccess.swallowed(e)
       false
     end
@@ -581,12 +581,6 @@ module PokeAccess
     def self.forget_sheets
       (@sheet_bitmaps || {}).each_value { |b| (b.dispose rescue nil) if b }
       @sheet_bitmaps = {}
-    end
-
-    # The error classes of mkxp-z's own that this engine defines (ENGINE_ERROR_NAMES: a sheet it cannot decode, a
-    # bitmap too large to read), which derive from Exception, so a rescue of StandardError lets them through.
-    def self.engine_errors
-      ENGINE_ERROR_NAMES.select { |n| Object.const_defined?(n) }.map { |n| Object.const_get(n) }
     end
 
     # True if the event's active page runs anything besides empty rows and comments.
@@ -1749,8 +1743,6 @@ module PokeAccess
     CHARACTER_SHEET_RE = /\A(?:trchar|trainer_|pkmn_|NPC|HGSS_)/i
     # The widest and tallest frame of a scenery sheet (scenery_sheet?): one map tile.
     SCENERY_FRAME = 32
-    # mkxp-z's own error classes (its binding-util.cpp), defined under Exception rather than StandardError.
-    ENGINE_ERROR_NAMES = %w(SDLError MKXPError PHYSFSError)
 
     # True if the event is used with the action button (trigger 0) and does something: text, a script, goods, an item
     # ball in a Conditional Branch, or, when drawn, a switch or variable change.

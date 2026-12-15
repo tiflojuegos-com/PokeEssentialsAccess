@@ -7,7 +7,8 @@ MODERN =["games/anil/", "games/ashenfrost/", "games/fireash/", "games/royal/", "
           "games/infinitefusion_hoenn/", "games/infinitefusion/", "games/infinitefusion_common/",
           "games/emerald/", "games/gruelinggold/", "games/goldencrown/",
           "games/decades/", "games/herolegacy/", "games/keishou/", "games/revival/", "games/darkhorizon/", "games/royal_common/", "games/worldfrontier/",
-          "games/slld_anime/", "games/nightmare/"]
+          "games/slld_anime/", "games/nightmare/",
+          "games/platinumdawn/", "games/ancientplatinum/", "games/fireash_common/"]
 
 root = (ARGV[0] || File.expand_path(File.join(File.dirname(__FILE__), ".."))).gsub("\\", "/")
 files = Dir[File.join(root, "core", "**", "*.rb")] +

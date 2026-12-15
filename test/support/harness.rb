@@ -146,10 +146,10 @@ module Harness
     PokeAccess::Data.instance_variable_set(:@active_entry, nil)
   end
 
-  # Declares a profile's puzzles again, through source so a mutant of one is the one tested, for a test whose reset dropped them;
-  # a function or method hook already added by an earlier load stays added once, as in the game, which loads each file once,
-  # a reader or rule the files register again takes the place of the one an earlier load left (renew_registered), and the
-  # constants it sets again raise no warning.
+  # Declares a profile's puzzles again, those of the commons it imports first as the loader orders them, through source so a
+  # mutant of one is the one tested, for a test whose reset dropped them; a function or method hook already added by an earlier
+  # load stays added once, as in the game, which loads each file once, a reader or rule the files register again takes the
+  # place of the one an earlier load left (renew_registered), and the constants it sets again raise no warning.
   def self.load_puzzles(game)
     chains = PokeAccess::Hooks.instance_variable_get(:@chains)
     added = {}
@@ -160,10 +160,13 @@ module Harness
     paths = []
     verbose = $VERBOSE
     $VERBOSE = nil
-    manifest_of("games/#{game}")[:modules].select { |entry| entry =~ %r{\Apuzzles/} }.each do |entry|
-      path = File.join(ROOT, "games", game, "#{entry}.rb")
-      paths.push(path)
-      eval(source(path), TOPLEVEL_BINDING, path)
+    rel = "games/#{game}"
+    (imported_dirs(rel, manifest_of(rel)) << rel).each do |dir|
+      manifest_of(dir)[:modules].select { |entry| entry =~ %r{\Apuzzles/} }.each do |entry|
+        path = File.join(ROOT, dir, "#{entry}.rb")
+        paths.push(path)
+        eval(source(path), TOPLEVEL_BINDING, path)
+      end
     end
     added.each { |key, n| PokeAccess::Hooks.fn_bodies[key].slice!(n..-1) if n > 0 }
     linked.each { |key, n| chains[key].slice!(n..-1) if n > 0 && chains[key] }

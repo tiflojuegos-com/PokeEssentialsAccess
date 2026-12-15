@@ -1,6 +1,7 @@
-# Hearthome's gym (map 611): five doors in a row, left to right events 3, 9, 10, 11 and 12; only the second leads to Fantina
-# and the rest to a trainer's room, each with a pad back (13 to 17). Her badge fight (switch 158) ends it.
-PokeAccess::Game.define("fireash") do
+# Hearthome's gym (map 611), the same events in Fire Ash and Platinum Dawn: five doors in a row, left to right events 3, 9,
+# 10, 11 and 12; only the second leads to Fantina and the rest to a trainer's room, each with a pad back (13 to 17). Her
+# badge fight (switch 158) ends it.
+PokeAccess::Game.define("fireash_common") do
   doors = { 3 => :fa_door_1, 9 => :fa_door_2, 10 => :fa_door_3, 11 => :fa_door_4, 12 => :fa_door_5 }
   mechanic(:state, 611) do
     auto

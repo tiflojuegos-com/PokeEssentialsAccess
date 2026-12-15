@@ -6,13 +6,13 @@
 # format: <DetectionProbe> = <profile>, <profile>...   (empty = no surveyed game ships it)
 # A probe is a class name, or Class#method for a plugin that brings no class of its own and is
 # only given away by a method it adds to one the engine already has.
-# surveyed profiles (39): africanus, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
+# surveyed profiles (41): africanus, ancientplatinum, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
 AdvancedPokedexScene = desolation, perseida, pokemon_z, rejuvenation, vitro
 AdvancedWorldTournament = emerald, slld_anime
 AlbumFotos_Scene = anil, royal
-BadgeCase_Scene = slld_anime
+BadgeCase_Scene = ancientplatinum, slld_anime
 BallCatch = 
-Battle#pbToggleSpecialActions = anil, decades, emerald, gruelinggold, herolegacy, relict, revival, royal, slld_anime, worldfrontier
+Battle#pbToggleSpecialActions = ancientplatinum, anil, decades, emerald, gruelinggold, herolegacy, relict, revival, royal, slld_anime, worldfrontier
 BattleInfoScene = vitro
 BetterRegionMap = infinitefusion, infinitefusion_hoenn, vitro
 BlocUnownScene = vitro
@@ -26,12 +26,13 @@ CharmCase_Scene = herolegacy, keishou
 ContestHall = goldencrown
 DP_PauseMenu = anil, pokemon_z, sevii
 DamageNumberSettings = royal, worldfrontier
+DiegoWTsStarterSelection#pbBallAnimation = ancientplatinum, slld_anime
 DiplomaScene = darkhorizon, herolegacy, sevii
 EggMoveLearner_Scene = anil
 Ekans_Interface_Main = royal
 EncounterListUI = awakening, perseida, pokemon_z, realidea, sevii, vitro
 EncounterListUI#loadCurrentPage = perseida, realidea, vitro
-EncounterList_Scene = anil, decades, emerald, goldencrown, gruelinggold, herolegacy, keishou, nightmare, relict, revival, royal, soulstones2, worldfrontier
+EncounterList_Scene = ancientplatinum, anil, decades, emerald, goldencrown, gruelinggold, herolegacy, keishou, nightmare, relict, revival, royal, soulstones2, worldfrontier
 EventIndicator#can_vertical_move? = decades, emerald, herolegacy
 FightMenuDisplay#dynaButton = vitro
 GachaScene = awakening, perseida, royal
@@ -41,7 +42,7 @@ Game_Screen#aUpdateRadar = soulstones1, soulstones2
 GenOneStyle = africanus, armonia, awakening, edas, infinitefusion, infinitefusion_hoenn, opalo, pokemon_z, realidea, sevii, vitro, xenoverse
 GenderSelectorScene = darkhorizon, royal, uranium, vitro, worldfrontier
 GetKeyItemScene = anil, darkhorizon, reminiscencia, royal, worldfrontier
-HM_Catalogue = gruelinggold
+HM_Catalogue = ancientplatinum, gruelinggold
 HackingGame_Scene = keishou
 HallOfFameScene#writePokemonDataPC = realidea, uranium
 HallOfFameViewerScene = anil, royal, worldfrontier
@@ -125,10 +126,10 @@ Scene#assign_pokemon_text = slld_anime
 Scene#pbCheckRotationInput = worldfrontier
 Scene#pbFightMenu_EnhancedUI = ashenfrost, keishou, nightmare, soulstones2
 Scene#pbFightMenu_Terastallize = keishou
-Scene#pbGetDisplayEffects = anil, decades, emerald, gruelinggold, relict, revival, royal, worldfrontier
+Scene#pbGetDisplayEffects = ancientplatinum, anil, decades, emerald, gruelinggold, relict, revival, royal, worldfrontier
 Scene#pbUpdateNameWindow = ashenfrost, gruelinggold, keishou, nightmare, soulstones2
 Scene_Map#addSprite = awakening, decades, edas, perseida, pokemon_z, relict, reminiscencia, revival, royal, vitro, worldfrontier
-ScreenChooseFileSave = fireash
+ScreenChooseFileSave = fireash, platinumdawn
 SelectMoveMenu_Scene = anil
 SetControls = decades, herolegacy
 StarterMenu_Scene = anil

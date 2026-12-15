@@ -9,6 +9,18 @@ africanvs|pbStrength|0191_Hm items.rb:240|USING_STRENGTH_ITEM||
 africanvs|pbSurf|0104_PField_HiddenMoves.rb:493|||SURF
 africanvs|pbSurf|0191_Hm items.rb:107|USING_SURF_ITEM||switch:Following_Activated_Switch
 africanvs|pbWaterfall|0104_PField_HiddenMoves.rb:648|||WATERFALL
+ancientplatinum|pbCut|012_Overworld/004_Overworld_FieldMoves.rb:181|||CUT
+ancientplatinum|pbCut|_PluginScripts/HM Catalogue/Main_Script.rb:391|||
+ancientplatinum|pbDive|012_Overworld/004_Overworld_FieldMoves.rb:282|||DIVE
+ancientplatinum|pbDive|_PluginScripts/HM Catalogue/Main_Script.rb:404|||
+ancientplatinum|pbRockSmash|012_Overworld/004_Overworld_FieldMoves.rb:596|||ROCKSMASH
+ancientplatinum|pbRockSmash|_PluginScripts/HM Catalogue/Main_Script.rb:484|||
+ancientplatinum|pbStrength|012_Overworld/004_Overworld_FieldMoves.rb:639|||STRENGTH
+ancientplatinum|pbStrength|_PluginScripts/HM Catalogue/Main_Script.rb:465|||
+ancientplatinum|pbSurf|012_Overworld/004_Overworld_FieldMoves.rb:690|||SURF
+ancientplatinum|pbSurf|_PluginScripts/HM Catalogue/Main_Script.rb:496|||
+ancientplatinum|pbWaterfall|012_Overworld/004_Overworld_FieldMoves.rb:931|||WATERFALL
+ancientplatinum|pbWaterfall|_PluginScripts/HM Catalogue/Main_Script.rb:513|||
 anil|pbCut|248_Overworld_FieldMoves.rb:176|||CUT
 anil|pbCut|_PluginScripts/Advanced Items - Field Moves/001_01_Code.rb:181|||
 anil|pbDive|248_Overworld_FieldMoves.rb:277|||DIVE
@@ -173,6 +185,12 @@ perseida|pbStrength|0108_PField_HiddenMoves.rb:428|||STRENGTH
 perseida|pbSurf|0108_PField_HiddenMoves.rb:488|||SURF
 perseida|pbSurf|0317_Pokemon_Followpoke_Bezier.rb:1926|||SURF,switch:JOYA_TURQUESA
 perseida|pbWaterfall|0108_PField_HiddenMoves.rb:645|||WATERFALL
+platinumdawn|pbCut|0219_Overworld_FieldMoves.rb:188|||CUT
+platinumdawn|pbDive|0219_Overworld_FieldMoves.rb:298|||DIVE
+platinumdawn|pbRockSmash|0219_Overworld_FieldMoves.rb:607|||ROCKSMASH
+platinumdawn|pbStrength|0219_Overworld_FieldMoves.rb:650|||STRENGTH
+platinumdawn|pbSurf|0219_Overworld_FieldMoves.rb:701|||SURF
+platinumdawn|pbWaterfall|0219_Overworld_FieldMoves.rb:952|||WATERFALL
 realidea|pbCut|0103_PField_HiddenMoves.rb:273|||switch:142
 realidea|pbDive|0103_PField_HiddenMoves.rb:679|||DIVE
 realidea|pbRockSmash|0103_PField_HiddenMoves.rb:370|||

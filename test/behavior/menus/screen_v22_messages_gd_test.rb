@@ -19,6 +19,23 @@ class ScreenV22MessagesGdTest < PokeAccessTest
     MESSAGES.each { |meth, text| assert_equal text, screen.send(meth, text), "#{meth}" }
   end
 
+  test "the older names the base keeps as aliases are said too, once, and still answer" do
+    screen = Class.new(UI::BaseScreen).new
+    { :pbDisplay => "Recuperó 20 PS.", :pbConfirm => "¿Usar la Poción?", :pbShowCommands => "Elige una función" }.each do |meth, text|
+      forget_dialogue
+      SpeakCapture.clear
+      assert_equal text, screen.send(meth, text), "#{meth}"
+      assert_equal [[text, false]], SpeakCapture.log, "#{meth}"
+    end
+  end
+
+  test "the party screen's own alias of its menu is said too, once, and still answers" do
+    forget_dialogue
+    SpeakCapture.clear
+    assert_equal "¿Evolucionar a cuál?", UI::Party.new.pbShowCommands("¿Evolucionar a cuál?", ["Vaporeon", "Jolteon"])
+    assert_equal [["¿Evolucionar a cuál?", false]], SpeakCapture.log
+  end
+
   test "an empty message says nothing" do
     Class.new(UI::BaseScreen).new.show_message("")
     assert_nothing_spoken

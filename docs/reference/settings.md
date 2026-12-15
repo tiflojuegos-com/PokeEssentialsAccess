@@ -88,6 +88,10 @@ Debugging and Reset to defaults.
 | Verbosity | `:verbosity` | Personalization |
 | Debugging | `:debug` | Top screen |
 
+A game profile may add its own settings to any of these screens, or a screen of its own after Audio options
+(`setting` and `settings_menu` in the [profile DSL](profile-dsl.md#settings-and-names)); Infinite Fusion's is listed
+under its name.
+
 Reset to defaults asks for a second press, then puts every setting except `language` back to its default and writes
 the file. The key bindings stay; the remap screen has its own reset. The Sound glossary, the dictionaries of
 Personalization and the remap screen hold no settings.

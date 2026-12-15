@@ -600,13 +600,22 @@ module Battle
 end
 
 # UI::BaseScreen, the root of every v22 screen (Engine.has?(:ui_rework) checks it), with the four message methods
-# menus/v22/screen_v22 hooks.
+# menus/v22/screen_v22 hooks and the older names the base keeps as aliases of three of them.
 module UI
   class BaseScreen
     def show_message(text); text; end
     def show_confirm_message(text); text; end
     def show_confirm_serious_message(text); text; end
     def show_choice_message(text, _choices = nil); text; end
+    alias pbDisplay show_message
+    alias pbConfirm show_confirm_message
+    alias pbShowCommands show_choice_message
+  end
+
+  # v22's party screen, which keeps pbShowCommands as its own alias of its show_menu.
+  class Party < BaseScreen
+    def show_menu(text, _options = nil, _index = 0); text; end
+    alias pbShowCommands show_menu
   end
 end
 

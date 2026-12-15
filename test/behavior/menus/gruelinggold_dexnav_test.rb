@@ -2,6 +2,9 @@
 # then the species under the arrow, followed each frame of its loop, with its Pokedex mark and its place; and the panel
 # a search leaves on the map, from main2 or from the quick search the overworld key runs.
 
+# The icon of the item a searched species may hold, as ItemIconSprite keeps it.
+NewDexNavItemIcon = Struct.new(:item)
+
 # One of the DexNav's text windows: its text as set, and whether it was disposed.
 class NewDexNavWindow
   attr_accessor :text, :gone
@@ -14,6 +17,7 @@ end
 # leaves its panel in the class's own @sprites.
 class NewDexNav
   NAMES = { :PIDGEY => "Pidgey", :RATTATA => "Rattata", :SENTRET => "Sentret" }
+  attr_reader :infos
 
   def initialize(area, species, frames, found = false)
     @encarray = species
@@ -21,8 +25,10 @@ class NewDexNav
     @frames = frames
     @found = found
     @navChoice = 0
+    @infos = []
   end
 
+  # Also keeps what the info key holds after each frame.
   def main
     return :closed if @encarray.empty?
     @sprites["navMon"] = NewDexNavWindow.new("<c2=FFCADE00>#{NAMES[@encarray[0]]}</c2>")
@@ -31,6 +37,7 @@ class NewDexNav
       @navChoice = i
       @sprites["navMon"].text = "<c2=FFCADE00>#{NAMES[@encarray[i]]}</c2>"
       PokeAccess::Frame.run_pollers
+      @infos.push(PokeAccess::Info.info_text)
     end
     main2 if @found
     :closed
@@ -38,6 +45,7 @@ class NewDexNav
 
   def main2
     @sprites["search"] = NewDexNavWindow.new("Sentret\n<c2=463F0000>Frisk</c2>\nBrave Bird")
+    @sprites["item"] = NewDexNavItemIcon.new(:ORANBERRY)
   end
 
   def self.quick_search
@@ -79,14 +87,24 @@ class GruelinggoldDexnavTest < PokeAccessTest
     assert_equal ["Route 29. This area has no encounters"], SpeakCapture.lines
   end
 
-  test "a search that finds one says the panel it leaves on the map, line by line, queued" do
+  test "a search that finds one says the panel it leaves on the map, line by line, queued, its hidden ability and item" do
     NewDexNav.new(AREA, SPECIES, [], true).main
-    assert_equal ["Sentret. Frisk. Brave Bird", false], SpeakCapture.log.last
+    item = PokeAccess::I18n.t(:dexnav_item, :item => PokeAccess::Data.item_name(:ORANBERRY))
+    said = "Sentret. #{PokeAccess::I18n.t(:dexnav_hidden, :ability => 'Frisk')}. Brave Bird. #{item}"
+    assert_equal [said, false], SpeakCapture.log.last
   end
 
   test "the quick search says its panel too, the dash of a species with no egg move left out" do
     NewDexNav.quick_search
     assert_equal [["Pidgey. Keen Eye", false]], SpeakCapture.log
+  end
+
+  test "the info key keeps the species under the arrow while the DexNav is open, and forgets it on closing" do
+    nav = NewDexNav.new(AREA, SPECIES, [2, 1])
+    nav.main
+    assert_equal [SpeakCapture.lines[2], SpeakCapture.lines[3]], nav.infos
+    assert_match(/\ASentret/, nav.infos[0])
+    assert_nil PokeAccess::Info.info_text
   end
 
   test "once the DexNav has closed, its frames are no longer followed" do

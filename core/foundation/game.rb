@@ -56,6 +56,16 @@ module PokeAccess
       # Overrides a Config setting.
       def config(key, value); PokeAccess::Config.send("#{key}=", value); end
 
+      # Declares a setting of the game's own, in the options menu only where the profile loads (see Config.define); its
+      # group is any menu of the mod's or one the game declares with settings_menu.
+      def setting(key, default, kind, group, label, help, opts = {})
+        PokeAccess::Config.define(key, default, kind, group, label, help, opts)
+      end
+
+      # Declares a menu for the game's own settings, hung from parent (:top, the options menu's first screen, or a
+      # group's id); listed only while a setting in it shows (see Config.group).
+      def settings_menu(id, label, parent = :top); PokeAccess::Config.group(id, label, parent); end
+
       # Merges per-game button relabels into the remap menu (added to the defaults, never replacing).
       def button_labels(map); PokeAccess::Config.rebind_labels.merge!(map); end
 

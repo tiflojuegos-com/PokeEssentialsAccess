@@ -15,6 +15,18 @@
       "engine": "gen6"
     },
     {
+      "key": "ancientplatinum",
+      "display": "Pokemon Ancient Platinum",
+      "titles": [
+        "ancient platinum",
+        "pokemon ancient platinum",
+        "pokémon ancient platinum"
+      ],
+      "detect": "ancient[ _-]?platinum",
+      "exes": [],
+      "engine": "gamedata"
+    },
+    {
       "key": "anil",
       "display": "Pokemon Añil",
       "titles": [
@@ -257,6 +269,18 @@
       "detect": "perseida",
       "exes": [],
       "engine": "gen6"
+    },
+    {
+      "key": "platinumdawn",
+      "display": "Pokemon Platinum Dawn",
+      "titles": [
+        "platinum dawn",
+        "pokemon platinum dawn",
+        "pokémon platinum dawn"
+      ],
+      "detect": "platinum[ _-]?dawn",
+      "exes": [],
+      "engine": "gamedata"
     },
     {
       "key": "pokemon_z",

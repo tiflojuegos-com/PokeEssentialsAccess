@@ -5,6 +5,15 @@ module PokeAccess
   # as "core/nav/guide.rb:120" (a game installed under a games/ folder keeps that part out).
   MOD_FRAME = %r{\A(?:.*[/\\])?((?:core|games|plugins)/[^:\s]+\.rb:\d+)}
 
+  # mkxp-z's own error classes (its binding-util.cpp), defined under Exception rather than StandardError.
+  ENGINE_ERROR_NAMES = %w(SDLError MKXPError PHYSFSError)
+
+  # The error classes of mkxp-z's own that this engine defines (a sheet it cannot decode, a bitmap too large to read,
+  # JSON its parser rejects), which derive from Exception, so a rescue of StandardError lets them through.
+  def self.engine_errors
+    ENGINE_ERROR_NAMES.select { |n| Object.const_defined?(n) }.map { |n| Object.const_get(n) }
+  end
+
   # The marker file diagnostic lines go to, once the data folder is known; nil before.
   def self.marker_file
     return nil unless defined?(PokeAccess::Paths) && PokeAccess::Paths.const_defined?(:DATA)
