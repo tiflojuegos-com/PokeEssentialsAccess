@@ -6,7 +6,7 @@
 module PokeAccess
   module DiegoWTStarters
     # Where each ball stands, by its number.
-    BALLS = { 1 => :dh_starter_ball_left, 2 => :dh_starter_ball_middle, 3 => :dh_starter_ball_right }
+    BALLS = { 1 => :starter_ball_left, 2 => :starter_ball_middle, 3 => :starter_ball_right }
 
     # The text box's line as painted, without its centring and line-break tags.
     def self.box_text(scene)

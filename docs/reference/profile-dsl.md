@@ -85,10 +85,12 @@ end
   `gender_numbers`, option number => label key for a gender choice drawn in pictures. The menu settings are in
   [Settings](settings.md).
 - `setting` declares a setting that only this game has, listed in the menu wherever the profile (or the common
-  declaring it) loads, and stored in `settings.ini` like the rest; its label and help keys go in `lang/`. Its group
-  is any of the mod's menus ([Settings](settings.md#menu-screens)) or one the profile declares with `settings_menu`,
-  which hangs from the top screen or from another group and is listed only while one of its settings shows. The
-  Infinite Fusion common declares `:infinitefusion` this way, for the custom Pokedex download.
+  declaring it) loads, and stored in `settings.ini` like the rest; its label and help keys go in `lang/`. Its kind is
+  one of the mod's or a list of values, each said by the key `<key>_<value>`. Its group is any of the mod's menus
+  ([Settings](settings.md#menu-screens)) or one the profile declares with `settings_menu`, which hangs from the top
+  screen or from another group and is listed only while one of its settings shows. The Infinite Fusion common
+  declares `:infinitefusion` this way, with `if_dex_startup` (`:always`, `:new`, `:saved`) for the custom Pokedex
+  download.
 - `key_hints` fills `Config.key_hint_letters`. An action is a button such as `:a` or `:z`, or an action a profile
   registers with `remap_extra`. `PokeAccess::KeyHints::RGSS_LETTERS` holds RPG Maker XP's default letters. Only
   letters checked against the code that reads the key belong in the map; only the key token of a hint changes.

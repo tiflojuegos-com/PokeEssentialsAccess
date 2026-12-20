@@ -1111,7 +1111,7 @@ class VitroProfileTest < ProfileProcessTest
 
   test "the info key keeps the starter's ball until the screen closes" do
     kept, after = played(:starter_closed)
-    assert_includes kept, t(:dh_starter_ball_middle)
+    assert_includes kept, t(:starter_ball_middle)
     refute_equal kept, after
   end
 
@@ -1157,11 +1157,11 @@ class VitroProfileTest < ProfileProcessTest
     assert_includes opening[0][0], "¿Cual quieres?"
     assert_includes opening[0][0], t(:dh_starter_keys, :key => "C")
     assert_equal false, balls[0][0][1]
-    assert_includes balls[0][0][0], t(:dh_starter_ball_middle)
+    assert_includes balls[0][0][0], t(:starter_ball_middle)
     assert_equal true, balls[1][0][1]
-    assert_includes balls[1][0][0], t(:dh_starter_ball_right)
+    assert_includes balls[1][0][0], t(:starter_ball_right)
     assert_equal [], balls[2]
-    assert_includes balls[3][0][0], t(:dh_starter_ball_left)
+    assert_includes balls[3][0][0], t(:starter_ball_left)
     assert_equal :boxes, boxes
     assert_equal ["¿Quieres a Totodile, del tipo Agua?", false], asked[0]
     assert_equal [["Sí", false], ["No", true]], asked[1, 2]

@@ -1,8 +1,9 @@
 # Infinite Fusion's custom Pokedex download before the load menu (games/infinitefusion_common/cached_dex.rb), with the
-# Kanto profile and its common loaded in a process of their own, over the address the game's downloaded settings name:
-# on by default, in the game's own menu; the file is fetched for a commit not seen yet and replaces the saved one only
-# when it reads whole with at least as many entries, the saved one staying while the commit is one seen, offline too; a
-# broken saved file is replaced by any whole one; off, or with the game's downloads not allowed, the game's code runs.
+# Kanto profile and its common loaded in a process of their own, over the address the game's downloaded settings name.
+# A setting of three values in the game's own menu, :new by default: the file is fetched for a commit not seen yet and
+# replaces the saved one only when it reads whole with at least as many entries, the saved one staying while the commit
+# is one seen, offline too, and a broken saved file is replaced by any whole one; :saved keeps a whole saved file with
+# no request; :always, or the game's downloads not allowed, leaves the game's code to run.
 class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     require "json"
@@ -72,17 +73,21 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
 
       probe(:defaults) do
         menu = config.groups_in(:top).find { |g| g.id == :infinitefusion }
-        [config.if_cached_dex, config.setting(:if_cached_dex).group, menu && menu.label,
-         config.if_cached_dex_startup, config.setting(:if_cached_dex_startup).group]
+        setting = config.setting(:if_dex_startup)
+        names = config.values_of(setting.kind).map { |v| config.value_name(setting, v) }
+        [config.if_dex_startup, setting.group, menu && menu.label, config.values_of(setting.kind), setting.kind,
+         names == [:always, :new, :saved].map { |v| PokeAccess::I18n.t(:"if_dex_startup_#{v}") }]
       end
 
       probe(:saved_first) do
         File.binwrite(path, shipped)
         commit.call("new-server-version")
         serve.call(current)
-        config.if_cached_dex_startup = true
+        config.if_dex_startup = :saved
         saved = start
         untouched = [saved == path, $requests.dup, $game_downloads, File.binread(path) == shipped, File.exist?(record)]
+        again = start
+        untouched.push(again == path, $requests.dup, $parses)
         File.delete(path)
         refreshed = start
         missing = [refreshed == path, $requests.dup, File.binread(path) == current]
@@ -90,7 +95,7 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
         commit.call("after-invalid-cache")
         refreshed = start
         invalid = [refreshed == path, $requests.dup, File.binread(path) == current]
-        config.if_cached_dex_startup = false
+        config.if_dex_startup = :new
         File.delete(path)
         File.delete(record) if File.file?(record)
         [untouched, missing, invalid]
@@ -150,9 +155,9 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
       end
 
       probe(:off) do
-        config.if_cached_dex = false
+        config.if_dex_startup = :always
         result = start
-        config.if_cached_dex = true
+        config.if_dex_startup = :new
         [result, $game_downloads, $requests]
       end
 
@@ -178,15 +183,16 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
 
   API = "https://api.github.com/repos/infinitefusion/pokedex-entries/commits?path=dex.json&sha=main&per_page=1"
 
-  test "on by default, in a menu of the game's own named Infinite Fusion" do
-    assert_equal [true, :infinitefusion, :cat_infinitefusion, false, :infinitefusion], played(:defaults)
+  test "a setting of three values in a menu of the game's own named Infinite Fusion, only a new version by default" do
+    assert_equal [:new, :infinitefusion, :cat_infinitefusion, [:always, :new, :saved], :game_if_dex_startup, true],
+                 played(:defaults)
   end
 
-  test "optional saved-first startup preserves a valid file without contacting the server" do
-    assert_equal [true, [], 0, true, false], played(:saved_first)[0]
+  test "set to the saved one, a whole saved file is used with no request, read through once and then by its size" do
+    assert_equal [true, [], 0, true, true, true, [], 0], played(:saved_first)[0]
   end
 
-  test "saved-first startup falls back to the existing update for missing or invalid entries" do
+  test "set to the saved one, a missing or broken file is updated as with a new version only" do
     raw = "https://raw.githubusercontent.com/infinitefusion/pokedex-entries/main/dex.json"
     assert_equal [true, [API, raw], true], played(:saved_first)[1]
     assert_equal [true, [API, raw], true], played(:saved_first)[2]
@@ -220,7 +226,7 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
     assert_equal [true, true, nil, nil, nil, "", false], played(:broken)
   end
 
-  test "off, the game downloads as it does" do
+  test "set to always download, the game downloads as it does" do
     assert_equal [:game_download, 1, []], played(:off)
   end
 

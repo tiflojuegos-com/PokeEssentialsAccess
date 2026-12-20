@@ -8,7 +8,7 @@ class EventPagesTest < PokeAccessTest
 
   test "a plain carry walks its steps and nothing else" do
     want = EP::Outcome.new([-2, -1], [[-1, 0, 4], [-2, 0, 4], [-2, -1, 8]], nil, nil, false, false, false, false, false,
-                           false, false, false, false, false, nil, [], [[-2, -1, 8]], [], false, nil, {})
+                           false, false, false, false, false, nil, [], [[-2, -1, 8]], [], false, nil, {}, nil)
     assert_equal want, walk([World.move_player([2, 2, 4])], 2)
   end
 
@@ -412,13 +412,24 @@ class EventPagesTest < PokeAccessTest
   end
 
   test "a command whose way cannot be told stops the walk, noting whether a transfer lies past it" do
-    [103, 112, 113, 118, 119, 413].each do |code|
+    [103, 112, 113, 119, 413].each do |code|
       o = walk([TestCmd.new(code, []), World.move_player([1]), TestCmd.new(201, [0, 7, 3, 4])], 2)
       assert_equal [true, true, nil], [o.unknown, o.maybe_transfer, o.move], "command #{code}, a transfer past it"
       assert_equal false, walk([TestCmd.new(code, [])], 2).maybe_transfer, "command #{code}, none past it"
     end
     o = walk([TestCmd.new(112, []), TestCmd.new(355, ["pbTransferWithTransition(12,7,9,nil)"])], 2)
     assert_equal true, o.maybe_transfer, "a transfer written as a script past it"
+  end
+
+  test "a label does nothing: the walk carries on past it, and stops at a jump it reaches, not at one it skips" do
+    past = walk([TestCmd.new(118, ["top"]), World.move_player([1]), TestCmd.new(201, [0, 7, 3, 4])], 2)
+    assert_equal [false, [7, 3, 4]], [past.unknown, past.transfer]
+    asked = [TestCmd.new(118, ["ask"]), TestCmd.new(102, [["Yes", "No"], 2]), TestCmd.new(402, [0, "Yes"]),
+             TestCmd.new(123, ["A", 0], 1), TestCmd.new(402, [1, "No"]), TestCmd.new(119, ["ask"], 1), TestCmd.new(404, [])]
+    yes = walk(asked, 2, nil, false, 0)
+    no = walk(asked, 2, nil, false, 1)
+    assert_equal [false, true], [yes.unknown, yes.changes], "the first answer skips the jump back"
+    assert_equal true, no.unknown, "the second answer reaches the jump back to the question"
   end
 
   test "a choice stops a touch, and a walk answering yes runs the first option's branch alone" do
@@ -693,8 +704,8 @@ class EventPagesTest < PokeAccessTest
   end
 
   # The outcome of touching a page running list with the player facing face (see EventPages.outcome).
-  def walk(list, face, at = nil, act = false)
-    EP.outcome(page(list), face, at, act)
+  def walk(list, face, at = nil, act = false, pick = nil)
+    EP.outcome(page(list), face, at, act, pick)
   end
 
   # The net move of a Set Move Route on the player walking codes, from facing face.

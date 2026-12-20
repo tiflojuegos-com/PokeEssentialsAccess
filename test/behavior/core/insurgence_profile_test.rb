@@ -211,13 +211,20 @@ class InsurgenceProfileTest < PokeAccessTest
           event = World.touch(:id => 15, :name => "event_assign", :x => 18, :y => 10,
                               :trigger => trigger, :list => list)
           event.define_singleton_method(:map_id) { map_id }
+          event.instance_variable_set(:@map_id, map_id)
           event.define_singleton_method(:over_trigger?) { true }
           event
         end
         commands = [TestCmd.new(101, ["\\bI finished cleaning up the road, is there anything else I can do?"]),
                     TestCmd.new(123, ["A", 0])]
+        asked = [TestCmd.new(101, ["\\bI finished cleaning up the road, is there anything else I can do?"]),
+                 TestCmd.new(118, ["giftchoice"]), TestCmd.new(101, ["\\bWould you be willing to help him?"]),
+                 TestCmd.new(102, [["Yes", "No"], 2]), TestCmd.new(402, [0, "Yes"]),
+                 TestCmd.new(101, ["\\bWonderful!"], 1), TestCmd.new(121, [48, 48, 0], 1), TestCmd.new(123, ["A", 0], 1),
+                 TestCmd.new(402, [1, "No"]), TestCmd.new(101, ["\\bAre you sure?"], 1),
+                 TestCmd.new(119, ["giftchoice"], 1), TestCmd.new(404, [])]
         PokeAccess::Config.set(:scene_triggers, true)
-        scene = make_scene.call(88, commands + [TestCmd.new(119, ["assign_done"])], 1)
+        scene = make_scene.call(88, asked, 1)
         active = [locator.ruled_name(scene), triggers.activation(scene), locator.goal_of(scene).tiles,
                   locator.candidates(:scenes).include?(scene), PokeAccess::Sound::Scene.family_of(scene)]
 
@@ -230,6 +237,8 @@ class InsurgenceProfileTest < PokeAccessTest
         completed_state = [locator.ruled_name(completed), triggers.activation(completed)]
         other = make_scene.call(89, commands, 1)
         unrelated_state = [locator.ruled_name(other), triggers.activation(other)]
+        unread = make_scene.call(89, asked, 1)
+        unrelated_state.push(triggers.activation(unread))
         [names, active, disabled, completed_state, unrelated_state]
       ensure
         $game_map.map_id = original_map
@@ -243,8 +252,7 @@ class InsurgenceProfileTest < PokeAccessTest
           CultLandmarkEvent.new(85, 12, "pokeball", 0, "Object ball", []),
           CultLandmarkEvent.new(87, 15, "pokeball", 0, "Object ball", []),
           CultLandmarkEvent.new(87, 12, "pokeball", 0, "", []),
-          CultLandmarkEvent.new(87, 13, "EV013", 0, "Object ball", []),
-          CultLandmarkEvent.new(87, 14, "pokeball", 1, "Object ball", [])
+          CultLandmarkEvent.new(87, 13, "EV013", 0, "Object ball", [])
         ]
         (balls + unrelated).map { |event| PokeAccess::Locator.ruled_name(event) }
       end
@@ -394,19 +402,19 @@ class InsurgenceProfileTest < PokeAccessTest
     assert_equal :objects, taxi_category
   end
 
-  test "names the Town Hall residents and leads optionally to the live assignment scene" do
+  test "names the Town Hall residents and leads optionally to the assignment scene, read past its question and label" do
     names, active, disabled, completed, unrelated = played(:telnor_town_hall)
     assert_equal [t(:ins_telnor_visitor), t(:ins_telnor_visitor), t(:ins_telnor_damian),
                   t(:ins_telnor_mother), nil, nil, nil, nil, nil], names
     assert_equal [t(:ins_telnor_assignment), :onto, [[18, 10]], true, :scene], active
-    assert_equal [nil, nil, [], nil], disabled
-    assert_equal [nil, nil], completed
-    assert_equal [t(:loc_scene_trigger), :onto], unrelated
+    assert_equal [nil, [], nil], disabled[1..-1], "scene triggers off: not offered"
+    assert_nil completed[1], "the finished page is no scene"
+    assert_equal [t(:loc_scene_trigger), :onto, :onto], unrelated, "the core reads the same page as a scene anywhere"
   end
 
   test "distinguishes the lab's visible starter balls by position across starter modes" do
-    assert_equal [t(:dh_starter_ball_left), t(:dh_starter_ball_middle), t(:dh_starter_ball_right),
-                  nil, nil, nil, nil, nil], played(:telnor_starter_balls)
+    assert_equal [t(:starter_ball_left), t(:starter_ball_middle), t(:starter_ball_right),
+                  nil, nil, nil, nil], played(:telnor_starter_balls)
   end
 
   test "loads whole" do

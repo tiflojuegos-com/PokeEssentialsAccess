@@ -1,9 +1,10 @@
 module PokeAccess
   # Both Infinite Fusion games download their custom Pokedex entries (Settings::CUSTOM_DEX_FILE_URL, which the game's
-  # downloaded settings may repoint, into Data/pokedex/dex.json) on every start, before the load menu. With the
-  # player's option on, the server's last commit to that file is asked instead, and the file is fetched apart only for
-  # a commit not seen yet, put in place when it reads whole with at least as many entries. Offline the saved file
-  # stays; where the game allows no downloads its own code runs.
+  # downloaded settings may repoint, into Data/pokedex/dex.json) on every start, before the load menu. The player's
+  # setting picks how: :always as the game does; :new asking the server's last commit to that file and fetching it
+  # apart only for a commit not seen yet, put in place when it reads whole with at least as many entries; :saved
+  # keeping a whole saved file without asking, and acting as :new when none is. Offline the saved file stays; where the
+  # game allows no downloads its own code runs.
   module IFCachedDex
     RECORD = "#{PokeAccess::Paths::DATA}/infinitefusion_dex.txt"
     RAW_URL = %r{\Ahttps://raw\.githubusercontent\.com/([^/]+)/([^/]+)/(?:refs/heads/)?([^/]+)/(.+)\z}
@@ -30,25 +31,12 @@ module PokeAccess
       "https://api.github.com/repos/#{$1}/#{$2}/commits?path=#{$4}&sha=#{$3}&per_page=1"
     end
 
-    # True where the option stands in for the game's download: on, with the game's file, address and HTTP client, and
-    # its downloads allowed by its own setting.
+    # True where the setting stands in for the game's download: anything but :always, with the game's file, address and
+    # HTTP client, and its downloads allowed by its own setting.
     def self.active?
-      return false unless PokeAccess::Config.if_cached_dex && path && url
+      return false if PokeAccess::Config.if_dex_startup == :always || path.nil? || url.nil?
       return false unless defined?(::HTTPLite) && ::HTTPLite.respond_to?(:get)
-      downloads_allowed?
-    end
-
-    def self.downloads_allowed?
       !respond_to?(:downloadAllowed?, true) || downloadAllowed?
-    end
-
-    def self.saved_startup_path
-      return nil unless PokeAccess::Config.if_cached_dex_startup && downloads_allowed?
-      file = path
-      entries = file && read_entries(file)
-      file if entries && entries.all? do |entry|
-        entry["sprite"].is_a?(String) && entry["entry"].is_a?(String)
-      end
     end
 
     # The kept [size, commit]: the saved file's size in bytes and the server's commit it stands for (nil when none was
@@ -71,18 +59,13 @@ module PokeAccess
 
     # The number of entries in a file the game reads them from (a list of entries parsed whole by the game's parser),
     # or nil for one it cannot read; the parser's MKXPError, outside StandardError, counts as unreadable.
-    def self.read_entries(file)
+    def self.entries(file)
       return nil unless File.file?(file)
       data = HTTPLite::JSON.parse(File.read(file))
-      data if data.is_a?(Array) && !data.empty? && data.all? { |entry| entry.is_a?(Hash) }
+      data.is_a?(Array) && !data.empty? && data.all? { |entry| entry.is_a?(Hash) } ? data.size : nil
     rescue StandardError, *PokeAccess.engine_errors => e
       PokeAccess.swallowed(e)
       nil
-    end
-
-    def self.entries(file)
-      data = read_entries(file)
-      data && data.size
     end
 
     # The body the server answers a GET with, or nil when it answers no 200 or cannot be reached.
@@ -108,7 +91,7 @@ module PokeAccess
 
     # Brings the saved entries up to date in place of the game's download and answers the file, or nil when no whole
     # one is saved. A saved file of the kept size is taken as it is; one of another size is read through, and when it
-    # reads whole it stays until the server's commit is one seen with it.
+    # reads whole it stays, with :saved as it is and with :new until the server's commit is one seen with it.
     def self.update
       file = path
       kept = recorded
@@ -118,7 +101,8 @@ module PokeAccess
         count = entries(file)
         kept = [File.size(file), nil] if count
       end
-      commit = server_commit
+      saved = PokeAccess::Config.if_dex_startup == :saved
+      commit = saved && kept ? kept[1] : server_commit
       if kept && (commit.nil? || commit == kept[1])
         record(kept[0], commit || kept[1])
         return file
@@ -155,12 +139,8 @@ end
 
 PokeAccess::Game.define("infinitefusion_common") do
   settings_menu(:infinitefusion, :cat_infinitefusion)
-  setting(:if_cached_dex, true, :flag, :infinitefusion, :lbl_if_cached_dex, :help_if_cached_dex)
-  setting(:if_cached_dex_startup, false, :flag, :infinitefusion,
-          :lbl_if_cached_dex_startup, :help_if_cached_dex_startup)
+  setting(:if_dex_startup, :new, [:always, :new, :saved], :infinitefusion, :lbl_if_dex_startup, :help_if_dex_startup)
   kernel("updateCustomDexFile", :around) do |_args, original|
-    saved = PokeAccess::IFCachedDex.saved_startup_path
-    next saved if saved
     PokeAccess::IFCachedDex.active? ? PokeAccess::IFCachedDex.update : original.call
   end
 end

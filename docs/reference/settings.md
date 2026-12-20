@@ -163,7 +163,8 @@ scheme, not in `settings.ini`. Core declares its readings in `core/speech/verbos
   rooms away, except in the fixed order. Ctrl with the coordinates key (Ctrl+M) steps through the four values.
 - `scene_triggers`: a scene trigger is an event with no sprite nor tile, run by touch, whose page, entered from any
   side, says something and changes something that stays, with no transfer (`core/nav/scene_triggers.rb`). The page is
-  read as the routes read it, never run. They go to the
+  read as the routes read it, never run; one that shows a message before the one asking its first question is read by
+  its first answer, and a page that is only a question is a prompt, no scene. They go to the
   `:scenes` category, which shows only on a map that has one, and ping with the Scenes family. Neighbouring triggers that
   run the same page are one target, sounding from the middle one. Off by default, since knowing where a scene waits
   gives part of it away.

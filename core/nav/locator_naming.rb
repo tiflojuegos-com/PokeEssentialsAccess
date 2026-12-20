@@ -23,15 +23,17 @@ module PokeAccess
     end
 
     # The events profiles name by place (name_event): :places by [map, event id], :sheets by the sheet they wear
-    # anywhere; each entry as [label, sheet, editor name, condition, category], the first whose guards hold winning.
+    # anywhere; the first entry whose guards hold winning.
     @named = { :places => {}, :sheets => {} }
+    # A name_event entry: its label, the guards (sheet, editor name, condition) and the category it files the event in.
+    NamedEvent = Struct.new(:label, :sprite, :editor, :cond, :category)
 
     # Names events with label (a text key, a string, or a lambda giving either, handed the event if it takes one). opts:
     # :map and :event (an id, a list or a range), or :sprite alone for a sheet worn anywhere; :sprite and :editor (the
     # editor name) guard a place against an update that moves its event, :when (a lambda, handed the event if it takes
     # one) must hold, and :category files the events named under it. An entry with neither place nor sheet is refused.
     def self.name_event(label, opts)
-      entry = [label, opts[:sprite], opts[:editor], opts[:when], opts[:category]]
+      entry = NamedEvent.new(label, opts[:sprite], opts[:editor], opts[:when], opts[:category])
       if opts[:map] && !opts[:event].nil?
         ids = opts[:event].respond_to?(:each) ? opts[:event] : [opts[:event]]
         ids.each { |id| (@named[:places][[opts[:map], id]] ||= []).push(entry) }
@@ -49,7 +51,7 @@ module PokeAccess
       sheet = ev.character_name.to_s
       map = PokeAccess.ivar(ev, :@map_id) || ($game_map.map_id rescue nil)
       [@named[:places][[map, ev.id]], @named[:sheets][sheet]].each do |entries|
-        hit = entries && entries.find { |e| (!filed || e[4]) && named_guards?(e, ev, sheet) }
+        hit = entries && entries.find { |e| (!filed || e.category) && named_guards?(e, ev, sheet) }
         return hit if hit
       end
       nil
@@ -61,9 +63,9 @@ module PokeAccess
     # True when a name_event entry's sheet, editor name and condition hold for ev; a condition that fails to run does
     # not hold.
     def self.named_guards?(entry, ev, sheet)
-      return false if entry[1] && entry[1] != sheet
-      return false if entry[2] && own_name(ev) != entry[2]
-      entry[3].nil? || (given_event(entry[3], ev) rescue false) ? true : false
+      return false if entry.sprite && entry.sprite != sheet
+      return false if entry.editor && own_name(ev) != entry.editor
+      entry.cond.nil? || (given_event(entry.cond, ev) rescue false) ? true : false
     end
 
     # Calls a profile's lambda, handing it the event when it takes one.
@@ -73,7 +75,7 @@ module PokeAccess
 
     # The name a name_event entry gives ev: its label through i18n, or nil for an empty one.
     def self.named_label(entry, ev)
-      label = entry[0].respond_to?(:call) ? given_event(entry[0], ev) : entry[0]
+      label = entry.label.respond_to?(:call) ? given_event(entry.label, ev) : entry.label
       label = PokeAccess::I18n.t(label) if label.is_a?(Symbol)
       label.nil? || label.to_s.empty? ? nil : label.to_s
     end
@@ -93,7 +95,7 @@ module PokeAccess
     # The category name_event or else the newest :category rule accepting ev forces, or nil.
     def self.ruled_category(ev)
       named = named_entry(ev, true)
-      return named[4] if named
+      return named.category if named
       hit = @rules[:category].reverse.find { |_cat, blk| (blk.call(ev) rescue false) }
       hit && hit[0]
     end

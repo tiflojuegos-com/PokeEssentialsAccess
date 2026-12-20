@@ -56,9 +56,15 @@ module PokeAccess
       # Overrides a Config setting.
       def config(key, value); PokeAccess::Config.send("#{key}=", value); end
 
-      # Declares a setting of the game's own, in the options menu only where the profile loads (see Config.define); its
-      # group is any menu of the mod's or one the game declares with settings_menu.
+      # Declares a setting of the game's own, in the options menu only where the profile loads (see Config.define): its
+      # kind is one of the mod's or a list of values, a kind of its own ("game_<key>", apart from the mod's) each said
+      # by the key "<key>_<value>"; its group is any menu of the mod's or one the game declares with settings_menu.
       def setting(key, default, kind, group, label, help, opts = {})
+        if kind.is_a?(Array)
+          list = "game_#{key}".to_sym
+          PokeAccess::Config.list(list, kind, "#{key}_")
+          kind = list
+        end
         PokeAccess::Config.define(key, default, kind, group, label, help, opts)
       end
 

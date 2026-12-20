@@ -149,6 +149,12 @@ module PokeAccess
       visible?(dep, seen) && vals.include?(send(key))
     end
 
+    # Declares a list kind: its values in the order the menu steps through them and how each is said (the prefix of
+    # its key, or a Proc); declaring a kind again replaces it.
+    def self.list(kind, values, namer)
+      LISTS[kind] = [values, namer]
+    end
+
     # The values a list kind steps through.
     def self.values_of(kind)
       list = LISTS[kind][0]

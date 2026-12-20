@@ -70,8 +70,8 @@ class DarkhorizonStartersGdTest < PokeAccessTest
     2.times { s.pbAnimation }
     s.instance_variable_set(:@select, 3)
     s.pbAnimation
-    assert_equal [["#{t(:dh_starter_ball_middle)}, #{list_place(2, 3)}", false],
-                  ["#{t(:dh_starter_ball_right)}, #{list_place(3, 3)}", true]], SpeakCapture.log
+    assert_equal [["#{t(:starter_ball_middle)}, #{list_place(2, 3)}", false],
+                  ["#{t(:starter_ball_right)}, #{list_place(3, 3)}", true]], SpeakCapture.log
   end
 
   test "an opened ball asks about its pair with each one's types, then reads its own Yes and No" do
@@ -104,7 +104,7 @@ class DarkhorizonStartersGdTest < PokeAccessTest
     s.pbChooseBall(nil)
     SpeakCapture.clear
     s.pbAnimation
-    assert_spoken_once(/\A#{Regexp.escape(t(:dh_starter_ball_left))}/)
+    assert_spoken_once(/\A#{Regexp.escape(t(:starter_ball_left))}/)
   end
 
   test "keeps the screen's own returns" do

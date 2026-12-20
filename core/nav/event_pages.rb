@@ -15,9 +15,11 @@ module PokeAccess
     # own: the routes the event runs on itself; heals: it restored the whole party (Recover All on everyone, or a
     # known healing call standing alone); menu: the options of the first menu the walk met with no answer for it, as
     # [[index, text as painted], ...] (menu_options), else nil: a Show Choices stops the walk there, a message's own
-    # menu does not; switched: what it left each switch it set at, switch id => on.
+    # menu does not; switched: what it left each switch it set at, switch id => on; asked_at: the messages shown up
+    # to the one asking that first menu's question, itself included, else nil.
     Outcome = Struct.new(:move, :path, :transfer, :bridge, :jump, :talks, :changes, :waits, :unknown, :maybe_transfer,
-                         :battle, :through, :held, :pressed, :sent, :sets, :stops, :own, :heals, :menu, :switched)
+                         :battle, :through, :held, :pressed, :sent, :sets, :stops, :own, :heals, :menu, :switched,
+                         :asked_at)
 
     DIAGONAL = { 5 => [-1, 1], 6 => [1, 1], 7 => [-1, -1], 8 => [1, -1] }
     TURN_RIGHT = { 2 => 4, 4 => 8, 6 => 2, 8 => 6 }
@@ -42,8 +44,9 @@ module PokeAccess
     CHOICES = 102
     WHEN = 402
     WHEN_CANCEL = 403
-    # Number input, loops and label jumps: the walk cannot tell which way these go.
-    UNREADABLE = [103, 112, 113, 118, 119, 413]
+    # Number input, loops and jumps to a label: the walk cannot tell which way these go. A label (118) does nothing
+    # by itself, so the walk carries on past it until a jump, if any, is reached.
+    UNREADABLE = [103, 112, 113, 119, 413]
     # Text and battles: what a cutscene does and a plain carry or doorway never does.
     TALK = [101, 301]
     BATTLE = 301
@@ -111,7 +114,7 @@ module PokeAccess
       o = blank
       st = { :x => 0, :y => 0, :face => d, :fix => false, :moved => false, :steps => 0, :at => at,
              :act => act, :pick => pick, :vars => {}, :chosen => {}, :through => false, :held => false, :pressed => false,
-             :set => {}, :notes => {}, :shifted => {} }
+             :set => {}, :notes => {}, :shifted => {}, :said => 0 }
       run(list, o, st, ev, 0)
       o.changes = true unless st[:set].empty?
       o.move = [st[:x], st[:y]] unless st[:x] == 0 && st[:y] == 0
@@ -126,7 +129,7 @@ module PokeAccess
     # An outcome with nothing found yet.
     def self.blank
       Outcome.new(nil, [], nil, nil, false, false, false, false, false, false, false, false, false, false, nil, [], [], [],
-                  false, nil, {})
+                  false, nil, {}, nil)
     end
 
     # Runs a list on paper against the walk's state. Returns :stop when the walk is over (a transfer, the end
@@ -156,7 +159,10 @@ module PokeAccess
           end
         elsif code == CHOICES
           k = answer(st)
-          return stuck(o, list, i, menu_options(list, i)) if k.nil?
+          if k.nil?
+            o.asked_at ||= st[:said]
+            return stuck(o, list, i, menu_options(list, i))
+          end
           st[:chosen][ind] = k
           o.talks = true
         elsif code == WHEN || code == WHEN_CANCEL
@@ -171,11 +177,13 @@ module PokeAccess
         elsif code == RECOVER_ALL
           o.heals = true if pars[0].to_i == 0
         elsif TALK.include?(code)
+          st[:said] += 1 unless code == BATTLE
           menu = code == BATTLE ? nil : PokeAccess::Puzzles::Answers.text_menu(list, i)
           if menu
             k = answer(st)
             if k.nil?
               o.menu ||= menu_options(list, i)
+              o.asked_at ||= st[:said]
             else
               st[:vars][menu[0]] = k
             end

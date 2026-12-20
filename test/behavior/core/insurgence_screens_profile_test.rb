@@ -23,8 +23,8 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         @sprites = { "commandwindow" => command_display }
       end
 
-      def pbCommandMenu
-        @sprites["commandwindow"].index = 0
+      def pbCommandMenuEx(opening = [0])
+        opening.each { |i| @sprites["commandwindow"].index = i }
         yield
       end
     end
@@ -739,7 +739,8 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         scene = PokeBattle_Scene.new(commands)
         window = commands.window
         SpeakCapture.clear
-        chosen = scene.pbCommandMenu do
+        chosen = scene.pbCommandMenuEx do
+          PokeAccess::Frame.run_pollers
           window.index = 1
           window.update
           PokeAccess::Frame.run_pollers
@@ -756,18 +757,31 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         selected = SpeakCapture.log.dup
 
         SpeakCapture.clear
-        scene.pbCommandMenu { PokeAccess::Frame.run_pollers }
+        scene.pbCommandMenuEx { PokeAccess::Frame.run_pollers }
         reopened = SpeakCapture.log.dup
 
         SpeakCapture.clear
+        window.index = 3
+        scene.pbCommandMenuEx([]) do
+          PokeAccess::Frame.run_pollers
+          commands.index = 1
+          PokeAccess::Frame.run_pollers
+        end
+        unset = SpeakCapture.log.dup
+
+        SpeakCapture.clear
+        scene.pbCommandMenuEx([2, 0]) { PokeAccess::Frame.run_pollers }
+        twice = SpeakCapture.log.dup
+
+        SpeakCapture.clear
         commands = CommandMenuDisplay.new(false)
-        PokeBattle_Scene.new(commands).pbCommandMenu do
+        PokeBattle_Scene.new(commands).pbCommandMenuEx do
           commands.window.index = 1
           commands.window.update
           PokeAccess::Frame.run_pollers
         end
         [chosen, selected, reopened, SpeakCapture.log.dup,
-         PokeAccess.dedicated?(window), window.instance_variable_get(:@ignore_input)]
+         PokeAccess.dedicated?(window), window.instance_variable_get(:@ignore_input), unset, twice]
       end
 
       def self.quick_save
@@ -1169,13 +1183,15 @@ class InsurgenceScreensProfileTest < PokeAccessTest
   end
 
   test "reads settled graphical battle commands even when a valid move bypasses index assignment" do
-    chosen, selected, reopened, fallback, dedicated, ignore_input = observed(:battle_command_focus)
+    chosen, selected, reopened, fallback, dedicated, ignore_input, unset, twice = observed(:battle_command_focus)
     assert_equal 3, chosen
     assert_equal [["Fight", false], ["Bag", true], ["Run", true]], selected
     assert_equal [["Fight", false]], reopened
     assert_equal [["Fight", false], ["Bag", false]], fallback
-    assert_equal false, dedicated, "leaving the command menu returns ownership to the normal reader"
+    assert_equal true, dedicated, "the graphical list stays with the battle reader"
     assert_nil ignore_input, "the auxiliary list still receives the engine's input"
+    assert_equal [["Run", false], ["Bag", true]], unset, "an opening that sets no cursor, as after the Bag, is read queued"
+    assert_equal [["Fight", false]], twice, "an opening that sets the cursor twice is read once, as it settles"
   end
 
   test "a quick save's picture is said" do

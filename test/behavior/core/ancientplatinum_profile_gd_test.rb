@@ -367,11 +367,11 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
   test "the starter selection says its request, the ball under the cursor, the question and its own Yes and No" do
     opened, moves, asked, again, ret, kept = played(:starter)
     assert_equal [["Choose a Pokémon. #{t(:dh_starter_keys, :key => 'C')}", false]], opened
-    assert_equal [["#{t(:dh_starter_ball_middle)}, #{list_place(2, 3)}", false],
-                  ["#{t(:dh_starter_ball_right)}, #{list_place(3, 3)}", true]], moves
+    assert_equal [["#{t(:starter_ball_middle)}, #{list_place(2, 3)}", false],
+                  ["#{t(:starter_ball_right)}, #{list_place(3, 3)}", true]], moves
     assert_equal [["Will you choose Turtwig, the Grass-type Pokémon?", false], ["YES", false], ["NO", true]], asked
     assert_equal 1, again.length
-    assert_match(/\A#{Regexp.escape(t(:dh_starter_ball_right))}/, again[0][0])
+    assert_match(/\A#{Regexp.escape(t(:starter_ball_right))}/, again[0][0])
     assert_equal :boxes, ret
     assert_equal [:pokemon, "Turtwig"], kept, "the info key keeps the starter asked about"
   end

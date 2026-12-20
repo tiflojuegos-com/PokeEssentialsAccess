@@ -70,6 +70,31 @@ class SceneTriggersTest < PokeAccessTest
     end
   end
 
+  test "a page speaking before its question is read by its first answer; one that is only its question is no scene" do
+    on
+    ask = lambda do |before|
+      before + [TestCmd.new(101, ["Will you help?"]), TestCmd.new(102, [["Yes", "No"], 2]), TestCmd.new(402, [0, "Yes"]),
+                TestCmd.new(123, ["A", 0], 1), TestCmd.new(402, [1, "No"]), TestCmd.new(119, ["ask"], 1),
+                TestCmd.new(404, [])]
+    end
+    told = [TestCmd.new(118, ["ask"])] + ask.call([TestCmd.new(101, ["The mayor turns to you."])])
+    story = Triggers.event?(scene(:list => told))
+    World.clear_events
+    prompt = Triggers.event?(scene(:list => ask.call([])))
+    World.clear_events
+    $game_switches[77] = false
+    skipped = [TestCmd.new(111, [0, 77, 0]), TestCmd.new(101, ["Used already."], 1), TestCmd.new(412, [])]
+    unwalked = Triggers.event?(scene(:list => ask.call(skipped)))
+    World.clear_events
+    $game_variables[5] = 1
+    own = [TestCmd.new(101, ["Use it?\\ch[5,-1,Yes,No]"]), TestCmd.new(111, [1, 5, 0, 0, 0]),
+           TestCmd.new(123, ["A", 0], 1), TestCmd.new(411, []), TestCmd.new(101, ["Not now."], 1), TestCmd.new(412, [])]
+    asked_alone = Triggers.event?(scene(:list => own))
+    $game_variables[5] = 0
+    assert_equal [true, false, false, false], [story, prompt, unwalked, asked_alone],
+                 "a message in a branch the walk skips, or one after a message's own question, is not said before it"
+  end
+
   test "an event with a sprite, or a page run by the action key, is no scene" do
     on
     page = TestPage.new(:trigger => 1, :sprite => "NPC_Guide", :list => commands)
