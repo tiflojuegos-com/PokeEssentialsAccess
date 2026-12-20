@@ -6554,6 +6554,7 @@ xenoverse_lapras_injured=Lokhlass blessé
 xenoverse_lapras_recovered=Lokhlass guéri
 xenoverse_named=%{name} : %{text}
 xenoverse_bag_empty=Poche vide
+xenoverse_bag_pocket_controls=%{previous} ouvre la poche précédente. %{next} ouvre la poche suivante.
 xenoverse_quantity=Quantité : %{n}
 xenoverse_battle_points=Points Combat : %{n}
 xenoverse_in_bag=Dans le Sac : %{n}

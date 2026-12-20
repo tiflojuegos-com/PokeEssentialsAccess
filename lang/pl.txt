@@ -6583,6 +6583,7 @@ xenoverse_lapras_injured=Ranny Lapras
 xenoverse_lapras_recovered=Wyleczony Lapras
 xenoverse_named=%{name}: %{text}
 xenoverse_bag_empty=Pusta kieszeń
+xenoverse_bag_pocket_controls=%{previous} przełącza na poprzednią kieszeń. %{next} przełącza na następną kieszeń.
 xenoverse_quantity=Ilość: %{n}
 xenoverse_battle_points=Punkty bitewne: %{n}
 xenoverse_in_bag=W plecaku: %{n}
