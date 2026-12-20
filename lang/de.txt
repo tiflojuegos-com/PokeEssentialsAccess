@@ -6540,6 +6540,8 @@ solar_isle_h_west=Zur Liga: Der Weg führt weiter zum League Gateway.
 
 # Pokémon Xenoverse (games/xenoverse)
 xenoverse_torch=Fackel
+xenoverse_lapras_injured=Verletztes Lapras
+xenoverse_lapras_recovered=Geheiltes Lapras
 xenoverse_named=%{name}: %{text}
 xenoverse_bag_empty=Leere Tasche
 xenoverse_quantity=Anzahl: %{n}
