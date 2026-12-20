@@ -14,8 +14,9 @@ module PokeAccess
       "scienziato" => "allenatori/professore"
     }
 
-    # The codes an ambient torch's page holds: the terminator and comments.
-    TORCH_NO_OP_CODES = [0, 108, 408]
+    DECORATION_NAMES = { "fiaccola" => :xenoverse_torch, "camino" => :xenoverse_fireplace }
+    # Ambient decorations have only a terminator and optional comments.
+    DECORATION_NO_OP_CODES = [0, 108, 408]
     # A chest's conditional branch, if pbReceiveItem(PBItems::X), capturing the item.
     CONTAINER_ITEM = /\A\s*(?:Kernel\.)?pbReceiveItem\(\s*(?:::)?PBItems::([A-Z][A-Z0-9_]*)\s*\)\s*\z/
     # A nurse page's first command, pbSetPokemonCenter on its own.
@@ -68,15 +69,16 @@ module PokeAccess
       PORTRAIT_ALIASES[key] == normalized
     end
 
-    # True for an ambient Fiaccola: action button, and a live page with only a terminator and comments.
-    def self.torch?(event)
-      return false unless sprite_key(event.character_name) == "fiaccola"
-      return false unless PokeAccess.ivar(event, :@trigger) == 0
+    # The label key for a known decorative sheet with an inert action-button page.
+    def self.decoration_name(event)
+      key = DECORATION_NAMES[sprite_key(event.character_name)]
+      return nil unless key && PokeAccess.ivar(event, :@trigger) == 0
       list = PokeAccess.ivar(event, :@list)
-      list.is_a?(Array) && !list.empty? && list.all? { |command| TORCH_NO_OP_CODES.include?(command.code) }
+      return nil unless list.is_a?(Array) && !list.empty?
+      list.all? { |command| DECORATION_NO_OP_CODES.include?(command.code) } ? key : nil
     rescue StandardError => e
       PokeAccess.swallowed(e)
-      false
+      nil
     end
 
     # True for one of the merchants' chests, a "closeopen" chest whose first page has its merchant fight the player who
@@ -141,15 +143,18 @@ module PokeAccess
 
     # The name for a merchant's chest (merchant_chest?), the word for a chest and whether it was opened, never what it
     # holds; else, for an event with no name of its own (a "Trainer" that fights no one among them, Locator.marked_role)
-    # or the one of its sprite sheet, a torch's word or the one speaker whose portrait its live page shows (MUGSHOT,
+    # or the one of its sprite sheet, a decoration's label or the one speaker whose portrait its live page shows (MUGSHOT,
     # own_portrait?) as the map translates it. Nil leaves it to core, and leaves a service named as its sheet (service?)
     # to say what it is.
     def self.event_name(event)
       locator = PokeAccess::Locator
       return locator.container_name(event, PokeAccess::I18n.t(:loc_chest)) if merchant_chest?(event)
-      if torch?(event)
+      key = decoration_name(event)
+      if key
         name = locator.own_name(event)
-        return PokeAccess::I18n.t(:xenoverse_torch) if name.downcase == "fiaccola" || locator.placeholder_name?(name)
+        if name.downcase == sprite_key(event.character_name) || locator.placeholder_name?(name)
+          return PokeAccess::I18n.t(key)
+        end
         return nil
       end
       sprite = event.character_name.to_s
@@ -198,6 +203,6 @@ PokeAccess::Game.define("xenoverse") do
   end
   event_name { |event| PokeAccess::XenoverseNaming.event_name(event) }
   event_category(:objects) do |event|
-    PokeAccess::XenoverseNaming.torch?(event) || PokeAccess::XenoverseNaming.merchant_chest?(event)
+    PokeAccess::XenoverseNaming.decoration_name(event) || PokeAccess::XenoverseNaming.merchant_chest?(event)
   end
 end

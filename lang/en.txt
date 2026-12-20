@@ -6546,6 +6546,7 @@ solar_isle_h_west=Toward the League: the way goes on to League Gateway.
 
 # Pokémon Xenoverse (games/xenoverse)
 xenoverse_torch=Torch
+xenoverse_fireplace=Fireplace
 xenoverse_lapras_injured=Injured Lapras
 xenoverse_lapras_recovered=Recovered Lapras
 xenoverse_named=%{name}: %{text}
