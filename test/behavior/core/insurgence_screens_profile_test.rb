@@ -7,6 +7,27 @@ require "tempfile"
 class InsurgenceScreensProfileTest < PokeAccessTest
   # The Insurgence-shaped classes, declared before the toolkit loads so its hooks find them.
   WORLD = <<-'RUBY'
+    class CommandMenuDisplay
+      attr_reader :window
+
+      def initialize(graphical = true)
+        @buttons = Object.new if graphical
+        @window = Window_DrawableCommand.new(%w[Fight Bag Party Run])
+      end
+
+      def index; @window.index; end
+      def index=(index); @window.index = index; end
+    end
+    class PokeBattle_Scene
+      def initialize(command_display)
+        @sprites = { "commandwindow" => command_display }
+      end
+
+      def pbCommandMenu
+        @sprites["commandwindow"].index = 0
+        yield
+      end
+    end
     module FontInstaller
       def self.install; $ins_install_count += 1; :installed; end
     end
@@ -713,6 +734,42 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         $PokemonSystem = was
       end
 
+      def self.battle_command_focus
+        commands = CommandMenuDisplay.new
+        scene = PokeBattle_Scene.new(commands)
+        window = commands.window
+        SpeakCapture.clear
+        chosen = scene.pbCommandMenu do
+          window.index = 1
+          window.update
+          PokeAccess::Frame.run_pollers
+          window.index = 2
+          window.update
+          commands.index = 1
+          PokeAccess::Frame.run_pollers
+          window.index = 3
+          window.update
+          PokeAccess::Frame.run_pollers
+          commands.index
+        end
+        window.update
+        selected = SpeakCapture.log.dup
+
+        SpeakCapture.clear
+        scene.pbCommandMenu { PokeAccess::Frame.run_pollers }
+        reopened = SpeakCapture.log.dup
+
+        SpeakCapture.clear
+        commands = CommandMenuDisplay.new(false)
+        PokeBattle_Scene.new(commands).pbCommandMenu do
+          commands.window.index = 1
+          commands.window.update
+          PokeAccess::Frame.run_pollers
+        end
+        [chosen, selected, reopened, SpeakCapture.log.dup,
+         PokeAccess.dedicated?(window), window.instance_variable_get(:@ignore_input)]
+      end
+
       def self.quick_save
         Stage.picture("save")
       end
@@ -1109,6 +1166,16 @@ class InsurgenceScreensProfileTest < PokeAccessTest
   test "each Speed-Up step after it is said by its multiplier over the normal 40 frames" do
     want = [t(:turbo_speed, :n => "2,5"), t(:turbo_speed, :n => 4), t(:turbo_speed, :n => "5,5"), t(:turbo_speed, :n => 1)]
     assert_equal want.map { |line| [line, true] }, observed(:turbo_steps)[:heard]
+  end
+
+  test "reads settled graphical battle commands even when a valid move bypasses index assignment" do
+    chosen, selected, reopened, fallback, dedicated, ignore_input = observed(:battle_command_focus)
+    assert_equal 3, chosen
+    assert_equal [["Fight", false], ["Bag", true], ["Run", true]], selected
+    assert_equal [["Fight", false]], reopened
+    assert_equal [["Fight", false], ["Bag", false]], fallback
+    assert_equal false, dedicated, "leaving the command menu returns ownership to the normal reader"
+    assert_nil ignore_input, "the auxiliary list still receives the engine's input"
   end
 
   test "a quick save's picture is said" do
