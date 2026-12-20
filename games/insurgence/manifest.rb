@@ -46,6 +46,7 @@
     puzzles/league_pathway
     puzzles/relic_song
     puzzles/samsara_cave
+    battle_commands
     intro
     picture_cues
     certificate
