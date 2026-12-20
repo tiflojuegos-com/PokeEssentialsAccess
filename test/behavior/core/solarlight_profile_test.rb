@@ -163,6 +163,17 @@ class SolarlightProfileTest < ProfileProcessTest
       event.name = "poiton girl"
       [named, PokeAccess::Locator.ruled_name(event)]
     end
+    probe(:pinewood_name) do
+      original = "Prof Pinewood after quest"
+      specs = [[4, 11, original, "BWProffNew"], [4, 11, original, ""],
+               [4, 8, original, "BWProffNew"], [1, 11, original, "BWProffNew"],
+               [4, 11, "Another person", "BWProffNew"]]
+      specs.map do |map_id, id, name, sprite|
+        event = Struct.new(:id, :name, :character_name).new(id, name, sprite)
+        event.instance_variable_set(:@map_id, map_id)
+        PokeAccess::Locator.ruled_name(event)
+      end
+    end
     probe(:waytide) do
       maps = [288, 289, 290, 291, 293, 294, 295]
       defs = PokeAccess::World::Mechanics.instance_variable_get(:@defs)
@@ -230,6 +241,10 @@ class SolarlightProfileTest < ProfileProcessTest
 
   test "the active Route 1 Potion giver has a clear name on its original event only" do
     assert_equal [t(:solar_potion_girl), nil, nil, nil, nil], played(:potion_girl_name)
+  end
+
+  test "the active Pinewood event uses his name without the editor's quest suffix" do
+    assert_equal [t(:solar_pinewood), nil, nil, nil, nil], played(:pinewood_name)
   end
 
   test "the Potion giver keeps that name waiting in Mossy Town's Pokemon Centre, by that event's own editor name" do
