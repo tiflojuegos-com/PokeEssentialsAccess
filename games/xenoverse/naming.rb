@@ -187,6 +187,8 @@ PokeAccess::Game.define("xenoverse") do
   darkhole_lapras = lambda { |ev| ev.name.to_s == "NoShadow" }
   name_event(:xenoverse_lapras_injured, :sprite => "LaprasMalato", :when => darkhole_lapras)
   name_event(:xenoverse_lapras_recovered, :sprite => "lapras guarito", :when => darkhole_lapras)
+  # The same recovered Lapras waits beside the arrival point at the Old S.S. Meteor.
+  name_event(:xenoverse_lapras_recovered, :map => 2, :event => 5, :editor => "EV005", :sprite => "lapras guarito")
   override("PokeAccess::Locator", :item_name) do |locator, original, args|
     original.call || PokeAccess::XenoverseNaming.container_item_name(locator, args[0])
   end
