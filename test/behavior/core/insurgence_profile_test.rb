@@ -20,6 +20,24 @@ class InsurgenceProfileTest < PokeAccessTest
       attr_accessor :index, :active
       def initialize(commands); @commands = commands; @index = 0; end
     end
+    class FightMenuDisplay
+      attr_reader :window
+
+      def initialize(graphical = true)
+        @buttons = Object.new if graphical
+        @window = Window_DrawableCommand.new(["Tackle", "Tail Whip", "Bite"])
+      end
+
+      def battler=(battler); @battler = battler; end
+      def setIndex(index); @index = index; @window.index = index; end
+    end
+    class PokeBattle_Scene
+      def initialize(fight_display)
+        @sprites = { "fightwindow" => fight_display }
+      end
+
+      def pbFightMenu; :opened; end
+    end
     class MoveRelearnerScene
       def pbStartScene(pokemon, moves)
         @pokemon = pokemon
@@ -218,6 +236,36 @@ class InsurgenceProfileTest < PokeAccessTest
         SpeakCapture.log.dup
       end
 
+      probe(:fight_menu_focus) do
+        fight = FightMenuDisplay.new
+        scene = PokeBattle_Scene.new(fight)
+        move = Struct.new(:id, :name, :type, :category, :pp, :totalpp)
+        battler = Struct.new(:moves).new([
+          move.new(33, "Tackle", 0, 0, 35, 35),
+          move.new(39, "Tail Whip", 0, 2, 30, 30),
+          move.new(44, "Bite", 0, 0, 25, 25)
+        ])
+
+        SpeakCapture.clear
+        opened = scene.pbFightMenu
+        fight.battler = battler
+        fight.setIndex(1)
+        fight.window.index = 2
+        fight.window.update
+        fight.setIndex(2)
+        moves = SpeakCapture.log.map { |line, _interrupt| line }
+
+        SpeakCapture.clear
+        text_only = FightMenuDisplay.new(false)
+        PokeBattle_Scene.new(text_only).pbFightMenu
+        text_only.window.index = 1
+        text_only.window.update
+        commands = Window_DrawableCommand.new(["Fight", "Bag"])
+        commands.update
+        [opened, moves, SpeakCapture.log.map { |line, _interrupt| line },
+         fight.window.instance_variable_get(:@ignore_input)]
+      end
+
       probe(:form_page) do
         SpeakCapture.clear
         f = PokedexFormScene.new(25)
@@ -345,6 +393,16 @@ class InsurgenceProfileTest < PokeAccessTest
 
   test "the free camera names climbable rocks, and nothing on the tile beside them" do
     assert_equal [[t(:ins_rock_climb)], []], played(:rock_climb_camera)
+  end
+
+  test "reads the graphical fight cursor through the battle reader and leaves other lists readable" do
+    opened, moves, other_lists, ignore_input = played(:fight_menu_focus)
+    assert_equal :opened, opened
+    assert_equal 2, moves.length, "an independently moving list does not announce a third move"
+    assert_match(/\ATail Whip\./, moves[0])
+    assert_match(/\ABite\./, moves[1])
+    assert_equal ["Tail Whip", "Fight"], other_lists
+    assert_nil ignore_input, "the auxiliary list still receives the game's input"
   end
 
   test "the move relearner opens on its question and the first move, queued" do
