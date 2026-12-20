@@ -167,6 +167,58 @@ class InsurgenceProfileTest < PokeAccessTest
         end
       end
 
+      probe(:telnor_town_hall) do
+        locator = PokeAccess::Locator
+        triggers = PokeAccess::SceneTriggers
+        original_guidance = PokeAccess::Config.scene_triggers
+        original_map = $game_map.map_id
+        $game_map.map_id = 88
+        visitor_text = TestCmd.new(101, ["\\bBuzz off, kid. We're not here to talk to you."])
+        visitors = [
+          CultLandmarkEvent.new(88, 8, "assassin_abyssal", 0, "trchar044", [visitor_text]),
+          CultLandmarkEvent.new(88, 9, "assassin_infernal", 0, "trchar044", [visitor_text])
+        ]
+        damian = CultLandmarkEvent.new(88, 12, "rival_assignment", 3, "trchar004", [])
+        mother = CultLandmarkEvent.new(88, 14, "momma", 0, "trchar050_1", [])
+        unrelated = [
+          CultLandmarkEvent.new(89, 8, "assassin_abyssal", 0, "trchar044", [visitor_text]),
+          CultLandmarkEvent.new(88, 8, "assassin_infernal", 0, "trchar044", [visitor_text]),
+          CultLandmarkEvent.new(88, 9, "assassin_infernal", 0, "", []),
+          CultLandmarkEvent.new(88, 12, "rival_assignment", 0, "", []),
+          CultLandmarkEvent.new(88, 14, "momma", 0, "", [])
+        ]
+        names = (visitors + [damian, mother] + unrelated).map { |event| locator.ruled_name(event) }
+
+        make_scene = lambda do |map_id, list, trigger|
+          event = World.touch(:id => 15, :name => "event_assign", :x => 18, :y => 10,
+                              :trigger => trigger, :list => list)
+          event.define_singleton_method(:map_id) { map_id }
+          event.define_singleton_method(:over_trigger?) { true }
+          event
+        end
+        commands = [TestCmd.new(101, ["\\bI finished cleaning up the road, is there anything else I can do?"]),
+                    TestCmd.new(123, ["A", 0])]
+        PokeAccess::Config.set(:scene_triggers, true)
+        scene = make_scene.call(88, commands + [TestCmd.new(119, ["assign_done"])], 1)
+        active = [locator.ruled_name(scene), triggers.activation(scene), locator.goal_of(scene).tiles,
+                  locator.candidates(:scenes).include?(scene), PokeAccess::Sound::Scene.family_of(scene)]
+
+        PokeAccess::Config.set(:scene_triggers, false)
+        disabled = [locator.ruled_name(scene), triggers.activation(scene), locator.candidates(:scenes),
+                    PokeAccess::Sound::Scene.family_of(scene)]
+
+        PokeAccess::Config.set(:scene_triggers, true)
+        completed = make_scene.call(88, [], 0)
+        completed_state = [locator.ruled_name(completed), triggers.activation(completed)]
+        other = make_scene.call(89, commands, 1)
+        unrelated_state = [locator.ruled_name(other), triggers.activation(other)]
+        [names, active, disabled, completed_state, unrelated_state]
+      ensure
+        $game_map.map_id = original_map
+        World.clear_events
+        PokeAccess::Config.set(:scene_triggers, original_guidance)
+      end
+
       probe(:load_errors) { ERRS }
       probe(:missing_hooks) { PokeAccess::Hooks.missing - CORE_MISSING }
       probe(:overrides) { PokeAccess::Hooks.overrides.select { |o| o.include?("Summary.speak_page") } }
@@ -280,6 +332,16 @@ class InsurgenceProfileTest < PokeAccessTest
     assert_equal [t(:ins_scanner_door), t(:ins_scanner_door), t(:ins_hieroglyphs), t(:ins_pikataxi),
                   t(:ins_pikataxi_driver), t(:ins_bookshelf), t(:ins_cultist), nil, nil, nil], labels
     assert_equal :objects, taxi_category
+  end
+
+  test "names the Town Hall residents and leads optionally to the live assignment scene" do
+    names, active, disabled, completed, unrelated = played(:telnor_town_hall)
+    assert_equal [t(:ins_telnor_visitor), t(:ins_telnor_visitor), t(:ins_telnor_damian),
+                  t(:ins_telnor_mother), nil, nil, nil, nil, nil], names
+    assert_equal [t(:ins_telnor_assignment), :onto, [[18, 10]], true, :scene], active
+    assert_equal [nil, nil, [], nil], disabled
+    assert_equal [nil, nil], completed
+    assert_equal [t(:loc_scene_trigger), :onto], unrelated
   end
 
   test "loads whole" do
@@ -423,6 +485,7 @@ class InsurgenceProfileTest < PokeAccessTest
                "Harness.load_dir('games/insurgence')\nERRS = Harness.errors\n" \
                "require #{File.join(support, 'speak_capture').inspect}\n" \
                "require #{File.join(support, 'poke_builder').inspect}\n" \
+               "require #{File.join(support, 'world_builder').inspect}\n" \
                "SpeakCapture.install\nPokeAccess::Config.language = :es\n#{PLAY}"
       file = Tempfile.new(["pa_insurgence", ".rb"])
       begin
