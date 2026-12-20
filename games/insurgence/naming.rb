@@ -28,6 +28,10 @@ module PokeAccess
       12 => ["rival_assignment", "trchar004", 3, :ins_telnor_damian],
       14 => ["momma", "trchar050_1", 0, :ins_telnor_mother]
     }
+    TELNOR_LAB = 87
+    TELNOR_STARTER_BALLS = {
+      12 => :dh_starter_ball_left, 13 => :dh_starter_ball_middle, 14 => :dh_starter_ball_right
+    }
 
     # The name to say for an event of these families, or nil to leave it to the core.
     def self.name(ev)
@@ -62,7 +66,14 @@ module PokeAccess
       return :ins_pikataxi if sheet == "pikataxi"
       return :ins_bookshelf if ev.name == "boringbook"
       return :ins_cultist if sheet == CULTIST_SHEET && ev.name != "darkrai" && !PokeAccess::Locator.fights?(list)
-      town_hall_landmark(ev) || cult_landmark(ev)
+      starter_ball(ev) || town_hall_landmark(ev) || cult_landmark(ev)
+    end
+
+    # These three visible balls can offer classic, Delta, or randomized starters.
+    def self.starter_ball(ev)
+      return unless ev.respond_to?(:map_id) && ev.map_id == TELNOR_LAB && ev.name == "pokeball" &&
+                    ev.character_name.to_s == "Object ball" && PokeAccess.ivar(ev, :@trigger) == 0
+      TELNOR_STARTER_BALLS[ev.id]
     end
 
     # Telnor's visitors have identical public dialogue. Only name the original visible page of each character.

@@ -219,6 +219,18 @@ class InsurgenceProfileTest < PokeAccessTest
         PokeAccess::Config.set(:scene_triggers, original_guidance)
       end
 
+      probe(:telnor_starter_balls) do
+        balls = [12, 13, 14].map { |id| CultLandmarkEvent.new(87, id, "pokeball", 0, "Object ball", []) }
+        unrelated = [
+          CultLandmarkEvent.new(85, 12, "pokeball", 0, "Object ball", []),
+          CultLandmarkEvent.new(87, 15, "pokeball", 0, "Object ball", []),
+          CultLandmarkEvent.new(87, 12, "pokeball", 0, "", []),
+          CultLandmarkEvent.new(87, 13, "EV013", 0, "Object ball", []),
+          CultLandmarkEvent.new(87, 14, "pokeball", 1, "Object ball", [])
+        ]
+        (balls + unrelated).map { |event| PokeAccess::Locator.ruled_name(event) }
+      end
+
       probe(:load_errors) { ERRS }
       probe(:missing_hooks) { PokeAccess::Hooks.missing - CORE_MISSING }
       probe(:overrides) { PokeAccess::Hooks.overrides.select { |o| o.include?("Summary.speak_page") } }
@@ -342,6 +354,11 @@ class InsurgenceProfileTest < PokeAccessTest
     assert_equal [nil, nil, [], nil], disabled
     assert_equal [nil, nil], completed
     assert_equal [t(:loc_scene_trigger), :onto], unrelated
+  end
+
+  test "distinguishes the lab's visible starter balls by position across starter modes" do
+    assert_equal [t(:dh_starter_ball_left), t(:dh_starter_ball_middle), t(:dh_starter_ball_right),
+                  nil, nil, nil, nil, nil], played(:telnor_starter_balls)
   end
 
   test "loads whole" do
