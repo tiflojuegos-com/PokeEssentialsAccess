@@ -11,7 +11,8 @@ module PokeAccess
     PORTRAIT_ALIASES = {
       "capopalestra1" => "ludopoli/danilo",
       "anziano + naso" => "ludopoli/vecchio",
-      "scienziato" => "allenatori/professore"
+      "scienziato" => "allenatori/professore",
+      "montanarofuga" => "allenatori/esploratorefune"
     }
 
     # The codes an ambient torch's page holds: the terminator and comments.
