@@ -21,6 +21,17 @@ module PokeAccess
     DARKRAI_EVENT = 26
     RITUAL_STARTS = { 34 => "tempdark", 38 => "3" }
     RITUAL_APPROACHES = { 39 => ["EV039", [2, 0]], 40 => ["EV040", [3, 0]], 51 => ["EV051", [2, 2, 0]] }
+    TELNOR_TOWN_HALL = 88
+    TELNOR_PEOPLE = {
+      8 => ["assassin_abyssal", "trchar044", 0, :ins_telnor_visitor],
+      9 => ["assassin_infernal", "trchar044", 0, :ins_telnor_visitor],
+      12 => ["rival_assignment", "trchar004", 3, :ins_telnor_damian],
+      14 => ["momma", "trchar050_1", 0, :ins_telnor_mother]
+    }
+    TELNOR_LAB = 87
+    TELNOR_STARTER_BALLS = {
+      12 => :dh_starter_ball_left, 13 => :dh_starter_ball_middle, 14 => :dh_starter_ball_right
+    }
 
     # The name to say for an event of these families, or nil to leave it to the core.
     def self.name(ev)
@@ -55,7 +66,29 @@ module PokeAccess
       return :ins_pikataxi if sheet == "pikataxi"
       return :ins_bookshelf if ev.name == "boringbook"
       return :ins_cultist if sheet == CULTIST_SHEET && ev.name != "darkrai" && !PokeAccess::Locator.fights?(list)
-      cult_landmark(ev)
+      starter_ball(ev) || town_hall_landmark(ev) || cult_landmark(ev)
+    end
+
+    # These three visible balls can offer classic, Delta, or randomized starters.
+    def self.starter_ball(ev)
+      return unless ev.respond_to?(:map_id) && ev.map_id == TELNOR_LAB && ev.name == "pokeball" &&
+                    ev.character_name.to_s == "Object ball" && PokeAccess.ivar(ev, :@trigger) == 0
+      TELNOR_STARTER_BALLS[ev.id]
+    end
+
+    # Telnor's visitors have identical public dialogue. Only name the original visible page of each character.
+    def self.town_hall_landmark(ev)
+      return unless ev.respond_to?(:map_id) && ev.map_id == TELNOR_TOWN_HALL
+      return :ins_telnor_assignment if PokeAccess::Config.scene_triggers && town_hall_assignment?(ev)
+      name, sheet, trigger, label = TELNOR_PEOPLE[ev.id]
+      return label if label && ev.name == name && ev.character_name.to_s == sheet && PokeAccess.ivar(ev, :@trigger) == trigger
+    end
+
+    # Damian is at event 12. The assignment starts when the player walks onto event 15.
+    def self.town_hall_assignment?(ev)
+      ev.respond_to?(:map_id) && ev.map_id == TELNOR_TOWN_HALL && ev.id == 15 && ev.name == "event_assign" &&
+        PokeAccess.ivar(ev, :@trigger) == 1 && ev.character_name.to_s.empty? &&
+        PokeAccess::Locator.live_text(ev).start_with?("\\bI finished cleaning up the road,")
     end
 
     # True when the page's commands call common event id.
@@ -150,6 +183,15 @@ PokeAccess::Game.define("insurgence") do
   event_name { |ev| PokeAccess::InsurgenceNames.name(ev) }
   event_category(:objects) { |ev| PokeAccess::InsurgenceNames.object?(ev) }
   event_hidden { |ev| PokeAccess::InsurgenceNames.hidden?(ev) }
+  override("PokeAccess::SceneTriggers", :inspect_record) do |_mod, original, args|
+    record = args[0]
+    if record.page && PokeAccess::InsurgenceNames.town_hall_assignment?(record.ev) &&
+       !PokeAccess::World::Events.visible?(record) && PokeAccess::Routes::Effects.fires_on_arrival?(record.ev)
+      :onto
+    else
+      original.call
+    end
+  end
   override("PokeAccess::Locator", :shop_event?) do |_mod, original, args|
     original.call || !!PokeAccess::Locator.script_call_find(args[0]) { |s| s =~ /\bpbPokeMartWorker\b/ }
   end
