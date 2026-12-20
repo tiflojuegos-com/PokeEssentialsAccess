@@ -72,7 +72,28 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
 
       probe(:defaults) do
         menu = config.groups_in(:top).find { |g| g.id == :infinitefusion }
-        [config.if_cached_dex, config.setting(:if_cached_dex).group, menu && menu.label]
+        [config.if_cached_dex, config.setting(:if_cached_dex).group, menu && menu.label,
+         config.if_cached_dex_startup, config.setting(:if_cached_dex_startup).group]
+      end
+
+      probe(:saved_first) do
+        File.binwrite(path, shipped)
+        commit.call("new-server-version")
+        serve.call(current)
+        config.if_cached_dex_startup = true
+        saved = start
+        untouched = [saved == path, $requests.dup, $game_downloads, File.binread(path) == shipped, File.exist?(record)]
+        File.delete(path)
+        refreshed = start
+        missing = [refreshed == path, $requests.dup, File.binread(path) == current]
+        File.binwrite(path, '{"unfinished":')
+        commit.call("after-invalid-cache")
+        refreshed = start
+        invalid = [refreshed == path, $requests.dup, File.binread(path) == current]
+        config.if_cached_dex_startup = false
+        File.delete(path)
+        File.delete(record) if File.file?(record)
+        [untouched, missing, invalid]
       end
 
       probe(:first_start) do
@@ -158,7 +179,17 @@ class InfiniteFusionStartupCacheGdTest < ProfileProcessTest
   API = "https://api.github.com/repos/infinitefusion/pokedex-entries/commits?path=dex.json&sha=main&per_page=1"
 
   test "on by default, in a menu of the game's own named Infinite Fusion" do
-    assert_equal [true, :infinitefusion, :cat_infinitefusion], played(:defaults)
+    assert_equal [true, :infinitefusion, :cat_infinitefusion, false, :infinitefusion], played(:defaults)
+  end
+
+  test "optional saved-first startup preserves a valid file without contacting the server" do
+    assert_equal [true, [], 0, true, false], played(:saved_first)[0]
+  end
+
+  test "saved-first startup falls back to the existing update for missing or invalid entries" do
+    raw = "https://raw.githubusercontent.com/infinitefusion/pokedex-entries/main/dex.json"
+    assert_equal [true, [API, raw], true], played(:saved_first)[1]
+    assert_equal [true, [API, raw], true], played(:saved_first)[2]
   end
 
   test "the first start fetches the server's file apart and takes it for having more entries than the one shipped" do

@@ -9277,4 +9277,6 @@ rj_bar_you_ult=Your ultimate
 rj_bar_foe_ult=Foe's ultimate
 cat_infinitefusion=Infinite Fusion
 lbl_if_cached_dex=Download the custom Pokédex only when there is a new version
-help_if_cached_dex=When on, at startup the server is asked whether the custom Pokédex entries have changed since the last download, and they are downloaded only when they have; if the new version has fewer entries than the saved one, the saved one is kept. Offline, the saved ones are used. When off, the game downloads them at every startup, before opening the load menu.
+help_if_cached_dex=When on, at startup the server is asked whether the custom Pokédex entries have changed since the last download, and they are downloaded only when they have; if the new version has fewer entries than the saved one, the saved one is kept. Offline, the saved ones are used. When off, the game downloads them at every startup, before opening the load menu. Enabling the saved entries startup option takes priority when the saved file is valid.
+lbl_if_cached_dex_startup=Use saved custom Pokédex entries at startup
+help_if_cached_dex_startup=Opens the load menu with saved custom Pokédex entries. A valid saved file takes priority over the download setting. If the file is missing or invalid, the update setting applies.

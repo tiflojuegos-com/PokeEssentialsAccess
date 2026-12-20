@@ -9271,4 +9271,6 @@ rj_bar_you_ult=Dein Ultimativer
 rj_bar_foe_ult=Ultimativer des Gegners
 cat_infinitefusion=Infinite Fusion
 lbl_if_cached_dex=Eigenen Pokédex nur bei neuer Version herunterladen
-help_if_cached_dex=Wenn aktiviert, wird beim Start beim Server nachgefragt, ob sich die eigenen Pokédex-Einträge seit dem letzten Download geändert haben, und sie werden nur dann heruntergeladen; hat die neue Version weniger Einträge als die gespeicherte, bleibt die gespeicherte erhalten. Ohne Verbindung werden die gespeicherten verwendet. Wenn deaktiviert, lädt das Spiel sie bei jedem Start herunter, bevor es das Lademenü öffnet.
+help_if_cached_dex=Wenn aktiviert, wird beim Start beim Server nachgefragt, ob sich die eigenen Pokédex-Einträge seit dem letzten Download geändert haben, und sie werden nur dann heruntergeladen; hat die neue Version weniger Einträge als die gespeicherte, bleibt die gespeicherte erhalten. Ohne Verbindung werden die gespeicherten verwendet. Wenn deaktiviert, lädt das Spiel sie bei jedem Start herunter, bevor es das Lademenü öffnet. Bei einer gültigen gespeicherten Datei hat die Option für gespeicherte Einträge beim Start Vorrang.
+lbl_if_cached_dex_startup=Beim Start gespeicherte eigene Pokédex-Einträge verwenden
+help_if_cached_dex_startup=Öffnet das Lademenü mit den gespeicherten eigenen Pokédex-Einträgen. Eine gültige gespeicherte Datei hat Vorrang vor der Download-Einstellung. Bei einer fehlenden oder ungültigen Datei gilt die Aktualisierungseinstellung.

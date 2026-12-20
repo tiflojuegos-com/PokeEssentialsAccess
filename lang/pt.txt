@@ -9293,4 +9293,6 @@ rj_bar_you_ult=Seu ataque final
 rj_bar_foe_ult=Ataque final do oponente
 cat_infinitefusion=Infinite Fusion
 lbl_if_cached_dex=Baixar a Pokédex personalizada só quando houver uma versão nova
-help_if_cached_dex=Ativada, ao iniciar o servidor é consultado para saber se as entradas personalizadas da Pokédex mudaram desde o último download, e elas só são baixadas quando mudaram; se a versão nova tiver menos entradas que a salva, a salva é mantida. Sem conexão, as salvas são usadas. Desativada, o jogo as baixa a cada início, antes de abrir o menu de carregamento.
+help_if_cached_dex=Ativada, ao iniciar o servidor é consultado para saber se as entradas personalizadas da Pokédex mudaram desde o último download, e elas só são baixadas quando mudaram; se a versão nova tiver menos entradas que a salva, a salva é mantida. Sem conexão, as salvas são usadas. Desativada, o jogo as baixa a cada início, antes de abrir o menu de carregamento. A opção de usar entradas guardadas ao iniciar tem prioridade se o ficheiro guardado for válido.
+lbl_if_cached_dex_startup=Usar as entradas personalizadas guardadas da Pokédex ao iniciar
+help_if_cached_dex_startup=Abre o menu de carregamento com as entradas personalizadas guardadas da Pokédex. Um ficheiro guardado válido tem prioridade sobre a opção de transferência. Se o ficheiro estiver em falta ou não for válido, aplica-se a opção de atualização.
