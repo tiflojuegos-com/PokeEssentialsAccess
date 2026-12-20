@@ -35,7 +35,20 @@ module PokeAccess
     def self.active?
       return false unless PokeAccess::Config.if_cached_dex && path && url
       return false unless defined?(::HTTPLite) && ::HTTPLite.respond_to?(:get)
+      downloads_allowed?
+    end
+
+    def self.downloads_allowed?
       !respond_to?(:downloadAllowed?, true) || downloadAllowed?
+    end
+
+    def self.saved_startup_path
+      return nil unless PokeAccess::Config.if_cached_dex_startup && downloads_allowed?
+      file = path
+      entries = file && read_entries(file)
+      file if entries && entries.all? do |entry|
+        entry["sprite"].is_a?(String) && entry["entry"].is_a?(String)
+      end
     end
 
     # The kept [size, commit]: the saved file's size in bytes and the server's commit it stands for (nil when none was
@@ -58,13 +71,18 @@ module PokeAccess
 
     # The number of entries in a file the game reads them from (a list of entries parsed whole by the game's parser),
     # or nil for one it cannot read; the parser's MKXPError, outside StandardError, counts as unreadable.
-    def self.entries(file)
+    def self.read_entries(file)
       return nil unless File.file?(file)
       data = HTTPLite::JSON.parse(File.read(file))
-      data.is_a?(Array) && !data.empty? && data.all? { |entry| entry.is_a?(Hash) } ? data.size : nil
+      data if data.is_a?(Array) && !data.empty? && data.all? { |entry| entry.is_a?(Hash) }
     rescue StandardError, *PokeAccess.engine_errors => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    def self.entries(file)
+      data = read_entries(file)
+      data && data.size
     end
 
     # The body the server answers a GET with, or nil when it answers no 200 or cannot be reached.
@@ -138,7 +156,11 @@ end
 PokeAccess::Game.define("infinitefusion_common") do
   settings_menu(:infinitefusion, :cat_infinitefusion)
   setting(:if_cached_dex, true, :flag, :infinitefusion, :lbl_if_cached_dex, :help_if_cached_dex)
+  setting(:if_cached_dex_startup, false, :flag, :infinitefusion,
+          :lbl_if_cached_dex_startup, :help_if_cached_dex_startup)
   kernel("updateCustomDexFile", :around) do |_args, original|
+    saved = PokeAccess::IFCachedDex.saved_startup_path
+    next saved if saved
     PokeAccess::IFCachedDex.active? ? PokeAccess::IFCachedDex.update : original.call
   end
 end

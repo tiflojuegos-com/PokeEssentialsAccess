@@ -9313,4 +9313,6 @@ rj_bar_you_ult=Twój atak ostateczny
 rj_bar_foe_ult=Atak ostateczny przeciwnika
 cat_infinitefusion=Infinite Fusion
 lbl_if_cached_dex=Pobieraj własny Pokédex tylko przy nowej wersji
-help_if_cached_dex=Po włączeniu przy starcie serwer jest pytany, czy własne wpisy Pokédexu zmieniły się od ostatniego pobrania, i są pobierane tylko wtedy, gdy się zmieniły; jeśli nowa wersja ma mniej wpisów niż zapisana, zapisana zostaje zachowana. Bez połączenia używane są zapisane. Po wyłączeniu gra pobiera je przy każdym starcie, zanim otworzy menu wczytywania.
+help_if_cached_dex=Po włączeniu przy starcie serwer jest pytany, czy własne wpisy Pokédexu zmieniły się od ostatniego pobrania, i są pobierane tylko wtedy, gdy się zmieniły; jeśli nowa wersja ma mniej wpisów niż zapisana, zapisana zostaje zachowana. Bez połączenia używane są zapisane. Po wyłączeniu gra pobiera je przy każdym starcie, zanim otworzy menu wczytywania. Opcja używania zapisanych wpisów przy starcie ma pierwszeństwo, jeśli zapisany plik jest prawidłowy.
+lbl_if_cached_dex_startup=Używaj zapisanych własnych wpisów Pokédexu przy starcie
+help_if_cached_dex_startup=Otwiera menu wczytywania z zapisanymi własnymi wpisami Pokédexu. Poprawny zapisany plik ma pierwszeństwo przed ustawieniem pobierania. Jeśli pliku brakuje lub jest nieprawidłowy, gra stosuje ustawienie aktualizacji.
