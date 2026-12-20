@@ -154,6 +154,7 @@ PokeAccess::Game.define("insurgence") do
   name_event(:ins_telnor_damian, :map => 88, :event => 12, :sprite => "trchar004", :editor => "rival_assignment")
   name_event(:ins_telnor_mother, :map => 88, :event => 14, :sprite => "trchar050_1", :editor => "momma")
   name_event(:ins_telnor_assignment, :map => 88, :event => 15, :editor => "event_assign")
+  name_event(:ins_telnor_professor, :map => 87, :event => 6, :sprite => "trainer_sylvan", :editor => "professor")
   name_event(:starter_ball_left, :map => 87, :event => 12, :sprite => "Object ball", :editor => "pokeball")
   name_event(:starter_ball_middle, :map => 87, :event => 13, :sprite => "Object ball", :editor => "pokeball")
   name_event(:starter_ball_right, :map => 87, :event => 14, :sprite => "Object ball", :editor => "pokeball")

@@ -4038,6 +4038,7 @@ ins_cult_cloak=Używany płaszcz kultysty Darkraia
 ins_scanner_door=Drzwi z czytnikiem linii papilarnych
 ins_cult_note=Notatka Mew
 ins_cult_ritual=Scena rytuału
+ins_telnor_professor=Profesor Sylvan
 ins_telnor_visitor=Gość
 ins_telnor_damian=Damian
 ins_telnor_mother=Matka Damiana
