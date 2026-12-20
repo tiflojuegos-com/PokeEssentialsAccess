@@ -6546,6 +6546,8 @@ solar_isle_h_west=Vers la Ligue : le chemin continue jusqu'à League Gateway.
 
 # Pokémon Xenoverse (games/xenoverse)
 xenoverse_torch=Torche
+xenoverse_lapras_injured=Lokhlass blessé
+xenoverse_lapras_recovered=Lokhlass guéri
 xenoverse_named=%{name} : %{text}
 xenoverse_bag_empty=Poche vide
 xenoverse_quantity=Quantité : %{n}

@@ -14,6 +14,11 @@ module PokeAccess
 
     # The codes an ambient torch's page holds: the terminator and comments.
     TORCH_NO_OP_CODES = [0, 108, 408]
+    # The two interactable beach pages use Italian sheet names and the editor's NoShadow marker.
+    LAPRAS_NAMES = {
+      "laprasmalato" => :xenoverse_lapras_injured,
+      "lapras guarito" => :xenoverse_lapras_recovered
+    }.freeze
     # A chest's conditional branch, if pbReceiveItem(PBItems::X), capturing the item.
     CONTAINER_ITEM = /\A\s*(?:Kernel\.)?pbReceiveItem\(\s*(?:::)?PBItems::([A-Z][A-Z0-9_]*)\s*\)\s*\z/
     # A nurse page's first command, pbSetPokemonCenter on its own.
@@ -152,6 +157,10 @@ module PokeAccess
       end
       sprite = event.character_name.to_s
       name = locator.own_name(event)
+      if event.name.to_s.casecmp("NoShadow") == 0 && PokeAccess.ivar(event, :@trigger) == 0
+        lapras = LAPRAS_NAMES[sprite_key(sprite)]
+        return PokeAccess::I18n.t(lapras) if lapras
+      end
       unnamed = locator.placeholder_name?(name) || ![nil, :trainer, :wild].include?(locator.marked_role(event))
       fallback = unnamed ? sprite : name
       return nil if sprite.empty? || fallback.casecmp(sprite) != 0 || (!unnamed && service?(event))

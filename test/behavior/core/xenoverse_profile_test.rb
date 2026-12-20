@@ -690,6 +690,21 @@ class XenoverseProfileTest < ProfileProcessTest
       end
     end
 
+    def lapras_naming_play
+      probe(:lapras_naming) do
+        specs = [
+          ["NoShadow", "LaprasMalato", 0], ["NoShadow", "lapras guarito", 0],
+          ["NoShadow", "LaprasPGG", 3], ["NoShadow", "LaprasMalato", 3],
+          ["Ferry Lapras", "LaprasMalato", 0]
+        ]
+        specs.map do |name, sprite, trigger|
+          page = TestPage.new(:sprite => sprite, :trigger => trigger, :list => [TestCmd.new(101, ["Lapras."])])
+          event = TestGameEvent.new(:name => name, :pages => [page])
+          [PokeAccess::Locator.target_name(event), PokeAccess::XenoverseNaming.event_name(event)]
+        end
+      end
+    end
+
     def comet_event(id, x, y, list, sprite = "", trigger = 0)
       page = TestPage.new(:trigger => trigger, :sprite => sprite, :list => list)
       event = TestGameEvent.new(:id => id, :x => x, :y => y, :pages => [page], :active_page => page)
@@ -787,6 +802,7 @@ class XenoverseProfileTest < ProfileProcessTest
     naming_play
     mugshot_naming_play
     sheet_named_mugshots_play
+    lapras_naming_play
     comet_play
     merchant_chest_play
     compat_play
@@ -858,6 +874,14 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "a map takes the name the game translates for it" do
     assert_equal "Bosco Ombroso 12", played(:naming)
+  end
+
+  test "Lapras's field name follows the active healable or healed page" do
+    injured, recovered, ferry_scene, parallel, authored = played(:lapras_naming)
+    assert_equal [t(:xenoverse_lapras_injured)] * 2, injured
+    assert_equal [t(:xenoverse_lapras_recovered)] * 2, recovered
+    [ferry_scene, parallel, authored].each { |name| assert_nil name.last }
+    assert_equal "Ferry Lapras", authored.first
   end
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do

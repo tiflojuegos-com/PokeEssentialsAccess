@@ -6558,6 +6558,8 @@ solar_isle_h_west=Rumo à Liga: o caminho segue até o League Gateway.
 
 # Pokémon Xenoverse (games/xenoverse)
 xenoverse_torch=Tocha
+xenoverse_lapras_injured=Lapras ferido
+xenoverse_lapras_recovered=Lapras recuperado
 xenoverse_named=%{name}: %{text}
 xenoverse_bag_empty=Bolso vazio
 xenoverse_quantity=Quantidade: %{n}
