@@ -21,17 +21,31 @@ class RouteSightTest < PokeAccessTest
     room(ROOM) do
       watcher(4, 3, 8, "Trainer(1)")
       Sight.declare(nil)
-      r = PokeAccess::Routes::Planner.walk(7, 2, true)
-      tiles = spots(traced(1, 2, 0, r.route.to_a)).map { |x, y, _l| [x, y] }
-      assert_equal [:found, 8, false], [r.status, r.route.to_a.length, tiles.include?([4, 2])]
+      PokeAccess::Config.avoid_trainers = true
+      plan = PokeAccess::Routes::Planner.plan(7, 2, true)
+      tiles = spots(traced(1, 2, 0, plan.route.to_a)).map { |x, y, _l| [x, y] }
+      assert_equal [:walk, 8, false], [plan.kind, plan.route.to_a.length, tiles.include?([4, 2])]
+      assert_nil plan.crosses_sight
+      refute_includes PokeAccess::Routes::Text.line(plan), PokeAccess::I18n.t(:loc_route_sight)
     end
   end
 
-  test "with no way round, the walk crosses the sight" do
+  test "a walk with no way round speaks about sight only when avoidance is on" do
     room(CORRIDOR) do
       watcher(3, 2, 8, "Trainer(2)")
       Sight.declare(nil)
-      assert_equal [true, [6, 6, 6, 6]], [Sight.seen?(3, 1), walk_route(5, 1, true).to_a]
+      planner = PokeAccess::Routes::Planner
+      text = PokeAccess::Routes::Text
+      before = planner.plan(5, 1, true)
+      assert_equal [true, [6, 6, 6, 6]], [Sight.seen?(3, 1), before.route.to_a]
+      assert before.crosses_sight
+      directions = text.line(before)
+      refute_includes directions, PokeAccess::I18n.t(:loc_route_sight)
+      PokeAccess::Config.avoid_trainers = true
+      after = planner.plan(5, 1, true)
+      assert_equal before.route, after.route
+      assert after.crosses_sight
+      assert_equal "#{directions}. #{PokeAccess::I18n.t(:loc_route_sight)}", text.line(after)
     end
   end
 

@@ -1413,6 +1413,7 @@ loc_rooms_away.other=à %{n} pièces
 loc_category=%{cat}, %{n}
 loc_no_route=pas de chemin accessible
 loc_route_none=Il n'y a pas de chemin accessible
+loc_route_sight=Quelqu’un pourrait vous repérer sur ce chemin.
 route_stats=%{algo} : cases examinées : %{n}, en %{ms} millisecondes
 route_stats_cut=%{algo} : recherche interrompue ; cases examinées : %{n}, en %{ms} millisecondes
 loc_route_gave_up=impossible de calculer le chemin d'ici

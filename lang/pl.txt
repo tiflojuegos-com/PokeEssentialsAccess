@@ -1412,6 +1412,7 @@ loc_rooms_away.many=%{n} pomieszczeń dalej
 loc_category=%{cat}, %{n}
 loc_no_route=brak dostępnej trasy
 loc_route_none=Brak dostępnej trasy
+loc_route_sight=Na tej trasie ktoś może cię zauważyć.
 route_stats=%{algo}: zbadane pola: %{n}, czas w milisekundach: %{ms}
 route_stats_cut=%{algo}: wyszukiwanie przerwane; zbadane pola: %{n}, czas w milisekundach: %{ms}
 loc_route_gave_up=nie udało się wyznaczyć trasy stąd

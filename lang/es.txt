@@ -1410,6 +1410,7 @@ loc_rooms_away.other=a %{n} salas
 loc_category=%{cat}, %{n}
 loc_no_route=sin ruta accesible
 loc_route_none=No hay ruta accesible
+loc_route_sight=Alguien podría verte en esta ruta.
 route_stats.one=%{algo}: %{n} casilla examinada en %{ms} milisegundos
 route_stats.other=%{algo}: %{n} casillas examinadas en %{ms} milisegundos
 route_stats_cut.one=%{algo}: búsqueda cortada tras examinar %{n} casilla en %{ms} milisegundos

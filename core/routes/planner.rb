@@ -5,7 +5,8 @@ module PokeAccess
     # water the game bars with someone along), :none (no way), :cut (the budget ran out first) or :far (beyond reach,
     # unsearched). stats: { :algo (the search that answered on foot), :expanded (its states), :cuts (searches cut
     # short), :unsettled (asking again goes on), :ms (to a tenth) }.
-    Plan = Struct.new(:kind, :route, :gate, :stats, :launch)
+    # crosses_sight is true on a walk kept because no detour around the watchers was found.
+    Plan = Struct.new(:kind, :route, :gate, :stats, :launch, :crosses_sight)
 
     # The route policies, in one place: on foot first (a one-sided doorway reached from a tile it is walked into from,
     # no search beyond reach or where the regions rule it out), then assisted, a puzzle's control presses and a surf
@@ -170,6 +171,7 @@ module PokeAccess
                  elsif (s = by_water(tx, ty)) then s
                  else Plan.new(limits.cuts > told ? :cut : :none)
                  end
+          made.crosses_sight = r.crosses_sight if made.kind == :walk
           made.stats = { :algo => r.algo, :expanded => r.expanded, :cuts => limits.cuts,
                          :unsettled => r.status == :cut && !r.algo.nil?,
                          :ms => ((PokeAccess.clock - t0) * 10000).round / 10.0 }
@@ -301,6 +303,7 @@ module PokeAccess
         r = searched_plates(goal, plain)
         seen = Sight.seen
         return r if seen.empty? || r.status != :found || !crosses?(r.route, seen, goal)
+        r.crosses_sight = true
         @unrounded ||= {}
         key = round_key(goal)
         return r if @unrounded[key] && @unrounded[key].equal?(Regions.foot)
@@ -566,7 +569,7 @@ module PokeAccess
 
       # A plan whose route the caller may change.
       def self.copy(made)
-        Plan.new(made.kind, made.route && made.route.dup, made.gate, made.stats, made.launch)
+        Plan.new(made.kind, made.route && made.route.dup, made.gate, made.stats, made.launch, made.crosses_sight)
       end
 
       # Follow the proven water route up to the first action the player must take. Climb a waterfall before
