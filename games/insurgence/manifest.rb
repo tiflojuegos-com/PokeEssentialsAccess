@@ -9,6 +9,7 @@
     races
     custom_move
     battle_marks
+    battle_menus
     water
     field_moves
     routes
