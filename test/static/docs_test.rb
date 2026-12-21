@@ -1,5 +1,6 @@
 # The technical documentation names only what exists: each relative link reaches a file, each repository path in
-# backticks a file or folder, and each code identifier in backticks a name the code uses.
+# backticks a file or folder, and each code identifier in backticks a name the code uses; and the profile DSL's
+# reference names each verb a profile has.
 class DocsTest < PokeAccessTest
   DOCS = File.join(Harness::ROOT, "docs")
   CODE = %w[core games plugins loader test tools].freeze
@@ -17,6 +18,12 @@ class DocsTest < PokeAccessTest
 
   test "every code identifier in backticks is a name the code uses" do
     assert_equal [], pages.flat_map { |page| spans(page).map { |s| unknown_name(s) }.compact.map { |n| "#{rel(page)}: #{n}" } }
+  end
+
+  test "every verb of the profile DSL is in its reference" do
+    reference = prose(File.join(DOCS, "reference", "profile-dsl.md"))
+    verbs = PokeAccess::Game::Definition.public_instance_methods(false).map { |m| m.to_s }.sort
+    assert_equal [], verbs.reject { |v| reference =~ /`#{Regexp.escape(v)}[`(\s]/ }
   end
 
   private

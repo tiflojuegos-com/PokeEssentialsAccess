@@ -103,7 +103,8 @@ module PokeAccess
 
     # A search's answer: :found with its route (a Pathfinder::Route of key presses) and what it costs (CostModel),
     # :exhausted when no route exists within the moves, or :cut when the budget ran out first; expanded counts the tiles
-    # it examined, and algo names what answered (a frontier of Pathfinder::ALGORITHMS, or :flood for the flood's own way).
+    # it examined, and algo names what answered (a frontier of Pathfinder::ALGORITHMS, or :flood for the flood's own way);
+    # crosses_sight marks a route kept through what the watchers see (Planner.sighted).
     SearchResult = Struct.new(:status, :route, :expanded, :algo, :cost, :crosses_sight)
 
     # What one run of Search fills, kept by a Flood to answer from and to go on from: the least cost of each state, its

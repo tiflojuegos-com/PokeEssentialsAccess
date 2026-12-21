@@ -207,7 +207,7 @@ scheme, not in `settings.ini`. Core declares its readings in `core/speech/verbos
   tags and any other it adds, as Desolation's sand. With no other way, the route crosses the grass.
 - `avoid_trainers`: the trainers of the map not yet battled count as watchers, and walks keep off what they see
   ([World and routes](../architecture/world-and-routes.md#watchers)). With no other way, the route crosses their
-  sight.
+  sight, and a walk's line ends saying so.
 - `route_limit`: `effort` stops a search once it has examined `astar_max` tiles, `time` stops the whole route
   operation after `route_budget_ms`, and `none` never stops. `astar_max` shows with `effort` and `route_budget_ms`
   with `time`.

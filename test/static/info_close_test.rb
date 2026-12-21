@@ -1,11 +1,12 @@
-# A screen that publishes a line for the info key says where it goes (Info.clear_text, clear_info_on, focus_reader's :close),
+# A screen that publishes a line for the info key says where it goes (Info.clear_text, clear_info_on, focus_reader's :close,
+# or set_info(nil, nil) to forget everything it left),
 # or is listed here with why it need not: a line left behind is what a screen's parent menu would then answer with.
 require File.expand_path(File.join(File.dirname(__FILE__), "imports"))
 
 class InfoCloseTest < PokeAccessTest
   ROOT = File.expand_path("../..", File.dirname(__FILE__))
   PUBLISHES = /Info\.set_info\(:text|\binfo_line\(/
-  CLOSES = /clear_text|clear_info_on|:close\s*=>/
+  CLOSES = /clear_text|clear_info_on|:close\s*=>|set_info\(nil,\s*nil\)/
   # Battle screens: the next menu replaces the line, and the battle's end forgets it (Info.clear_combat).
   IN_BATTLE = %w[games/rejuvenation/fight_menu.rb games/rv_common/inspect_rv.rb games/soulstones2/raid_cheer.rb games/vitro/battle_bag.rb
                  plugins/bes_battle_info.rb plugins/bes_move_info.rb plugins/ebdx.rb plugins/ebs_ui.rb]

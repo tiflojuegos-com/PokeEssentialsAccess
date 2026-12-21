@@ -125,10 +125,10 @@ module PokeAccess
       end
     end
 
-    # Forgets the bag as it closes.
+    # Forgets the bag as it closes, with what it left on the info key: its row and the pocket keys that go with it.
     def self.close(scene)
       return unless @scene.equal?(scene)
-      PokeAccess::Info.clear_text
+      PokeAccess::Info.set_info(nil, nil)
       PokeAccess::Cursor.reset(@modal, :xenoverse_bag_modal) if @modal
       @scene, @modal, @pocket = nil, nil, nil
     end

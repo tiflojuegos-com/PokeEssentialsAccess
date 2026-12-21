@@ -488,7 +488,11 @@ class XenoverseProfileTest < ProfileProcessTest
       scene.updatePocket(1)
       quantity = said { scene.pbChooseNumber("Quante?", 10) }
       scene.pbEndScene
-      probe(:bag) { [texts(opened), texts(empty), texts(quantity), opened_details, empty_details] }
+      again = NewBagScreen.new
+      said { again.pbStartScene(BagDouble.new(0)) }
+      again.pbEndScene
+      closed_details = PokeAccess::Info.row_text
+      probe(:bag) { [texts(opened), texts(empty), texts(quantity), opened_details, empty_details, closed_details] }
     end
 
     def battle_bag_play
@@ -988,7 +992,7 @@ class XenoverseProfileTest < ProfileProcessTest
   end
 
   test "the bag says the pocket and the painted item name, an empty pocket, and the painted quantity" do
-    opened, empty, quantity, opened_details, empty_details = played(:bag)
+    opened, empty, quantity, opened_details, empty_details, closed_details = played(:bag)
     assert_equal 1, opened.length
     assert opened[0].start_with?(t(:bag_pocket, :name => "Strumenti")), opened[0]
     assert_includes opened[0], t(:bag_item, :name => "Pozione", :qty => 3)
@@ -1000,6 +1004,7 @@ class XenoverseProfileTest < ProfileProcessTest
     assert_equal PokeAccess.sentences([t(:xenoverse_bag_empty), keys]), empty_details
     refute_includes opened[0], keys
     refute_includes empty[0], keys
+    assert_nil closed_details, "the bag closed on an item leaves neither its row nor its pocket keys on the info key"
   end
 
   test "the battle bag says the pocket's name and page before its first row" do

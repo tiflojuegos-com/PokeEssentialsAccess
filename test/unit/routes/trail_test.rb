@@ -70,6 +70,24 @@ class TrailTest < PokeAccessTest
     end
   end
 
+  test "the way onto a trail keeps its crossing of a watcher's sight, for the route line to warn of" do
+    with_guide_state do
+      hpa_fresh_grid(['#######',
+                      '#@....#',
+                      '###.###',
+                      '#######'])
+      page = TestPage.new(:trigger => 2, :sprite => "trainer", :direction => 8)
+      $game_map.events[1] = TestGameEvent.new(:id => 1, :x => 3, :y => 2, :name => "Trainer(2)", :pages => [page])
+      $game_map.events[1].direction = 8
+      PokeAccess::Routes::Sight.declare(nil)
+      PokeAccess::Pathfinder.invalidate_cache(true)
+      plan, _progress = Trail.plan(row(4, 5, 1), nil, :spec_crossing)
+      assert_equal [:walk, true], [plan.kind, plan.crosses_sight]
+    end
+  ensure
+    PokeAccess::Routes::Sight.clear
+  end
+
   test "a trail not begun leads first to its start, past a nearer tile of it, and counts from there once stood on" do
     with_guide_state do
       hpa_fresh_grid(ROOM)

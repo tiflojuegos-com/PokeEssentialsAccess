@@ -595,7 +595,8 @@ A search on foot runs first as with no watcher, with all its memos. Only when it
 the goal's, does an A* that reads each step afresh look for one that keeps off what the watchers see and the plates
 (`Planner.closed_search`). That A* runs under a budget of its own (`Planner.aside`): what it stops short is no cut of
 the plan, and the plan's deadline moves on by the time it took (`Limits#postpone`). Its way is taken when it finds one,
-and the first one otherwise. A way round found wanting is not looked for again under the same map, regions, sight
+and the first one otherwise, marked `Plan#crosses_sight`: with `avoid_trainers` on, the route line then ends warning
+that it crosses a watcher's sight. A way round found wanting is not looked for again under the same map, regions, sight
 (`Sight.stamp`) and goal, wherever the player stands, since the guide asks again at each step.
 
 A tile counts as crossed where a press ends. Before the GameData era the engine also checks trainers on each tile of an

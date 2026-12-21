@@ -1,7 +1,7 @@
 module PokeAccess
-  # Xenoverse's names for maps, people, torches, chests and its Pokemon Centers, from the game's own data; by sheet,
-  # Darkhole Island's Lapras (the event of maps 236 and 665 whose whole name is the editor note NoShadow, which the editor
-  # name guard reads as none) as injured until its potion heals it.
+  # Xenoverse's names for maps, people, torches and fireplaces, chests and its Pokemon Centers, from the game's own
+  # data; by sheet, Darkhole Island's Lapras (the event of maps 236 and 665 whose whole name is the editor note NoShadow,
+  # which the editor name guard reads as none) as injured until its potion heals it.
   module XenoverseNaming
     # A literal fbNewMugshot(name, portrait, ...) call: its name and portrait path. Event Ruby is never evaluated.
     MUGSHOT_GAP = /(?:\s|\\\r?\n)*/
@@ -15,6 +15,7 @@ module PokeAccess
       "montanarofuga" => "allenatori/esploratorefune"
     }
 
+    # The decorative sheets named for what they show while their action page is inert: torches and fireplaces.
     DECORATION_NAMES = { "fiaccola" => :xenoverse_torch, "camino" => :xenoverse_fireplace }
     # Ambient decorations have only a terminator and optional comments.
     DECORATION_NO_OP_CODES = [0, 108, 408]

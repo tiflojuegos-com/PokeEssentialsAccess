@@ -140,6 +140,7 @@ The options, timings and failure behavior of each registrar are in the [hooks AP
 | `info_window(cname, key, slot, opts = {})` | `InfoWindow.watch` | no block |
 | `hall_of_fame(*cnames)` | `HallOfFame.bind` | no block |
 | `poll_each_frame` | `Frame.each_pulse` | nothing |
+| `painted_move_power(name)` | `SummaryGameData.painted_power` | no block |
 | `diag_section(name, group = :scene)` | `Keys.register_diag_section` | the array of output lines |
 
 - `screen_reader` reads the focused option of a command window class. Among the registered classes the window
@@ -158,6 +159,8 @@ The options, timings and failure behavior of each registrar are in the [hooks AP
 - `poll_each_frame` runs its block on every pulse, after every `Input.update`, in every scene, after the remap and
   the global keys. It serves a menu the game drives from a blocking loop of its own. A block that raises is logged
   once.
+- `painted_move_power` names the figure the game's summary pages paint a move's power by: `:display_damage`, the
+  default (v20 to v21.1, La Base de Sky, Royal), or `:display_power` (Añil).
 - `diag_section` adds a section to the full diagnostic dump and to one group of the Diagnostics screen: `:audio`,
   `:events`, `:perf`, `:map` or `:scene` ([Diagnostics](../architecture/diagnostics.md)).
 
@@ -179,6 +182,9 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
 |---|---|---|
 | `event_name` | block given the event; answers a name or nil | Names events before core does |
 | `name_event(label, opts)` | i18n key, string or lambda; `:map` and `:event`, or `:sprite` alone; `:sprite`, `:editor`, `:when`, `:category` | Names events by place or sheet, with no block |
+| `sheet_names(map)` | sheet file name => words | The words an event wearing the sheet is said by when nothing better names it |
+| `trainer_names(re)` | regexp on the event's own name | A name that only marks the event for its sight |
+| `battle_call(re, kind)` | regexp on a script call; `:trainer` or `:wild` | A call of the game's own that starts a battle of that kind |
 | `event_category(cat)` | category; block given the event | Files the events the block accepts under `cat` |
 | `event_hidden` | block given the event | Leaves the events it accepts out of the locator and the sonar |
 | `name_mark` | block given the target; answers words or nil | Words said after the name in the target line |
@@ -193,6 +199,13 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
   place, so an update that moves the event leaves it alone; `:when` and a lambda label get the event if they take an
   argument. The first entry whose guards hold names the event, and one that names nothing leaves it to the rules; the
   category comes from the first that gives one. An entry with neither `:map` and `:event` nor `:sprite` is refused. `name_mark` words come in registration order, none twice.
+- `sheet_names` serves an event with no name of its own: the speaker its live page's first message names still comes
+  first, and the words come before the plain person or object. A key is the sheet's file name without its folder,
+  case aside, a trailing number or a copy mark left out.
+- `trainer_names` takes names such as Insurgence's `Angry(3)`, which only give the event's sight, as the stock
+  `Trainer` alone is taken: the locator says the event by what it does, a trainer by its battle.
+- `battle_call` is read before the stock wild and trainer calls, both by the locator's roles and by the sight of the
+  watchers that fight.
 - `PokeAccess::Locator.teleport_cause(name) { |from, to| ... }`, called from a profile, says why a teleport within the
   map happened in place of the teleport line. The block gets the places left and reached, each `[x, y, map id]`, and
   answers the line, or nil for a teleport not its own.
@@ -266,15 +279,23 @@ watchers(129)
 watchers(42, :events => [3, 4], :through => false)
 ```
 
+- `sight_names(re)`: how the game's engine reads a watcher's sight from its name, with the range in `$1`, where it is
+  not its era's. `PokeAccess::Routes::Sight::ANYWHERE_NAME_RE` takes `Trainer(n)` anywhere in the name (Awakening,
+  Solar Light, Soulstones 1, Uranium); Insurgence adds its moods, `Angry(n)` and the like.
+
 - `plain_passability`: the game's player passability reads nothing an event's end can change besides the map's tiles,
   tileset and events and the mode, checked against its scripts. The answers of the
   [passability probe](glossary.md) then outlive an event's end.
+- `raw_branch_switches`: the game's Conditional Branch reads a switch named `s:<script>` as stored, its script left
+  unrun, though its pages' conditions run it, as Essentials 16 does (Insurgence, Uranium).
 - `loose_pushes`: the game pushes its pushables after the plain `passable?` check, not the strict one.
 - `pull_script(pattern)`: a script the game moves its pushables with that also lets the player pull them, the action
   button facing one.
 - `push_script(pattern, move = nil)`: a script the game moves its pushables with, tried before the stock ones, and the
   field move it needs. A block, when given, is the condition the game moves them under, asked as a route is searched
   with the tile the move would leave the pushable on.
+- `act_sides`: the facings the action button works an event from, where its page cannot tell. The block gets a live
+  event and answers a list of facings (2, 4, 6, 8), or nil to leave it to the page.
 
 The `owner` of a terrain rule is a Hash of the tiles the rule answers for. Without one, the rule is asked on every
 tile.

@@ -4,8 +4,8 @@ module PokeAccess
     # gate naming it, see route_gates), :surf (on foot to the shore, launch the way to push off), :company (a way by
     # water the game bars with someone along), :none (no way), :cut (the budget ran out first) or :far (beyond reach,
     # unsearched). stats: { :algo (the search that answered on foot), :expanded (its states), :cuts (searches cut
-    # short), :unsettled (asking again goes on), :ms (to a tenth) }.
-    # crosses_sight is true on a walk kept because no detour around the watchers was found.
+    # short), :unsettled (asking again goes on), :ms (to a tenth) }; crosses_sight: a walk kept through what the
+    # watchers see, for want of a way round them (Planner.sighted).
     Plan = Struct.new(:kind, :route, :gate, :stats, :launch, :crosses_sight)
 
     # The route policies, in one place: on foot first (a one-sided doorway reached from a tile it is walked into from,
@@ -104,16 +104,25 @@ module PokeAccess
       end
 
       # The answer for a search on foot that found no way (r): exhausted when the regions tell the goal cannot be got
-      # to; when they tell it can and r ran out of ways, searched again through the roaming walkers in the way; else r.
+      # to; when they tell it can and r ran out of ways, searched again through the roaming walkers in the way, marked
+      # when that way crosses what the watchers see; else r.
       def self.unfound(goal, r)
         s = reach(goal, true)
         return SearchResult.new(:exhausted, nil, r.expanded, r.algo) if s[0] == :no
         walkers = s[0] == :yes && r.status == :exhausted ? Regions.lendable_walkers : []
         return r if walkers.empty?
-        past = PokeAccess::World::Probe.lend_through(walkers) { searched(goal, false) }
+        past = PokeAccess::World::Probe.lend_through(walkers) { sighted(searched(goal, false), goal) }
         return r unless past.status == :found
         past.expanded += r.expanded
         past
+      end
+
+      # r, marked when its way crosses what the watchers see (Sight.seen) but the goal's own tiles; traced as it stands, so
+      # through what is lent at the time.
+      def self.sighted(r, goal)
+        seen = Sight.seen
+        r.crosses_sight = true if r.status == :found && !seen.empty? && crosses?(r.route, seen, goal)
+        r
       end
 
       # What a route to (tx,ty) ends on: the press into the sight of a watcher there that takes the player on (its line,
@@ -300,15 +309,13 @@ module PokeAccess
       # a way. One looked for in vain is not looked for again while what it depends on holds (round_key); one cut by its
       # budget is, since the next may find it.
       def self.searched_off(goal, plain)
-        r = searched_plates(goal, plain)
-        seen = Sight.seen
-        return r if seen.empty? || r.status != :found || !crosses?(r.route, seen, goal)
-        r.crosses_sight = true
+        r = sighted(searched_plates(goal, plain), goal)
+        return r unless r.crosses_sight
         @unrounded ||= {}
         key = round_key(goal)
         return r if @unrounded[key] && @unrounded[key].equal?(Regions.foot)
         mode = PokeAccess::Pathfinder.moves_mode(true, (PokeAccess::Config.edge_relax rescue false))
-        unseen = aside { closed_search(goal, mode, Controls.keep_off.merge!(seen), !PokeAccess::Engine.gamedata?) }
+        unseen = aside { closed_search(goal, mode, Controls.keep_off.merge!(Sight.seen), !PokeAccess::Engine.gamedata?) }
         return unseen if unseen.status == :found
         return r if unseen.status == :cut
         @unrounded = {} if @unrounded.length >= SIZE

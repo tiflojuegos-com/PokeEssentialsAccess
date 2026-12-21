@@ -185,14 +185,14 @@ module PokeAccess
         return join unless join.kind == :walk && join.route
         ends = Moves.trace(st[0], st[1], st[2], join.route, mode).last
         from = ends ? [ends.x, ends.y, ends.level] : st
-        joined(join.route, convert(tiles[k..-1], from), k)
+        joined(join.route, convert(tiles[k..-1], from), k, join.crosses_sight)
       end
 
       # A plan of the way to the trail (head, or nil) and the trail converted from it (conv), whose first tile is trail
       # index offset: a walk, or a surf that stops on the shore to push off; its stats tell the trail index reached, why
       # it is cut (nil for not), how many stretches are gone round, and, for a way round that ran out of budget, that it
-      # is not to be kept (:cut_short).
-      def self.joined(head, conv, offset)
+      # is not to be kept (:cut_short); crossing marks a head kept through what the watchers see.
+      def self.joined(head, conv, offset, crossing = nil)
         route = PokeAccess::Pathfinder::Route.new
         route.append(head) if head
         route.append(conv.route)
@@ -201,7 +201,7 @@ module PokeAccess
                   :trail_detours => conv.breaks.select { |b| b.kind == :detour }.length,
                   :cut_short => !cut.nil? && cut.kind == :cut }
         return Plan.new(:surf, route, nil, stats, conv.surf) if conv.surf
-        Plan.new(:walk, route, nil, stats)
+        Plan.new(:walk, route, nil, stats, nil, crossing)
       end
     end
   end

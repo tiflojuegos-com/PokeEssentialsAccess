@@ -49,6 +49,19 @@ class RouteSightTest < PokeAccessTest
     end
   end
 
+  test "a way searched again through a roaming walker warns too when it crosses a sight" do
+    room(CORRIDOR) do
+      watcher(3, 2, 8, "Trainer(2)")
+      walker = watcher(2, 1, 2, "Paseante", :trigger => 0, :move_type => 1)
+      walker.blocking = true
+      Sight.declare(nil)
+      PokeAccess::Config.avoid_trainers = true
+      plan = PokeAccess::Routes::Planner.plan(5, 1, true)
+      assert_equal [:walk, [6, 6, 6, 6], [walker]], [plan.kind, plan.route.to_a, PokeAccess::Routes::Regions.lendable_walkers]
+      assert plan.crosses_sight
+    end
+  end
+
   test "the sight stops where the watcher could not walk on, unless it walks through or is declared to see through" do
     walled = ROOM.dup
     walled[2] = "#@..#...#"
