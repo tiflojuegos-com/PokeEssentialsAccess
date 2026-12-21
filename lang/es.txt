@@ -6554,6 +6554,7 @@ xenoverse_lapras_injured=Lapras herido
 xenoverse_lapras_recovered=Lapras recuperado
 xenoverse_named=%{name}: %{text}
 xenoverse_bag_empty=Bolsillo vacío
+xenoverse_bag_pocket_controls=%{previous} cambia al bolsillo anterior. %{next} cambia al bolsillo siguiente.
 xenoverse_quantity=Cantidad: %{n}
 xenoverse_battle_points=Puntos de Batalla: %{n}
 xenoverse_in_bag=En la mochila: %{n}

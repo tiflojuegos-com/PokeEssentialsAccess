@@ -38,7 +38,12 @@ module PokeAccess
       PokeAccess::Cursor.announce(scene, :xenoverse_bag, key, true, false) do
         prefix = @pocket == pocket ? nil : PokeAccess::I18n.t(:bag_pocket, :name => label)
         @pocket = pocket
-        PokeAccess.sentences([prefix, row_text(scene, items, index, row, registered, moving)].compact)
+        line = row_text(scene, items, index, row, registered, moving)
+        previous = PokeAccess::KeyHints.key(:l, "Q")
+        following = PokeAccess::KeyHints.key(:r, "W")
+        PokeAccess::Info.add_to_row(PokeAccess::I18n.t(:xenoverse_bag_pocket_controls,
+          :previous => previous, :next => following), :xenoverse_bag_pockets)
+        PokeAccess.sentences([prefix, line].compact)
       end
     end
 
