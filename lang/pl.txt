@@ -6582,6 +6582,7 @@ solar_isle_h_west=Do Ligi: droga prowadzi dalej do League Gateway.
 
 # Pokémon Xenoverse (games/xenoverse)
 xenoverse_torch=Pochodnia
+xenoverse_fireplace=Kominek
 xenoverse_lapras_injured=Ranny Lapras
 xenoverse_lapras_recovered=Wyleczony Lapras
 xenoverse_named=%{name}: %{text}

@@ -6551,6 +6551,7 @@ solar_isle_h_west=Hacia la Liga: el camino sigue hasta League Gateway.
 
 # Pokémon Xenoverse (games/xenoverse)
 xenoverse_torch=Antorcha
+xenoverse_fireplace=Chimenea
 xenoverse_lapras_injured=Lapras herido
 xenoverse_lapras_recovered=Lapras recuperado
 xenoverse_named=%{name}: %{text}

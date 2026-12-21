@@ -722,6 +722,26 @@ class XenoverseProfileTest < ProfileProcessTest
       [locator.target_name(event)] + [:all, :objects, :exits, :people, :extras, :signs].select { |c| locator.in_category?(event, c) }
     end
 
+    def ambient_fixture_play
+      probe(:ambient_fixtures) do
+        terminator = [TestCmd.new(0)]
+        comments = [TestCmd.new(108, ["Flame animation"]), TestCmd.new(408, ["Ambient fixture"])] + terminator
+        speech = [TestCmd.new(101, ["Put another log on the fire."])] + terminator
+        specs = [
+          ["NoShadow", "Camino", 0, terminator],
+          ["EV018", "Lighting/Fiaccola.png", 0, comments],
+          ["Lodge hearth", "Camino", 0, comments],
+          ["NoShadow", "Camino", 0, speech],
+          ["NoShadow", "Camino", 3, terminator]
+        ]
+        specs.each_with_index.map do |(name, sprite, trigger, list), index|
+          page = TestPage.new(:trigger => trigger, :sprite => sprite, :list => list)
+          event = TestGameEvent.new(:id => 80 + index, :name => name, :pages => [page], :active_page => page)
+          comet_filed(event)
+        end
+      end
+    end
+
     def comet_play
       probe(:comet) do
         say = lambda { |text| [TestCmd.new(101, [text])] }
@@ -808,6 +828,7 @@ class XenoverseProfileTest < ProfileProcessTest
     mugshot_naming_play
     sheet_named_mugshots_play
     lapras_naming_play
+    ambient_fixture_play
     comet_play
     merchant_chest_play
     compat_play
@@ -892,6 +913,17 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do
     assert_equal ["Professor Aster", "Professor Aster", "Ezio", "Other", "Guide"], played(:mugshot_naming)
+  end
+
+  test "ambient fireplaces and torches are objects with their spoken or authored names" do
+    fireplace, torch, named, talking, autorun = played(:ambient_fixtures)
+    assert_equal [t(:xenoverse_fireplace), :all, :objects], fireplace
+    assert_equal [t(:xenoverse_torch), :all, :objects], torch
+    assert_equal ["Lodge hearth", :all, :objects], named
+    refute_equal t(:xenoverse_fireplace), talking[0]
+    refute_includes talking, :objects
+    refute_equal t(:xenoverse_fireplace), autorun[0]
+    refute_includes autorun, :objects
   end
 
   test "files the S.S. Comet's bin with the objects on both pages, and its locked doors with the exits until they open" do
