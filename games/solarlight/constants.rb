@@ -8,6 +8,8 @@ PokeAccess::Game.define("solarlight") do
   name_event(:solar_keira, :map => 242, :event => 3, :sprite => "BWKeira", :editor => "Keira Room")
   name_event(:solar_potion_girl, :map => 7, :event => 3, :sprite => "BWLass", :editor => "poiton girl")
   name_event(:solar_potion_girl, :map => 12, :event => 11, :sprite => "BWLass", :editor => "poiton girl after letter")
+  # Pinewood's event name includes a quest-state note in the laboratory.
+  name_event(:solar_pinewood, :map => 4, :event => 11, :sprite => "BWProffNew", :editor => "Prof Pinewood after quest")
 
   # Each field function takes its tool from the bag, with no badge and no Pokemon that knows the move; Flash and Fly take
   # theirs in the party's and the bag's handlers (0127_PItem_ItemEffects.rb).
