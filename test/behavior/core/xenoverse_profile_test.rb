@@ -693,12 +693,17 @@ class XenoverseProfileTest < ProfileProcessTest
     def lapras_naming_play
       probe(:lapras_naming) do
         specs = [
-          ["NoShadow", "LaprasMalato", 0], ["NoShadow", "lapras guarito", 0],
-          ["NoShadow", "LaprasPGG", 3], ["Ferry Lapras", "LaprasMalato", 0]
+          [236, 1, "NoShadow", "LaprasMalato", 0], [236, 1, "NoShadow", "lapras guarito", 0],
+          [236, 1, "NoShadow", "LaprasPGG", 3], [236, 1, "Ferry Lapras", "LaprasMalato", 0],
+          [2, 5, "EV005", "lapras guarito", 0], [2, 5, "EV005", "", 0],
+          [7, 5, "EV005", "lapras guarito", 0], [2, 6, "EV005", "lapras guarito", 0],
+          [2, 5, "Ferry Lapras", "lapras guarito", 0]
         ]
-        specs.map do |name, sprite, trigger|
+        specs.map do |map_id, id, name, sprite, trigger|
           page = TestPage.new(:sprite => sprite, :trigger => trigger, :list => [TestCmd.new(101, ["Lapras."])])
-          PokeAccess::Locator.target_name(TestGameEvent.new(:name => name, :pages => [page]))
+          event = TestGameEvent.new(:id => id, :name => name, :pages => [page])
+          event.instance_variable_set(:@map_id, map_id)
+          PokeAccess::Locator.target_name(event)
         end
       end
     end
@@ -874,11 +879,13 @@ class XenoverseProfileTest < ProfileProcessTest
     assert_equal "Bosco Ombroso 12", played(:naming)
   end
 
-  test "Darkhole Island's Lapras is named by the sheet of its live page, injured or recovered, and no other Lapras is" do
-    injured, recovered, riding, authored = played(:lapras_naming)
-    assert_equal [t(:xenoverse_lapras_injured), t(:xenoverse_lapras_recovered)], [injured, recovered]
-    refute_includes [t(:xenoverse_lapras_injured), t(:xenoverse_lapras_recovered)], riding
-    assert_equal "Ferry Lapras", authored
+  test "Darkhole Island and the wreck name only the actual Lapras on its active page" do
+    injured, recovered, riding, authored, wreck, hidden, other_map, other_event, renamed = played(:lapras_naming)
+    injured_label = t(:xenoverse_lapras_injured)
+    recovered_label = t(:xenoverse_lapras_recovered)
+    assert_equal [injured_label, recovered_label, recovered_label], [injured, recovered, wreck]
+    [riding, hidden, other_map, other_event].each { |name| refute_includes [injured_label, recovered_label], name }
+    assert_equal ["Ferry Lapras", "Ferry Lapras"], [authored, renamed]
   end
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do
