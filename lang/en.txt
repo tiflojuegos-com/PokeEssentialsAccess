@@ -1410,6 +1410,7 @@ loc_rooms_away.other=%{n} rooms away
 loc_category=%{cat}, %{n}
 loc_no_route=no reachable route
 loc_route_none=There is no reachable route
+loc_route_sight=Someone may spot you along this route.
 route_stats.one=%{algo}: %{n} tile examined in %{ms} milliseconds
 route_stats.other=%{algo}: %{n} tiles examined in %{ms} milliseconds
 route_stats_cut.one=%{algo}: search cut short after examining %{n} tile in %{ms} milliseconds

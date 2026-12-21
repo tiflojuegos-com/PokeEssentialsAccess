@@ -144,7 +144,10 @@ module PokeAccess
       def self.line(plan, at = nil, kinds = nil)
         t = PokeAccess::I18n
         case plan.kind
-        when :walk then route_line(steps(plan.route, kinds))
+        when :walk
+          directions = route_line(steps(plan.route, kinds))
+          return directions unless plan.crosses_sight && PokeAccess::Config.avoid_trainers
+          "#{directions}. #{t.t(:loc_route_sight)}"
         when :assisted then assisted_line(plan, at, kinds)
         when :surf
           toward = surf_hold(plan.launch)

@@ -1409,6 +1409,7 @@ loc_rooms_away.other=%{n} Räume entfernt
 loc_category=%{cat}, %{n}
 loc_no_route=kein zugänglicher Weg
 loc_route_none=Es gibt keinen zugänglichen Weg
+loc_route_sight=Auf diesem Weg könnte dich jemand entdecken.
 route_stats.one=%{algo}: %{n} Feld in %{ms} Millisekunden untersucht
 route_stats.other=%{algo}: %{n} Felder in %{ms} Millisekunden untersucht
 route_stats_cut.one=%{algo}: Suche nach %{n} untersuchtem Feld in %{ms} Millisekunden abgebrochen

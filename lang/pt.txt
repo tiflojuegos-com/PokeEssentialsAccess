@@ -1415,6 +1415,7 @@ loc_rooms_away.other=a %{n} salas
 loc_category=%{cat}, %{n}
 loc_no_route=sem rota acessível
 loc_route_none=Não há rota acessível
+loc_route_sight=Alguém pode avistar você nesta rota.
 route_stats.one=%{algo}: %{n} bloco examinado em %{ms} milissegundos
 route_stats.other=%{algo}: %{n} blocos examinados em %{ms} milissegundos
 route_stats_cut.one=%{algo}: busca interrompida após examinar %{n} bloco em %{ms} milissegundos
