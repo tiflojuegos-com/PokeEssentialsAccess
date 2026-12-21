@@ -7,11 +7,11 @@
 #
 #
 # format: Class#method = <profile>, <profile>...
-# surveyed sources (41): africanus, ancientplatinum, anil, armonia, ashenfrost, awakening, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, uranium, vanilla, vitro, worldfrontier, xenoverse
+# surveyed sources (47): africanus, ancientplatinum, anil, armonia, ashenfrost, awakening, beyonddx, consonancia, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, iberia, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, pokemon_z, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, tectonic, thisgymofmine, uranium, vanilla, vitro, worldfrontier, xenoverse, zetaomicron
 # A row marked NO-DUMP is one no surveyed game defines: it was not checked and found clean, it
 # could not be checked at all. The two used to print identically, which made a sixth of the file
 # read as evidence it was not.
-# after-style hook sites: 474 / blocking somewhere: 1 / no dump defines it: 2
+# after-style hook sites: 491 / blocking somewhere: 1 / no dump defines it: 2
 # after-style sites the extractor cannot resolve (computed class or method): 44
 AdvancedPokedexScene#displayPage = 
 AdvancedPokedexScene#pbStartScene = 
@@ -41,13 +41,17 @@ Battle::Scene#pbUpdateNameWindow =
 Battle::Scene#pbUpdateSpeakerWindows = 
 Battle::Scene#rewriteArcyPlates = 
 Battle::Scene#wf_update_info_buttons = 
+Battle::Scene::Animation::LineupAppear#initialize = 
 Battle::Scene::FightMenu#shiftMode= = 
 Battle::Scene::MenuBase#index= = 
 Battle::Scene::MenuBase#mode= = 
 Battle::Scene::MenuBase#setIndexAndMode = 
 Battle::Scene::RaidPokemonDataBox#draw_plugin_elements = 
+Battle::Visuals::Animation::LineupAppear#initialize = 
 Battle::Visuals::MenuBase#index= = 
+BattleGuideLister#refresh = 
 BattleHistoryScene#pbRefresh = 
+BattleInfoDisplay#refresh = 
 BattlePointShop_Scene#pbRefresh = 
 BattleRouletteUI#draw_overlay = 
 BattleTurnLog::UI#refresh = 
@@ -127,6 +131,7 @@ FightMenuDisplay#impulseButton= =
 FightMenuDisplay#megaButton= = 
 FightMenuDisplay#setIndexAndMode = 
 FightMenuDisplay#teraButton= = 
+FightMenuDisplay#toggleExtraInfo = 
 FightMenuDisplay#zButton= = 
 FightMenuDisplay#zodiacButton= = 
 FightMenuDisplaySpecial#battler= = 
@@ -139,6 +144,7 @@ FusionQuiz#refresh_streak_ui =
 FusionQuizAppScene#pbStartScene = 
 GachaScene#dispose = 
 GachaScene#refresh = 
+Game_Map#centerCameraOnSpot = 
 Game_Picture#erase = 
 Game_Picture#move = 
 Game_Picture#show = 
@@ -151,6 +157,7 @@ Glosario_Historia_Secciones#dibujar_lista =
 Glosario_Historia_Secciones#mover_cursor = 
 Glosario_Personajes#dibujar_lista = 
 Glosario_Personajes#mover_cursor = 
+HabitatDetailScene#drawPage = 
 HackingGame_Scene::HackingAntivirus#activate = 
 HackingGame_Scene::HackingKey#initialize = 
 HackingGame_Scene::HackingKey#state= = 
@@ -190,12 +197,14 @@ ItemCraft_Scene#refreshNumbers =
 ItemsM#redrawSelector = 
 JumpMinigame::Play#drawPoints = 
 JumpMinigame::Play#drawRope = 
+LineupAppearAnimation#initialize = 
 LocationWindow#initialize = 
 Logros_Scene#showTexts = 
 LuckSwapScene#pbUpdate = 
 Mankey#inputs = 
 MapBottomSprite#maplocation= = 
 MapBottomSprite#mapname= = 
+MapBottomSprite#waypointName= = 
 MaxLairEventScene#pbDrawItemScreen = 
 MaxLairEventScene#pbDrawStatScreen = 
 Menu2#drawIcons = 
@@ -212,6 +221,9 @@ Mission_Overlay#pbShow =
 ModularTitleScreen#initialize = 
 MonotypeMenu::MonotypeMenu_Scene#pbRedrawList = 
 MostrarPokemonAnimado#mostrar_poke_animado = 
+MoveDex_Scene#pbRefresh = 
+MoveDex_Scene#updateSearchCursor = 
+MoveLearner_Scene#pbDrawMoveList = 
 MoveRelearnerScene#drawMoveInfo = 
 MoveRelearnerScene#pbDrawMoveList = 
 MoveRemember_Scene#pbDrawMoveList = 
@@ -225,6 +237,7 @@ NewFightWindow#battler= =
 NewFightWindow#megaButtonSet = 
 NewFightWindow#megaButtonTrigger = 
 NewFightWindow#update = 
+NextGenCommandWindow#drawLineup = 
 NextGenCommandWindow#text= = 
 NextGenCommandWindow#update = 
 NextGenFightWindow#battler= = 
@@ -243,7 +256,8 @@ PlaceDecoration_Scene#pbUpdate =
 Poffin#announceStart = 
 PokeBattle_Battle#pbDynamax = 
 PokeBattle_Battler#showAbilityMessage = 
-PokeBattle_Scene#pbDamageAnimation = fireash, goldencrown, infinitefusion, infinitefusion_hoenn, platinumdawn
+PokeBattle_Scene#partyAnimationUpdate = 
+PokeBattle_Scene#pbDamageAnimation = fireash, goldencrown, infinitefusion, infinitefusion_hoenn, platinumdawn, tectonic, thisgymofmine
 PokeBattle_Scene#rewriteType = 
 PokeBattle_Scene#showAbilityMessage = 
 PokeBlock#disappear_scene = 
@@ -266,6 +280,7 @@ PokegearButton#selected= =
 PokemonBag#removeFavorite = 
 PokemonBag#sort_pocket_alphabetically = 
 PokemonBag_Scene#pbHandleSort = 
+PokemonBag_Scene#pbRefreshIndexChanged = 
 PokemonBerryMartScene#drawCurrentBerries = 
 PokemonChallenges_Scene#pbEndScene = 
 PokemonChallenges_Scene#pbUpdate = 
@@ -305,9 +320,9 @@ PokemonPauseMenu_Scene#update_button =
 PokemonPhone_Scene#pbEndScene = 
 PokemonPhone_Scene#pbStartScene = 
 PokemonPokedexInfo_Scene#drawPage = 
-PokemonPokedexInfo_Scene#pbDrawDataList = 
 PokemonPokedexInfo_Scene#pbDrawDataNotes = 
 PokemonPokedexInfo_Scene#pbDrawSpeciesDataList = 
+PokemonPokedexInfo_Scene#toggle_area_region = 
 PokemonPokedexMenu_Scene#pbRefresh = 
 PokemonPokedexScene#pbChangeToDexEntry = 
 PokemonPokedexScene#pbRefreshDexSearch = 
@@ -316,6 +331,8 @@ PokemonPokedexScene#pbStartRegionScene =
 PokemonPokedex_Scene#pbRefresh = 
 PokemonPokedex_Scene#pbRefreshDexSearch = 
 PokemonPokedex_Scene#pbRefreshDexSearchParam = 
+PokemonPokedex_Scene#pbStartScene = 
+PokemonPokedex_Scene#updateSearch2Cursor = 
 PokemonPokegearTheme_Scene#pbUpdate = 
 PokemonPokegearTheme_Scene#refresh_date = 
 PokemonPokegear_Scene#pbUpdate = 
@@ -390,8 +407,9 @@ SafariCaughtIcons_UI#initialize =
 Scene_Glosario#refresh = 
 Scene_Map#addSprite = 
 Scene_MoveTutor#refreshMoveList = 
+Scene_Trade#their_list = 
+Scene_Trade#update_selector = 
 ScreenChooseFileSave#choosePanelInfor = 
-ScreenChooseFileSave#textPanel = 
 ScrollTree#pbEndScene = 
 ScrollTree#positionSelector = 
 ScrollTree#raiseStat = 
@@ -469,7 +487,6 @@ WindowTextEntryKeyboardPerKey#delete =
 WindowTextEntryKeyboardPerKey#insert = 
 Window_AdvancedTextPokemon#text= = 
 Window_AdvancedTextPokemonCentro#text= = 
-Window_CommandPokemon_Challenge#commands= = 
 Window_CommandPokemon_Challenge#initialize = 
 Window_ControlBinding#update = 
 Window_DrawableCommand#update = 

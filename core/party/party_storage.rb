@@ -77,6 +77,11 @@ module PokeAccess
       false
     end
 
+    # An egg as its icon shows it: the word, with the marks its picture carries (Summary.egg_marks).
+    def self.egg_word(pk)
+      [PokeAccess::I18n.t(:pty_egg)].concat(PokeAccess::Summary.egg_marks(pk)).join(", ")
+    end
+
     # A party slot's spoken line (an egg as an egg), or the cancel label past the party; stashes the Pokemon, with
     # its full line, for the info key.
     # param pokerus_slot true for a panel that shows pokerus in its state slot (member_line)
@@ -87,7 +92,7 @@ module PokeAccess
       return PokeAccess::I18n.t(:pc_cancel) unless pk
       if PokeAccess::Summary.egg?(pk)
         tint = chosen ? PokeAccess::I18n.t(:swap_chosen) : ""
-        egg = [PokeAccess::I18n.t(:pty_egg), annotation.to_s.strip, tint].reject { |s| s.empty? }.join(", ")
+        egg = [egg_word(pk), annotation.to_s.strip, tint].reject { |s| s.empty? }.join(", ")
         PokeAccess::Info.set_info(:pokemon, pk, egg)
         return egg
       end
@@ -187,7 +192,7 @@ module PokeAccess
 
     # One member of team_hp_line: the egg word, or the name and HP and the state slot if it has one.
     def self.hp_entry(pk)
-      return PokeAccess::I18n.t(:pty_egg) if PokeAccess::Summary.egg?(pk)
+      return egg_word(pk) if PokeAccess::Summary.egg?(pk)
       line = PokeAccess::I18n.t(:pty_member_nolv, :name => pk.name, :sex => "", :hp => pk.hp, :tot => pk.totalhp)
       st = status_slot(pk)
       st ? "#{line}, #{st}" : line
@@ -195,9 +200,16 @@ module PokeAccess
 
     # The held-item icon a party panel draws (mail has its own): that there is an item, not which.
     def self.held_icon(pk)
-      it = (pk.item rescue nil)
-      return nil if it.nil? || it == 0
+      return nil if held_items(pk).empty?
       PokeAccess::I18n.t((pk.mail rescue nil) ? :pty_mail : :pty_item)
+    end
+
+    # The items a Pokemon holds: the list of an engine that lets it hold several (pk.items), else its one item; an
+    # empty slot (nil or 0) left out.
+    def self.held_items(pk)
+      list = pk.respond_to?(:items) ? (pk.items rescue nil) : nil
+      list = [(pk.item rescue nil)] unless list.is_a?(Array)
+      list.reject { |it| it.nil? || it == 0 }
     end
 
     # Icons some games add to the party panel: the Exp. Share flag (pk.expshare), drawn for eggs too on gen-6
@@ -280,7 +292,7 @@ module PokeAccess
     def self.pc_line(pk, pos = "", variants = nil)
       vb = PokeAccess::Verbosity
       where = vb.keep?(:pc_slot, :medium) ? pos : ""
-      return PokeAccess::I18n.t(:pty_egg) + where if PokeAccess::Summary.egg?(pk)
+      return egg_word(pk) + where if PokeAccess::Summary.egg?(pk)
       sex = vb.keep?(:pc_slot, :full) ? sign_phrase(pk) : ""
       head = PokeAccess::I18n.t(:pc_slot, :name => "#{pk.name}#{sex}", :level => pk.level) + fainted_suffix(pk) + where
       vb.line(:pc_slot, [[head, :brief]].concat(pc_details(pk, variants)))
@@ -314,12 +326,20 @@ module PokeAccess
       (n.nil? || n.to_s.empty?) ? nil : n.to_s
     end
 
-    # The name of the item a Pokemon holds as a panel writes it, or nil when it holds none.
+    # The name of the item a Pokemon holds as a panel writes it (the first, where it holds several), or nil when it
+    # holds none.
     def self.item_shown(pk)
-      it = (pk.item rescue nil)
-      return nil if it.nil? || it == 0
-      n = (it.is_a?(Symbol) || it.is_a?(Integer)) ? PokeAccess::Data.item_name(it) : (it.name rescue nil)
-      (n.nil? || n.to_s.empty?) ? nil : n.to_s
+      items_shown(pk)[0]
+    end
+
+    # The names of every item a Pokemon holds (held_items), as the panels write them: an item object names itself, an
+    # id goes through the data, a symbol too since on Ruby 3 its own name is the id.
+    def self.items_shown(pk)
+      names = held_items(pk).map do |it|
+        n = (!it.is_a?(Symbol) && it.respond_to?(:name)) ? (it.name rescue nil) : PokeAccess::Data.item_name(it)
+        (n.nil? || n.to_s.empty?) ? nil : n.to_s
+      end
+      names.compact
     end
 
     # The box row of a PC: the box's name and, while key hints are said, the keys that turn it.

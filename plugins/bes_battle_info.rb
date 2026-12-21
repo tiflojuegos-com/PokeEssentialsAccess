@@ -85,9 +85,7 @@ module PokeAccess
         next if pk.nil? || (pk.isEgg? rescue false)
         counts[pk.hp == 0 ? 2 : (pk.status > 0 ? 1 : 0)] += 1
       end
-      words = [:dbk_lineup_ok, :dbk_lineup_status, :dbk_lineup_fainted]
-      list = (0..2).select { |i| counts[i] > 0 }.map { |i| PokeAccess::I18n.t(words[i], :n => counts[i]) }
-      list.empty? ? nil : PokeAccess::I18n.t(:dbk_lineup, :name => PokeAccess::I18n.t(key), :list => list.join(", "))
+      PokeAccess::BattleLineup.text(PokeAccess::I18n.t(key), counts)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil

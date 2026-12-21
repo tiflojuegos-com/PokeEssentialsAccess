@@ -21,7 +21,9 @@ class ArityTest < PokeAccessTest
     "PokemonEntryScene2#pbStartScene" => "Insurgence's four-argument screen; nil subject and Pokemon mean no sign",
     # Luka's title screen hands cyclePics its pictures (pics, and Uranium's bgm after them); the Modular Title Screen's
     # takes none and reads IntroEventScene's, and no game loads luka_title beside it.
-    "Scene_Intro#cyclePics" => "the Modular Title Screen's takes none; luka_title is not loaded there, and nil splashes nothing"
+    "Scene_Intro#cyclePics" => "the Modular Title Screen's takes none; luka_title is not loaded there, and nil splashes nothing",
+    # Tectonic's town map loop takes its mode (0 the map, 1 fly, 2 Totems), absent from pbShowMap's call.
+    "PokemonRegionMap_Scene#pbMapScene" => "the mode is optional; absent, it is the plain map, 0"
   }.freeze
   # Folded before comparing argument names: case and underscores go, and each synonym maps to its meaning.
   SAME_MEANING = { "msg" => "message", "message" => "message", "text" => "message", "helptext" => "message",

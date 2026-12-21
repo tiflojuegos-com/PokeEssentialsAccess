@@ -3,8 +3,18 @@
 # both plugins show before confirming and from the rule book, and Level Caps EX's mode chooser.
 module PokeAccess
   module ChallengeRules
-    # The focused rule with its on/off state (from a [name, toggle] pair or @text_key), or a plain option (Confirm).
+    # The focused rule with its on/off state (from a [name, toggle] pair or @text_key), or a plain option (Confirm);
+    # the focused row the list was rebuilt under adds the other rows the toggle changed (side_changes).
     def self.text(win, i)
+      line = row(win, i)
+      side = win.instance_variable_get(:@access_side_changes)
+      return line unless line && side && !side.empty? && i == (win.index rescue nil)
+      win.instance_variable_set(:@access_side_changes, nil)
+      PokeAccess.sentences(side.dup.unshift(line))
+    end
+
+    # A rule with its on/off state, or a plain option, as its row shows it.
+    def self.row(win, i)
       cmds = win.instance_variable_get(:@commands)
       keys = win.instance_variable_get(:@text_key)
       c = (cmds[i] rescue nil)
@@ -16,6 +26,29 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Each row's toggle as the list keeps it (@text_key, else the [name, toggle] pairs), nil for a plain row.
+    def self.toggles(win)
+      keys = win.instance_variable_get(:@text_key)
+      return keys.dup if keys.is_a?(Array)
+      cmds = win.instance_variable_get(:@commands)
+      cmds.is_a?(Array) ? cmds.map { |c| c.is_a?(Array) ? c[1] : nil } : []
+    end
+
+    # Keeps for the focused row's next reading the other rows a rebuilt list shows in another state: Challenge Modes
+    # turns its whiteout rule on with any rule and drops the capture clauses with theirs.
+    # param old the rows' toggles before the rebuild (toggles)
+    def self.side_changes(win, old)
+      now = toggles(win)
+      idx = (win.index rescue nil)
+      return unless old.is_a?(Array) && !old.empty? && old.length == now.length
+      lines = []
+      now.each_with_index do |t, i|
+        next if i == idx || t.nil? || old[i].nil? || old[i] == t
+        lines.push(row(win, i))
+      end
+      win.instance_variable_set(:@access_side_changes, lines.compact)
     end
 
     # The watched rule lists, innermost last, each [list, message depth it opened at, its description panel].
@@ -137,10 +170,15 @@ PokeAccess::Menus.def_extractor("Window_CommandPokemon_Challenge") do |win, i|
   PokeAccess::ChallengeRules.text(win, i)
 end
 
-# A toggle rebuilds the list through commands= under a still cursor: reset the row's dedup so it is read again.
-PokeAccess::Hooks.after_hook("Window_CommandPokemon_Challenge", :commands=, :optional => true) do |win, _r, _a|
+# A toggle rebuilds the list through commands= under a still cursor: reset the row's dedup so it is read again, with
+# the other rows the toggle changed.
+PokeAccess::Hooks.around_hook("Window_CommandPokemon_Challenge", :commands=, :optional => true) do |win, nxt, _a|
+  old = PokeAccess::ChallengeRules.toggles(win)
+  r = nxt.call
+  PokeAccess::ChallengeRules.side_changes(win, old)
   PokeAccess::ChallengeRules.top
   PokeAccess::Cursor.reset(win, :cmd_focus)
+  r
 end
 
 PokeAccess::Hooks.after_hook("Window_CommandPokemon_Challenge", :initialize, :optional => true) do |win, _r, _a|

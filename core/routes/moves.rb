@@ -262,10 +262,12 @@ module PokeAccess
         when :floor then Step.new(x, y, PokeAccess::Pathfinder.with_floor(lvl, e[1]), p, gate, false, false, kind)
         else
           via = []
+          out = []
           nl = floor_after(e, lvl)
           l = PokeAccess::Pathfinder.on_level(nl, lvl) do
-            e[0] == :carry ? carry_landing(x, y, e, 0, via) : PokeAccess::World::Probe.landing(e[1], e[2])
+            e[0] == :carry ? carry_landing(x, y, e, 0, via, out) : PokeAccess::World::Probe.landing(e[1], e[2])
           end
+          return carried_out(out[0], from, lvl, p, gate) if l == false && out[0]
           return nil if l == false
           return Step.new(x, y, nl, p, gate, false, false, kind) unless l
           entry = Effects.sight_watcher(x, y) || Routes.pkey(x, y)
@@ -276,6 +278,12 @@ module PokeAccess
       # The level touch effect e leaves the player on from level lvl: a carry's floor (Effects.carry_effect), else lvl.
       def self.floor_after(e, lvl)
         e[0] == :carry && !e[8].nil? ? PokeAccess::Pathfinder.with_floor(lvl, e[8]) : lvl
+      end
+
+      # The step from from onto a carry that hands the player to the exit on tile at: an :exit whose entry is that tile,
+      # so a way to the exit ends with that press (Goal#entry) and no other goes on past it; nil with no from.
+      def self.carried_out(at, from, lvl, p, gate)
+        from ? Step.new(from[0], from[1], lvl, p, gate, false, false, :exit, Routes.pkey(at[0], at[1])) : nil
       end
 
       # The one step from from onto (x,y) that sends the player off the map, in the sight of the watcher on pkey own or
@@ -368,13 +376,15 @@ module PokeAccess
       # (hop_on?); false for a chain that cannot be taken (off the map, a story block, past CARRY_HOPS), nil when it
       # lands on no tile.
       # param via an Array that gets an entry when the chain ends through a transfer to another spot of the map
-      def self.carry_landing(x, y, e, hops = 0, via = nil)
+      # param out an Array that gets the exit's tile when the chain ends on an exit (a door at a diagonal stair's top)
+      def self.carry_landing(x, y, e, hops = 0, via = nil, out = nil)
         return false if hops > CARRY_HOPS
         (e[4] || []).each do |dx, dy, face|
           nxt = face ? Effects.touch_at(x + dx, y + dy, face, true) : nil
           next if nxt.nil? || nxt[0] == :ramp || nxt[0] == :floor || IN_PLACE.include?(nxt[0])
+          out.push([x + dx, y + dy]) if out && nxt[0] == :exit
           return false if nxt[0] == :exit || nxt[0] == :barrier
-          return carry_landing(x + dx, y + dy, nxt, hops + 1, via) unless nxt[0] == :warp
+          return carry_landing(x + dx, y + dy, nxt, hops + 1, via, out) unless nxt[0] == :warp
           via.push(true) if via
           return PokeAccess::World::Probe.landing(nxt[1], nxt[2])
         end

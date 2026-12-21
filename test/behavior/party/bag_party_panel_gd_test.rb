@@ -131,6 +131,19 @@ class BagPartyPanelGdTest < PokeAccessTest
     assert_equal [[member("Pika", 20, 30, 50), true], [member("Squi", 15, 25, 40), true]], SpeakCapture.log
   end
 
+  test "marks the panel a moved item's origin is tinted on, and no other" do
+    scene = team_scene
+    scene.instance_variable_get(:@sprites)["pokemon0"].instance_variable_set(:@preselected, true)
+    bound do
+      scene.loops[:pbChoosePoke] = lambda do |s|
+        [0, 2].each { |i| s.select(i); BAG.poll }
+      end
+      scene.pbChoosePoke
+    end
+    chosen = SpeakCapture.lines.map { |l| l.include?(T.t(:swap_chosen)) }
+    assert_equal [true, false], chosen, SpeakCapture.lines.inspect
+  end
+
   test "says a member once while the cursor rests on it" do
     scene = team_scene
     bound do

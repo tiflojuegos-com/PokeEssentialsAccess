@@ -80,6 +80,8 @@
   :advanced_items    => "SelectMoveMenu_Scene",
   :misc_scripts_anil => "StarterMenu_Scene",
   :encounter_list_ui => "EncounterList_Scene",
+  # A method probe: BuscasalvajeV2 reopens Encounter List UI's scene, and only it paints a legend.
+  :buscasalvaje      => "EncounterList_Scene#update_legend",
   # Probes the [SV] Summary Screen's optional egg-move learner, the part this reader covers, which not every
   # game with the plugin ships.
   :sv_summary_screen => "EggMoveLearner_Scene",
@@ -154,6 +156,8 @@
   # this method and whose markers mean something else.
   :event_indicators  => "EventIndicator#can_vertical_move?",
   :fl_roulette       => "RouletteScene",
+  # The multiversion release of FL's Roulette keeps its scene in a module; its painter's name gives it away.
+  :fl_roulette_bridge => "Roulette::Scene#drawMultiplier",
   # A method probe: the watch addon defines it on the Pokegear scene; Anil and Royal ship the addon without
   # registering the plugin, which leaves it undefined there until they do.
   :fl_pokegear_watch => "PokemonPokegear_Scene#initialize_watch",
@@ -167,6 +171,12 @@
   # Awakening ships this menu as its carriage and replaces its pbStartScene with the fly map, so the list never shows.
   :teleport_menu     => "Teleport_Scene",
   :bloc_unown        => "BlocUnownScene",
+  # A method probe: the addon adds its region switch to the stock Pokedex entry.
+  :switch_map        => "PokemonPokedexInfo_Scene#toggle_area_region",
+  # A method probe: the alias the addon leaves on the stock icon sprite it tints.
+  :shiny_eggs        => "PokemonIconSprite#shinyegg_pokemon_eq",
+  # A method probe: the option the plugin adds to the game's settings, which every release of it has.
+  :speed_up          => "PokemonSystem#only_speedup_battles",
   # Royal ships only TDW's patch for this plugin, inside a PluginManager.installed? check it never passes.
   :berry_pots        => "ItemBerryPots_Scene",
   :fl_diploma        => "DiplomaScene",
@@ -205,8 +215,9 @@
   # The script's module, from 1.2 on, holding its scene: PunchBag::Scene would count under its last segment; 1.0 is
   # punch_bag, by the old class.
   :punch_bag_v12     => "PunchBag",
-  # A method probe: Lucidious89's release has no class of its own, and Essentials Deluxe and the kit share its other names.
-  :terastal_phenomenon => "Battle::Scene#pbFightMenu_Terastallize",
+  # A method probe: the icon painter Terastal Phenomenon and [DBK] Terastallization share; Essentials Deluxe and the
+  # kit share their other names.
+  :terastal_phenomenon => "Object#pbDisplayTeraType",
   # A method probe: the release before [DBK] Enhanced Battle UI, whose methods keep these names with other arities; it
   # lacks dbk_enhanced_ui's probe, and the current release this one.
   :enhanced_ui_v1    => "Battle::Scene#pbFightMenu_EnhancedUI",

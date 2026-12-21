@@ -504,11 +504,12 @@ module PokeAccess
 
     # Whether a frame of a character sheet (its direction's row, its pattern's column) draws any pixel, as a sheet left
     # transparent to hide a walk-in trigger does not, read from its bottom row up, where a character stands; true where
-    # the engine has no Bitmap to read it or the file fails, with mkxp-z's own errors too (PokeAccess.engine_errors).
+    # the engine has no Bitmap to read it or the file fails, with mkxp-z's own errors too (PokeAccess.engine_errors),
+    # save a sheet the game lacks (sheet_file?), which its loader draws as a blank bitmap.
     def self.frame_drawn?(name, dir, pattern)
       return true unless defined?(::Bitmap) && ::Bitmap.method_defined?(:get_pixel)
       bmp = sheet_bitmap(name)
-      return true unless bmp
+      return sheet_file?(name) unless bmp
       w = bmp.width / 4
       h = bmp.height / 4
       x0 = [[pattern, 0].max, 3].min * w

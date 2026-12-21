@@ -11,6 +11,8 @@ class FieldMovesStaticTest < PokeAccessTest
             "pbWaterfall" => "WATERFALL", "pbWaterfallDialogue" => "WATERFALL", "pbDive" => "DIVE" }
   # Dump folders named apart from their profile.
   PROFILE_OF = { "africanvs" => "africanus", "z218" => "pokemon_z" }
+  # Profiles whose game defines none of the census' functions, and why: they have no rows to be in it.
+  NO_FIELD_FUNCTIONS = { "tectonic" => "Tectonic crosses water and clears its way with key items, by functions of its own" }
   # Plugins whose field functions the core reads by their own rules: Advanced Items' item configurations
   # (FieldMoves.advanced_items_config).
   CORE_PLUGINS = [/Advanced Items/]
@@ -48,7 +50,7 @@ class FieldMovesStaticTest < PokeAccessTest
   test "static: every game with its own profile is in the census" do
     dumps = census.map { |r| PROFILE_OF[r[0]] || r[0] }.uniq
     own = Dir.glob(File.join(ROOT, "games", "*", "manifest.rb")).map { |m| File.basename(File.dirname(m)) }
-    own = own.reject { |p| p == "generic" || p =~ /_common\z/ }
+    own = own.reject { |p| p == "generic" || p =~ /_common\z/ || NO_FIELD_FUNCTIONS.key?(p) }
     assert_equal [], own - dumps, "each profile's dump is in the census (ruby test/static/build_field_move_census.rb)"
   end
 

@@ -131,12 +131,8 @@ Under "Navigation and pathfinder options" you decide how the target list works:
 ### Puzzles
 
 - The route counts on the standard mechanics, such as boulders pushed with Strength, in any game.
-- Puzzles of a game's own are prepared one game at a time. So far there is support in Pokémon Z, Pokémon Ópalo,
-  Pokémon Armonía, Pokémon Realidea, Pokémon Africanus, Pokémon Edas, Pokémon Perseida, Pokémon GS Vitro, Pokémon
-  Insurgence, Pokémon Uranium, Pokémon Solar Light & Lunar Dark, Pokémon Añil, Pokémon Royal, Pokémon Infinite Fusion,
-  Pokémon Infinite Fusion 2 Hoenn, Pokémon Fire Ash, Pokémon Dark Horizon, Pokémon Keishou, Pokémon Ashen Frost and
-  Pokémon SL & LD - Anime Chronicles.
-  Inside a puzzle, `T` says its state.
+- Puzzles of a game's own are prepared one game at a time. So far there is support in every game with a profile but
+  Pokémon Relict, Pokémon World Frontier, Pokémon Golden Crown and Pokémon Decades. Inside a puzzle, `T` says its state.
 - The "Puzzle assist" option, off by default, gives the hints and routes that solve them. In the tile puzzle
   minigame it also says the next move.
 
@@ -158,7 +154,7 @@ you if the game does not.
   start or may fail at something, and asks you to confirm.
 
 Keep the game in a folder with a short path, for example `C:\Games\Pokemon Insurgence`. Windows limits path length,
-and the launcher warns when the game's path is too long: from 200 characters for a converted game, and from 126 for
+and the launcher warns when the game's path is too long: over 200 characters for a converted game, and over 126 for
 games that ship an old mkxp-z, which on such a path start without loading the mod.
 
 ### With the launcher (recommended)
@@ -213,13 +209,16 @@ Each game has its profile in `games/`. The list the launcher uses to recognise g
 
 - **Gen-6 era** (Essentials v16 and v17): Pokémon Z, Pokémon Ópalo, Pokémon Reminiscencia, Pokémon Armonía, Pokémon
   Realidea, Pokémon Africanus, Pokémon Awakening, Pokémon Soulstones, Pokémon HGSS: Sevii Islands, Pokémon Edas, Pokémon
-  Perseida, Pokémon GS Vitro and Pokémon Xenoverse (through its `snGame_n.exe`), plus the ones converted on install:
-  Pokémon Insurgence, Pokémon Uranium and Pokémon Solar Light & Lunar Dark.
+  Perseida, Pokémon GS Vitro, Pokémon Iberia and Pokémon Xenoverse (through its `snGame_n.exe`), plus the ones
+  converted on install: Pokémon Insurgence, Pokémon Uranium, Pokémon Solar Light & Lunar Dark, Pokémon Zeta and
+  Omicron, Pokémon Beyond DX and Pokémon This Gym of Mine (a v18.1 development build, still on gen-6 data).
 - **Reborn's engine** (based on Essentials v16, running Ruby 3): Pokémon Reborn, Pokémon Rejuvenation and Pokémon
   Desolation.
 - **GameData era** (Essentials v18 onwards): Pokémon Añil, Pokémon Royal, Pokémon Relict, Pokémon Eternal Emerald,
   Pokémon Grueling Gold, Pokémon Infinite Fusion, Pokémon Infinite Fusion 2 Hoenn, Pokémon Fire Ash, Pokémon
-  Soulstones 2, Pokémon Revival, Pokémon Dark Horizon, Pokémon World Frontier, Pokémon Golden Crown, Pokémon Keishou, Pokémon Ashen Frost, Pokémon Decades, Pokémon Hero Legacy and Pokémon SL & LD - Anime Chronicles.
+  Soulstones 2, Pokémon Revival, Pokémon Dark Horizon, Pokémon World Frontier, Pokémon Golden Crown, Pokémon Keishou,
+  Pokémon Ashen Frost, Pokémon Decades, Pokémon Hero Legacy, Pokémon SL & LD - Anime Chronicles, Pokémon Ancient
+  Platinum, Pokémon Platinum Dawn, Pokémon Nightmare, Pokémon Consonancia and Pokémon Tectonic.
 
 Any other Essentials fangame gets a **generic profile**. It gives all the common accessibility (menus, dialogue,
 battle, navigation and pathfinding), without the readers made for one particular game.
@@ -255,13 +254,13 @@ its key and the game's action moves to another:
 | GS Vitro | `Alt` + `J` | Quests | `J`: previous target on the list |
 | Sevii | `Alt`, held | Speed up the game | `Shift`: the mod's modifier |
 | Soulstones | `Alt` | Mark an item to move it, in the bag | `Shift`: the mod's modifier |
+| Zeta/Omicron | `Alt` + `O` | Remove your followers | `O`: the mod's menu |
 | Desolation | None | `M` sped the game up, and `Alt` still does | `M`: coordinates |
 | Uranium | None | `O` closed the key item list, and cancel still does | `O`: the mod's menu |
 
 To use another key, assign it to that action under "Remap game controls", where you can also choose combinations with
-`Alt`. Since the free camera is on `Alt` + `K`, outside battle the game's own `Alt`, which changes the speed in several
-games, answers when you let it go, and not if you used it in a combination. In battle this happens only in the games
-with combinations.
+`Alt`. Since `Alt` opens the mod's combinations, the game's own `Alt`, which changes the speed in several games, answers
+when you let it go, and not if you used it in a combination, in battle too.
 
 A few details:
 

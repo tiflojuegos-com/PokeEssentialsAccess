@@ -664,8 +664,8 @@ class Ss2EnhancedUiGdTest < PokeAccessTest
     scene = grid(battle)
     scene.pbUpdateBattlerSelection([0, 0], true)
     scene.pbUpdateBattlerSelection([1, 0], false)
-    kai = kai_lineup([:dbk_lineup_ok, 2], [:dbk_lineup_status, 1], [:dbk_lineup_fainted, 1])
-    mine = I18n.t(:dbk_lineup, :name => "Tester", :list => I18n.t(:dbk_lineup_ok, :n => 1))
+    kai = kai_lineup([:bt_lineup_ok, 2], [:bt_lineup_status, 1], [:bt_lineup_fainted, 1])
+    mine = I18n.t(:bt_lineup, :name => "Tester", :list => I18n.t(:bt_lineup_ok, :n => 1))
     assert_equal [["Chispa", true], ["#{kai}. #{mine}", false], ["Otro", true]], SpeakCapture.log
   end
 
@@ -673,13 +673,13 @@ class Ss2EnhancedUiGdTest < PokeAccessTest
     {
       "healthy, with a status and fainted" =>
         [trainer("Kai", [ball, ball(:POISON), ball(:NONE, false), ball], 3),
-         kai_lineup([:dbk_lineup_ok, 2], [:dbk_lineup_status, 1], [:dbk_lineup_fainted, 1])],
+         kai_lineup([:bt_lineup_ok, 2], [:bt_lineup_status, 1], [:bt_lineup_fainted, 1])],
       "an empty slot" => [trainer("Kai", [ball, nil, ball(:NONE, false)], 1),
-                          kai_lineup([:dbk_lineup_ok, 1], [:dbk_lineup_fainted, 1])],
-      "a seventh member" => [trainer("Kai", Array.new(7) { ball }, 7), kai_lineup([:dbk_lineup_ok, 6])],
+                          kai_lineup([:bt_lineup_ok, 1], [:bt_lineup_fainted, 1])],
+      "a seventh member" => [trainer("Kai", Array.new(7) { ball }, 7), kai_lineup([:bt_lineup_ok, 6])],
       "a member that cannot be asked" => [trainer("Kai", [answering(:status => :NONE)], 1),
-                                          kai_lineup([:dbk_lineup_fainted, 1])],
-      "a nameless trainer" => [trainer("", [ball, ball], 2), I18n.t(:dbk_lineup_ok, :n => 2)],
+                                          kai_lineup([:bt_lineup_fainted, 1])],
+      "a nameless trainer" => [trainer("", [ball, ball], 2), I18n.t(:bt_lineup_ok, :n => 2)],
       "nobody able" => [trainer("Kai", [ball(:NONE, false)], 0), nil],
       "a trainer that cannot be asked" => [answering(:name => "Kai", :party => [ball]), nil]
     }.each do |label, (tr, line)|
@@ -833,7 +833,7 @@ class Ss2EnhancedUiGdTest < PokeAccessTest
 
   # Kai's lineup as the grid says it, from [count key, n] pairs.
   def kai_lineup(*counts)
-    I18n.t(:dbk_lineup, :name => "Kai", :list => counts.map { |key, n| I18n.t(key, :n => n) }.join(", "))
+    I18n.t(:bt_lineup, :name => "Kai", :list => counts.map { |key, n| I18n.t(key, :n => n) }.join(", "))
   end
 
   # Runs the block with the game's record of revealed abilities set to record, put back after.

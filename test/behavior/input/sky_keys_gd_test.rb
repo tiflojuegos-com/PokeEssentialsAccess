@@ -41,14 +41,17 @@ class SkyKeysGdTest < PokeAccessTest
     assert_equal [[:alt, :alt, [TURBO]], nil, before], [turbo, Remap.sym_for_button(TURBO), Remap.chord_buttons]
   end
 
-  test "while Ctrl and Alt are held for one of the mod's gestures, Sky's turbo reads as up" do
+  test "while Ctrl and Alt are held for one of the mod's gestures, Sky's turbo reads as up, and the Alt left held too" do
     with_turbo do
       with_keys(:camera => nil) do
         engine_answers(true)
         key_frame(KB::VK_CONTROL, ALT)
         chord = [:trigger?, :press?, :repeat?].map { |m| Input.send(m, TURBO) }
         key_frame(ALT)
-        assert_equal [[false] * 3, true], [chord, Input.trigger?(TURBO)]
+        held = Input.trigger?(TURBO)
+        engine_answers(false)
+        key_frame
+        assert_equal [[false] * 3, false, false], [chord, held, Input.trigger?(TURBO)]
       end
     end
   end

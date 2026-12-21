@@ -133,12 +133,9 @@ En «Opciones de navegación y del buscador de rutas» decides cómo funciona la
 ### Puzles
 
 - La ruta cuenta con las mecánicas de serie, como las rocas que se empujan con Fuerza, en cualquier juego.
-- Los puzles propios de un juego se preparan uno a uno. De momento hay soporte en Pokémon Z, Pokémon Ópalo, Pokémon
-  Armonía, Pokémon Realidea, Pokémon Africanus, Pokémon Edas, Pokémon Perseida, Pokémon GS Vitro, Pokémon Insurgence,
-  Pokémon Uranium, Pokémon Solar Light & Lunar Dark, Pokémon Añil, Pokémon Royal, Pokémon Infinite Fusion, Pokémon
-  Infinite Fusion 2 Hoenn, Pokémon Fire Ash, Pokémon Dark Horizon, Pokémon Keishou, Pokémon Ashen Frost y Pokémon SL & LD -
-  Anime Chronicles. Dentro de un
-  puzle, `T` dice su estado.
+- Los puzles propios de un juego se preparan uno a uno. De momento hay soporte en todos los juegos con perfil salvo
+  Pokémon Relict, Pokémon World Frontier, Pokémon Golden Crown y Pokémon Decades. Dentro de un puzle, `T` dice su
+  estado.
 - La opción «Ayuda en puzles», apagada de serie, da las pistas y las rutas que los resuelven. En el minijuego del
   puzle de piezas dice también la jugada siguiente.
 
@@ -160,8 +157,8 @@ avisa si el juego no lo admite.
   arrancar o fallar en algo, y te pide confirmación.
 
 Pon el juego en una carpeta de ruta corta, por ejemplo `C:\Juegos\Pokemon Insurgence`. Windows limita la longitud de
-las rutas, y el launcher avisa cuando la del juego es demasiado larga: desde 200 caracteres en un juego convertido, y
-desde 126 en los juegos que traen un mkxp-z antiguo, que con una ruta así arrancan sin cargar el mod.
+las rutas, y el launcher avisa cuando la del juego es demasiado larga: de más de 200 caracteres en un juego convertido,
+y de más de 126 en los juegos que traen un mkxp-z antiguo, que con una ruta así arrancan sin cargar el mod.
 
 ### Con el launcher (recomendado)
 
@@ -216,13 +213,16 @@ Cada juego tiene su perfil en `games/`. La lista con la que el launcher reconoce
 
 - **Era gen-6** (Essentials v16 y v17): Pokémon Z, Pokémon Ópalo, Pokémon Reminiscencia, Pokémon Armonía, Pokémon
   Realidea, Pokémon Africanus, Pokémon Awakening, Pokémon Soulstones, Pokémon HGSS: Sevii Islands, Pokémon Edas, Pokémon
-  Perseida, Pokémon GS Vitro y Pokémon Xenoverse (con su `snGame_n.exe`), además de los que se convierten al instalar:
-  Pokémon Insurgence, Pokémon Uranium y Pokémon Solar Light & Lunar Dark.
+  Perseida, Pokémon GS Vitro, Pokémon Iberia y Pokémon Xenoverse (con su `snGame_n.exe`), además de los que se
+  convierten al instalar: Pokémon Insurgence, Pokémon Uranium, Pokémon Solar Light & Lunar Dark, Pokémon Zeta y Omicron,
+  Pokémon Beyond DX y Pokémon This Gym of Mine (una versión de desarrollo de la v18.1, aún con los datos de la gen-6).
 - **Motor de Reborn** (basado en Essentials v16, con Ruby 3): Pokémon Reborn, Pokémon Rejuvenation y Pokémon
   Desolation.
 - **Era GameData** (Essentials v18 en adelante): Pokémon Añil, Pokémon Royal, Pokémon Relict, Pokémon Eternal
   Emerald, Pokémon Grueling Gold, Pokémon Infinite Fusion, Pokémon Infinite Fusion 2 Hoenn, Pokémon Fire Ash, Pokémon
-  Soulstones 2, Pokémon Revival, Pokémon Dark Horizon, Pokémon World Frontier, Pokémon Golden Crown, Pokémon Keishou, Pokémon Ashen Frost, Pokémon Decades, Pokémon Hero Legacy y Pokémon SL & LD - Anime Chronicles.
+  Soulstones 2, Pokémon Revival, Pokémon Dark Horizon, Pokémon World Frontier, Pokémon Golden Crown, Pokémon Keishou,
+  Pokémon Ashen Frost, Pokémon Decades, Pokémon Hero Legacy, Pokémon SL & LD - Anime Chronicles, Pokémon Ancient
+  Platinum, Pokémon Platinum Dawn, Pokémon Nightmare, Pokémon Consonancia y Pokémon Tectonic.
 
 Para cualquier otro fangame de Essentials hay un **perfil genérico**. Da toda la accesibilidad común (menús,
 diálogos, combate, navegación y rutas), pero sin los lectores hechos para un juego concreto.
@@ -258,13 +258,13 @@ con la suya y la acción del juego pasa a otra:
 | GS Vitro | `Alt` + `J` | Misiones | `J`: objetivo anterior de la lista |
 | Sevii | `Alt`, mantenida | Acelerar el juego | `Shift`: modificador del mod |
 | Soulstones | `Alt` | Marcar un objeto para moverlo, en la mochila | `Shift`: modificador del mod |
+| Zeta/Omicron | `Alt` + `O` | Retirar a los acompañantes | `O`: menú del mod |
 | Desolation | Ninguna | La `M` aceleraba el juego, y `Alt` lo sigue haciendo | `M`: coordenadas |
 | Uranium | Ninguna | La `O` cerraba la lista de objetos clave, y cancelar lo sigue haciendo | `O`: menú del mod |
 
 Para usar otra tecla, asígnasela a esa acción en «Reasignar los controles del juego», donde también se pueden elegir
-combinaciones con `Alt`. Como la cámara libre va en `Alt` + `K`, fuera de combate el `Alt` propio del juego, que en
-varios cambia la velocidad, responde al soltarlo, y no si lo has usado en una combinación. En combate pasa solo en los
-juegos con combinaciones.
+combinaciones con `Alt`. Como `Alt` abre las combinaciones del mod, el `Alt` propio del juego, que en varios cambia la
+velocidad, responde al soltarlo, y no si lo has usado en una combinación, también en combate.
 
 Algunos detalles:
 

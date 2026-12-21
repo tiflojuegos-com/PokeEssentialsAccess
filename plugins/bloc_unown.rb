@@ -48,13 +48,27 @@ module PokeAccess
       return unless t
       if opening
         scene.instance_variable_set(:@access_unown_open, true)
-        hint = PokeAccess::I18n.t(:unown_hint, :key => PokeAccess::KeyHints.key(:c, PokeAccess::I18n.t(:key_enter)))
+        hint = keys_hint
         t = PokeAccess::Verbosity.with_hint(PokeAccess.sentences([t, word_text(word)]), hint)
       end
       PokeAccess.speak(t, !opening)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The keys of the three edits as each copy reads them: the GameData-era port (Consonancia) erases with Action and
+    # clears with Special, the gen-6 original (Vitro) erases with Backspace and clears with A.
+    def self.keys_hint
+      add = PokeAccess::KeyHints.key(:c, PokeAccess::I18n.t(:key_enter))
+      if PokeAccess::Engine.gamedata?
+        erase = PokeAccess::KeyHints.key(:a, "Z")
+        clear = PokeAccess::KeyHints.key(:z, "D")
+      else
+        erase = PokeAccess::I18n.t(:key_backspace)
+        clear = PokeAccess::KeyHints.key(:a, "Z")
+      end
+      PokeAccess::I18n.t(:unown_hint, :key => add, :erase => erase, :clear => clear)
     end
 
     # Says the word after a key changed it (added a letter, erased one or cleared it), and nothing when it did not.

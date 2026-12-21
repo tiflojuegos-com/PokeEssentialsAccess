@@ -1749,7 +1749,7 @@ class AshenFrostProfileGdTest < ProfileProcessTest
   end
 
   test "the engine's mouse-only window of controls says so" do
-    assert_equal [[t(:ashen_controls_window), true]], played(:controls_window)
+    assert_equal [[t(:controls_window), true]], played(:controls_window)
   end
 
   test "the flying game's obstacles sound only once their routes give them a graphic, as moving traps" do

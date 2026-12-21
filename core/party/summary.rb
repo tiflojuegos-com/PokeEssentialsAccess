@@ -13,6 +13,12 @@ module PokeAccess
       false
     end
 
+    # The marks an egg's picture shows besides being an egg: none on a stock screen; a plugin that tints a shiny
+    # egg's icons overrides it.
+    def self.egg_marks(_pk)
+      []
+    end
+
     # Speaks the egg page as painted: memo, item, origin and how close it is to hatching. The capture is taken
     # before the egg check, since left armed it would collect the next screen's strings.
     # param pairs the page's capture, already taken, as [text, source] pairs; nil takes it here
@@ -22,7 +28,9 @@ module PokeAccess
       return unless egg?(pk)
       t = PokeAccess::PaintCapture.text(rows)
       t = PokeAccess::I18n.t(:sm_egg) if t.to_s.strip.empty?
-      speak_page(scene, pk, :egg, t, true)
+      parts = egg_marks(pk).dup
+      parts.push(t)
+      speak_page(scene, pk, :egg, PokeAccess.sentences(parts), true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -247,21 +255,14 @@ module PokeAccess
       body.empty? ? nil : "#{PokeAccess::I18n.t(:sm_memo)}. #{body}"
     end
 
-    # The summary header's icons: the ball; fainted, else the status, else active pokerus; cured pokerus, the
-    # shiny star and the marks set. "" when the header draws none.
+    # The summary header's icons: the ball; the state slot (Party.status_slot: fainted, else the status, else active
+    # pokerus); cured pokerus, the shiny star and the marks set. "" when the header draws none.
     def self.header_icons(pk)
       parts = []
       b = ball_name(pk)
       parts.push(PokeAccess::I18n.t(:sum_ball, :b => b)) if b
-      st = (pk.status rescue nil)
-      if (pk.hp rescue 1).to_i <= 0
-        parts.push(PokeAccess::I18n.t(:pk_fainted))
-      elsif st && st != 0 && st != :NONE
-        sn = PokeAccess::Data.status_name(st)
-        parts.push(PokeAccess::I18n.t(sn)) if sn && !sn.to_s.empty?
-      elsif PokeAccess::Party.pokerus?(pk)
-        parts.push(PokeAccess::I18n.t(:pk_pokerus))
-      end
+      st = PokeAccess::Party.status_slot(pk, true)
+      parts.push(st) if st
       parts.push(PokeAccess::I18n.t(:pk_pokerus_cured)) if pokerus_cured?(pk)
       parts.push(PokeAccess::Party.shiny_word(pk)) if PokeAccess::Party.shiny?(pk)
       marks = PokeAccess::Marking.shown(pk)
@@ -363,13 +364,11 @@ module PokeAccess
       t.empty? ? nil : t
     end
 
-    # The held item as page one writes it: its name, or the word for none the page writes in its place. An item kept
-    # as a symbol is named through the data: on Ruby 3 the symbol's own name is the id.
+    # The held item as page one writes it: its name (each one's, where it holds several), or the word for none the
+    # page writes in its place.
     def self.item_fact(pk)
-      it = (pk.item rescue nil)
-      named = !it.is_a?(Symbol) && it.respond_to?(:name)
-      name = (it.nil? || it == 0) ? nil : (named ? (it.name rescue nil) : PokeAccess::Data.item_name(it))
-      PokeAccess::I18n.t(:sum_item, :i => (name.nil? || name.to_s.empty?) ? PokeAccess::I18n.t(:sum_none) : name)
+      names = PokeAccess::Party.items_shown(pk)
+      PokeAccess::I18n.t(:sum_item, :i => names.empty? ? PokeAccess::I18n.t(:sum_none) : names.join(", "))
     end
 
     # The experience the next level still needs, from the era's growth rate (GameData's, gen-6's PBExperience or an

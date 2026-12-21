@@ -66,6 +66,28 @@ class MenuReturnsGdTest < PokeAccessTest
     assert_equal [["Fast", true]], SpeakCapture.log
   end
 
+  test "a value whose setter rewrites another row says that row too, queued, once the screen repaints it" do
+    win = valued_options
+    win.update
+    SpeakCapture.clear
+    win[0] = 1
+    win.update
+    win[1] = 1
+    2.times { win.update }
+    assert_equal [["Fast", true], ["Frame: Dos", false]], SpeakCapture.log
+  end
+
+  test "a window given another option list says none of its rows as rewritten" do
+    win = valued_options
+    win.update
+    SpeakCapture.clear
+    other = [EnumOption.new("Text Speed", ["Slow", "Fast"]), EnumOption.new("Sound", ["Off", "On"])]
+    win.instance_variable_set(:@options, other)
+    win[1] = 1
+    win.update
+    assert_nothing_spoken
+  end
+
   test "a valued row updated without a change says nothing more" do
     win = valued_options
     win.update

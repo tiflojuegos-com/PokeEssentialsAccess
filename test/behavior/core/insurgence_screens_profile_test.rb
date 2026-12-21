@@ -720,6 +720,10 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         { :marks => names.map { |n| [n, Stage.marks([n])] } }
       end
 
+      def self.control_rows
+        { :rows => PokeAccess::Remap.extra_controls.values_at(:ins_speed, :ins_item4) }
+      end
+
       def self.turbo_steps
         was = $PokemonSystem
         $PokemonSystem = Struct.new(:turbospeed).new(nil)
@@ -1171,6 +1175,10 @@ class InsurgenceScreensProfileTest < PokeAccessTest
     want = [["delta", delta], ["Delta", delta], ["armor", [t(:ins_mark_armor)]], ["alpha", primal], ["omega", primal],
             ["zeta", primal], ["omicron", primal], ["epsilon", primal], ["deltas", []], ["sigma", []]]
     assert_equal want, observed(:databox_icon_names)[:marks]
+  end
+
+  test "the keys moved off M and T are tied to the Controls rows of their actions, which then say where they went" do
+    assert_equal ["Speed-Up", "Registered #4"], observed(:control_rows)[:rows]
   end
 
   test "the first Speed-Up read only takes the step, silently" do

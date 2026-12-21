@@ -1,6 +1,6 @@
-# Enhanced UI 1.1.x by Lucidious89, for Essentials Deluxe (Keishou, Ashen Frost and Nightmare's 1.1.3; Soulstones 2
-# ships it edited), an older release than plugins/dbk_enhanced_ui.rb's, with the same method names and other arities,
-# so each serves only its own probe:
+# Enhanced UI 1.1.x by Lucidious89, for Essentials Deluxe (1.1.2 in Keishou and Ashen Frost, 1.1.3 in Nightmare;
+# Soulstones 2 ships 1.1.2 edited), an older release than plugins/dbk_enhanced_ui.rb's, with the same method names and
+# other arities, so each serves only its own probe:
 #   pbUpdateMoveInfoWindow(battler, index)       against (battler, specialAction, cw)
 #   pbUpdateBattlerInfo(battler)                 against (battler, effects, idxEffect = 0)
 #   pbUpdateBattlerSelection([side, i], select)  against (idxSide, idxPoke, select)
@@ -327,12 +327,7 @@ module PokeAccess
           counts[0] += 1
         end
       end
-      parts = []
-      parts.push(PokeAccess::I18n.t(:dbk_lineup_ok, :n => counts[0])) if counts[0] > 0
-      parts.push(PokeAccess::I18n.t(:dbk_lineup_status, :n => counts[1])) if counts[1] > 0
-      parts.push(PokeAccess::I18n.t(:dbk_lineup_fainted, :n => counts[2])) if counts[2] > 0
-      name = PokeAccess.clean((tr.name rescue "").to_s)
-      name.empty? ? parts.join(", ") : PokeAccess::I18n.t(:dbk_lineup, :name => name, :list => parts.join(", "))
+      PokeAccess::BattleLineup.text(PokeAccess.clean((tr.name rescue "").to_s), counts)
     end
 
     # The battler the selection grid is on, from the [side, i] pair the panel highlights. The grid is laid

@@ -5,7 +5,8 @@ class SilentIoTest < PokeAccessTest
   IO_CALL = /\b(File\.(open|read|readlines|foreach|write|delete|rename|binread|unlink)|KVFile\.each|Marshal\.load|IO\.(write|read))\b/
   TRACE = /log_once|swallowed|write_marker|log3d|log_body_failure|PokeAccess\.speak|\braise\b/
   ALLOWED = ["core/foundation/failures.rb write_marker", "games/uranium/compat.rb note",
-             "games/solarlight/compat.rb apply", "games/xenoverse/compat.rb apply"].freeze
+             "games/solarlight/compat.rb apply", "games/xenoverse/compat.rb apply",
+             "games/beyonddx/compat.rb apply"].freeze
 
   test "finds no method of the mod that touches a file and rescues without a trace" do
     sources = mod_sources

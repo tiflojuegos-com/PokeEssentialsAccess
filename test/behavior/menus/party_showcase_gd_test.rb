@@ -1,16 +1,23 @@
-# Tectonic's Party Showcase: the team's page read as painted once per state, each member with its icons and colours;
-# and Soulstones 2's footer, whose colour says whether the difficulty was raised or lowered since the game began.
+# Tectonic's Party Showcase: the team's page read as painted once per state, each member with its icons and colours,
+# and a trainer's showcase's cursor over its members; and Soulstones 2's footer, whose colour says whether the difficulty was raised or lowered since the game began.
 
 # The stand-in's constructor paints and runs one frame of the pollers in place of the real one's loop, where the
 # opening read comes from. With a party it paints each member through renderShowcaseInfo, and the footer through
 # writeBottomText, as the real one does.
 class PokemonPartyShowcase_Scene
   attr_accessor :footer
-  def initialize(party, _snapshot = false, _name = nil)
+  def initialize(party, _snapshot = false, _name = nil, cursor = nil, flags = [])
     @party = party
+    @flags = flags
     @footer = "Chapter 4"
+    @npcTrainer = !cursor.nil?
+    @selectedIndex = 0
     paint
     PokeAccess::Frame.run_pollers
+    (cursor || []).each do |i|
+      @selectedIndex = i
+      PokeAccess::Frame.run_pollers
+    end
   end
   def updateShowcaseInfo(_update = false); paint; end
   def paint
@@ -93,10 +100,38 @@ class PartyShowcaseGdTest < PokeAccessTest
     assert_equal ["Chispa Lv. 25, #{MALE}, #{icons}, Placaje, Espesura, 252, #{nature}, Chapter 4"], SpeakCapture.lines
   end
 
+  test "a member holding two items has both said, and its star by the word its game gives the star it draws" do
+    pk = shiny
+    def pk.items; [:ORANBERRY, :LEFTOVERS]; end
+    was = PokeAccess::Party.method(:shiny_word)
+    begin
+      PokeAccess::Party.define_singleton_method(:shiny_word) { |_pk| "Estrella doble" }
+      PokemonPartyShowcase_Scene.new([pk])
+    ensure
+      PokeAccess::Party.define_singleton_method(:shiny_word, was)
+    end
+    icons = ["Estrella doble", t(:pk_holds, :item => "ItemORANBERRY, ItemLEFTOVERS"), t(:sum_ball, :b => "ItemULTRABALL")]
+    assert_includes SpeakCapture.lines[0], "#{MALE}, #{icons.join(', ')}, Placaje"
+  end
+
   test "a member with no sign, no star, no item and a neutral nature has its ball alone, after its name" do
     PokemonPartyShowcase_Scene.new([plain])
     ball = t(:sum_ball, :b => "ItemPOKEBALL")
     assert_equal ["Brasa Lv. 30, #{ball}, Placaje, Espesura, 252, Chapter 4"], SpeakCapture.lines
+  end
+
+  test "a snapshot that draws statuses says each member's icon after its star, as the party's state slot says it" do
+    burnt = plain
+    def burnt.status; :BURN; end
+    PokemonPartyShowcase_Scene.new([burnt], true, nil, nil, ["showstatuses"])
+    st = PokeAccess::Party.status_slot(burnt)
+    refute_nil st
+    ball = t(:sum_ball, :b => "ItemPOKEBALL")
+    assert_equal ["Brasa Lv. 30, #{st}, #{ball}, Placaje, Espesura, 252, Chapter 4"], SpeakCapture.lines
+    SpeakCapture.clear
+    PokemonPartyShowcase_Scene.new([burnt])
+    assert_equal ["Brasa Lv. 30, #{ball}, Placaje, Espesura, 252, Chapter 4"], SpeakCapture.lines,
+                 "a showcase without the flag draws no status icon"
   end
 
   test "a member whose ball and nature cannot be read has its painted rows alone" do
@@ -111,6 +146,16 @@ class PartyShowcaseGdTest < PokeAccessTest
     first = "Chispa Lv. 25, #{MALE}, #{icons}, Placaje, Espesura, 252, #{nature}"
     second = "Brasa Lv. 30, #{FEMALE}, #{t(:sum_ball, :b => "ItemPOKEBALL")}, Placaje, Espesura, 252"
     assert_equal ["#{first}, #{second}, Chapter 4"], SpeakCapture.lines
+  end
+
+  test "a trainer's showcase says the member its cursor moves to, with its block and place, the first left to the page" do
+    PokemonPartyShowcase_Scene.new([plain, plain(1)], false, nil, [0, 1, 1, 0])
+    page, second, first = SpeakCapture.log
+    assert_equal false, page[1]
+    ball = t(:sum_ball, :b => "ItemPOKEBALL")
+    assert_equal [["Brasa Lv. 30, #{FEMALE}, #{ball}, Placaje, Espesura, 252. 2 de 2", true],
+                  ["Brasa Lv. 30, #{ball}, Placaje, Espesura, 252. 1 de 2", true]], [second, first]
+    assert_equal 3, SpeakCapture.log.length
   end
 
   test "a page whose paint fails lets the game's error through, keeps nothing captured, and the next page is read" do

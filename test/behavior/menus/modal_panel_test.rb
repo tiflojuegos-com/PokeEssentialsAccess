@@ -28,7 +28,7 @@ end
 class ModalPanelTest < PokeAccessTest
   test "a panel raised on its own is read, queued, its markup and line breaks gone" do
     pbTopRightWindow("Max. HP<r>+3\r\nAttack<r>+2")
-    assert_equal [["Max. HP+3 Attack+2", false]], SpeakCapture.log
+    assert_equal [["Max. HP, +3. Attack, +2", false]], SpeakCapture.log
   end
 
   test "a panel's key hint names the key the player has bound now" do
@@ -55,13 +55,13 @@ class ModalPanelTest < PokeAccessTest
     TopRightLevelUpScene.new.pbLevelUp(nil, nil, 1, 2, 3, 4, 5, 6)
     SpeakCapture.clear
     pbTopRightWindow("Speed<r>+1")
-    assert_equal [["Speed+1", false]], SpeakCapture.log
+    assert_equal [["Speed, +1", false]], SpeakCapture.log
   end
 
   test "a muted call that throws still lets the next panel be read" do
     assert_raises(RuntimeError) { PokeAccess::ModalPanel.muted { raise "boom" } }
     pbTopRightWindow("Defense<r>+1")
-    assert_equal [["Defense+1", false]], SpeakCapture.log
+    assert_equal [["Defense, +1", false]], SpeakCapture.log
   end
 
   test "a reader that throws costs its line, not the level-up, and the panels stay muted" do

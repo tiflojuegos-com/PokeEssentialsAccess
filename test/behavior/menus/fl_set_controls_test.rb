@@ -1,7 +1,10 @@
 # FL's Set the Controls (plugins/fl_set_controls.rb) over the gen-6 stand-ins of its window and scene: each row as
-# painted, a key just bound and the rows it was taken from, the Default row's reset, and the text box in pbMain.
+# painted, a key just bound and the rows it was taken from, the Default row's reset, the title, and the text box in
+# pbMain.
 class FlSetControlsTest < PokeAccessTest
   Control = Struct.new(:controlAction, :keyName)
+  # A row whose key is also kept as its code, as Zeta's and Soulstones' ControlConfig keep it.
+  Coded = Struct.new(:controlAction, :keyName, :keyCode)
 
   # A text box with the text reader the poll reads, as the game's message window has.
   TextBox = Struct.new(:text)
@@ -115,6 +118,13 @@ class FlSetControlsTest < PokeAccessTest
                   ["Fill all fields!", true], ["Press a new key.", true]], SpeakCapture.log
   end
 
+  test "says the title window once, queued, as the scene first updates" do
+    scene = PokemonControlsScene.new(Window_PokemonControls.new([]), TextBox.new(""), [], TextBox.new("Controls"))
+    scene.pbUpdate
+    scene.pbUpdate
+    assert_equal [["Controls", false]], SpeakCapture.log
+  end
+
   test "says Fill all fields! again on a second refused save, its box emptied and written within one frame" do
     box = TextBox.new("")
     win = Window_PokemonControls.new([Control.new("Action", "C")])
@@ -146,6 +156,19 @@ class FlSetControlsTest < PokeAccessTest
                  (0...keys.length).map { |i| PokeAccess::FlSetControls.row(win, i) }
   end
 
+  test "says the key the mod moved a row to only on the row of the action the profile names, not every row on that key" do
+    with_extra(:zo_follower, 0x4F, nil, "Remove Follower", "Alt+O") do
+      with_extra(:ss1_mark, 0x10, :SHIFT, nil, "Alt") do
+        rows = [Coded.new("Remove Follower", "O", 0x4F), Coded.new("Quicksave", "O", 0x4F), Coded.new("Run", "Shift", 0x10)]
+        win = Window_PokemonControls.new(rows)
+        moved = PokeAccess::KeyHints.bound_name(:zo_follower)
+        refute_nil moved
+        assert_equal [row_text("Remove Follower", moved), row_text("Quicksave", "O"), row_text("Run", "Shift")],
+                     (0...rows.length).map { |i| PokeAccess::FlSetControls.row(win, i) }
+      end
+    end
+  end
+
   test "stops reading the text box once pbMain has returned" do
     box = TextBox.new("View/Change your controls")
     PokemonControlsScene.new(Window_PokemonControls.new([]), box, ["View/Change your controls"]).pbMain
@@ -156,6 +179,18 @@ class FlSetControlsTest < PokeAccessTest
   end
 
   private
+
+  # A profile's extra on key, read as button and named control on the game's screen, shipped on the key named, while
+  # the block runs; the extra and its key are gone after.
+  def with_extra(sym, key, button, control, shipped)
+    PokeAccess::Remap.register_extra(sym, key, :key_enter, button, control)
+    PokeAccess::Remap.defaults[sym] = PokeAccess::Keyboard.code_for(shipped)
+    yield
+  ensure
+    PokeAccess::Remap.extras.reject! { |row| row[0] == sym }
+    [PokeAccess::Remap.extra_buttons, PokeAccess::Remap.extra_controls, PokeAccess::Remap.defaults].each { |h| h.delete(sym) }
+    PokeAccess::Remap.instance_variable_set(:@button_extras, nil)
+  end
 
   # What a row says: the action and its key.
   def row_text(action, key)

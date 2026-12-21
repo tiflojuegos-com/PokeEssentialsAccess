@@ -101,8 +101,9 @@ A game that ships an older version of a plugin, or one it edited, has the reader
 manifest leaves the `plugins/` reader out. The `plugins/` reader binds by class and method name. On a copy whose
 methods take other parameters it binds without an error and reads arguments that mean something else.
 
-`plugins/dbk_enhanced_ui.rb` reads the current [DBK] Enhanced Battle UI, which Añil, Emerald, Grueling Gold, Relict,
-Revival, Royal and World Frontier ship. Soulstones 2 ships Enhanced UI 1.1.2, edited, and Keishou and Ashen Frost clean.
+`plugins/dbk_enhanced_ui.rb` reads the current [DBK] Enhanced Battle UI, which Añil, Ancient Platinum, Consonancia,
+Decades, Emerald, Grueling Gold, Relict, Revival, Royal and World Frontier ship. Soulstones 2 ships Enhanced UI 1.1.2,
+edited, and Keishou, Ashen Frost and Nightmare clean.
 `plugins/enhanced_ui_v1.rb` reads that release, `games/soulstones2/enhanced_ui.rb` adds Soulstones 2's edits, and none of
 those manifests declares `dbk_enhanced_ui`.
 

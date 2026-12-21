@@ -117,6 +117,30 @@ module PokeAccess
       kept[idx] = word
     end
 
+    # Every option's value, with the option list they belong to, for others_changed.
+    def self.snapshot(win)
+      opts = PokeAccess.ivar(win, :@options)
+      return nil unless opts.is_a?(Array)
+      [opts, Array.new(opts.length) { |i| (win[i] rescue nil) }]
+    end
+
+    # The rows other than the focused one whose value changed between two snapshots of the same option list, as row
+    # says them: an option whose setter rewrites others (Beyond DX's Preset Graphics sets Battle Effects and Screen
+    # Size), which the screen repaints under a still cursor.
+    def self.others_changed(win, before, now, idx)
+      return [] unless before && now && before[0].equal?(now[0]) && before[1].length == now[1].length
+      out = []
+      now[1].each_with_index do |v, i|
+        o = now[0][i]
+        next if i == idx || v == before[1][i] || o.nil? || o.is_a?(String) || button?(o)
+        out.push(row(o, v, painted_value(win, i, v)))
+      end
+      out
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      []
+    end
+
     # Marks an options screen's end, or its Set Controls', so the menu under it (an options screen under a submenu,
     # the load screen's commands) resets its row dedup and says the row again.
     def self.returned!; @returned = true; end
@@ -130,7 +154,8 @@ module PokeAccess
   end
 end
 
-# Speaks the focused option's new value on left/right. A container: a button row opens its whole submenu inside
+# Speaks the focused option's new value on left/right, then, queued, the other rows that value rewrote, which the
+# scene sets after this update and so show on the next. A container: a button row opens its whole submenu inside
 # this update.
 PokeAccess::Hooks.after_hook("Window_PokemonOption", :update, :hook_container => true) do |win, _r, _a|
   PokeAccess::Menus.read_focus(win)
@@ -138,12 +163,16 @@ PokeAccess::Hooks.after_hook("Window_PokemonOption", :update, :hook_container =>
   if win.active
     idx = win.instance_variable_get(:@index)
     val = PokeAccess::Options.value_label(win, idx)
-    if idx == win.instance_variable_get(:@access_oidx) &&
-       val && val != win.instance_variable_get(:@access_oval)
-      PokeAccess.speak(val, true)
+    snap = PokeAccess::Options.snapshot(win)
+    if idx == win.instance_variable_get(:@access_oidx)
+      PokeAccess.speak(val, true) if val && val != win.instance_variable_get(:@access_oval)
+      PokeAccess::Options.others_changed(win, win.instance_variable_get(:@access_osnap), snap, idx).each do |t|
+        PokeAccess.speak(t, false)
+      end
     end
     win.instance_variable_set(:@access_oidx, idx)
     win.instance_variable_set(:@access_oval, val)
+    win.instance_variable_set(:@access_osnap, snap)
   end
 end
 

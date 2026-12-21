@@ -92,6 +92,19 @@ class ProviderGen6Test < PokeAccessTest
     assert_equal [["Tipo1", "Tipo2"], ["Tipo13"]], [LAYER.species_types(4), LAYER.species_types(25)]
   end
 
+  test "names a species' types from v18's species data, by species or a form's own row, once when single" do
+    rows = []
+    rows[4] = [1, 2]
+    rows[25] = [13, nil]
+    rows[1030] = [13, 1]
+    with_consts(Object, :SpeciesType1 => 0, :SpeciesType2 => 1) do
+      GameFunctions.with(:pbLoadSpeciesData => lambda { rows }) do
+        assert_equal [["Tipo1", "Tipo2"], ["Tipo13"], ["Tipo13", "Tipo1"]],
+                     [LAYER.species_types(4), LAYER.species_types(25), LAYER.species_types(1030)]
+      end
+    end
+  end
+
   test "closes the dex data after reading a species' types, also when the read fails" do
     read = DexFile.new(false)
     with_dex(read) { G6.species_types(4) }
@@ -99,6 +112,12 @@ class ProviderGen6Test < PokeAccessTest
     broken = DexFile.new(true)
     assert_raises(IOError) { with_dex(broken) { G6.species_types(4) } }
     assert broken.closed?, "after a failed read"
+  end
+
+  test "a machine's move comes from the game's pbGetMachine, which v18 has instead of an item table" do
+    GameFunctions.with(:pbGetMachine => lambda { |id| id == 7 ? 85 : 0 }) do
+      assert_equal [85, 0], [G6.machine_move(7), G6.machine_move(8)]
+    end
   end
 
   test "names a trainer class by its number or its constant's name, and nothing for one the game lacks" do

@@ -57,6 +57,10 @@ class SeviiBattleTest < PokeAccessTest
       def pbSecondPartyBegin(battlerIndex); 3; end
     end
 
+    # The Next Generation style (0259_EBS #Settings.rb), and the effect Illusion's disguise is kept under, as the
+    # databox's getBattler below reads it.
+    EBUISTYLE = 2
+    PBEffects.const_set(:Illusion, :illusion) unless PBEffects.const_defined?(:Illusion)
     class NextGenCommandWindow
       attr_accessor :index, :coolDown
       def initialize(viewport = nil, battle = nil, safari = false, viewport_top = nil)
@@ -484,6 +488,23 @@ class SeviiBattleTest < PokeAccessTest
         run([:none, K::C]) { PokeBattle_Scene.new(b).pbCommandMenuEx(0, []) }
         PokeAccess::Info.info_text
       end
+      outcome("balls after a faint") do
+        b = single
+        b.party1 = [ok]
+        b.party2 = [ok, ok]
+        b.opponent = true
+        scene = PokeBattle_Scene.new(b)
+        run([:none, K::C]) { scene.pbCommandMenuEx(0, []) }
+        b.party2 = [down, ok]
+        scene.instance_variable_get(:@commandWindow).drawLineup
+        PokeAccess::Info.info_text
+      end
+      outcome("level under Illusion") do
+        battle = single
+        foe = battle.battlers[1]
+        foe.effects[:illusion] = Struct.new(:name, :level).new("Zorua", 50)
+        [PokeAccess::Battle.shown_level(foe), PokeAccess::Battle.shown_level(single.battlers[1])]
+      end
       outcome("balls not drawn") do
         begin
           Object.const_set(:SHOWPARTYARROWS, false)
@@ -693,6 +714,16 @@ class SeviiBattleTest < PokeAccessTest
     mine = [t(:ura_balls_ok, :n => 1), t(:ura_balls_status, :n => 1), t(:ura_balls_fainted, :n => 1)].join(", ")
     expected = [t(:ura_balls_mine, :list => mine), t(:ura_balls_foe, :list => t(:ura_balls_ok, :n => 2))].join(". ")
     assert_equal expected, outcome("balls")
+  end
+
+  test "after a foe faints, the redrawn party balls reach the info key before the switch question" do
+    mine = t(:ura_balls_mine, :list => t(:ura_balls_ok, :n => 1))
+    foe = t(:ura_balls_foe, :list => [t(:ura_balls_ok, :n => 1), t(:ura_balls_fainted, :n => 1)].join(", "))
+    assert_equal [mine, foe].join(". "), outcome("balls after a faint")
+  end
+
+  test "under Illusion the databox's level is the disguise's, as getBattler paints it" do
+    assert_equal [50, 30], outcome("level under Illusion")
   end
 
   test "the fight menu opens on its move, queued, then says Mega Evolution is ready" do

@@ -60,7 +60,7 @@ module PokeAccess
     def self.party_member(pk, annotation = nil)
       return nil unless pk
       if (pk.egg? rescue false)
-        t = PokeAccess::I18n.t(:pty_egg)
+        t = PokeAccess::Party.egg_word(pk)
         t += ", " + annotation.to_s if annotation && !annotation.to_s.empty?
         return t
       end

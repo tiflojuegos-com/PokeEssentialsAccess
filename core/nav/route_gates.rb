@@ -4,8 +4,9 @@ module PokeAccess
   # assisted step. Each assisted step carries a gate:
   #   { :kind => :field, :label, :move, :x, :y }  an obstacle at (x,y), cleared with a field move (nil: pushed, by
   #                                               walking into it, or with :act by holding the way toward it and
-  #                                               pressing the action button); a pushed one carries its event (:ev),
-  #                                               named as the locator names it
+  #                                               pressing the action button; with :bump, bumped into for the battle
+  #                                               it starts before it erases itself); a pushed one carries its event
+  #                                               (:ev), named as the locator names it
   #   { :kind => :pull, :label, :ev, :face, :x, :y } a pushable at (x,y), pulled with the action button facing :face
   #   { :kind => :act, :face, :x, :y }            the action button, pressed at (x,y) facing :face
   #   { :kind => :dismount, :face, :x, :y }       off the bike at (x,y), then on toward :face

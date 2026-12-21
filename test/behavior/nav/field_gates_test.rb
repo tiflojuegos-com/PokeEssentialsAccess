@@ -26,6 +26,65 @@ class FieldGatesTest < PokeAccessTest
     assert_nil gate
   end
 
+  test "a dust cloud that starts a battle and erases itself is crossed by bumping into it" do
+    ev = obstacle("\"noshadow\"", [TestCmd.new(355, ["pbEncounter(:Cave)"]), TestCmd.new(116, [])], 2)
+    assert_equal [:loc_bump_battle, nil, nil], gate_parts
+    assert_equal true, gate[:bump]
+    what = PokeAccess::Routes::Text.obstacle(gate)
+    assert_equal t(:loc_gate_bump, :what => what, :dir => t(:side_right)), text.hold(gate, 2, 1)
+    assert_equal t(:loc_gate_route_bump, :what => what), text.gate_route(gate)
+    assert_equal ev, gate[:ev]
+  end
+
+  test "clouds, shadows, wisps and Pokemon in the way are bumped into, whatever their sheet" do
+    page = [TestCmd.new(355, ["pbEncounter(:Cave)"]), TestCmd.new(116, [])]
+    sheets = ["Nube de Polvo 3", "Sombra de Agua", "Fuego Fatuo Azul", "nubehumo", "arenita", "pkmn_grimer", "737",
+              "Tubjaw"]
+    caught = sheets.map do |sheet|
+      obstacle("EV040", page, 2, sheet)
+      hit = gate && gate[:bump]
+      World.clear_events
+      hit
+    end
+    assert_equal [true] * sheets.length, caught
+  end
+
+  test "a touched battle that stays, or whose battle or erasing hangs on a branch, or an action event, is no bump" do
+    encounter = TestCmd.new(355, ["pbEncounter(:Cave)"])
+    { "no erase" => [[encounter], 2], "erase before" => [[TestCmd.new(116, []), encounter], 1],
+      "battle in a branch" => [[TestCmd.new(111, [12, "true"]), TestCmd.new(301, [0, 1], 1), TestCmd.new(116, [])], 1],
+      "erase in a branch" => [[encounter, TestCmd.new(111, [12, "true"]), TestCmd.new(116, [], 1)], 2],
+      "action button" => [[encounter, TestCmd.new(116, [])], 0],
+      "unseen" => [[encounter, TestCmd.new(116, [])], 2, ""] }.each do |what, (list, trigger, sprite)|
+      obstacle("EV040", list, trigger, sprite || "obstacle")
+      assert_nil gate, what
+      World.clear_events
+    end
+  end
+
+  test "a battle on a sheet whose frame draws nothing is no obstacle to bump into" do
+    obstacle("EV042", [TestCmd.new(355, ["pbEncounter(:Cave)"]), TestCmd.new(116, [])], 2, "Transparent")
+    seen = PokeAccess::Locator.method(:sprite_seen?)
+    PokeAccess::Locator.define_singleton_method(:sprite_seen?) { |ev| ev.character_name.to_s != "Transparent" }
+    begin
+      assert_nil gate
+    ensure
+      PokeAccess::Locator.define_singleton_method(:sprite_seen?, seen)
+    end
+  end
+
+  test "a battle hidden in an item ball or another object is no obstacle to bump into, and stays as it was" do
+    trap = [TestCmd.new(355, ["Pokemon.play_cry(:STUNFISK_1)"]), TestCmd.new(355, ["pbEncounter(:Arena)"]),
+            TestCmd.new(116, [])]
+    { "Royal's trap ball" => ["Objeto.noshadow", "OBJ_Pokeball"], "an item ball's sheet" => ["EV041", "Object ball"],
+      "a fake tree" => ["A-Exeggutor", "Object_FakeTree"], "an item ball's name" => ["Pokeball", "trchar001"],
+      "an object's name" => ["Objeto", "trchar001"] }.each do |what, (name, sheet)|
+      obstacle(name, trap, 2, sheet)
+      assert_nil gate, what
+      World.clear_events
+    end
+  end
+
   test "a game's own obstacle is named by its label and cleared by its item" do
     PokeAccess::Routes::Effects.field_gate(/pbDeleteItem\(:HACHAENDEBLE/, :loc_bush, :HACHAENDEBLE)
     ev = obstacle("EV012", [TestCmd.new(355, ["$PokemonBag.pbDeleteItem(:HACHAENDEBLE,1)"])])
@@ -76,10 +135,11 @@ class FieldGatesTest < PokeAccessTest
     g && [g[:label], g[:move], g[:item]]
   end
 
-  # Lays a corridor the player stands in at (2,1), closed at (3,1) by a solid event with this name and page.
-  def obstacle(name, list)
+  # Lays a corridor the player stands in at (2,1), closed at (3,1) by an event with this name, page, trigger and sheet.
+  def obstacle(name, list, trigger = 0, sprite = "obstacle")
     $game_map.load_grid(["#######", "#.@...#", "#######"])
-    ev = World.touch(:id => 70, :name => name, :x => 3, :y => 1, :trigger => 0, :sprite => "obstacle", :list => list)
+    ev = World.touch(:id => 70, :name => name, :x => 3, :y => 1, :trigger => trigger, :sprite => sprite,
+                     :list => list)
     ev.blocking = true
     PokeAccess::Pathfinder.invalidate_cache(true)
     ev

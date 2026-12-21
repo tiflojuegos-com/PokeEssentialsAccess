@@ -274,10 +274,13 @@ A press resolves in the game's order:
    past it.
 
 A carry can land on another touch event, which takes over (arrow floors), and the steps that ask for one depend on the
-engine. From Essentials 19 on, `Game_Character#update_command` takes a route's next command a frame after the player
-arrives, so every step asks. Before it, the next step starts the frame they arrive, so only a step the route rests after
-asks (`EventPages.every_step_fires?`, `Outcome#stops`): Z's diagonal stairs carry the player over the tile of the event
-that brings them back. A page that waits for its route asks on none of them.
+engine. One that hands the player to an exit, as the door at the top of Consonancia's diagonal stair in the Glacio Cave,
+can end a route to that exit with the press onto the carry (`Moves.carried_out`), and no other route goes on past it.
+The walk takes it only for a doorway no walk gets into (`Planner.exited_by_carry`): a doorway walked into keeps its routes. From
+Essentials 19 on, `Game_Character#update_command` takes a route's next command a frame after the player arrives, so
+every step asks. Before it, the next step starts the frame they arrive, so only a step the route rests after asks
+(`EventPages.every_step_fires?`, `Outcome#stops`): Z's diagonal stairs carry the player over the tile of the event that
+brings them back. A page that waits for its route asks on none of them.
 
 `Moves.trace` replays a route press by press with the same moves, and `Moves.one_way` marks the presses that cannot be
 undone the same way: a change of floor (`:floor`), a jump, a slide, or a landing afloat (`:land`, a press from water onto
@@ -625,8 +628,8 @@ others, under the tile, the level and the target.
 An assisted step is what the player does where walking stops. Each carries a gate, a hash that names what stands
 there and how to get past:
 
-- `:field`: an obstacle cleared with a field move or an item (a tree for Cut, a waterfall climbed with Waterfall), or
-  a boulder pushed out of the way.
+- `:field`: an obstacle cleared with a field move or an item (a tree for Cut, a waterfall climbed with Waterfall), a
+  boulder pushed out of the way, or, with `:bump`, an obstacle bumped into for the battle it starts.
 - `:pull`: a pushable pulled with the action button.
 - `:act`: the action button pressed at an event that carries the player (a climb) or moves them within the map.
 - `:dismount`: off the bike where it cannot go on, such as tall grass or ice.
@@ -644,8 +647,9 @@ registered assisted step counts on every map, whatever tiles it owns, unless its
 (`Moves.assist_here?`), so a profile's step for a few maps does not send every unreachable target elsewhere through
 the assisted search and the assisted regions.
 
-The planner recognizes an obstacle by the name the locator gives it (`Effects::GATES`) or by the field move its script
-calls (`Effects::SCRIPT_GATES`). A profile adds an obstacle its game clears with an item of its own with `field_gate`.
+The planner recognizes an obstacle by the name the locator gives it (`Effects::GATES`), by the field move its script
+calls (`Effects::SCRIPT_GATES`), or as one bumped into for a battle that then erases it (`Effects.bump_battle?`). A
+profile adds an obstacle its game clears with an item of its own with `field_gate`.
 `FieldMoves.can?` answers whether the player can use a move now, as the game checks it: a party Pokémon that knows it,
 an item that stands in (`field_move_item`, `field_move_tool`), the badge. It answers `nil` when it cannot tell, and
 `nil` never counts as no. Route text names what clears the obstacle, or that it is needed; under the

@@ -18,5 +18,5 @@
     puzzles/crestlight_fire
   ],
   :plugins => %w[berry_pots dbk_battle diegowt_starter_selection fancy_badges fl_daycare_checker fl_game_over multi_save
-                 multiple_protagonists pwt quest_ui roei_badge_case voltseon_pausemenu]
+                 multiple_protagonists pwt quest_ui roei_badge_case voltseon_pausemenu speed_up]
 }

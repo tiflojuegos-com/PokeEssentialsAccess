@@ -75,7 +75,7 @@ end
 | `names(table, map)` | table name; id => i18n key or literal | Adds the game's ids to a core name table |
 | `trainer_part(key)` | part name; block | Defines or replaces a part of the trainer line |
 | `trainer_order(keys)` | part names | Sets the parts of the trainer line and their order |
-| `remap_extra(sym, key, label, opts = {})` | action, the raw key the game reads, i18n key; `:button` | A raw-key action on the remap screen |
+| `remap_extra(sym, key, label, opts = {})` | action, the raw key the game reads, i18n key; `:button`, `:control` | A raw-key action on the remap screen |
 | `key_defaults(map)` | action => key | Ships actions on other keys in this game |
 | `field_key_defaults(map)` | action => key | The same, out of battle alone |
 
@@ -103,6 +103,8 @@ end
 - `remap_extra` registering a symbol again replaces its row. The remap screen lists the extras after the game's
   buttons. `key` is the virtual-key the game reads, or mkxp-z's name for its letter (`:M`) when the game reads it by
   name. With `:button`, the game also reads it as that constant of its own `Input`, and the entry moves both reads.
+  `:control` names the action as the game's own key-binding screen lists it (FL's Set the Controls), whose row for that
+  action then says the key the mod moved it to; any other row holding the same key says its own.
 - `key_defaults` takes any action of the remap screen: a game button, an extra or a mod key. A key is `"N"`, `"F6"`,
   `"Alt+M"`, `"Alt"`, or `"None"` for no key at all. It reads as if the player had bound it: the remap screen says it and
   restores it, and nothing is saved.
@@ -140,6 +142,7 @@ The options, timings and failure behavior of each registrar are in the [hooks AP
 | `info_window(cname, key, slot, opts = {})` | `InfoWindow.watch` | no block |
 | `hall_of_fame(*cnames)` | `HallOfFame.bind` | no block |
 | `poll_each_frame` | `Frame.each_pulse` | nothing |
+| `message_speaker` | `PokeAccess.message_speakers` | nothing; answers the name its box shows, or nil |
 | `painted_move_power(name)` | `SummaryGameData.painted_power` | no block |
 | `diag_section(name, group = :scene)` | `Keys.register_diag_section` | the array of output lines |
 
@@ -159,6 +162,10 @@ The options, timings and failure behavior of each registrar are in the [hooks AP
 - `poll_each_frame` runs its block on every pulse, after every `Input.update`, in every scene, after the remap and
   the global keys. It serves a menu the game drives from a blocking loop of its own. A block that raises is logged
   once.
+- `message_speaker` serves a game that draws the speaker's name in a window of its own beside the message box (a
+  name box a script loads before the message): each message the dialogue reader says is led by the name the block
+  answers ("Erika: ..."), asked just before the message is said. Blocks are asked in registration order, the first
+  name wins, and with none answering a head another reader promised stays. A block that raises answers no name.
 - `painted_move_power` names the figure the game's summary pages paint a move's power by: `:display_damage`, the
   default (v20 to v21.1, La Base de Sky, Royal), or `:display_power` (Añil).
 - `diag_section` adds a section to the full diagnostic dump and to one group of the Diagnostics screen: `:audio`,
@@ -448,8 +455,10 @@ block declares the puzzle with these verbs:
   player stands on one, listed while not `:done` (true by default), and counted in the info key's line with what lies to
   each side. The state is the event's self switch `:self` (a letter), or what the block gives for the event; `:words =>
   {state => word}`, `:label` names one in the list and `:count` the count. It is live until solved with no `active`.
-- `statues(pattern, label)`: the statues' graphic and name.
-- `goals(map)`: the facing checked for each statue, as `{[x, y] => direction}`.
+- `statues(pattern, label)`: the statues' graphic and name; a lambda with one parameter gives each statue's name, given
+  its event.
+- `goals(map)`: the facing checked for each statue, as `{[x, y] => direction}`, or a lambda answering one as things
+  stand, for a room the game takes more than one answer in.
 
 ```ruby
 # games/opalo/puzzles/psychic_gym.rb

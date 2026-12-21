@@ -160,9 +160,41 @@ module PokeAccess
       entering = !PokeAccess.ivar(b, :@pa_marks_for).equal?(pk)
       b.instance_variable_set(:@pa_marks, marks)
       b.instance_variable_set(:@pa_marks_for, pk)
+      b.instance_variable_set(:@pa_exp_bar, exp_bar?(box))
       return unless entering && !marks.empty? && (b.index.to_i.odd? rescue false)
       return unless PokeAccess::Verbosity.keep?(:battle_marks, :medium)
       PokeAccess.speak(PokeAccess::I18n.t(:bt_marks_entry, :name => b.name, :marks => marks.join(", ")), false)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The ivars a databox keeps whether it paints the Exp bar in: up to v18, in v19 and v20, and from v21 on.
+    EXP_BAR_FLAGS = [:@showexp, :@showExp, :@show_exp_bar]
+
+    # Whether a databox paints the Exp bar, by its own flag (the player's side only); nil for a box with none of them.
+    def self.exp_bar?(box)
+      iv = EXP_BAR_FLAGS.find { |f| box.instance_variable_defined?(f) }
+      iv ? (box.instance_variable_get(iv) ? true : false) : nil
+    end
+
+    # The Exp bar of a battler's databox as the share of its level's Exp it fills, where the box paints one; nil
+    # elsewhere, a foe's box among them.
+    def self.shown_exp(b)
+      return nil unless PokeAccess.ivar(b, :@pa_exp_bar) == true
+      f = exp_fraction((b.pokemon rescue nil))
+      f ? PokeAccess::I18n.t(:bt_exp_bar, :n => [[(f * 100).floor, 0].max, 100].min) : nil
+    end
+
+    # The share of its level's Exp a Pokemon has, as its era's bar fills: Pokemon#exp_fraction from v19 on, else the
+    # gen-6 box's (exp - this level's start) / (the next level's start - this one's), 0 where they meet (the top level).
+    def self.exp_fraction(pk)
+      return nil unless pk
+      return pk.exp_fraction.to_f if pk.respond_to?(:exp_fraction)
+      return nil unless defined?(PBExperience)
+      first = PBExperience.pbGetStartExperience(pk.level, pk.growthrate)
+      last = PBExperience.pbGetStartExperience(pk.level + 1, pk.growthrate)
+      last == first ? 0.0 : (pk.exp - first).to_f / (last - first)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -173,8 +205,8 @@ module PokeAccess
       PokeAccess.ivar(b, :@pa_marks) || []
     end
 
-    # Describes a battler's name, level, hp, status, the marks its box draws and its stat changes; hide_exact reads hp
-    # as a percentage.
+    # Describes a battler's name, level, hp, status, the Exp bar its box paints, the marks it draws and its stat
+    # changes; hide_exact reads hp as a percentage.
     def self.battler_state(b, hide_exact = false)
       return nil unless b
       hp = shown_hp(b, hide_exact)
@@ -185,18 +217,27 @@ module PokeAccess
           else
             PokeAccess::I18n.t(:bt_state_nolevel, :name => name, :hp => hp)
           end
-      sv = (b.status rescue nil)
-      if sv.is_a?(Symbol)
-        st = (sv == :NONE ? nil : (PokeAccess::Data.status_name(sv) rescue nil))
-        t += ", " + st.to_s if st && !st.to_s.empty?
-      elsif sv && sv != 0
-        st = (PokeAccess::Config.status_names[sv] rescue nil)
-        t += ", " + PokeAccess::I18n.t(st) if st
-      end
+      st = shown_status(b)
+      t += ", " + st if st
+      exp = shown_exp(b)
+      t += ", " + exp if exp
       marks = shown_marks(b)
       t += ", " + marks.join(", ") if !marks.empty? && PokeAccess::Verbosity.keep?(:battle_marks, :medium)
       t += stat_changes(b)
       t
+    end
+
+    # The status a battler's box draws, as its word, or nil for none; a box that draws more overrides this.
+    def self.shown_status(b)
+      sv = (b.status rescue nil)
+      if sv.is_a?(Symbol)
+        st = (sv == :NONE ? nil : (PokeAccess::Data.status_name(sv) rescue nil))
+        return st.to_s if st && !st.to_s.empty?
+      elsif sv && sv != 0
+        st = (PokeAccess::Config.status_names[sv] rescue nil)
+        return PokeAccess::I18n.t(st) if st
+      end
+      nil
     end
 
     # Speaks the state of every active battler on a side: even indices are the player's, odd the foes'; foe true

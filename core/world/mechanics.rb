@@ -205,6 +205,13 @@ module PokeAccess
         fn ? ((fn.call(*args) rescue false) ? true : false) : false
       end
 
+      # A statue's piece, named in every list as its mechanic's label gives it for that statue (label_now), if it has
+      # one.
+      def self.statue_piece(label, ev)
+        return Piece.new(:statue, ev, nil, false) unless label
+        Piece.new(:statue, ev, lambda { label_now(label, ev) }, false, true)
+      end
+
       # Finds the pieces again when an event changed since they were found.
       def self.current(inst)
         resolve(inst) unless inst.gen == Events.gen
@@ -226,7 +233,7 @@ module PokeAccess
           if hit
             out.push(Piece.new(:obstacle, ev, nm ? nm[0] : hit[:label], hit[:kind] == :mover, !nm.nil?, nm && nm[1]))
           elsif statue && cn =~ statue
-            out.push(Piece.new(:statue, ev, nil, false))
+            out.push(statue_piece(spec[:label], ev))
           elsif (w = inst.controls[id]) && acts?(ev)
             out.push(Piece.new(:control, ev, nm ? nm[0] : w[:label], false, !nm.nil?, nm && nm[1], nm && nm[2]))
           elsif nm && (!cn.empty? || (ev.tile_id rescue 0).to_i > 0 || acts?(ev))

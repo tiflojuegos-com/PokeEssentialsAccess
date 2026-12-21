@@ -419,7 +419,7 @@ module PokeAccess
       g = @plan && @plan.kind == :assisted ? @plan.gate : nil
       return nil if g.nil? || [:act, :dismount, :control, :lens].include?(g[:kind])
       return (g[:face] ? 10 - g[:face] : nil) if g[:kind] == :pull
-      return nil unless g[:move].nil? && g[:item].nil? && g[:x] && g[:y]
+      return nil unless g[:move].nil? && g[:item].nil? && !g[:bump] && g[:x] && g[:y]
       dx = g[:x] - $game_player.x
       dy = g[:y] - $game_player.y
       dx < 0 ? 4 : (dx > 0 ? 6 : (dy < 0 ? 8 : 2))

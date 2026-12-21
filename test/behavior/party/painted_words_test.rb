@@ -106,6 +106,17 @@ class PaintedWordsTest < PokeAccessTest
     end
   end
 
+  test "names every item a Pokemon holds where its engine keeps a list and no single item, the panel the first" do
+    items = Object.new
+    items.define_singleton_method(:item_name) { |id| { :ORANBERRY => "Baya Aranja", :LEFTOVERS => "Restos" }[id] }
+    pk = Struct.new(:name, :level, :hp, :totalhp, :items).new("Chispa", 5, 20, 20, [:ORANBERRY, :LEFTOVERS])
+    fact, panel, glance = Harness.with_provider(items) do
+      [PokeAccess::Summary.item_fact(pk), PokeAccess::Party.item_shown(pk), PokeAccess::Info.pokemon_info(pk)]
+    end
+    assert_equal [word(:sum_item, :i => "Baya Aranja, Restos"), "Baya Aranja"], [fact, panel]
+    assert_includes glance, word(:pk_holds, :item => "Baya Aranja, Restos"), "the info key's glance"
+  end
+
   test "names an item kept as a symbol through the game's data, not by the symbol" do
     items = Object.new
     items.define_singleton_method(:item_name) { |id| { :ORANBERRY => "Baya Aranja" }[id] }

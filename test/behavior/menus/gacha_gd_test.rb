@@ -145,13 +145,38 @@ class GachaGdTest < PokeAccessTest
 
   test "says a reveal's tier, except for the reveal of an item reward just named" do
     gm = PokeAccess::MagicGachapon
-    gm.reveal(4)
+    gm.reveal("Graphics/Pokemon/Front/PIKACHU", 4)
     gm.reward_said
-    gm.reveal(5)
-    gm.reveal(3)
+    gm.reveal("Graphics/Items/POTION", 5)
+    gm.reveal("Graphics/Items/POTION", 3)
     assert_equal [[t(:gacha_stars, :n => 4), true], [t(:gacha_stars, :n => 3), true]], SpeakCapture.log
   ensure
     gm.instance_variable_set(:@reward_said, false)
+  end
+
+  test "names the character a portrait reveal shows, with stars only where the copy paints some" do
+    gm = PokeAccess::MagicGachapon
+    gm.reveal("Graphics/Gachapj/AlistairDesenmascarado", 0)
+    gm.reveal("Graphics/Gachapj/Albora1", 0)
+    gm.reveal("Graphics/Gachapj/AZJoven", 0)
+    gm.reveal("Graphics/Gachapj/Qiqi", 5)
+    gm.reveal("Graphics/Gachapj/Nada", 0)
+    gm.reveal("Graphics/Pictures/Gacha/Abedul", 0)
+    assert_equal [["Alistair Desenmascarado", true], ["Albora 1", true], ["AZ Joven", true],
+                  [t(:gacha_prize, :name => "Qiqi", :n => 5), true]], SpeakCapture.log
+  end
+
+  test "says the four-button copy's buttons in its own order, and the banner after the last one" do
+    scene = gacha(:@sel => 2, :@sprites => { "button4" => Object.new })
+    with_coins(3) do
+      refresh(scene)
+      SpeakCapture.clear
+      [3, 4].each do |sel|
+        scene.instance_variable_set(:@sel, sel)
+        refresh(scene)
+      end
+    end
+    assert_equal ["Salir", [list_entry(EGGS, 1), featured_eggs].join(". ")], SpeakCapture.lines
   end
 
   private

@@ -1,6 +1,7 @@
 # The Elite Battle System's battle UI as Uranium's and Sevii's copies paint it alike: a battle question's choice boxes
-# (NewChoiceSel), and the command prompt with the party balls drawn beside it, written by either game's command window
-# (NewCommandWindow, or NextGenCommandWindow under the Next Generation style).
+# (NewChoiceSel), the command prompt with the party balls drawn beside it, written by either game's command window
+# (NewCommandWindow, or NextGenCommandWindow under the Next Generation style), and the level the Next Generation
+# databox paints under Illusion.
 module PokeAccess
   module EbsUi
     # After the prompt is written over the command buttons: in a double battle where the player orders both Pokemon
@@ -11,7 +12,24 @@ module PokeAccess
       return if battle.nil?
       both = (battle.doublebattle && battle.pbOwnedByPlayer?(2) rescue false)
       PokeAccess.speak(PokeAccess.clean(msg.to_s), false) if both
+      lineup(cw)
+    end
+
+    # The info key's foes and party balls as the window has just drawn them (drawLineup): with every prompt, and alone
+    # where the battle redraws them before asking whether to switch after a foe faints.
+    def self.lineup(cw)
+      battle = PokeAccess.ivar(cw, :@battle)
+      return if battle.nil?
       PokeAccess::Info.set_info(:text, PokeAccess.sentences([PokeAccess::Battle.foe_info, balls(cw, battle)]))
+    end
+
+    # The Pokemon an Illusion has a battler shown as, where the Next Generation databox (EBUISTYLE 2) draws it: its
+    # getBattler paints the disguise's name, sex and level, where the older boxes paint the battler's own level.
+    def self.disguise(b)
+      return nil unless defined?(::NextGenDataBox) && defined?(::EBUISTYLE) && ::EBUISTYLE == 2
+      return nil unless defined?(::PBEffects) && ::PBEffects.const_defined?(:Illusion)
+      d = (b.effects[::PBEffects::Illusion] rescue nil)
+      d.respond_to?(:level) ? d : nil
     end
 
     # Whether the window draws the party balls: not in the Safari Zone, nor where it paints them through drawLineup
@@ -64,6 +82,14 @@ PokeAccess::Hooks.after_hook("NewCommandWindow", :text=, :optional => true) do |
 end
 PokeAccess::Hooks.after_hook("NextGenCommandWindow", :text=, :optional => true) do |cw, _r, args|
   PokeAccess::EbsUi.prompt(cw, args[0])
+end
+PokeAccess::Hooks.after_hook("NextGenCommandWindow", :drawLineup, :optional => true) do |cw, _r, _a|
+  PokeAccess::EbsUi.lineup(cw)
+end
+
+PokeAccess::Hooks.override(PokeAccess::Battle, :shown_level, :tag => "ebs_ui") do |_mod, original, args|
+  disguise = PokeAccess::EbsUi.disguise(args[0])
+  disguise ? disguise.level : original.call
 end
 
 PokeAccess::FocusReader.define("NewChoiceSel", :items => :@commands, :slot => :ebs_choice, :optional => true) { |box| box }

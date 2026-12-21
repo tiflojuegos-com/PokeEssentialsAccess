@@ -17,7 +17,7 @@ PokeAccess::Game.define("ancientplatinum") do
       auto
       name jumps, :ap_dw_jump, :grouped => true
       way_on = dw::WAY_ON[map]
-      opts = { :quiet => true, :hint => way_on.empty? ? :ap_dw_cyrus_hint : :ap_right_way_hint }
+      opts = { :quiet => true, :hint => way_on.empty? ? :ap_dw_cyrus_hint : :puzzle_right_way_hint }
       opts[:hidden] = right_way(*way_on) unless way_on.empty?
       phase lambda { PokeAccess::Puzzles.assist? }, opts
       arrival_hint :ap_dw_rule, :once => true

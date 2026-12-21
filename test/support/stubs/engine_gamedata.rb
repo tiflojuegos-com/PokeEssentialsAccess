@@ -68,6 +68,7 @@ module GameData
   class Item
     def self.get(i); new(i); end
     def self.try_get(i); new(i); end
+    def self.icon_filename(i); "Graphics/Items/#{i}"; end
     def initialize(i); @i = i; end
     def id; @i; end
     def name; "Item#{@i}"; end
@@ -571,6 +572,18 @@ module Battle
 
     # The Enhanced Battle UI's closing of its panels (Confirm, Cancel and Shift of the fight menu).
     def pbHideInfoUI; @enhancedUIToggle = nil; end
+
+    # A party lineup as v21.1 builds it: its side and party, and the ball-to-party mapping it draws by, -1 for an empty
+    # ball (one trainer per side, each ball its party slot).
+    class Animation
+      class LineupAppear < Animation
+        def initialize(_sprites, _viewport, side, party, party_starts, full_anim)
+          @side = side; @party = party; @partyStarts = party_starts; @fullAnim = full_anim
+        end
+
+        def getPartyIndexFromBallIndex(idx); idx < @party.length ? idx : -1; end
+      end
+    end
   end
 
   # The battler's two HP entry points, returning the amount moved; on_reduce, a test seam, runs inside pbReduceHP,
@@ -916,10 +929,49 @@ class PokemonPokedexInfo_Scene
     page
   end
 
+  # Switch Map's region switch on the area page: the page painted again for the next region.
+  def toggle_area_region
+    drawTextEx(nil, 0, 0, 200, 1, "Area unknown")
+    drawTextEx(nil, 0, 20, 200, 1, "Johto")
+  end
+
+  # The page's text colour tags, as the plugin's shadowc3tag calls make them: black, red, blue.
+  DATA_TEXT_TAGS = ["<c3=585850FF,A8B8B8FF>", "<c3=E82010FF,F8A8B8FF>", "<c3=0070F8FF,78B8E8FF>"]
+
+  # The MUI ability or item sub-list, painted by paint_data_list.
+  def pbDrawDataList(list, index, cursor = nil)
+    paint_data_list(list, index, cursor || @cursor)
+  end
+
+  # The sub-list's paint as the plugin lays it out: three rows around index, each the mark a spec hands in
+  # @list_marks (by list position) left of the name, the counter beneath while index is not the way back.
+  def paint_data_list(list, index, cursor)
+    data = (cursor == :item) ? GameData::Item : GameData::Ability
+    last_idx = list.length - 1
+    idx_start = (index > 1) ? index - 1 : 0
+    if last_idx - index > 0
+      idx_end = idx_start + 2
+    else
+      idx_start = (last_idx - 2 > 0) ? last_idx - 2 : 0
+      idx_end = last_idx
+    end
+    textpos = []
+    list[idx_start..idx_end].each_with_index do |id, i|
+      mark = (@list_marks || [])[list.index(id)]
+      textpos.push([mark, 115, 114 + 42 * i]) if mark
+      textpos.push([id.is_a?(Symbol) ? data.get(id).name : id, 326, 114 + 42 * i])
+    end
+    textpos.push([sprintf("%d/%d", index + 1, last_idx), 115, 243]) if index < last_idx
+    pbDrawTextPositions(nil, textpos)
+    desc = list[index].is_a?(Symbol) ? (data.get(list[index]).description rescue "") : "Volver a los datos de la especie."
+    drawFormattedTextEx(nil, 34, 294, 446, desc)
+  end
+
   # The MUI data page: a cursor argument wins over @cursor, as in the game's "cursor = @cursor if !cursor". A spec
   # hands the section's paragraphs as [text, x, y] in @notes_paint (the stats box paints seven).
   def pbDrawDataNotes(cursor = nil)
     cursor = @cursor if !cursor
+    pbDrawTextPositions(nil, @notes_hints) if @notes_hints
     if @notes_paint
       @notes_paint.each { |t, x, y| drawFormattedTextEx(nil, x, y, 400, t) }
     else
@@ -932,6 +984,7 @@ class PokemonPokedexInfo_Scene
   # the paragraphs a spec hands in @list_paint ([text, x, y]), as the game paints them.
   def pbDrawSpeciesDataList(list, index, page, maxpage, _cursor = nil)
     pbDrawTextPositions(nil, [[list[page * 12 + index].to_s, 256, 248], ["#{page + 1}/#{maxpage + 1}", 51, 249]])
+    pbDrawTextPositions(nil, [[@list_head, 52, 56]]) if @list_head
     (@list_paint || []).each { |t, x, y| drawFormattedTextEx(nil, x, y, 446, t) }
     :list_drawn
   end

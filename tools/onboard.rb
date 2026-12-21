@@ -19,7 +19,7 @@ SCREEN_NAME = /(Scene|Screen|Menu|Window|Panel|UI)\z|\A(Scene|Window)_|_(Scene|S
 SCREEN_ENTRY = %w[pbStartScene pbStartScreen main pbMain update pbUpdate].freeze
 # The registrations that name the class they read by a string, besides the hooks: declared readers, extractors,
 # information windows and the hall of fame's binding.
-NAMED_READERS = /\b(?:FocusReader\.define|focus_reader|def_extractor|screen_reader|SceneWatcher\.reader|info_window|
+NAMED_READERS = /\b(?:FocusReader\.define|focus_reader|def_extractor|screen_reader|SceneWatcher\.(?:reader|wire)|info_window|
                   InfoWindow\.watch|hall_of_fame)\(?\s*"([A-Z][\w:]*)"/x
 PASSABILITY = %w[passable? passableEx? playerPassable? passable_ex? can_move_in_direction? can_move_from_coordinate?
                  terrain_tag pbIsPassableWaterTag? check_event_trigger_touch].freeze

@@ -588,6 +588,17 @@ PokeAccess::Engine.scene_classes("PokemonPokedexScene", "PokemonPokedex_Scene").
   end
 end
 
+# The list of Pokedexes runs pbScene again each time the Pokedex chosen from it closes, its cursor where it was: from
+# the second run on, the row's dedup is reset, so it is said again.
+PokeAccess::Hooks.before_hook("PokemonPokedexMenu_Scene", :pbScene, :optional => true) do |scene, _a|
+  if scene.instance_variable_get(:@access_dex_list_ran)
+    win = PokeAccess.sprite(scene, "commands")
+    PokeAccess::Cursor.reset(win, :cmd_focus) if win
+  else
+    scene.instance_variable_set(:@access_dex_list_ran, true)
+  end
+end
+
 # Generic auto-detection (Config.auto_detect, on by default): reads a navigable SpriteWindow_Selectable with no
 # dedicated reader from its own option list; command windows are left to the hook above.
 PokeAccess::Hooks.after_hook("SpriteWindow_Selectable", :update) do |win, _r, _a|

@@ -37,16 +37,23 @@ class DbkSmokeTest < PokeAccessTest
   # A move as the move panel reads it from the battler.
   Move = Struct.new(:name, :power, :accuracy, :category)
 
+  # A trainer as the grid's ball lineups count it, and a party member as its ball shows it.
+  Coach = Struct.new(:name, :party, :able_pokemon_count)
+  Ball = Struct.new(:able, :status) do
+    def able?; able; end
+  end
+
   # Sky's Battle with the kit's mechanic toggle and its registered answer, and its Battle::Scene with the selectors and
   # info panels, each method answering a sentinel the hooks must pass on; the move panel paints @paint if set.
   Kit = Class.new do
-    attr_accessor :registered
+    attr_accessor :registered, :battlers, :scene
     def pbToggleSpecialActions(_idx, _cmd); :toggled; end
     def pbBattleMechanicIsRegistered?(_idx, _cmd); @registered; end
   end
   Kit.const_set(:Scene, Class.new do
     def pbSelectBallInfo(*_a); :ball_opened; end
     def pbUpdateBallSelection(_items, _index, _show = false); :ball_drawn; end
+    def pbToggleBattleInfo(*_a); :grid_toggled; end
     def pbSelectBattlerInfo(*_a); :bsel_opened; end
     def pbUpdateBattlerSelection(_side, _poke, _select = true); :bsel_drawn; end
     def pbOpenBattlerInfo(*_a); :binfo_opened; end
@@ -94,6 +101,35 @@ class DbkSmokeTest < PokeAccessTest
       battle.pbToggleSpecialActions(0, :tera)
     end
     assert_equal [[T.t(:dbk_tera), true], [T.t(:dbk_tera), true]], SpeakCapture.log
+  end
+
+  test "says a registered Tera with the type its button paints, and a cancelled one without it" do
+    with_kit do |battle, _scene|
+      battle.battlers = [Struct.new(:tera_type).new(:GRASS)]
+      battle.registered = true
+      battle.pbToggleSpecialActions(0, :tera)
+      battle.registered = false
+      battle.pbToggleSpecialActions(0, :tera)
+    end
+    on = "#{T.t(:dbk_on, :m => T.t(:dbk_tera))}, #{PokeAccess::Data.type_name(:GRASS)}"
+    assert_equal [[on, true], [T.t(:dbk_off, :m => T.t(:dbk_tera)), true]], SpeakCapture.log
+  end
+
+  test "reads the focused move again after a toggle that renames the moves, and not after another" do
+    read = []
+    bs = PokeAccess::BattleScene.singleton_class
+    bs.send(:alias_method, :access_test_read_menu, :read_menu)
+    bs.send(:define_method, :read_menu) { |menu, interrupt = true| read.push([menu, interrupt]) }
+    menu = Object.new
+    with_kit do |battle, _scene|
+      battle.scene = World.stub_scene(:@sprites => { "fightWindow" => menu })
+      battle.registered = true
+      [:dynamax, :zmove, :mega, :tera].each { |mech| battle.pbToggleSpecialActions(0, mech) }
+    end
+    assert_equal [[menu, false], [menu, false]], read
+  ensure
+    bs.send(:alias_method, :read_menu, :access_test_read_menu)
+    bs.send(:remove_method, :access_test_read_menu)
   end
 
   test "says nothing for a toggle with no mechanic named" do
@@ -251,6 +287,57 @@ class DbkSmokeTest < PokeAccessTest
       scene.pbUpdateBattlerSelection(0, 0, true)
     end
     assert_equal [[T.t(:dbk_owner, :name => "Sparky ♂", :owner => "Rojo"), true]], SpeakCapture.log
+  end
+
+  test "reads the cell it closed on again when the grid reopens as the game opens it, drawn before its loop" do
+    with_kit do |_battle, scene|
+      in_battle(scene, [foe_near, foe_far])
+      2.times do
+        scene.pbToggleBattleInfo
+        scene.pbUpdateBattlerSelection(0, 0, true)
+        scene.pbSelectBattlerInfo
+      end
+    end
+    line = T.t(:dbk_owner, :name => "Sparky ♂", :owner => "Rojo")
+    assert_equal [[line, true], [line, true]], SpeakCapture.log
+  end
+
+  test "says the ball lineups the grid draws as it opens, the foes' first, queued, and not as the cursor moves" do
+    rival = Coach.new("Rival", [Ball.new(true, :NONE), Ball.new(false, :NONE), Ball.new(true, :POISON)], 2)
+    me = Coach.new("Rojo", [Ball.new(true, :NONE), Ball.new(true, :NONE)], 2)
+    with_kit do |_battle, scene|
+      in_battle(scene, [foe_near, foe_far])
+      state = battle_state
+      state.define_singleton_method(:opponent) { [rival] }
+      state.define_singleton_method(:player) { [me] }
+      info_panel(scene)
+      scene.pbToggleBattleInfo
+      scene.pbUpdateBattlerSelection(0, 0, true)
+      scene.pbUpdateBattlerSelection(1, 0)
+    end
+    lineups = [T.t(:bt_lineup, :name => "Rival", :list => [T.t(:bt_lineup_ok, :n => 1), T.t(:bt_lineup_status, :n => 1),
+                                                       T.t(:bt_lineup_fainted, :n => 1)].join(", ")),
+               T.t(:bt_lineup, :name => "Rojo", :list => T.t(:bt_lineup_ok, :n => 2))].join(". ")
+    assert_equal [lineups, false], SpeakCapture.log[1]
+    assert_equal 3, SpeakCapture.log.length
+  end
+
+  test "says the Tera type the battler panel paints for a battler that can terastallize, and a foe's in no game battle" do
+    own = sparky
+    def own.tera_type; :FIRE; end
+    def own.pokemon; Struct.new(:terastal_able?).new(true); end
+    foe = foe_near
+    def foe.tera_type; :WATER; end
+    def foe.pokemon; Struct.new(:terastal_able?).new(true); end
+    state = battle_state
+    said = with_kit do |_battle, _scene|
+      state.define_singleton_method(:internalBattle) { true }
+      inside = [PokeAccess::DBKBattlerInfo.tera_part(own), PokeAccess::DBKBattlerInfo.tera_part(foe)]
+      state.define_singleton_method(:internalBattle) { false }
+      inside.push(PokeAccess::DBKBattlerInfo.tera_part(foe))
+    end
+    tera = lambda { |ty| T.t(:dbk_tera_type, :t => PokeAccess::Data.type_name(ty)) }
+    assert_equal [tera.call(:FIRE), nil, tera.call(:WATER)], said
   end
 
   test "keeps the battler panel's answer" do

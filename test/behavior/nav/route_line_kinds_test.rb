@@ -1,6 +1,7 @@
 # The route key's line says the presses that cannot be undone the same way by what they do, as the step guide does
 # ("jump right", "slide right"), and, for an assisted route, what to do at its obstacle, from the tile the route ends
-# on, and how many presses are left past it with their hops and slides, only when nothing more stands in the way.
+# on, and how many presses are left past it with their hops and slides, only when nothing more stands in the way; an
+# obstacle a game clears by the action button alone (FieldMoves.by_action?) is said so, with no move named.
 
 class RouteLineKindsTest < PokeAccessTest
   ICE = 12
@@ -69,6 +70,24 @@ class RouteLineKindsTest < PokeAccessTest
       steps = "#{Text.steps([6])}; #{Text.hold(gate, 2, 1)}"
       assert_equal [t(:loc_route_gate, :what => Text.gate_what(gate), :steps => steps)], route_key(loc, 8, 1)
     end
+  end
+
+  test "an obstacle the game clears by the action button alone names no move while it can be cleared" do
+    fm = PokeAccess::FieldMoves
+    by_action = fm.method(:by_action?)
+    can = fm.method(:can?)
+    gate = { :kind => :field, :label => :loc_cut_tree, :move => :CUT, :x => 2, :y => 1 }
+    tree = t(:loc_cut_tree)
+    fm.define_singleton_method(:by_action?) { |_g| true }
+    fm.define_singleton_method(:can?) { |_m| true }
+    assert_equal ["#{t(:loc_gate_route_bare, :what => tree)}, #{t(:loc_act_route)}",
+                  "#{t(:loc_gate_bare, :what => tree, :dir => Text.side(6))}, #{t(:loc_act_route)}"],
+                 [Text.gate_route(gate), Text.hold(gate, 1, 1)]
+    fm.define_singleton_method(:can?) { |_m| false }
+    assert_equal t(:loc_gate_need, :what => tree, :dir => Text.side(6), :move => fm.clearer(gate)), Text.hold(gate, 1, 1)
+  ensure
+    fm.define_singleton_method(:by_action?, by_action)
+    fm.define_singleton_method(:can?, can)
   end
 
   private

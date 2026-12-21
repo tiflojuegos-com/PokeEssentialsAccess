@@ -27,7 +27,7 @@ module PokeAccess
     # What :auto resolves to (resolve_auto), memoised on the game's language index once GameLang and SystemLang
     # have loaded (t() already runs while the core loads).
     def self.auto_lang
-      key = (defined?($PokemonSystem) && $PokemonSystem) ? ($PokemonSystem.language rescue nil) : nil
+      key = defined?(PokeAccess::GameLang) ? PokeAccess::GameLang.language_index : nil
       return @auto if @auto && @auto_key == key
       pick = resolve_auto
       if defined?(PokeAccess::GameLang) && defined?(PokeAccess::SystemLang)

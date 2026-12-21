@@ -150,7 +150,8 @@ The `language` setting holds a language code, or `:auto` by default ([Settings](
 4. English, or Spanish where English has no file.
 
 The system's language is asked once per session. The game's language is read live, and the automatic verdict is kept
-per value of `$PokemonSystem.language`, so switching the game's language moves the automatic choice with it.
+per value of the game's language index (`GameLang.language_index`), so switching the game's language moves the
+automatic choice with it.
 Restoring the default settings keeps the language the player chose (`Config.restore_defaults`). The diagnostic
 dump's `config:` line shows the setting, the language it resolved to, the game's language and the system's.
 
@@ -189,7 +190,8 @@ copied from one build into `lang/` would be wrong in the others. `lang/` holds o
 positions, states, hints and its own menus.
 
 `GameLang.code` (`core/foundation/game_lang.rb`) gives the running build's language. It reads the game's `LANGUAGES`
-table (`Settings::LANGUAGES` in later Essentials versions) at the index `$PokemonSystem.language`, and maps the
+table (`Settings::LANGUAGES` in later Essentials versions) at the index `$PokemonSystem.language` (`$Options.language`
+in a game that keeps its settings there, as Tectonic does), and maps the
 language's name to a code through `GameLang::NAMES`. An entry counts only when its message file ships in the game's
 `Data` folder, because forks keep template rows that name files they never ship. A build that declares no language,
 or whose entry has no message file, gives nil.

@@ -117,8 +117,8 @@ class BesBattleInfoTest < PokeAccessTest
 
   test "the grid reads the battler under the cursor with its side, and the balls of both teams the first time" do
     scene([[0, false], [1, false]]).main
-    teams = "#{lineup(:bt_side_yours, [[:dbk_lineup_ok, 2], [:dbk_lineup_status, 1], [:dbk_lineup_fainted, 1]])}. " \
-            "#{lineup(:bt_side_foe, [[:dbk_lineup_ok, 1], [:dbk_lineup_fainted, 1]])}"
+    teams = "#{lineup(:bt_side_yours, [[:bt_lineup_ok, 2], [:bt_lineup_status, 1], [:bt_lineup_fainted, 1]])}. " \
+            "#{lineup(:bt_side_foe, [[:bt_lineup_ok, 1], [:bt_lineup_fainted, 1]])}"
     first = "#{T.t(:list_entry, :name => "Pikachu, #{T.t(:bt_target_self)}", :n => 1, :tot => 2)}. #{teams}"
     second = T.t(:list_entry, :name => "Onix, #{T.t(:bt_target_foe)}", :n => 2, :tot => 2)
     assert_equal [[first, false], [second, true]], SpeakCapture.log
@@ -128,7 +128,7 @@ class BesBattleInfoTest < PokeAccessTest
     scene([[0, false], [1, false]]).main
     second = T.t(:list_entry, :name => "Onix, #{T.t(:bt_target_foe)}", :n => 2, :tot => 2)
     assert_includes PokeAccess::Info.info_text, second
-    assert_includes PokeAccess::Info.info_text, lineup(:bt_side_foe, [[:dbk_lineup_ok, 1], [:dbk_lineup_fainted, 1]])
+    assert_includes PokeAccess::Info.info_text, lineup(:bt_side_foe, [[:bt_lineup_ok, 1], [:bt_lineup_fainted, 1]])
     assert_equal second, PokeAccess::Info.row_text
   end
 
@@ -226,7 +226,7 @@ class BesBattleInfoTest < PokeAccessTest
 
   test "the balls count six members at most, leave out eggs and empty slots, and tell a status from healthy" do
     scene([[0, false]], BesInfoCrowdedBattle.new).main
-    want = lineup(:bt_side_yours, [[:dbk_lineup_ok, 2], [:dbk_lineup_status, 1], [:dbk_lineup_fainted, 1]])
+    want = lineup(:bt_side_yours, [[:bt_lineup_ok, 2], [:bt_lineup_status, 1], [:bt_lineup_fainted, 1]])
     assert_includes SpeakCapture.lines.first, want
   end
 
@@ -277,7 +277,7 @@ class BesBattleInfoTest < PokeAccessTest
   end
 
   def lineup(side, counts)
-    T.t(:dbk_lineup, :name => T.t(side), :list => counts.map { |key, n| T.t(key, :n => n) }.join(", "))
+    T.t(:bt_lineup, :name => T.t(side), :list => counts.map { |key, n| T.t(key, :n => n) }.join(", "))
   end
 
   def switch_off(*names)

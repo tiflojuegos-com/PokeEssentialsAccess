@@ -197,6 +197,7 @@ end
 PokeAccess::Verbosity.define_reading(:party, :vb_party, :vbh_party, :pokemon)
 PokeAccess::Verbosity.define_reading(:battle_move, :vb_battle_move, :vbh_battle_move, :battle)
 PokeAccess::Verbosity.define_reading(:battle_marks, :vb_battle_marks, :vbh_battle_marks, :battle)
+PokeAccess::Verbosity.define_reading(:battle_lineup, :vb_battle_lineup, :vbh_battle_lineup, :battle)
 PokeAccess::Verbosity.define_reading(:summary_move, :vb_summary_move, :vbh_summary_move, :pokemon)
 PokeAccess::Verbosity.define_reading(:learn_move, :vb_learn_move, :vbh_learn_move, :pokemon)
 PokeAccess::Verbosity.define_reading(:bag_item, :vb_bag_item, :vbh_bag_item, :items)

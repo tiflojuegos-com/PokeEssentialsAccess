@@ -48,6 +48,13 @@ class BlocUnownTest < PokeAccessTest
     assert_equal [PokeAccess::I18n.t(:unown_word_empty)], SpeakCapture.lines
   end
 
+  test "the keys hint names Backspace to erase and A to clear, as the gen-6 original reads them" do
+    keys = PokeAccess::KeyHints
+    want = PokeAccess::I18n.t(:unown_hint, :key => keys.key(:c, PokeAccess::I18n.t(:key_enter)),
+                              :erase => PokeAccess::I18n.t(:key_backspace), :clear => keys.key(:a, "Z"))
+    assert_equal want, PokeAccess::BlocUnown.keys_hint
+  end
+
   private
 
   # A notebook with its cursor on idx and the forms seen at the given cells.

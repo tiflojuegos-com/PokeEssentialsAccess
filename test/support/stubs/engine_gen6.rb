@@ -475,7 +475,11 @@ class Window_PokemonControls < Window_DrawableCommand
   end
 end
 class PokemonControlsScene
-  def initialize(window, box, steps = []); @sprites = { "controlwindow" => window, "textbox" => box }; @steps = steps; end
+  def initialize(window, box, steps = [], title = nil)
+    @sprites = { "controlwindow" => window, "textbox" => box, "title" => title }
+    @steps = steps
+  end
+  def pbUpdate; nil; end
   def pbMain
     @steps.each do |step|
       step.respond_to?(:call) ? step.call : (@sprites["textbox"].text = step)
@@ -484,6 +488,20 @@ class PokemonControlsScene
     nil
   end
   def pbEndScene; nil; end
+end
+
+# v18's party lineup (LineupAppearAnimation): its side and party, and the ball-to-party mapping it draws by, the foe's
+# second trainer from the fourth ball and -1 for an empty one.
+class LineupAppearAnimation
+  def initialize(_sprites, _viewport, side, party, party_starts, full_anim)
+    @side = side; @party = party; @partyStarts = party_starts; @fullAnim = full_anim
+  end
+
+  def getPartyIndexFromBallIndex(idx)
+    return idx if @partyStarts.length < 2
+    ret = @partyStarts[idx / 3] + idx % 3
+    idx / 3 == 0 && ret >= @partyStarts[1] ? -1 : ret
+  end
 end
 
 # FL's Roulette: the cursor's indices over its four-by-three table, the cells come up so far and the three painters

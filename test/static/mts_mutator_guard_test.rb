@@ -12,8 +12,8 @@ class MtsMutatorGuardTest < PokeAccessTest
             "games/infinitefusion_hoenn/", "games/infinitefusion/", "games/infinitefusion_common/",
             "games/emerald/", "games/gruelinggold/", "games/goldencrown/",
             "games/decades/", "games/herolegacy/", "games/keishou/", "games/revival/", "games/darkhorizon/", "games/royal_common/", "games/worldfrontier/",
-            "games/slld_anime/", "games/nightmare/",
-            "games/platinumdawn/", "games/ancientplatinum/", "games/fireash_common/"]
+            "games/slld_anime/", "games/nightmare/", "games/tectonic/",
+            "games/platinumdawn/", "games/ancientplatinum/", "games/fireash_common/", "games/consonancia/"]
 
   # An uppercase constant of 3+ chars: the array constants that get corrupted (BUTTONS, TEXT_CODES, NUMERIC).
   CONST = '[A-Z][A-Z0-9_]{2,}'

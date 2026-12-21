@@ -351,12 +351,28 @@ module PokeAccess
       end
       ty = types(battler)
       parts.push(ty) if ty
+      tera = tera_part(battler)
+      parts.push(tera) if tera
       st = (battler.status rescue nil)
       if st && st != :NONE
         sn = (GameData::Status.get(st).name rescue nil)
         parts.push(sn) if sn
       end
       parts
+    end
+
+    # The Tera type the panel paints beside the types: a terastallized battler's, else one that can terastallize, a
+    # foe's only outside the game's own battles; under an Illusion the imitated Pokemon's. nil where none is painted.
+    def self.tera_part(battler)
+      return nil unless battler.respond_to?(:tera_type)
+      unless (battler.tera? rescue false)
+        return nil unless (battler.pokemon.terastal_able? rescue false)
+        return nil if (battler.battle.internalBattle rescue true) && (battler.opposes? rescue false)
+      end
+      illusion = (battler.effects[PBEffects::Illusion] rescue nil) && (battler.opposes? rescue false)
+      type = ((illusion ? battler.displayPokemon : battler).tera_type rescue nil)
+      name = type ? PokeAccess::Data.type_name(type) : nil
+      name.nil? || name.to_s.empty? ? nil : PokeAccess::I18n.t(:dbk_tera_type, :t => name)
     end
 
     # What the panel adds for the player's own battlers (ability, item), then the last move used and the
@@ -467,6 +483,32 @@ module PokeAccess
       PokeAccess.swallowed(e)
       nil
     end
+
+    # The ball lineups the grid draws, the foes' first as they sit on top: one per trainer with a Pokemon still able
+    # to fight. nil when it draws none.
+    def self.lineups_text(scene)
+      battle = PokeAccess.ivar(scene, :@battle)
+      return nil unless battle
+      trainers = []
+      trainers.concat((battle.opponent rescue nil) || [])
+      trainers.concat((battle.player rescue nil) || [])
+      lines = trainers.map { |tr| lineup(tr) }.compact
+      lines.empty? ? nil : lines.join(". ")
+    end
+
+    # One trainer's lineup, counted as its NUM_BALLS balls show them: healthy, with a status condition, fainted; an
+    # empty slot shows an empty ball and is not counted.
+    def self.lineup(tr)
+      return nil unless (tr.able_pokemon_count rescue 0).to_i > 0
+      party = (tr.party rescue nil) || []
+      counts = [0, 0, 0]
+      (PokeAccess.const_at("Battle::Scene::NUM_BALLS") || 6).times do |i|
+        pk = party[i]
+        next unless pk
+        counts[!(pk.able? rescue false) ? 2 : ((pk.status rescue :NONE) != :NONE ? 1 : 0)] += 1
+      end
+      PokeAccess::BattleLineup.text(PokeAccess.clean((tr.name rescue "").to_s), counts)
+    end
   end
 end
 
@@ -482,13 +524,25 @@ PokeAccess::Hooks.after_hook("Battle::Scene", :pbUpdateBallSelection, :optional 
 end
 
 # Battler selection grid: pbUpdateBattlerSelection(idxSide, idxPoke, select), read deduped by [side, poke] and reset
-# on opening. A before hook: with select the method runs the panel's modal loop, whose readers must not be guarded.
+# on opening, which pbToggleBattleInfo does by drawing the grid before pbSelectBattlerInfo runs. A before hook: with
+# select the method runs the panel's modal loop, whose readers must not be guarded. On the grid's opening the ball
+# lineups follow the battler, queued: they stay as they are while it runs.
+PokeAccess::Hooks.before_hook("Battle::Scene", :pbToggleBattleInfo, :optional => true) do |scene, _a|
+  PokeAccess::Cursor.reset(scene, :dbk_bsel)
+  scene.instance_variable_set(:@access_grid_opening, true)
+end
 PokeAccess::Hooks.before_hook("Battle::Scene", :pbSelectBattlerInfo, :optional => true) do |scene, _a|
   PokeAccess::Cursor.reset(scene, :dbk_bsel)
 end
 PokeAccess::Hooks.before_hook("Battle::Scene", :pbUpdateBattlerSelection, :optional => true) do |scene, args|
   PokeAccess::Cursor.announce(scene, :dbk_bsel, [args[0], args[1]]) do
     PokeAccess::DBKSelectors.battler_text(scene, args[0], args[1])
+  end
+  opening = PokeAccess.ivar(scene, :@access_grid_opening)
+  scene.instance_variable_set(:@access_grid_opening, nil)
+  if opening && PokeAccess.ivar(scene, :@enhancedUIToggle) == :battler
+    lineups = PokeAccess::DBKSelectors.lineups_text(scene)
+    PokeAccess.speak(lineups, false) if lineups
   end
 end
 

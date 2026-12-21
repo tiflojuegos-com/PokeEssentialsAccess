@@ -4,7 +4,7 @@ require "tmpdir"
 
 class EraCallsTest < PokeAccessTest
   CENSUS = File.join(File.dirname(__FILE__), "era_census.txt")
-  SOURCES = 41
+  SOURCES = 47
   KNOWN = {
     # Ladders: the gen-6 spelling is tried and the modern one follows (or the other way round).
     "pbIsImportantItem?" => "gen-6 bag predicate; GameData::Item#is_important? follows (menus.rb bag_hides_qty?)",
@@ -19,6 +19,7 @@ class EraCallsTest < PokeAccessTest
     "pbDirectOpposing" => "reached only for the two named v20+ function codes, which gen-6's numeric codes never match, and rescued (move_info.rb target_category)",
     "pbTypes" => "the modern battler's types in battle; gen-6's type1/type2 is the other rung (battle.rb shown_types)",
     # Guards: asked only where the game has it, and its absence is the right answer there.
+    "pbWildBattle" => "matched in event script text to spot a page that battles then erases itself, never called (effects.rb BATTLE_SCRIPT)",
     "pbCanRegisterItem?" => "the games without it draw no registrable mark either (menus.rb bag_registrable?)",
     "pbHasDependentEvents?" => "asked behind respond_to? only for a profile's surf_company(:dependents); the v20+ games without it answer by can_ride_vehicle_with_follower? (route_water.rb surf_with_company?)",
     "pbGetMetadata" => "behind defined?(pbGetMetadata); the modern era answers through GameData::PlayerMetadata",
@@ -62,6 +63,13 @@ class EraCallsTest < PokeAccessTest
     "pbBuyTriads" => "the Triple Triad card shop, wrapped by name where the minigame exists (minigame_text.rb)",
     "pbSellTriads" => "the same shop's selling half, wrapped by name (minigame_text.rb)",
     "pbTriadList" => "the player's card list, an event's call, wrapped by name (minigame_text.rb)",
+    # Absent from Pokémon Tectonic, which has no fishing, Headbutt, Hidden Power, Poké Radar or roaming Pokémon.
+    "pbDisplayMail" => "the mail card, wrapped by name where the game defines it (mail.rb); Tectonic's mailbox calls it undefined",
+    "pbHeadbutt" => "script-text pattern for a shakable tree and a loud event (locator_naming.rb, puzzles/auto.rb)",
+    "pbHiddenPower" => "the summary's Hidden Power type, rescued where the game has none (summary_gamedata.rb)",
+    "pbPokeRadarHighlightGrass" => "the Poke Radar's grass, wrapped by name where the game ships it (pokeradar.rb)",
+    "pbRoamingPokemonBattle" => "script-text pattern for a wild battle event (sight_roles.rb)",
+    "pbWaitForInput" => "the fishing bite, wrapped by name where the game fishes (fishing.rb)",
     # La Base de Sky 1.3's player, which no surveyed source has yet.
     "pbTerrainTagAtCoords" => "the bridge flag of a tile, asked only where the player has bridge_route_for_move (probe.rb)"
   }.freeze

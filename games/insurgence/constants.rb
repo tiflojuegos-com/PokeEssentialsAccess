@@ -14,8 +14,8 @@ PokeAccess::Game.define("insurgence") do
 
   # M and T are the mod's coordinates and info keys; by default its Input moves Speed-Up (Input::I, 167_Turbo) to M and
   # the fourth registered item (Input::T, 021_Scene_Map) to T.
-  remap_extra(:ins_speed, 0x4D, :ins_key_m, :button => :I)
-  remap_extra(:ins_item4, 0x54, :ins_key_t, :button => :T)
+  remap_extra(:ins_speed, 0x4D, :ins_key_m, :button => :I, :control => "Speed-Up")
+  remap_extra(:ins_item4, 0x54, :ins_key_t, :button => :T, :control => "Registered #4")
   key_defaults(:ins_speed => "Alt+M", :ins_item4 => "Alt+T")
   # Its engine also starts by sight the events named "Angry(n)", "Nervous(n)", "Sleepy(n)" and "Romantic(n)"
   # (Game_Player#pbTriggeredTrainerEvents), trainers too.

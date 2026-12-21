@@ -53,12 +53,13 @@ module PokeAccess
       team_line((trainer.party rescue nil), shiny)
     end
 
-    # The team line for the Pokemon a screen draws as icons, species or egg each; nil for none.
+    # The team line for the Pokemon a screen draws as icons, species or egg each (with the marks its icon carries,
+    # Party.egg_word); nil for none.
     # param shiny true where the icons show a shiny one in its colours, which it then says
     def self.team_line(party, shiny = false)
       return nil unless party.is_a?(Array) && !party.empty?
       names = party.map do |pk|
-        next PokeAccess::I18n.t(:pty_egg) if (pk.egg? rescue false)
+        next PokeAccess::Party.egg_word(pk) if (pk.egg? rescue false)
         name = PokeAccess::Data.species_name(pk.species).to_s
         (shiny && PokeAccess::Party.shiny?(pk)) ? "#{name} #{PokeAccess::I18n.t(:pk_shiny)}" : name
       end

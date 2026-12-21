@@ -27,5 +27,5 @@
     puzzles/gateon_port
   ],
   :plugins => %w[bag_screen_party bw_gender_selector bw_key_items bw_summary ebdx ev_allocator fl_diploma hidden_power_type
-                 marin_side_stairs modular_title quest_ui tip_cards type_match voltseon_pausemenu wardrobe]
+                 marin_side_stairs modular_title quest_ui tip_cards type_match voltseon_pausemenu wardrobe speed_up]
 }

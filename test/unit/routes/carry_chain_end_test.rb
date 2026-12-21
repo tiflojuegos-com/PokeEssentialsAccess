@@ -1,5 +1,6 @@
 # An arrow floor whose chain ends in a doorway off the map or in a story block cannot be taken: the arrows bear the
-# player there, so the first one is no tile to stand on, as a slide over the same chain on ice.
+# player there, so the first one is no tile to stand on, as a slide over the same chain on ice. The press onto it is
+# then the way into that doorway: an :exit that stays on the tile before, ending a route to the doorway alone.
 
 class CarryChainEndTest < PokeAccessTest
   CORRIDOR = ["##########",
@@ -11,9 +12,11 @@ class CarryChainEndTest < PokeAccessTest
             "###.######",
             "##########"]
 
-  test "cannot take an arrow whose chain ends in a doorway off the map" do
+  test "takes an arrow whose chain ends in a doorway off the map only as the way into that doorway" do
     with_arrows_to([TestCmd.new(201, [0, $game_map.map_id + 77, 1, 1])]) do
-      assert_equal [], spots(traced(2, 1, 0, [6]))
+      steps = traced(2, 1, 0, [6])
+      assert_equal [[2, 1, 0]], spots(steps)
+      assert_equal [:exit, PokeAccess::Routes.pkey(5, 1)], [steps[0].kind, steps[0].entry]
     end
   end
 

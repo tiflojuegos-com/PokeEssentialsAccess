@@ -209,8 +209,9 @@ module PokeAccess
       end
 
       # "blocked by a tree, use Cut": what stands in an assisted route's way (a gate, see route_gates), and what gets
-      # the player past it (or that it is needed, when the player surely cannot use it, as hold says; the obstacle
-      # alone where the game's rules are unchecked, FieldMoves.named?).
+      # the player past it (or that it is needed, when the player surely cannot use it, as hold says; the action button
+      # where the game clears it by that alone, FieldMoves.by_action?; the obstacle alone where the game's rules are
+      # unchecked, FieldMoves.named?).
       def self.gate_route(g)
         t = PokeAccess::I18n
         case g[:kind]
@@ -220,10 +221,14 @@ module PokeAccess
         when :control then t.t(:loc_control_route, :what => obstacle(g))
         when :lens then lens_line(:loc_lens_route, :loc_lens_route_need)
         else
+          return t.t(:loc_gate_route_bump, :what => obstacle(g)) if g[:bump]
           return t.t(:loc_gate_route_push, :what => obstacle(g)) if g[:move].nil? && g[:item].nil?
           fm = PokeAccess::FieldMoves
           return t.t(:loc_gate_route_bare, :what => obstacle(g)) unless fm.named?
           key = fm.clear?(g) == false ? :loc_gate_route_need : :loc_gate_route
+          if key == :loc_gate_route && fm.by_action?(g)
+            return "#{t.t(:loc_gate_route_bare, :what => obstacle(g))}, #{t.t(:loc_act_route)}"
+          end
           t.t(key, :what => obstacle(g), :move => fm.clearer(g))
         end
       end
@@ -248,8 +253,8 @@ module PokeAccess
       end
 
       # What to do where an assisted route stops, the player on (px,py), with the side it lies on ("to the right"):
-      # act, dismount, pull, use the Lens of Truth, press a control, push, or use its field move or item (or that it is
-      # needed).
+      # act, dismount, pull, use the Lens of Truth, press a control, bump into it for its battle, push, or use its field
+      # move or item (or that it is needed; the action button where the game clears it by that alone, FieldMoves.by_action?).
       def self.hold(g, px, py)
         t = PokeAccess::I18n
         case g[:kind]
@@ -266,6 +271,7 @@ module PokeAccess
         if g[:kind] == :control
           return t.t(g[:step] ? :loc_control_step : :loc_control_press, :what => what, :dir => side(d))
         end
+        return t.t(:loc_gate_bump, :what => what, :dir => side(d)) if g[:bump]
         if g[:move].nil? && g[:item].nil?
           key = g[:act] ? :loc_gate_push_act : :loc_gate_push
           return t.t(key, :what => what, :dir => side(d), :toward => toward(d))
@@ -273,6 +279,9 @@ module PokeAccess
         fm = PokeAccess::FieldMoves
         return t.t(:loc_gate_bare, :what => what, :dir => side(d)) unless fm.named?
         key = fm.clear?(g) == false ? :loc_gate_need : :loc_gate_use
+        if key == :loc_gate_use && fm.by_action?(g)
+          return "#{t.t(:loc_gate_bare, :what => what, :dir => side(d))}, #{t.t(:loc_act_route)}"
+        end
         t.t(key, :what => what, :dir => side(d), :move => fm.clearer(g))
       end
 

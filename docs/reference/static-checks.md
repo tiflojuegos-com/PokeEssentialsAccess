@@ -10,8 +10,8 @@ with the script that builds it and its sources. Read it when a static check fail
 - The checks are the `*_test.rb` files of `test/static/`. None ends in `_gd_test.rb`, so the gen-6 pass runs them all.
 - A path filter runs them only when a fragment matches their path: `ruby test/run_all.rb static`.
 - The census checks read the committed `.txt` files, so they run without the script dumps.
-- `manifest_check_test.rb`, `ruby187_test.rb`, `profile_load_test.rb`, `preload_trigger_test.rb` and
-  `uranium_compat_test.rb` start processes of their own.
+- `manifest_check_test.rb`, `ruby187_test.rb`, `profile_load_test.rb`, `preload_trigger_test.rb` and the
+  `*_compat_test.rb` files start processes of their own.
 - `ruby187_test.rb` runs `python`, which must be on the path. `match_globals_test.rb` and `rescue_reports_test.rb`
   parse with the `prism` library.
 
@@ -145,7 +145,12 @@ with the script that builds it and its sources. Read it when a static check fail
   marks that it ran, loads the mod once on the first frame the game is ready for it, once Main's `pbCallTitle` exists,
   notes a stall once, and keeps the mod's failures from ending the game.
 - `uranium_compat_test.rb`: `games/uranium/compat.rb` in a Ruby process of its own, against stand-ins of what mkxp-z
-  and Uranium's scripts give it.
+  and Uranium's scripts give it. `solarlight_compat_test.rb` and `beyonddx_compat_test.rb` do the same for
+  `games/solarlight/compat.rb` and `games/beyonddx/compat.rb`.
+- `silent_screens_triaged_test.rb`: `tools/silent_screens.rb` reads `tools/silent_screens_triaged.txt`, the list of
+  screens checked by hand, which refuses a malformed or repeated line.
+- `docs_test.rb`: every relative link of `docs/` reaches a file, every repository path and code identifier in backticks
+  exists, and the [profile DSL](profile-dsl.md) reference names every verb of `Game::Definition`.
 
 ## Censuses
 

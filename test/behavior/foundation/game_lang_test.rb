@@ -57,6 +57,20 @@ class GameLangTest < PokeAccessTest
     end
   end
 
+  test "reads the language from $Options in a game that keeps its settings there and has no $PokemonSystem" do
+    spanish = ["Español", "spanish.dat"]
+    in_build([ENGLISH, spanish], %w[english.dat spanish.dat]) do
+      was = $Options
+      $PokemonSystem = nil
+      $Options = Options.new(1)
+      begin
+        assert_equal :es, PokeAccess::GameLang.code
+      ensure
+        $Options = was
+      end
+    end
+  end
+
   test "declares nothing for an entry with no name or no file, or an empty table" do
     [[["", "english.dat"]], [[nil, "english.dat"]], ["English"], []].each do |table|
       in_build(table, BOTH_SHIP) do

@@ -100,3 +100,11 @@ end
     PokeAccess::Battle.marks_around(box) { nxt.call }
   end
 end
+
+# The party lineups, an animation at a trainer battle's start and as a single battler is replaced, under both names.
+PokeAccess::Hooks.after_hook("Battle::Scene::Animation::LineupAppear", :initialize, :optional => true) do |anim, _r, _a|
+  PokeAccess::BattleLineup.animation_started(anim)
+end
+PokeAccess::Hooks.after_hook("Battle::Visuals::Animation::LineupAppear", :initialize, :optional => true) do |anim, _r, _a|
+  PokeAccess::BattleLineup.animation_started(anim)
+end

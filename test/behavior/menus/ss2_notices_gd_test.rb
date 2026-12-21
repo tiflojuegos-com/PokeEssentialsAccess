@@ -32,8 +32,8 @@ class Ss2NoticesGdTest < PokeAccessTest
 
   test "the boss scoreboard is read line after line, its markup and line breaks gone, queued" do
     pbBottomRightWindow(SCOREBOARD)
-    assert_equal [["A boss was defeated! Battle style points:+3 Difficulty mode points:+4 Total AP earned:7", false]],
-                 SpeakCapture.log
+    said = "A boss was defeated! Battle style points: +3. Difficulty mode points: +4. Total AP earned: 7"
+    assert_equal [[said, false]], SpeakCapture.log
   end
 
   test "a window with no text says nothing" do

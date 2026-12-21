@@ -625,14 +625,14 @@ class CustomScreensTest < PokeAccessTest
   end
 
   test "a gachapon reveal says its reward's tier" do
-    PokeAccess::MagicGachapon.reveal(4)
+    PokeAccess::MagicGachapon.reveal("Graphics/Pokemon/Front/PIKACHU", 4)
     assert_equal [[t(:gacha_stars, :n => 4), true]], SpeakCapture.log
   end
 
   test "the gachapon reveal an item prize runs after it is said adds nothing, and the next one says its tier" do
     PokeAccess::MagicGachapon.reward_said
-    PokeAccess::MagicGachapon.reveal(4)
-    PokeAccess::MagicGachapon.reveal(5)
+    PokeAccess::MagicGachapon.reveal("Graphics/Items/POTION", 4)
+    PokeAccess::MagicGachapon.reveal("Graphics/Pokemon/Front/PIKACHU", 5)
     assert_equal [[t(:gacha_stars, :n => 5), true]], SpeakCapture.log
   end
 

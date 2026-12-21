@@ -270,8 +270,9 @@ The origin of a screen decides where its reader goes:
 - A game's own screen, or an older or edited copy of a plugin, goes in that game's profile.
 
 The last rule protects the plugin readers. An older copy of a plugin can keep its method names with other arities, and
-the plugin's reader would bind to them and read the wrong arguments without an error. Enhanced UI 1.1.2, which
-Keishou and Ashen Frost ship clean and Soulstones 2 edited, has its own reader, `plugins/enhanced_ui_v1.rb`, and none of
-those profiles declares `plugins/dbk_enhanced_ui.rb`. That reader's probe, `Battle::Scene#pbGetDisplayEffects`, does not match the old
-release, so the generic profile's detection does not load it there and the diagnostic dump does not list it as missing.
+the plugin's reader would bind to them and read the wrong arguments without an error. Enhanced UI 1.1, which
+Keishou and Ashen Frost ship clean as 1.1.2, Nightmare as 1.1.3 and Soulstones 2 edited, has its own reader, `plugins/enhanced_ui_v1.rb`,
+and none of those profiles declares `plugins/dbk_enhanced_ui.rb`. That reader's probe,
+`Battle::Scene#pbGetDisplayEffects`, does not match the old release, so the generic profile's detection does not load
+it there and the diagnostic dump does not list it as missing.
 The guide [Choose where a reader goes](../guides/choose-where-a-reader-goes.md) walks through the choice.

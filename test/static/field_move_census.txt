@@ -52,6 +52,21 @@ awakening|pbRockSmash|0118 PField_FieldMoves.rb:612|||ROCKSMASH
 awakening|pbStrength|0118 PField_FieldMoves.rb:655|||STRENGTH
 awakening|pbSurf|0118 PField_FieldMoves.rb:708|||SURF
 awakening|pbWaterfall|0118 PField_FieldMoves.rb:963|||WATERFALL
+beyonddx|pbCut|0116_PField_FieldMoves.rb:192|||CUT
+beyonddx|pbDive|0116_PField_FieldMoves.rb:301|||DIVE
+beyonddx|pbRockSmash|0116_PField_FieldMoves.rb:592|||ROCKSMASH
+beyonddx|pbStrength|0116_PField_FieldMoves.rb:635|||STRENGTH
+beyonddx|pbSurf|0116_PField_FieldMoves.rb:688|||SURF
+beyonddx|pbWaterfall|0116_PField_FieldMoves.rb:944|||WATERFALL
+consonancia|pbCut|0244_Overworld_FieldMoves.rb:176|||CUT
+consonancia|pbDive|0244_Overworld_FieldMoves.rb:277|||DIVE
+consonancia|pbDive|_PluginScripts/Following Pokemon/Script Additions/Field Moves.rb:55||__followingpkmn__pbDive|DIVE
+consonancia|pbRockSmash|0244_Overworld_FieldMoves.rb:592|||ROCKSMASH
+consonancia|pbStrength|0244_Overworld_FieldMoves.rb:635|||STRENGTH
+consonancia|pbSurf|0244_Overworld_FieldMoves.rb:686|||SURF
+consonancia|pbSurf|_PluginScripts/Following Pokemon/Script Additions/Field Moves.rb:6||__followingpkmn__pbSurf|SURF
+consonancia|pbWaterfall|0244_Overworld_FieldMoves.rb:927|||WATERFALL
+consonancia|pbWaterfall|_PluginScripts/Following Pokemon/Script Additions/Field Moves.rb:118||__followingpkmn__pbWaterfall|WATERFALL
 darkhorizon|pbCut|0244_Overworld_FieldMoves.rb:176|||CUT
 darkhorizon|pbDive|0244_Overworld_FieldMoves.rb:277|||DIVE
 darkhorizon|pbDive|_PluginScripts/Following Pokemon EX/Script Additions/Field Moves.rb:55||__followingpkmn__pbDive|DIVE
@@ -128,6 +143,13 @@ herolegacy|pbRockSmash|0244_Overworld_FieldMoves.rb:591|||ROCKSMASH
 herolegacy|pbStrength|0244_Overworld_FieldMoves.rb:634|||STRENGTH
 herolegacy|pbSurf|0244_Overworld_FieldMoves.rb:685|||SURF
 herolegacy|pbWaterfall|0244_Overworld_FieldMoves.rb:926|||WATERFALL
+iberia|pbCut|0084_PokemonHiddenMoves.rb:159|||CUT
+iberia|pbDive|0084_PokemonHiddenMoves.rb:592|||DIVE
+iberia|pbRockSmash|0084_PokemonHiddenMoves.rb:271|||ROCKSMASH
+iberia|pbStrength|0084_PokemonHiddenMoves.rb:321|||STRENGTH
+iberia|pbSurf|0084_PokemonHiddenMoves.rb:380|||SURF
+iberia|pbSurf|0164_Following.rb:613|||SURF
+iberia|pbWaterfall|0084_PokemonHiddenMoves.rb:534|||WATERFALL
 infinitefusion|pbCut|012_Overworld/004_Overworld_FieldMoves.rb:191|||CUT,MACHETE
 infinitefusion|pbDive|012_Overworld/004_Overworld_FieldMoves.rb:421|||DIVE,SCUBAGEAR
 infinitefusion|pbRockSmash|012_Overworld/004_Overworld_FieldMoves.rb:851|||PICKAXE,ROCKSMASH
@@ -296,6 +318,12 @@ soulstones2|pbSurf|012_Overworld/004_Overworld_FieldMoves.rb:737|||SURF
 soulstones2|pbSurf|_PluginScripts/[Edited] Advanced Items Field Moves/03_Item Handler.rb:806|||
 soulstones2|pbWaterfall|012_Overworld/004_Overworld_FieldMoves.rb:992|||WATERFALL
 soulstones2|pbWaterfall|_PluginScripts/[Edited] Advanced Items Field Moves/03_Item Handler.rb:1068|||
+thisgymofmine|pbCut|0176_PField_FieldMoves.rb:196|||CUT
+thisgymofmine|pbDive|0176_PField_FieldMoves.rb:304|||DIVE
+thisgymofmine|pbRockSmash|0176_PField_FieldMoves.rb:611|||ROCKSMASH
+thisgymofmine|pbStrength|0176_PField_FieldMoves.rb:654|||STRENGTH
+thisgymofmine|pbSurf|0176_PField_FieldMoves.rb:705|||SURF
+thisgymofmine|pbWaterfall|0176_PField_FieldMoves.rb:956|||WATERFALL
 uranium|pbCut|0103__ PField_HiddenMoves.rb:272|||CUT
 uranium|pbDive|0103__ PField_HiddenMoves.rb:825|||DIVE,SCUBAGEAR
 uranium|pbRockSmash|0103__ PField_HiddenMoves.rb:385|||BOXINGGLOVES,ROCKSMASH
@@ -333,3 +361,10 @@ z218|pbRockSmash|102_PField_HiddenMoves.rb:381|||ROCKSMASH
 z218|pbStrength|102_PField_HiddenMoves.rb:431|||STRENGTH
 z218|pbSurf|102_PField_HiddenMoves.rb:491|||SURFMONTURA,switch:Following_Activated_Switch
 z218|pbWaterfall|102_PField_HiddenMoves.rb:647|||WATERFALL
+zetaomicron|pbCut|0086_PokemonHiddenMoves.rb:155|||CUT,switch:6
+zetaomicron|pbDive|0086_PokemonHiddenMoves.rb:602|||DIVE,SCUBAGEAR
+zetaomicron|pbRockSmash|0086_PokemonHiddenMoves.rb:265|||PICKAXE,ROCKSMASH,switch:10
+zetaomicron|pbStrength|0086_PokemonHiddenMoves.rb:319|||DOLLY,STRENGTH,switch:4
+zetaomicron|pbSurf|0086_PokemonHiddenMoves.rb:381|||LAPRAS,SURF,switch:8
+zetaomicron|pbSurf|0157_PokemonFollow.rb:426|||SURF,switch:8
+zetaomicron|pbWaterfall|0086_PokemonHiddenMoves.rb:539|||JETPACK,WATERFALL,switch:9

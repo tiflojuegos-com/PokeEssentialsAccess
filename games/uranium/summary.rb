@@ -15,17 +15,11 @@ module PokeAccess
       false
     end
 
-    # The summary header's icons as this game draws them: DEAD in place of fainted under the Nuzlocke rule, and the
-    # RAD mark last.
+    # The summary header's icons as this game draws them: the RAD mark last (DEAD comes in the state slot).
     # param icons the header's icons as the core words them, joined with ", "
     def self.icons(pk, icons)
-      parts = icons.to_s.empty? ? [] : icons.to_s.split(", ")
-      if dead?(pk)
-        fainted = PokeAccess::I18n.t(:pk_fainted)
-        parts = parts.map { |p| p == fainted ? PokeAccess::I18n.t(:ura_dead) : p }
-      end
-      parts.push(PokeAccess::I18n.t(:ura_rad)) if corrupted?(pk)
-      parts.join(", ")
+      return icons unless corrupted?(pk)
+      [icons.to_s, PokeAccess::I18n.t(:ura_rad)].reject { |p| p.empty? }.join(", ")
     end
 
     # Notes the memo page's date and place for the Pokemon it is about to draw.

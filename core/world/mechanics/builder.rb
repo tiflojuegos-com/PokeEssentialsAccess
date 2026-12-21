@@ -193,7 +193,8 @@ module PokeAccess
           @spec[:label] = label
         end
 
-        # The facing the game checks for each statue, by its tile: {[x, y] => direction}.
+        # The facing the game checks for each statue, by its tile: {[x, y] => direction}, or a lambda answering one as
+        # things stand, for a room the game takes more than one answer in.
         def goals(map); @spec[:targets] = map; end
 
         private

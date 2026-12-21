@@ -489,8 +489,8 @@ module PokeAccess
 
     # A statue's facing after a turn, with assist its goal or that it is right.
     def self.facing_phrase(spec, pos, dir)
-      msg = "#{label_of(spec[:label])}: #{face_name(dir)}"
-      tgt = spec[:targets] && spec[:targets][pos]
+      msg = "#{statue_label(spec, statue_at(spec, pos))}: #{face_name(dir)}"
+      tgt = statue_goal(spec, pos)
       return msg unless tgt && assist?
       msg + ". " + statue_verdict(dir, tgt)
     end
@@ -519,19 +519,41 @@ module PokeAccess
     # One statue's facing, after where it stands (dist, an offset_phrase; empty for none) and, with assist, its goal.
     def self.statue_phrase(spec, ev, dist)
       dir = (ev.direction rescue 2)
-      name = label_of(spec[:label])
+      name = statue_label(spec, ev)
       s = if dist.empty? then "#{name}: #{face_name(dir)}"
           else PokeAccess::I18n.t(:statue_where, :label => name, :dist => dist, :dir => face_name(dir))
           end
-      tgt = spec[:targets] && spec[:targets][[ev.x, ev.y]]
+      tgt = statue_goal(spec, [ev.x, ev.y])
       s += " (#{statue_verdict(dir, tgt)})" if tgt && assist?
       s
+    end
+
+    # A statue's name: its mechanic's label, or what a label lambda with one parameter gives for the statue's event
+    # (empty with none).
+    def self.statue_label(spec, ev)
+      label = spec[:label]
+      return label_of(label) unless label.respond_to?(:call) && label.arity == 1
+      ev ? label_of(label.call(ev)) : ""
+    end
+
+    # The statue of a mechanic standing at pos, as [x, y]: the event there wearing its graphic; nil with none.
+    def self.statue_at(spec, pos)
+      ($game_map.events || {}).values.find do |ev|
+        ev.x == pos[0] && ev.y == pos[1] && (ev.character_name.to_s rescue "") =~ spec[:match]
+      end
+    end
+
+    # The facing the game checks for the statue on pos, from the declared goals or the lambda answering them now.
+    def self.statue_goal(spec, pos)
+      goals = spec[:targets]
+      goals = goals.call if goals.respond_to?(:call)
+      goals ? goals[pos] : nil
     end
 
     # A mechanic's statues as targets.
     def self.statue_targets(inst)
       PokeAccess::World::Mechanics.pieces_in(inst, :statue).map do |p|
-        PokeAccess::Locator::SurfaceTarget.new(p.ev.x, p.ev.y, label_of(inst.spec[:label]), :statue, p.ev.id)
+        PokeAccess::Locator::SurfaceTarget.new(p.ev.x, p.ev.y, statue_label(inst.spec, p.ev), :statue, p.ev.id)
       end
     end
 

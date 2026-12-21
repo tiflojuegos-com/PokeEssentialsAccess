@@ -27,7 +27,8 @@ class PluginsTest < PokeAccessTest
                  "vitro" => %w[berry_pots bes_region_map encounter_pages kyu_autosave simple_encounter_list teleport_menu],
                  "anil" => %w[punch_bag_v12],
                  "xenoverse" => %w[alt_mystery_gift starter_selection],
-                 "ancientplatinum" => %w[roei_badge_case] }
+                 "ancientplatinum" => %w[roei_badge_case],
+                 "beyonddx" => %w[boons_phenomena] }
 
   # Two releases of one plugin, whose readers claim the same methods with other arities: their probes shut each other out,
   # so no game loads both.

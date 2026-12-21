@@ -22,6 +22,12 @@ module PokeAccess
     def self.status_name(st);      PokeAccess::Config.status_names[st]; end
     def self.stat_name(s);         PBStats.getName(s); end
 
+    # The move a machine item teaches, 0 for any other item: the game's pbGetMachine where it has one (v18 keeps no
+    # $ItemData), else its item table.
+    def self.machine_move(id)
+      defined?(pbGetMachine) ? pbGetMachine(id) : $ItemData[id][ITEMMACHINE]
+    end
+
     # The species pokedex entry as [name, category, dex_text] from the gen-6 message tables.
     def self.species_entry(id)
       [PBSpecies.getName(id), (pbGetMessage(MessageTypes::Kinds, id) rescue nil),
@@ -43,17 +49,28 @@ module PokeAccess
       [PBTypes.getName(pk.type1), (pk.type2 != pk.type1 ? PBTypes.getName(pk.type2) : nil)].compact
     end
 
-    # The spoken type names of a species, read from the gen-6 dex data the way the engine reads them.
+    # The spoken type names of a species (a form's own id too): from v18's species data where the game has it, else
+    # from the gen-6 dex data.
     def self.species_types(id)
+      t1, t2 = defined?(pbLoadSpeciesData) ? species_data_types(id) : dex_data_types(id)
+      [PBTypes.getName(t1), (t2 && t2 != t1 ? PBTypes.getName(t2) : nil)].compact
+    end
+
+    # A species' two type ids in v18's species data, the second nil for a single type.
+    def self.species_data_types(id)
+      row = pbLoadSpeciesData[number(PBSpecies, id)] || []
+      [row[SpeciesType1] || 0, row[SpeciesType2]]
+    end
+
+    # A species' two type ids read from the gen-6 dex data the way the engine reads them.
+    def self.dex_data_types(id)
       d = pbOpenDexData
       begin
         pbDexDataOffset(d, id, 8)
-        t1 = d.fgetb
-        t2 = d.fgetb
+        [d.fgetb, d.fgetb]
       ensure
         d.close
       end
-      [PBTypes.getName(t1), (t2 != t1 ? PBTypes.getName(t2) : nil)].compact
     end
 
     # The name of a trainer class, by number or by the name of its PBTrainers constant; nil for a class the

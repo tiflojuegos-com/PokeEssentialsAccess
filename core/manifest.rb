@@ -140,6 +140,7 @@
   menus/screen_title
   menus/v21/trainer_card_v21
   battle/battle
+  battle/lineup
   battle/move_info
   battle/scene_reader
   battle/arena_judgment

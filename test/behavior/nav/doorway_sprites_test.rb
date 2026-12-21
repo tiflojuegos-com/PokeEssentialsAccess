@@ -115,6 +115,23 @@ class DoorwaySpritesTest < PokeAccessTest
     end
   end
 
+  test "a sheet the game lacks draws nothing, as the game's loader draws it blank, where one it has and fails is someone" do
+    with_engine_errors do
+      with_sheets("Graphics/Characters/invisible" => :undecodable, "Graphics/Characters/NPC 07" => :undecodable) do
+        Loc.instance_variable_set(:@sheet_files, {})
+        Loc.define_singleton_method(:pbResolveBitmap) { |path| path =~ /invisible\z/ ? nil : path }
+        begin
+          missing = doorway_case(1, "invisible", 0, :ask, "Battle recorder")
+          broken = doorway_case(2, "NPC 07", 0, :ask, "Battle recorder")
+          assert_equal [[:extras], [:people]], [missing, broken].map { |ev| CATEGORIES.select { |c| Loc.in_category?(ev, c) } }
+        ensure
+          Loc.singleton_class.send(:remove_method, :pbResolveBitmap)
+          Loc.instance_variable_set(:@sheet_files, {})
+        end
+      end
+    end
+  end
+
   test "loads a sheet once for every frame asked of it while the map lasts, and anew once the map changes" do
     with_sheets("Graphics/Characters/NPC 07" => 255) do
       [[2, 0], [4, 1], [8, 3]].each { |d, p| Loc.frame_drawn?("NPC 07", d, p) }

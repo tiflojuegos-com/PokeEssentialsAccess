@@ -30,6 +30,13 @@ module PokeAccess
       # Scripts that push the event they run in, and the move the push needs: Strength boulders, and the carts, objects
       # and statues some games let the player shove without it.
       PUSH_SCRIPTS = [[/pbPushThisBoulder/, :STRENGTH], [/pbPushThis\w+/, nil], [/pbMoverEstatuas/, nil]]
+      # Scripts that start a wild battle, and the Battle Processing command: what an obstacle cleared by bumping into it
+      # sets off before it erases itself (bump_battle?).
+      BATTLE_SCRIPT = /\b(?:pbEncounter|pbWildBattle|WildBattle\.start)\b/
+      BATTLE = 301
+      # Sheets and names of an item ball or another object (Royal's "OBJ_Pokeball", Rejuvenation's "Object_FakeTree"):
+      # a battle one hides is a trap a sighted player does not see coming, so it is no obstacle to bump into.
+      DISGUISE_RE = /ball|\Aobj(?:ect|eto)?(?:[\s_.]|\z)/i
 
       @touch_sources = []
       @pull_scripts = []
@@ -503,7 +510,7 @@ module PokeAccess
           idx = {}
           PokeAccess::World::Events.records.each do |r|
             g = PokeAccess::World::Events.facet(r, :gate)
-            idx[Routes.pkey(r.x, r.y)] = [g[0], g[1], r.ev, g[2]] if g
+            idx[Routes.pkey(r.x, r.y)] = [g[0], g[1], r.ev, g[2], g[3]] if g
           end
           idx
         end
@@ -513,9 +520,18 @@ module PokeAccess
       # field_gate): the locator label it is named by and the item.
       def self.field_gate(pattern, label, item); @field_gates.push([pattern, label, item]); end
 
-      # One event's :gate facet: [locator label, the move that removes it or nil, the item that does or nil], or nil
-      # for no obstacle: one a game clears its own way (field_gate), else by the event's name, else by the field move
-      # its script calls.
+      # True for an event drawn or named as an item or another object (DISGUISE_RE, the locator's object sheets), or
+      # one that hands over an item ball.
+      def self.disguised?(r)
+        sheet = (r.char rescue nil).to_s
+        name = (r.ev.name rescue "").to_s
+        return true if sheet =~ DISGUISE_RE || name =~ DISGUISE_RE || sheet =~ PokeAccess::Locator::OBJECT_SPRITE_RE
+        (PokeAccess::Locator.item_ball?(r.ev) rescue false) ? true : false
+      end
+
+      # One event's :gate facet: [locator label, the move that removes it or nil, the item that does or nil, true for
+      # one bumped into], or nil for no obstacle: one a game clears its own way (field_gate), else by the event's name,
+      # else by the field move its script calls, else by bumping into it (bump_battle?).
       def self.gate_facet(r)
         src = script_text(r.ev)
         own = @field_gates.find { |re, _l, _i| src =~ re }
@@ -523,7 +539,25 @@ module PokeAccess
         label = (PokeAccess::Locator.fieldmove_label(r.ev) rescue nil)
         return [label, GATES[label], nil] if GATES[label]
         hit = SCRIPT_GATES.find { |re, _l, _m| src =~ re }
-        hit ? [hit[1], hit[2], nil] : nil
+        return [hit[1], hit[2], nil] if hit
+        bump_battle?(r) ? [:loc_bump_battle, nil, nil, true] : nil
+      end
+
+      # True for an obstacle the player clears by bumping into it (a dust cloud, a water shadow, a Pokemon in the way): a
+      # solid event, seen (Locator.sprite_seen?) and not disguised as an item or object, whose page, set off by the
+      # player's touch or the event's, starts a battle and then erases it, both unconditionally.
+      def self.bump_battle?(r)
+        trig = (r.trigger rescue nil)
+        return false unless trig == 1 || trig == 2
+        return false if (r.through rescue true) || ((r.char rescue nil).to_s.empty? && (r.tile rescue 0).to_i <= 0)
+        return false if disguised?(r)
+        return false unless (r.char rescue nil).to_s.empty? || (PokeAccess::Locator.sprite_seen?(r.ev) rescue true)
+        list = PokeAccess.ivar(r.ev, :@list)
+        return false unless list.is_a?(Array)
+        top = list.select { |c| (c.indent rescue 1) == 0 }
+        battle = top.index { |c| (c.code rescue 0) == BATTLE || script_of(c) =~ BATTLE_SCRIPT }
+        erase = top.index { |c| (c.code rescue 0) == ERASE }
+        battle && erase && battle < erase ? true : false
       end
 
       # The locator label of an obstacle by what its script clears it with (a game's field_gate, else a stock field
@@ -538,7 +572,9 @@ module PokeAccess
       def self.gate_at(x, y)
         g = gate_index[Routes.pkey(x, y)]
         return nil unless g
-        { :kind => :field, :label => g[0], :move => g[1], :item => g[3], :ev => g[2], :x => x, :y => y }
+        gate = { :kind => :field, :label => g[0], :move => g[1], :item => g[3], :ev => g[2], :x => x, :y => y }
+        gate[:bump] = true if g[4]
+        gate
       end
 
       # Registers a script a game moves its pushables with that also lets the player pull them (the action button

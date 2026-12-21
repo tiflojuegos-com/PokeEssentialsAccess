@@ -31,7 +31,9 @@ class DedupTest < PokeAccessTest
     rea_ppt_timeout rea_morse_keys rea_morse_guide rea_timon_keys rea_timon_chart rea_pesca_foe hofbw6_keys hofbw6_card
     rea_credits hofbw6_record if2_ct_applause sv_ct_applause sv_ct_order if2_quiz_streak if2_nav_zone if2_qm_popup if2_radar_weather
     chall_applause chall_order
-    sb_mart_desc fl_roulette_coins rj_dex_head rj_map rv_tutor unown_cell pgwatch_info wall_clock_open sv_clock
+    sb_mart_desc fl_roulette_coins fl_roulette_bridge_coins fl_roulette_bridge_bet radar_legend radar_page cons_evr_focus
+    cons_evr_mode
+    rj_dex_head rj_map rv_tutor unown_cell pgwatch_info wall_clock_open sv_clock
     sv_credits sv_credits_end sv_drawer sv_pool new_dexnav ap_dexnav screen_title
     wf_album_card wf_album_gen wf_bpshop wf_editor_open wf_history_open wf_island wf_pshop_sort wf_rent
     wf_rent_help wf_starter wf_stat wf_stats wf_swap_help wf_turn wf_turn_top ekans_sitrus perseida_book perseida_mana perseida_type perseida_craft_bar
@@ -39,6 +41,9 @@ class DedupTest < PokeAccessTest
     vitro_ct_order vitro_ct_applause vitro_bb_button vitro_bb_slots vitro_bb_cell vitro_radio_tune vitro_radio_station
     vitro_radio_line vitro_radio_info vitro_walker_text vitro_walker_option vitro_trade_panel vitro_ev
     ashen_case_tabs rc_step bdx_multi_chosen result_details result_panel tamas_dexnav tamas_dexnav_grid
+    zo_trade zo_diploma
+    tec_learner tec_learner_tab tec_mdx tec_mdx_entry tec_mdx_head tec_page_head tec_style_evs tec_style_name
+    tec_style_row tec_pocket tec_waypoint tec_turns
   ].freeze
   # The tree and its findings, read once per run: neither changes during one.
   SCANS = {}

@@ -76,6 +76,34 @@
       "engine": "gen6"
     },
     {
+      "key": "beyonddx",
+      "display": "Pokemon Beyond DX",
+      "titles": [
+        "pokemon beyond dx",
+        "pokémon beyond dx"
+      ],
+      "detect": "beyond ?dx",
+      "exes": [],
+      "engine": "gen6",
+      "convert": "mkxp-z-1.3.0-x86",
+      "markers": [
+        "RGSS Linker.dll",
+        "RGSS FmodEx.dll"
+      ],
+      "compat": "compat.rb"
+    },
+    {
+      "key": "consonancia",
+      "display": "Pokémon Consonancia",
+      "titles": [
+        "pokemon consonancia",
+        "pokémon consonancia"
+      ],
+      "detect": "consonancia",
+      "exes": [],
+      "engine": "gamedata"
+    },
+    {
       "key": "darkhorizon",
       "display": "Pokémon Dark Horizon",
       "titles": [
@@ -183,6 +211,17 @@
       "detect": "hero.?legacy",
       "exes": [],
       "engine": "gamedata"
+    },
+    {
+      "key": "iberia",
+      "display": "Pokemon Iberia",
+      "titles": [
+        "pokemon iberia",
+        "pokémon iberia"
+      ],
+      "detect": "iberia",
+      "exes": [],
+      "engine": "gen6"
     },
     {
       "key": "infinitefusion",
@@ -436,6 +475,33 @@
       "engine": "gamedata"
     },
     {
+      "key": "tectonic",
+      "display": "Pokémon Tectonic",
+      "titles": [
+        "pokemon tectonic",
+        "pokémon tectonic"
+      ],
+      "detect": "tectonic",
+      "exes": [],
+      "engine": "gamedata"
+    },
+    {
+      "key": "thisgymofmine",
+      "display": "Pokemon This Gym of Mine",
+      "titles": [
+        "pokemon this gym of mine",
+        "pokémon this gym of mine",
+        "this gym of mine"
+      ],
+      "detect": "tgom|this.?gym.?of.?mine",
+      "exes": [],
+      "engine": "gen6",
+      "convert": "mkxp-z-1.3.0-x86",
+      "markers": [
+        "RGSS104E.dll"
+      ]
+    },
+    {
       "key": "uranium",
       "display": "Pokemon Uranium",
       "titles": [
@@ -490,6 +556,23 @@
       ],
       "engine": "gen6",
       "compat": "compat.rb"
+    },
+    {
+      "key": "zetaomicron",
+      "display": "Pokemon Zeta and Omicron",
+      "titles": [
+        "pokemon zeta",
+        "pokémon zeta",
+        "pokemon omicron",
+        "pokémon omicron"
+      ],
+      "detect": "(?:\\bpok[eé]mon[ _]?|\\b)(?:zeta|omicron)\\b",
+      "exes": [],
+      "engine": "gen6",
+      "convert": "mkxp-z-1.3.0-x86",
+      "markers": [
+        "Game.rgssad"
+      ]
     }
   ]
 }

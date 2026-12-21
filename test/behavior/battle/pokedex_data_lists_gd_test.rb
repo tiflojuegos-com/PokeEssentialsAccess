@@ -17,6 +17,9 @@ class PokedexDataListsGdTest < PokeAccessTest
   ABILITIES = [:STATIC, :PLUS, :LIGHTNINGROD, "Return"]
   # The item sub-list: one berry of each rarity, then the way back.
   ITEMS = [:ORANBERRY, :SITRUSBERRY, :LEPPABERRY, "Return"]
+  # The marks the game paints in the first column of each list's rows, the way back's row blank.
+  ABILITY_MARKS = ["Habil. 1", "H. Especial", "H. Oculta", nil]
+  ITEM_MARKS = ["Común", "Poco común", "Raro", nil]
 
   test "the data page at the reading's levels: the name, then its types and abilities, then its base stats" do
     data = DATA.new([:ELECTRIC], [:STATIC], [], STATS)
@@ -159,59 +162,128 @@ class PokedexDataListsGdTest < PokeAccessTest
                  with_return_cell { cell_said(PokemonPokedexInfo_Scene.new, 1, 0, 0, list) }
   end
 
-  test "an ability entry says its slot and its place in the list" do
-    assert_equal ["AbilitySTATIC", t(:pdx_ab_slot, :n => 1), t(:list_pos, :i => 1, :n => 3)].join(". "),
-                 PDX.data_list_text(ability_page, ABILITIES, 0, :ability)
+  test "an ability entry says the mark painted beside it and its place in the list" do
+    assert_equal ["AbilitySTATIC", "Habil. 1", t(:list_pos, :i => 1, :n => 3)].join(". "),
+                 PDX.data_list_text(Object.new, ABILITIES, 0, :ability, painted(ABILITIES, ABILITY_MARKS, 0))
   end
 
-  test "a hidden or special ability is marked so" do
-    { 2 => ["AbilityLIGHTNINGROD", t(:pdx_ab_hidden), t(:list_pos, :i => 3, :n => 3)],
-      1 => ["AbilityPLUS", t(:pdx_ab_special), t(:list_pos, :i => 2, :n => 3)] }.each do |index, parts|
-      assert_equal parts.join(". "), PDX.data_list_text(ability_page, ABILITIES, index, :ability), "row #{index}"
+  test "a hidden or special ability says the mark its tinted row paints" do
+    { 2 => ["AbilityLIGHTNINGROD", "H. Oculta", t(:list_pos, :i => 3, :n => 3)],
+      1 => ["AbilityPLUS", "H. Especial", t(:list_pos, :i => 2, :n => 3)] }.each do |index, parts|
+      rows = painted(ABILITIES, ABILITY_MARKS, index)
+      assert_equal parts.join(". "), PDX.data_list_text(Object.new, ABILITIES, index, :ability, rows), "row #{index}"
     end
   end
 
   test "the last row is the way back" do
-    assert_equal t(:dbk_back), PDX.data_list_text(ability_page, ABILITIES, 3, :ability)
+    assert_equal t(:dbk_back), PDX.data_list_text(Object.new, ABILITIES, 3, :ability, painted(ABILITIES, ABILITY_MARKS, 3))
   end
 
-  test "an item entry says its rarity and its description" do
-    { 0 => ["ItemORANBERRY", t(:pdx_item_common), t(:list_pos, :i => 1, :n => 3), "idescORANBERRY"],
-      1 => ["ItemSITRUSBERRY", t(:pdx_item_uncommon), t(:list_pos, :i => 2, :n => 3), "idescSITRUSBERRY"],
-      2 => ["ItemLEPPABERRY", t(:pdx_item_rare), t(:list_pos, :i => 3, :n => 3), "idescLEPPABERRY"] }.each do |i, parts|
-      assert_equal parts.join(". "), PDX.data_list_text(item_page, ITEMS, i, :item), "row #{i}"
+  test "an item entry says its painted rarity and its description" do
+    { 0 => ["ItemORANBERRY", "Común", t(:list_pos, :i => 1, :n => 3), "idescORANBERRY"],
+      1 => ["ItemSITRUSBERRY", "Poco común", t(:list_pos, :i => 2, :n => 3), "idescSITRUSBERRY"],
+      2 => ["ItemLEPPABERRY", "Raro", t(:list_pos, :i => 3, :n => 3), "idescLEPPABERRY"] }.each do |i, parts|
+      assert_equal parts.join(". "), PDX.data_list_text(Object.new, ITEMS, i, :item, painted(ITEMS, ITEM_MARKS, i)), "row #{i}"
     end
   end
 
   test "with no list passed, the page's own cursor says which list it is" do
-    scene = item_page
+    scene = Object.new
     scene.instance_variable_set(:@cursor, :item)
-    assert_equal ["ItemORANBERRY", t(:pdx_item_common), t(:list_pos, :i => 1, :n => 3), "idescORANBERRY"].join(". "),
-                 PDX.data_list_text(scene, ITEMS, 0, nil)
+    assert_equal ["ItemORANBERRY", "Común", t(:list_pos, :i => 1, :n => 3), "idescORANBERRY"].join(". "),
+                 PDX.data_list_text(scene, ITEMS, 0, nil, painted(ITEMS, ITEM_MARKS, 0))
   end
 
-  test "an entry in no group of the page carries no mark" do
+  test "an entry whose row paints no mark carries none" do
     assert_equal "ItemORANBERRY. #{t(:list_pos, :i => 1, :n => 3)}. idescORANBERRY",
-                 PDX.data_list_text(Object.new, ITEMS, 0, :item)
+                 PDX.data_list_text(Object.new, ITEMS, 0, :item, [])
   end
 
   test "an entry at the reading's levels: name and mark, then its place, then its description" do
-    said = vb_levels { PDX.data_list_text(item_page, ITEMS, 0, :item) }
-    assert_equal ["ItemORANBERRY. #{t(:pdx_item_common)}",
-                  "ItemORANBERRY. #{t(:pdx_item_common)}. #{t(:list_pos, :i => 1, :n => 3)}",
-                  "ItemORANBERRY. #{t(:pdx_item_common)}. #{t(:list_pos, :i => 1, :n => 3)}. idescORANBERRY"], said
+    said = vb_levels { PDX.data_list_text(Object.new, ITEMS, 0, :item, painted(ITEMS, ITEM_MARKS, 0)) }
+    assert_equal ["ItemORANBERRY. Común",
+                  "ItemORANBERRY. Común. #{t(:list_pos, :i => 1, :n => 3)}",
+                  "ItemORANBERRY. Común. #{t(:list_pos, :i => 1, :n => 3)}. idescORANBERRY"], said
   end
 
   test "the info key keeps an entry's name, mark and description" do
-    PDX.data_list_text(item_page, ITEMS, 0, :item)
-    assert_equal "ItemORANBERRY. #{t(:pdx_item_common)}. idescORANBERRY", PokeAccess::Info.info_text
+    PDX.data_list_text(Object.new, ITEMS, 0, :item, painted(ITEMS, ITEM_MARKS, 0))
+    assert_equal "ItemORANBERRY. Común. idescORANBERRY", PokeAccess::Info.info_text
   end
 
   test "an ability entry says the ability's description" do
     with_ability_descriptions do
-      assert_equal ["AbilitySTATIC", t(:pdx_ab_slot, :n => 1), t(:list_pos, :i => 1, :n => 3), "fullSTATIC"].join(". "),
-                   PDX.data_list_text(ability_page, ABILITIES, 0, :ability)
+      assert_equal ["AbilitySTATIC", "Habil. 1", t(:list_pos, :i => 1, :n => 3), "fullSTATIC"].join(". "),
+                   PDX.data_list_text(Object.new, ABILITIES, 0, :ability, painted(ABILITIES, ABILITY_MARKS, 0))
     end
+  end
+
+  test "drawing the ability or item list reads the mark from what it paints" do
+    scene = PokemonPokedexInfo_Scene.new
+    scene.instance_variable_set(:@list_marks, ITEM_MARKS)
+    scene.pbDrawDataList(ITEMS, 1, :item)
+    assert_equal [[["ItemSITRUSBERRY", "Poco común", t(:list_pos, :i => 2, :n => 3), "idescSITRUSBERRY"].join(". "), true]],
+                 SpeakCapture.log
+  end
+
+  test "a section says the hints its box paints after the box" do
+    paint = [["Ver relacionados", 478, 292]]
+    assert_equal [["#{t(:pdx_sec_general)}. General Statistics. Ver relacionados", true]],
+                 notes_said(:general, [["General Statistics", 34, 294]], paint)
+  end
+
+  test "a hint split over two painted lines is said as one sentence" do
+    paint = [["Pulsa [C] y muévete con", 452, 302], ["las flechas de dirección.", 458, 336]]
+    PokeAccess::Config.verbosity = :full
+    assert_equal [["#{t(:pdx_sec_encounter)}. Encuentros: Derrotados: 5. Pulsa [C] y muévete con las flechas de dirección.", true]],
+                 notes_said(:encounter, [["Encuentros:\nDerrotados: 5", 34, 294]], paint)
+  end
+
+  test "a hint that asks for a key is left out while the verbosity leaves key hints out" do
+    PokeAccess::Config.verbosity = :brief
+    paint = [["Pulsa [C] y muévete con", 452, 302], ["las flechas de dirección.", 458, 336]]
+    assert_equal [["#{t(:pdx_sec_encounter)}. Encuentros: Derrotados: 5", true]],
+                 notes_said(:encounter, [["Encuentros:\nDerrotados: 5", 34, 294]], paint)
+  end
+
+  test "the stats list marks each value painted in the page's blue as shared, once per pair" do
+    scene = opened_list
+    blue = PokemonPokedexInfo_Scene::DATA_TEXT_TAGS[2]
+    black = PokemonPokedexInfo_Scene::DATA_TEXT_TAGS[0]
+    scene.instance_variable_set(:@list_paint, [["#{black}Stats - #{blue}Total: 318", 34, 294],
+                                               ["#{blue}HP\n#{black}Speed", 34, 324], ["#{blue} 45\n#{black} 90", 128, 324]])
+    said = cell_said(scene, 0, 0, 1, FAMILY, :stats).first.first
+    assert_equal "SpeciesSP1. #{t(:pdx_list_page, :n => 1, :tot => 2)}. Stats - Total: 318 (#{t(:pdx_shared)}). " \
+                 "HP 45 (#{t(:pdx_shared)}), Speed 90", said
+  end
+
+  test "the egg list marks the shared group and leaves the other unmarked" do
+    scene = opened_list
+    tags = PokemonPokedexInfo_Scene::DATA_TEXT_TAGS
+    box = "#{tags[0]}Crianza\nEspecie compatible con los grupos #{tags[2]}Monstruo#{tags[0]} y #{tags[1]}Dragón#{tags[0]}."
+    scene.instance_variable_set(:@list_paint, [[box, 34, 294]])
+    said = cell_said(scene, 0, 0, 1, FAMILY, :egg).first.first
+    assert_match(/Monstruo \(#{t(:pdx_shared)}\) y Dragón\.\z/, said)
+  end
+
+  test "the blue of other lists, and of the egg list of a move, marks nothing" do
+    tags = PokemonPokedexInfo_Scene::DATA_TEXT_TAGS
+    [[:general, false], [:egg, true]].each do |cursor, moves|
+      scene = opened_list
+      scene.instance_variable_set(:@viewingMoves, moves)
+      scene.instance_variable_set(:@list_paint, [["#{tags[2]}100% Macho", 34, 294]])
+      assert_equal "SpeciesSP1. #{t(:pdx_list_page, :n => 1, :tot => 2)}. 100% Macho",
+                   cell_said(scene, 0, 0, 1, FAMILY, cursor).first.first, cursor.inspect
+    end
+  end
+
+  test "a move's species list says its heading first, and again only when it changes" do
+    scene = opened_list
+    scene.instance_variable_set(:@list_head, "Especies que conocen el movimiento:")
+    assert_match(/\AEspecies que conocen el movimiento: SpeciesSP1/, cell_said(scene, 0, 0).first.first)
+    assert_match(/\ASpeciesSP2/, cell_said(scene, 1, 0).first.first)
+    scene.instance_variable_set(:@list_head, "Especies compatibles que conocen este movimiento:")
+    assert_match(/\AEspecies compatibles que conocen este movimiento: SpeciesSP1/, cell_said(scene, 0, 0).first.first)
   end
 
   private
@@ -227,25 +299,21 @@ class PokedexDataListsGdTest < PokeAccessTest
     ["Pikachu", medium, "#{medium}. #{stats}"]
   end
 
-  # A data page whose ability groups are regular (Static), special (Plus) and hidden (Lightning Rod).
-  def ability_page
-    scene = Object.new
-    scene.instance_variable_set(:@data_hash, { :ability => { 0 => [:STATIC], 1 => [:LIGHTNINGROD], 2 => [:PLUS] } })
-    scene
+  # The ability or item sub-list's paint as PaintCapture pairs with index focused: up to three rows of mark and
+  # name, the counter beneath while the focus is not on the way back.
+  def painted(list, marks, index)
+    scene = PokemonPokedexInfo_Scene.new
+    scene.instance_variable_set(:@list_marks, marks)
+    PokeAccess::PaintCapture.arm(:spec_list)
+    scene.paint_data_list(list, index, list.first.to_s =~ /BERRY/ ? :item : :ability)
+    PokeAccess::PaintCapture.take_pairs(:spec_list)
   end
 
-  # A data page whose held items are common, uncommon and rare berries.
-  def item_page
-    scene = Object.new
-    groups = { 0 => [:ORANBERRY], 1 => [:SITRUSBERRY], 2 => [:LEPPABERRY] }
-    scene.instance_variable_set(:@data_hash, { :item => groups })
-    scene
-  end
-
-  # What drawing a section whose box paints the paragraphs ([text, x, y]) says.
-  def notes_said(section, paragraphs)
+  # What drawing a section whose box paints the paragraphs ([text, x, y]) and the hint rows says.
+  def notes_said(section, paragraphs, hints = nil)
     scene = PokemonPokedexInfo_Scene.new
     scene.instance_variable_set(:@notes_paint, paragraphs)
+    scene.instance_variable_set(:@notes_hints, hints)
     scene.pbDrawDataNotes(section)
     SpeakCapture.log.dup
   end
@@ -259,9 +327,9 @@ class PokedexDataListsGdTest < PokeAccessTest
   end
 
   # What drawing the list's cell index on page (of maxpage + 1) says.
-  def cell_said(scene, index, page, maxpage = 1, list = FAMILY)
+  def cell_said(scene, index, page, maxpage = 1, list = FAMILY, cursor = :family)
     SpeakCapture.clear
-    scene.pbDrawSpeciesDataList(list, index, page, maxpage, :family)
+    scene.pbDrawSpeciesDataList(list, index, page, maxpage, cursor)
     SpeakCapture.log.dup
   end
 

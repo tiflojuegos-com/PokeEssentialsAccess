@@ -21,5 +21,5 @@
     puzzles/snowpoint_gym
     puzzles/distortion_world
   ],
-  :plugins => %w[dbk_battle dbk_enhanced_ui diegowt_starter_selection encounter_list_ui hm_catalogue]
+  :plugins => %w[dbk_battle dbk_enhanced_ui diegowt_starter_selection encounter_list_ui hm_catalogue speed_up]
 }

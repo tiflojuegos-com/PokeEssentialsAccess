@@ -52,6 +52,10 @@ module PokeAccess
       entry ? entry[1] : false
     end
 
+    # True where the game clears a gate's obstacle with the action button alone once its own condition holds, so a
+    # route names no move to use there; false here, a profile's rule where a story event stands in for the move.
+    def self.by_action?(_gate); false; end
+
     # Whether the mod names what clears an obstacle: under a game's own profile, whose field-move rules
     # test/static/field_moves_test.rb holds against the game's scripts; the generic profile turns it off, since an
     # unknown game may clear its obstacles some other way.

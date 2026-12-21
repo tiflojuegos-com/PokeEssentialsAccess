@@ -27,11 +27,11 @@ PokeAccess::Game.define("ancientplatinum") do
     name gym::STATUE, :ap_veilstone_statue
     entrance = at(*gym::ENTRANCE)
     phase lambda { gym.open? && entrance.call && !$game_switches[gym::STATUE_GONE] }, :quiet => true,
-          :hint => :ap_right_way_hint, :hidden => right_way(2)
-    phase lambda { gym.open? && entrance.call }, :quiet => true, :hint => :ap_right_way_hint, :hidden => right_way(8)
+          :hint => :puzzle_right_way_hint, :hidden => right_way(2)
+    phase lambda { gym.open? && entrance.call }, :quiet => true, :hint => :puzzle_right_way_hint, :hidden => right_way(8)
     gym::ROOMS.each do |box, stair|
       room = at(*box)
-      phase lambda { gym.open? && room.call }, :quiet => true, :hint => :ap_right_way_hint, :hidden => right_way(stair)
+      phase lambda { gym.open? && room.call }, :quiet => true, :hint => :puzzle_right_way_hint, :hidden => right_way(stair)
     end
     arrival_hint :ap_veilstone_rule
     solved { $game_switches[gym::BADGE] }

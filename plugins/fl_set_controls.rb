@@ -3,19 +3,30 @@ module PokeAccess
   # Exit; choosing a row makes the game write a prompt in its text box and wait for the next key pressed. Insurgence's
   # copy takes the new key away from any other row that had it (setNewInput), Soulstones' keeps it on both.
   module FlSetControls
-    # The row as painted: the action and its key (ControlConfig#controlAction, #keyName), then the Default and Exit
-    # captions through the game's translation, as drawItem paints them.
+    # The row as painted: the action and its key (ControlConfig#controlAction, #keyName), the key used now where the
+    # mod moved it (moved_key), then the Default and Exit captions through the game's translation, as drawItem paints them.
     def self.row(win, i)
       controls = PokeAccess.ivar(win, :@controls) || []
       if i < controls.length
         c = controls[i]
-        return PokeAccess::I18n.t(:chr_value, :name => c.controlAction.to_s, :value => key_words(c.keyName.to_s))
+        key = moved_key(c) || key_words(c.keyName.to_s)
+        return PokeAccess::I18n.t(:chr_value, :name => c.controlAction.to_s, :value => key)
       end
       caption = (i == controls.length) ? "Default" : "Exit"
       (_INTL(caption) rescue caption).to_s
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The key the mod moved a row to: the row of the action a profile's extra names as this screen does (remap_extra's
+    # :control) while it holds the extra's key, said as bound; nil for any other row, its key moved or not.
+    def self.moved_key(control)
+      code = (control.keyCode rescue nil)
+      sym = code.is_a?(Integer) ? PokeAccess::Remap.sym_for_extra(code) : nil
+      action = sym ? PokeAccess::Remap.extra_controls[sym] : nil
+      return nil unless action && (_INTL(action) rescue action).to_s == control.controlAction.to_s
+      PokeAccess::KeyHints.bound_name(sym)
     end
 
     # A key's name as painted, a name of signs alone said sign by sign (";:" as both) by the remap's names, which a
@@ -97,6 +108,11 @@ PokeAccess::Hooks.around_hook("Window_PokemonControls", :update, :optional => tr
   r = nxt.call
   PokeAccess::FlSetControls.reset_check(win, before)
   r
+end
+
+# The scene's title window, painted once as it opens: said ahead of the first row, as the Options screen's is.
+PokeAccess::Hooks.before_hook("PokemonControlsScene", :pbUpdate, :optional => true) do |scene, _a|
+  PokeAccess::ScreenTitle.say(scene, "title")
 end
 
 # The text box, polled each frame of pbMain rather than hooked on the message window class it is built from: the key

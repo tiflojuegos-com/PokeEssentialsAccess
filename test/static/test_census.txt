@@ -9,6 +9,8 @@ behavior/battle/arena_judgment_test.rb
 behavior/battle/awakening_battle_test.rb
 behavior/battle/battle_close_gd_test.rb
 behavior/battle/battle_close_test.rb
+behavior/battle/battle_lineup_gd_test.rb
+behavior/battle/battle_lineup_test.rb
 behavior/battle/battle_lives_test.rb
 behavior/battle/battle_scene_v21_gd_test.rb
 behavior/battle/battle_visuals_v22_gd_test.rb
@@ -34,6 +36,8 @@ behavior/battle/ebdx_fight_gd_test.rb
 behavior/battle/ebdx_menus_gd_test.rb
 behavior/battle/ebdx_scene_gd_test.rb
 behavior/battle/essentials_deluxe_gd_test.rb
+behavior/battle/exp_bar_gd_test.rb
+behavior/battle/exp_bar_test.rb
 behavior/battle/fight_cursor_fork_test.rb
 behavior/battle/fight_move_read_test.rb
 behavior/battle/hp_hooks_gd_test.rb
@@ -81,14 +85,18 @@ behavior/battle/z_battle_bag_test.rb
 behavior/battle/z_damage_numbers_test.rb
 behavior/core/ancientplatinum_profile_gd_test.rb
 behavior/core/ashenfrost_profile_gd_test.rb
+behavior/core/beyonddx_profile_test.rb
 behavior/core/clara_common_test.rb
+behavior/core/consonancia_profile_gd_test.rb
 behavior/core/desolation_profile_test.rb
 behavior/core/dialogue_pages_test.rb
 behavior/core/edas_profile_test.rb
 behavior/core/gruelinggold_fight_menu_test.rb
+behavior/core/iberia_profile_test.rb
 behavior/core/insurgence_profile_test.rb
 behavior/core/insurgence_screens_profile_test.rb
 behavior/core/keishou_profile_test.rb
+behavior/core/message_speaker_test.rb
 behavior/core/nightmare_profile_gd_test.rb
 behavior/core/perseida_battle_test.rb
 behavior/core/perseida_profile_test.rb
@@ -101,9 +109,12 @@ behavior/core/rejuvenation_battle_prompts_test.rb
 behavior/core/rejuvenation_info_box_test.rb
 behavior/core/rejuvenation_sequences_test.rb
 behavior/core/revival_counters_gd_test.rb
+behavior/core/revival_namebox_gd_test.rb
 behavior/core/silence_test.rb
 behavior/core/slld_anime_profile_gd_test.rb
 behavior/core/solarlight_profile_test.rb
+behavior/core/tectonic_profile_gd_test.rb
+behavior/core/thisgymofmine_profile_test.rb
 behavior/core/uranium_profile_test.rb
 behavior/core/uranium_screens_test.rb
 behavior/core/vitro_battle_test.rb
@@ -111,6 +122,7 @@ behavior/core/vitro_map_test.rb
 behavior/core/vitro_profile_test.rb
 behavior/core/vitro_screens_test.rb
 behavior/core/xenoverse_profile_test.rb
+behavior/core/zetaomicron_profile_test.rb
 behavior/field/africanus_centers_test.rb
 behavior/field/africanus_minigames_test.rb
 behavior/field/africanus_race_test.rb
@@ -137,8 +149,11 @@ behavior/field/ashenfrost_puzzles_h_gd_test.rb
 behavior/field/ashenfrost_puzzles_i_gd_test.rb
 behavior/field/awakening_puzzles_test.rb
 behavior/field/badge_ceremony_test.rb
+behavior/field/beyonddx_pushes_test.rb
+behavior/field/beyonddx_puzzles_test.rb
 behavior/field/boons_phenomena_gd_test.rb
 behavior/field/caches_registry_test.rb
+behavior/field/consonancia_puzzles_gd_test.rb
 behavior/field/contextual_info_gd_test.rb
 behavior/field/contextual_info_test.rb
 behavior/field/darkhorizon_field_gd_test.rb
@@ -160,6 +175,7 @@ behavior/field/fireash_pallet_lab_gd_test.rb
 behavior/field/fireash_puzzles_gd_test.rb
 behavior/field/fireash_repaso_gd_test.rb
 behavior/field/fl_ball_catch_test.rb
+behavior/field/fl_roulette_bridge_gd_test.rb
 behavior/field/fl_roulette_test.rb
 behavior/field/fl_tetra_gd_test.rb
 behavior/field/fl_tetra_test.rb
@@ -175,6 +191,7 @@ behavior/field/hall_of_fame_family_test.rb
 behavior/field/hatch_shiny_gd_test.rb
 behavior/field/hatch_shiny_test.rb
 behavior/field/herolegacy_puzzles_gd_test.rb
+behavior/field/iberia_puzzles_test.rb
 behavior/field/if_hall_of_fame_pc_gd_test.rb
 behavior/field/if_radar_banner_gd_test.rb
 behavior/field/if_speech_bubbles_gd_test.rb
@@ -315,7 +332,10 @@ behavior/field/solarlight_pulido_test.rb
 behavior/field/solarlight_puzzles_test.rb
 behavior/field/soulstones1_puzzles_test.rb
 behavior/field/soulstones2_puzzles_gd_test.rb
+behavior/field/speed_up_gd_test.rb
 behavior/field/ss2_hall_of_fame_gd_test.rb
+behavior/field/tectonic_puzzles_gd_test.rb
+behavior/field/thisgymofmine_puzzles_test.rb
 behavior/field/trade_shiny_test.rb
 behavior/field/trainer_line_gd_test.rb
 behavior/field/trainer_line_test.rb
@@ -346,6 +366,7 @@ behavior/field/z_kitchen_totems_test.rb
 behavior/field/z_riddle_island_test.rb
 behavior/field/z_story_puzzles_test.rb
 behavior/field/z_turbo_test.rb
+behavior/field/zetaomicron_puzzles_test.rb
 behavior/foundation/boot_loader_test.rb
 behavior/foundation/game_lang_test.rb
 behavior/foundation/if_game_lang_gd_test.rb
@@ -386,8 +407,10 @@ behavior/menus/bes_bag_test.rb
 behavior/menus/bes_blackjack_test.rb
 behavior/menus/bes_piano_test.rb
 behavior/menus/bes_trainer_card_test.rb
+behavior/menus/bloc_unown_gd_test.rb
 behavior/menus/bloc_unown_test.rb
 behavior/menus/bp_shop_gd_test.rb
+behavior/menus/buscasalvaje_gd_test.rb
 behavior/menus/bw_gender_selector_gd_test.rb
 behavior/menus/bw_mystery_gift_gd_test.rb
 behavior/menus/bw_save_screen_gd_test.rb
@@ -521,6 +544,7 @@ behavior/menus/pokedex_nest_test.rb
 behavior/menus/pokegear_bes_test.rb
 behavior/menus/pokegear_gen6_test.rb
 behavior/menus/pokegear_return_test.rb
+behavior/menus/pokegear_themes_gd_test.rb
 behavior/menus/pokesearch_gd_test.rb
 behavior/menus/poll_sprite_menu_test.rb
 behavior/menus/quest_log_paint_test.rb
@@ -644,6 +668,7 @@ behavior/nav/camera_test.rb
 behavior/nav/carried_inside_test.rb
 behavior/nav/carry_test.rb
 behavior/nav/cluster_exits_test.rb
+behavior/nav/consonancia_glacio_stair_test.rb
 behavior/nav/control_routes_test.rb
 behavior/nav/deferred_rebuild_test.rb
 behavior/nav/door_press_test.rb
@@ -652,6 +677,7 @@ behavior/nav/event_memo_test.rb
 behavior/nav/event_rules_test.rb
 behavior/nav/eventless_bridges_test.rb
 behavior/nav/exit_naming_test.rb
+behavior/nav/facing_hop_carry_test.rb
 behavior/nav/field_gates_test.rb
 behavior/nav/field_move_profiles_test.rb
 behavior/nav/field_states_test.rb
@@ -753,6 +779,7 @@ behavior/nav/town_map_v22_gd_test.rb
 behavior/nav/visits_test.rb
 behavior/nav/water_chain_test.rb
 behavior/nav/water_current_test.rb
+behavior/nav/zetaomicron_rules_test.rb
 behavior/party/bag_party_panel_gd_test.rb
 behavior/party/bes_summary_test.rb
 behavior/party/better_summary_heart_gd_test.rb
@@ -814,7 +841,9 @@ behavior/party/summary_v22_gd_test.rb
 behavior/party/super_shiny_gd_test.rb
 behavior/party/sv_summary_prompts_gd_test.rb
 behavior/party/z_iv_stars_test.rb
+behavior/plugins/shiny_eggs_gd_test.rb
 behavior/plugins/sky_trainer_square_gd_test.rb
+behavior/plugins/switch_map_gd_test.rb
 behavior/sound/bump_symbol_test.rb
 behavior/sound/classify_test.rb
 behavior/sound/direction_pitch_test.rb
@@ -826,6 +855,7 @@ behavior/sound/scene_test.rb
 behavior/sound/scheduler_test.rb
 behavior/sound/tone_test.rb
 static/arity_test.rb
+static/beyonddx_compat_test.rb
 static/block_arity_test.rb
 static/blocking_hooks_test.rb
 static/catalog_detect_test.rb

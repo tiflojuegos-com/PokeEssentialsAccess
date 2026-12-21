@@ -13,6 +13,7 @@
     pause_menu
     world_map
     splashes
+    namebox
     cards
     centers
     counters
@@ -24,5 +25,5 @@
   ],
   :plugins => %w[bag_screen_party bag_search_entry better_summary dbk_battle dbk_enhanced_ui encounter_list_ui
                  enhanced_pokemon_ui fl_pokegear_watch hatcher item_find modular_title pokegear_themes quest_ui
-                 slide_banners storage_utilities tip_cards sky_base sky_trainer_sensor]
+                 slide_banners storage_utilities tip_cards sky_base sky_trainer_sensor speed_up]
 }

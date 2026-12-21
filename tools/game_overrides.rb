@@ -22,7 +22,8 @@ def const_name(node)
   end
 end
 
-# Every core class body of the scripts: [class name, [def nodes with their source], file].
+# Every core class body of the scripts: [class name, [def nodes with their source], [alias nodes], file, [the class
+# variables the body sets, which its methods read]].
 def redefinitions(dir)
   out = []
   Dir.glob(File.join(dir, "**", "*.rb")).sort.each do |f|
@@ -35,7 +36,8 @@ def redefinitions(dir)
         body = n.body ? n.body.body : []
         defs = body.select { |d| d.is_a?(Prism::DefNode) && d.receiver.nil? }
         aliases = body.select { |d| d.is_a?(Prism::AliasMethodNode) }
-        out << [const_name(n.constant_path), defs, aliases, File.basename(f)] unless defs.empty? && aliases.empty?
+        cvars = body.select { |d| d.is_a?(Prism::ClassVariableWriteNode) }
+        out << [const_name(n.constant_path), defs, aliases, File.basename(f), cvars] unless defs.empty? && aliases.empty?
         next
       end
       stack.concat(n.compact_child_nodes) unless n.is_a?(Prism::DefNode)
@@ -53,15 +55,17 @@ end
 
 # The preload: each redefined method dispatches to the game's body when the mod calls it, to Ruby's otherwise. On
 # Object, Kernel, Module and Class only Ruby's own methods are taken (the rest is the game's API, which the stubs
-# stand in for); Fixnum and Bignum, gone from modern Ruby, are taken as Integer. A body this Ruby cannot parse is
-# left out and named.
+# stand in for); Fixnum and Bignum, gone from modern Ruby, are taken as Integer. The class variables a body sets are
+# set first, unless set already (Tectonic's Class#method_added reads its @@method_history). A body this Ruby cannot
+# parse is left out and named.
 def preload(found, skipped)
   only_native = %w[Object Kernel Module Class BasicObject]
   lines = ["MOD_SITE = %r{\\A(?!(?:#{Regexp.escape(ROOT)}[/\\\\])?test[/\\\\]).*[/\\\\](core|games|plugins)[/\\\\][^:]*\\.rb}"]
-  found.each do |klass, defs, aliases, file|
+  found.each do |klass, defs, aliases, file, cvars|
     klass = "Integer" if klass == "Fixnum" || klass == "Bignum"
     kind = %w[Kernel Comparable Enumerable].include?(klass) ? "module" : "class"
     lines << "# #{file}" << "#{kind} ::#{klass}"
+    (cvars || []).each { |c| lines << "  #{c.slice} unless class_variable_defined?(#{c.name.inspect})" }
     defs.each do |d|
       name = d.name.to_s
       safe = name.gsub("?", "_q").gsub("!", "_b").gsub("=", "_e").gsub(/[^A-Za-z0-9_]/) { |c| "_#{c.ord}" }

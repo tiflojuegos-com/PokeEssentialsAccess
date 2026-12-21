@@ -52,6 +52,6 @@ PokeAccess::Game.define("ashenfrost") do
 
   # The pause menu's Controls opens mkxp-z's own window (System.show_settings), which only a mouse can use.
   PokeAccess::Hooks.wrap_singleton("System", :show_settings, "ashen_controls", :before) do |_args, _r|
-    PokeAccess.speak(PokeAccess::I18n.t(:ashen_controls_window), true)
+    PokeAccess.speak(PokeAccess::I18n.t(:controls_window), true)
   end
 end

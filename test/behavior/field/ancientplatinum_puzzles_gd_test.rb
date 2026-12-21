@@ -41,10 +41,10 @@ class AncientplatinumPuzzlesGdTest < PokeAccessTest
     end
     assert_equal [t(:ap_veilstone_rule)], frame
     assert_equal [[18, 22, t(:ap_veilstone_statue)]], listed
-    refute_includes info_key.to_s, t(:ap_right_way_hint)
+    refute_includes info_key.to_s, t(:puzzle_right_way_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[35, 17]], right_way
-    assert_includes info_key, t(:ap_right_way_hint)
+    assert_includes info_key, t(:puzzle_right_way_hint)
     $game_switches[92] = true
     assert_equal [[15, 17]], right_way, "the stair past the statue once it is gone"
     { [5, 24] => [3, 17], [45, 24] => [47, 17], [5, 8] => [10, 5], [45, 8] => [40, 4], [25, 8] => [] }.each do |at, way|
@@ -245,7 +245,7 @@ class AncientplatinumPuzzlesGdTest < PokeAccessTest
     assert_empty leave_and_return(211)
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[33, 6]], right_way
-    assert_includes info_key, t(:ap_right_way_hint)
+    assert_includes info_key, t(:puzzle_right_way_hint)
     on_map(212, 7, 24)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:ap_dw_cyrus_hint)

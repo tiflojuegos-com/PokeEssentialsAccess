@@ -272,7 +272,8 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
 - `Info.item_info(itemid)`: name, description and the move a machine teaches.
 - `Info.note_item_desc(id, desc)`, `Info.noted_item_desc(id)`: a description a screen shows for an item, used ahead of
   the data's.
-- `Info.pokemon_info(pk)`: name, level, HP, marks, gender, held item and status; an egg says only that it is an egg.
+- `Info.pokemon_info(pk)`: name, level, HP, marks, gender, held item and status; an egg says only that it is an egg
+  and the marks its icon carries (`Party.egg_word`).
 - `Info.summary_text(pk, dex = nil, id = nil)`: the whole data sheet of a Pokémon and its first page's trainer lines.
 - `Info.trainer_info`: the trainer line, the parts of `Config.trainer_parts` that answer, in that order.
 - `Info.set_trainer_part(key) { |player| ... }`: defines or replaces a part of `Info::TRAINER_PARTS`; a new key joins
@@ -323,8 +324,8 @@ Core declares these readings, each with the name key `vb_<reading>` and the help
 | Group | Readings |
 |---|---|
 | `:general` | `:positions`, `:hints`, `:descriptions` |
-| `:map` | `:room_note`, `:route_transfers`, `:teleport`, `:camera_step`, `:map_changes` |
-| `:battle` | `:battle_move`, `:battle_marks` |
+| `:map` | `:room_note`, `:route_transfers`, `:route_prefix`, `:teleport`, `:camera_step`, `:map_changes` |
+| `:battle` | `:battle_move`, `:battle_marks`, `:battle_lineup` |
 | `:pokemon` | `:party`, `:summary_move`, `:learn_move`, `:ribbon` |
 | `:items` | `:bag_item`, `:shop_item`, `:pc_slot` |
 | `:dex` | `:dex_entry`, `:dex_page` |

@@ -97,10 +97,29 @@ module PokeAccess
           elsif unreachable?(goal)
             SearchResult.new(:exhausted, nil, 0, :regions)
           else
-            r = searched_off(goal, !onto && !entered_from(tx, ty) && !answering_sides(tx, ty))
+            plain = !onto && !entered_from(tx, ty) && !answering_sides(tx, ty)
+            r = exited_by_carry(goal, plain, searched_off(goal, plain))
             r.status == :found ? r : unfound(goal, r)
           end
         end
+      end
+
+      # A doorway off the map that no walk gets into, entered by a carry that hands the player to it (Moves.carried_out),
+      # as the door at the top of a diagonal stair: when the search (r) ran out of ways, searched again with the doorway's
+      # own tile as the goal's entry; else r. A doorway walked into keeps its routes as they were.
+      def self.exited_by_carry(goal, plain, r)
+        return r unless r.status == :exhausted && goal.entry.nil? && exit_doorway?(goal.tx, goal.ty)
+        goal.entry = Routes.pkey(goal.tx, goal.ty)
+        again = searched_off(goal, plain)
+        return again if again.status == :found
+        goal.entry = nil
+        r
+      end
+
+      # True for a touch event that takes the player off the map whichever way it is entered.
+      def self.exit_doorway?(tx, ty)
+        t = Effects.touch_index[Routes.pkey(tx, ty)]
+        t && t[0] && !t[1].empty? && t[1].values.all? { |e| e.is_a?(Array) && e[0] == :exit } ? true : false
       end
 
       # The answer for a search on foot that found no way (r): exhausted when the regions tell the goal cannot be got
@@ -324,10 +343,11 @@ module PokeAccess
       end
 
       # What a way round the watchers' sight toward goal depends on besides the regions on foot, kept with it: the map,
-      # what the watchers see (Sight.stamp) and the goal's tiles. The player's tile is not in it, as the route is asked
-      # again at each step: from anywhere under the same regions and sight, a way round is taken to be as wanting.
+      # what the watchers see (Sight.stamp), the goal's tiles and its entry (exited_by_carry sets one). The player's tile
+      # is not in it, as the route is asked again at each step: from anywhere under the same regions and sight, a way
+      # round is taken to be as wanting.
       def self.round_key(goal)
-        [($game_map.map_id rescue nil), Sight.stamp, goal.tiles]
+        [($game_map.map_id rescue nil), Sight.stamp, goal.tiles, goal.entry]
       end
 
       # True when route, walked from the player as the guide replays it, steps on a tile of seen but the goal's own:

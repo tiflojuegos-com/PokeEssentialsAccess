@@ -317,7 +317,30 @@ class RemapTest < PokeAccessTest
         chord = [Input::ALT, Input::F8].map { |b| BUTTON_HOOKS.map { |m| Input.send(m, b) } }
         hold(kb::VK_ALT)
         poll
-        assert_equal [[[false] * 3] * 2, true], [chord, Input.trigger?(Input::ALT)]
+        engine_answers(false)
+        key_frame
+        assert_equal [[[false] * 3] * 2, false, false], [chord, Input.trigger?(Input::ALT), Input.trigger?(Input::ALT)]
+      end
+    end
+  end
+
+  test "Alt pressed before Ctrl for a gesture, in a battle with nothing on Alt plus a key, fires no game's Alt" do
+    without_camera_key do
+      kb = PokeAccess::Keyboard
+      kept = PokeAccess::Battle.method(:in_battle?)
+      begin
+        PokeAccess::Battle.define_singleton_method(:in_battle?) { true }
+        engine_answers(true)
+        key_frame(ALT)
+        first = Input.trigger?(Input::ALT)
+        key_frame(ALT, kb::VK_CONTROL)
+        key_frame(ALT, kb::VK_CONTROL, kb::VK_F9)
+        engine_answers(false)
+        key_frame(ALT)
+        key_frame
+        assert_equal [false, false], [first, Input.trigger?(Input::ALT)]
+      ensure
+        PokeAccess::Battle.define_singleton_method(:in_battle?, kept)
       end
     end
   end
@@ -872,18 +895,18 @@ class RemapTest < PokeAccessTest
     PokeAccess::Config.keys = keys
   end
 
-  test "with nothing on Alt plus a key the game's Alt is the engine's" do
+  test "with nothing on Alt plus a key the game's Alt still answers as it is let go alone, for the Ctrl+Alt gestures" do
     without_camera_key do
       engine_answers(true)
       key_frame(ALT)
-      assert_equal true, Input.trigger?(Input::ALT)
+      down = [Input.press?(Input::ALT), Input.trigger?(Input::ALT)]
       engine_answers(false)
       key_frame
-      assert_equal false, Input.trigger?(Input::ALT)
+      assert_equal [[true, false], true], [down, Input.trigger?(Input::ALT)]
     end
   end
 
-  test "the free camera's Alt+K makes the game's Alt answer as it is let go on the map, and as the engine's in a battle" do
+  test "the free camera's Alt+K makes the game's Alt answer as it is let go, on the map and in a battle alike" do
     with_scripted_input do
       engine_answers(true)
       key_frame(ALT)
@@ -893,12 +916,16 @@ class RemapTest < PokeAccessTest
       kept = PokeAccess::Battle.method(:in_battle?)
       begin
         PokeAccess::Battle.define_singleton_method(:in_battle?) { true }
+        engine_answers(true)
         key_frame(ALT)
         fight = Input.trigger?(Input::ALT)
+        engine_answers(false)
+        key_frame
+        fight_up = Input.trigger?(Input::ALT)
       ensure
         PokeAccess::Battle.define_singleton_method(:in_battle?, kept)
       end
-      assert_equal [false, true, true], [down, up, fight]
+      assert_equal [false, true, false, true], [down, up, fight, fight_up]
     end
   end
 
@@ -944,7 +971,7 @@ class RemapTest < PokeAccessTest
     end
   end
 
-  test "what is shipped for the field leaves the game's Alt to the engine in a battle" do
+  test "what is shipped for the field leaves the game's Alt late in a battle, answering as it is let go" do
     with_shipped_extra do
       Remap.ship({ :pa_test_a => "Alt+M" }, true)
       kept = PokeAccess::Battle.method(:in_battle?)
@@ -952,7 +979,10 @@ class RemapTest < PokeAccessTest
         PokeAccess::Battle.define_singleton_method(:in_battle?) { true }
         engine_answers(true)
         key_frame(ALT)
-        assert_equal true, Input.trigger?(Input::ALT)
+        down = Input.trigger?(Input::ALT)
+        engine_answers(false)
+        key_frame
+        assert_equal [false, true], [down, Input.trigger?(Input::ALT)]
       ensure
         PokeAccess::Battle.define_singleton_method(:in_battle?, kept)
       end

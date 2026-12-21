@@ -197,3 +197,11 @@ end
 PokeAccess::Hooks.around_hook("PokemonDataBox", :refresh, :optional => true) do |box, nxt, _a|
   PokeAccess::Battle.marks_around(box) { nxt.call }
 end
+
+# The party lineups of a trainer battle: v15-v17 slide balls on in partyAnimationUpdate, v18 builds an animation.
+PokeAccess::Hooks.after_hook("PokeBattle_Scene", :partyAnimationUpdate, :optional => true) do |scene, _r, _a|
+  PokeAccess::BattleLineup.gen6_frame(scene)
+end
+PokeAccess::Hooks.after_hook("LineupAppearAnimation", :initialize, :optional => true) do |anim, _r, _a|
+  PokeAccess::BattleLineup.animation_started(anim)
+end

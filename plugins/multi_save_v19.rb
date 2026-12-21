@@ -1,22 +1,31 @@
-# Multiple save (v.19) (ScreenChooseFileSave), Fire Ash's save-file picker, all painted: read from its three
-# repaints, the row list, the file's page and the load page's option highlight; and its save menu, whose Cancel
+# Multiple save (v.19) (ScreenChooseFileSave), Fire Ash's and Tectonic's save-file picker, all painted: read from its
+# three repaints, the row list, the file's page and the load page's option highlight; and its save menu, whose Cancel
 # builds the summary panel and closes it unseen.
 module PokeAccess
   module MultiSaveV19
     # The file page's lower edge (drawn at y 32, 222 high): the rows painted under it are the load page's options.
     PANEL_BOTTOM = 254
 
-    # The focused file and where it sits among them. The first read of a picker queues, so it follows the
-    # question that opened it; moving interrupts.
-    def self.say_row(screen)
+    # The focused file, what its row paints past its number, and where it sits among them. The first read of a picker
+    # queues, so it follows the question that opened it; moving interrupts.
+    # param pairs the row list's paint, as PaintCapture gives it
+    def self.say_row(screen, pairs = nil)
       pos = PokeAccess.ivar_i(screen, :@position)
       PokeAccess::Cursor.announce(screen, :msv_row, pos, true, false) do
-        if PokeAccess::Verbosity.keep?(:positions, :medium)
-          PokeAccess::I18n.t(:load_slot, :n => pos + 1, :tot => PokeAccess.ivar_i(screen, :@count))
-        else
-          PokeAccess::I18n.t(:load_slot_bare, :n => pos + 1)
-        end
+        slot = if PokeAccess::Verbosity.keep?(:positions, :medium)
+                 PokeAccess::I18n.t(:load_slot, :n => pos + 1, :tot => PokeAccess.ivar_i(screen, :@count))
+               else
+                 PokeAccess::I18n.t(:load_slot_bare, :n => pos + 1)
+               end
+        PokeAccess.sentences([slot, painted_slot(pairs, pos + 1)])
       end
+    end
+
+    # What a file's row paints past its number where it reads "n: player / map" (Tectonic's copy); nil where the row is
+    # the number alone ("Save File n", Fire Ash's), which the slot already says.
+    def self.painted_slot(pairs, n)
+      row = Array(pairs).find { |r| r[0].to_s =~ /\A#{n}:\s*\S/ }
+      row ? PokeAccess.clean(row[0].to_s.sub(/\A#{n}:\s*/, "")) : nil
     end
 
     # The chosen file's page as drawInfor paints it: the title, the page's lines and team, then the options under it;
@@ -59,13 +68,22 @@ module PokeAccess
     # Whether the summary panel pbStartScreen has just built will be seen: Cancel closes it before a frame is
     # drawn. With no answer seen, it will.
     def self.panel_shown?
-      @answer.nil? || @answer == 0
+      @saving || @answer.nil? || @answer == 0
+    end
+
+    # Runs a copy's save step (inGameSaveScreen), which builds the panel only after a choice that saves: whatever its
+    # first question's answer, the panel is seen.
+    def self.saving
+      @saving = true
+      yield
+    ensure
+      @saving = false
     end
   end
 end
 
-PokeAccess::Hooks.after_hook("ScreenChooseFileSave", :textPanel, :optional => true) do |screen, _r, _a|
-  PokeAccess::MultiSaveV19.say_row(screen)
+PokeAccess::Hooks.on_paint("ScreenChooseFileSave", :textPanel, :optional => true) do |screen, pairs, _a|
+  PokeAccess::MultiSaveV19.say_row(screen, pairs)
 end
 
 # The page is drawn once per visit; going back to the list forgets the row, so it is read again on return.
@@ -81,6 +99,10 @@ end
 # The save menu's questions: the first one's answer decides whether the summary panel is seen.
 PokeAccess::Hooks.wrap_global("pbCustomMessageForSave", "plugin_multi_save_v19", :after) do |_args, answer|
   PokeAccess::MultiSaveV19.note_answer(answer)
+end
+
+PokeAccess::Hooks.around_hook("PokemonSaveScreen", :inGameSaveScreen, :optional => true) do |_s, nxt, _a|
+  PokeAccess::MultiSaveV19.saving { nxt.call }
 end
 
 # The summary panel is read only when it will be seen.

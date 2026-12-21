@@ -7,7 +7,7 @@ require "prism"
 
 class RescueReportsTest < PokeAccessTest
   EXEMPT = %w[core/foundation/failures.rb core/input/diag.rb core/util/selfcheck.rb games/uranium/compat.rb
-              games/solarlight/compat.rb games/xenoverse/compat.rb].freeze
+              games/solarlight/compat.rb games/xenoverse/compat.rb games/beyonddx/compat.rb].freeze
   REPORTS = /\b(swallowed|log_once|write_marker|note_error|raise)\b/
 
   test "static: every broad rescue of the mod reports what it caught" do

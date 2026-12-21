@@ -24,13 +24,15 @@ class KeyDefaultsTest < PokeAccessTest
     "sevii" => { :sv_speed => "Alt" },
     "soulstones1" => { :ss1_mark => "Alt" },
     "uranium" => { :ura_close_list => "None" },
-    "vitro" => { :vitro_save => "Alt+T", :vitro_quests => "Alt+J", :vitro_map => "Alt+M" }
+    "vitro" => { :vitro_save => "Alt+T", :vitro_quests => "Alt+J", :vitro_map => "Alt+M" },
+    "zetaomicron" => { :zo_follower => "Alt+O" }
   }
   # The names the READMEs' tables give those games.
   README_NAMES = {
     "ashenfrost" => "Ashen Frost", "awakening" => "Awakening", "decades" => "Decades", "desolation" => "Desolation", "insurgence" => "Insurgence", "opalo" => "Ópalo",
     "perseida" => "Perseida", "realidea" => "Realidea", "reminiscencia" => "Reminiscencia", "sevii" => "Sevii",
-    "soulstones1" => "Soulstones", "uranium" => "Uranium", "vitro" => "GS Vitro"
+    "soulstones1" => "Soulstones", "uranium" => "Uranium", "vitro" => "GS Vitro",
+    "zetaomicron" => "Zeta/Omicron"
   }
 
   test "no profile ships a key it should not" do

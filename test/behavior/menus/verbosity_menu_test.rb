@@ -161,7 +161,7 @@ class VerbosityMenuTest < PokeAccessTest
       point_at(cm) { |row| row[:group] == :battle }
       cm.activate(1)
       assert_equal ["#{t(:vb_battle_move)}, #{t(:vb_level_medium)}", "#{t(:vb_battle_marks)}, #{t(:vb_level_medium)}",
-                    t(:back)], said_rows(cm)
+                    "#{t(:vb_battle_lineup)}, #{t(:vb_level_medium)}", t(:back)], said_rows(cm)
     end
   end
 

@@ -1,5 +1,6 @@
-# Fire Ash's save-file picker (Multiple save v.19): the files under a moving panel, the chosen file's page and team,
-# the load page's two options, and the save menu's summary panel, read only when Save leaves it on screen.
+# Fire Ash's and Tectonic's save-file picker (Multiple save v.19): the files under a moving panel (with the player and
+# map Tectonic's rows paint), the chosen file's page and team, the load page's two options, and the save menu's
+# summary panel, read only when Save leaves it on screen.
 
 # The plugin's file picker, painting its page as its drawInfor does.
 class ScreenChooseFileSave
@@ -9,12 +10,19 @@ class ScreenChooseFileSave
   attr_reader :loads
   # Rows painted with the page besides the plugin's own, as [text, y], for the page's edge.
   attr_accessor :extra
+  # The file rows textPanel paints, top to bottom.
+  attr_accessor :slot_rows
 
   def initialize(count, gift = false, party = [])
     @count = count; @position = 0; @posinfor = 0; @gift = gift; @party = party; @loads = 0; @sprites = {}; @extra = []
   end
   def fileLoad; @loads += 1; nil; end
-  def textPanel(_font = nil); :painted; end
+  def textPanel(_font = nil)
+    rows = []
+    (@slot_rows || []).each_with_index { |text, i| rows.push([text, 66, 37 + 48 * i, 0]) }
+    pbDrawTextPositions(nil, rows) unless rows.empty?
+    :painted
+  end
   def drawInfor(type, _font = nil)
     x = 48; y = 32
     title = (type == 0) ? "Save" : (type == 1) ? "Load" : "Delete"
@@ -35,6 +43,12 @@ end
 # The plugin's save-menu question, answering what the test puts in $pa_msv_answer.
 def pbCustomMessageForSave(_message, _commands, _index)
   $pa_msv_answer
+end
+
+# Tectonic's copy of the save screen, whose save step builds the panel after every choice that saves (quitting ones
+# included).
+class PokemonSaveScreen
+  def inGameSaveScreen(_count); PokemonSave_Scene.new.pbStartScreen; end
 end
 
 # The reader is evaluated again over the stand-ins above, which the harness did not have when it loaded it; warnings
@@ -72,6 +86,22 @@ class MultiSaveV19GdTest < PokeAccessTest
     end
     full = t(:load_slot, :n => 1, :tot => 3)
     assert_equal [[t(:load_slot_bare, :n => 1)], [full], [full]], said
+  end
+
+  test "a row that paints the player and the map past its number (Tectonic's) says them after the file" do
+    screen = ScreenChooseFileSave.new(3)
+    screen.slot_rows = ["1: Val / Casaba Villa", "2: Val / Novo Town", "3: Ana / Grouz"]
+    screen.textPanel
+    screen.move(1)
+    assert_equal [["#{t(:load_slot, :n => 1, :tot => 3)}. Val / Casaba Villa", false],
+                  ["#{t(:load_slot, :n => 2, :tot => 3)}. Val / Novo Town", true]], SpeakCapture.log
+  end
+
+  test "a row painted with the file's number alone (Fire Ash's) is said by the slot alone" do
+    screen = ScreenChooseFileSave.new(3)
+    screen.slot_rows = ["Save File 1", "Save File 2", "Save File 3"]
+    screen.textPanel
+    assert_equal [[t(:load_slot, :n => 1, :tot => 3), false]], SpeakCapture.log
   end
 
   test "a repaint on the same file says nothing" do
@@ -142,6 +172,11 @@ class MultiSaveV19GdTest < PokeAccessTest
       after_answer(answer) { PokemonSave_Scene.new.pbStartScreen }
       assert_equal want, SpeakCapture.log, what
     end
+  end
+
+  test "a copy's save step reads the panel it builds, whichever saving choice led there" do
+    after_answer(1) { PokemonSaveScreen.allocate.inGameSaveScreen(2) }
+    assert_equal [[PANEL, false]], SpeakCapture.log
   end
 
   private

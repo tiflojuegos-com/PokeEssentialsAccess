@@ -134,8 +134,10 @@ module PokeAccess
 
       # Registers a remappable extra action (a raw key that would otherwise clash), reassignable from the controls menu:
       # by the virtual-key the game reads it by, by mkxp-z's name for its letter (:M), or with :button as that constant of
-      # the game's Input, on that virtual-key.
-      def remap_extra(sym, key, label, opts = {}); PokeAccess::Remap.register_extra(sym, key, label, opts[:button]); end
+      # the game's Input, on that virtual-key; :control names its action on the game's own key-binding screen.
+      def remap_extra(sym, key, label, opts = {})
+        PokeAccess::Remap.register_extra(sym, key, label, opts[:button], opts[:control])
+      end
 
       # Ships this game's keys elsewhere, as if the player had bound them and with nothing saved: any action of the remap
       # screen, on a key named as Keyboard.code_for reads it ("N", "F6", "Alt+M"). The remap screen restores these.
@@ -143,6 +145,10 @@ module PokeAccess
 
       # key_defaults that hold out of battle alone: a battle leaves those actions on the game's keys.
       def field_key_defaults(map); PokeAccess::Remap.ship(map, true); end
+
+      # Names who speaks each message, for a game that draws the speaker's name in a box of its own beside the
+      # message window: the block answers the name the box shows now, or nil while none shows.
+      def message_speaker(&blk); PokeAccess.message_speakers.push(blk) if blk; end
 
       # Runs a block once per frame in every scene, for menus the game drives from its own blocking loop.
       def poll_each_frame(&blk); PokeAccess::Frame.each_pulse(&blk); end

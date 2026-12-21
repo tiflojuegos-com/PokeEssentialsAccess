@@ -1,5 +1,5 @@
-# Terastal Phenomenon by Lucidious89: the Tera Type icon it paints on the summary's first page and in the PC's panel, each
-# where its settings turn it on. ZUD's and the kit's Terastallization have no such page of their own.
+# Terastal Phenomenon by Lucidious89 and its successor [DBK] Terastallization: the Tera Type icon pbDisplayTeraType paints
+# on the summary's first page and in the PC's panel, each where its settings turn it on. ZUD's has no such icon.
 module PokeAccess
   module TerastalPhenomenon
     # The Pokemon's Tera Type in words, or nil where it has none to say.

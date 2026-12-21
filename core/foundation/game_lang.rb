@@ -1,6 +1,6 @@
 module PokeAccess
-  # The language the game runs in (not the one the mod speaks), from Essentials' LANGUAGES table indexed by
-  # $PokemonSystem.language, for per-language builds; nil for an untranslated build.
+  # The language the game runs in (not the one the mod speaks), from Essentials' LANGUAGES table indexed by the
+  # player's language index, for per-language builds; nil for an untranslated build.
   module GameLang
     # Declared language names (English and native) to codes. Keys hold a-z only, as code strips the rest, so an
     # accented spelling has its own key ("Francais" with a cedilla arrives as "franais").
@@ -35,12 +35,23 @@ module PokeAccess
       false
     end
 
+    # The player's index into LANGUAGES: $PokemonSystem's, or $Options' in a game that keeps its settings there
+    # (Tectonic); 0 before either exists.
+    def self.language_index
+      sys = $PokemonSystem
+      sys = $Options unless sys.respond_to?(:language)
+      sys.respond_to?(:language) ? sys.language.to_i : 0
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      0
+    end
+
     # The declared name of the running language, or nil when there is none or its message file does not ship.
     # Read live, so an in-game language switch is followed.
     def self.declared_name
       table = languages_table
       return nil unless table && !table.empty?
-      i = ($PokemonSystem.language.to_i rescue 0)
+      i = language_index
       i = 0 if i < 0 || i >= table.length
       entry = table[i]
       name = entry.is_a?(Array) ? entry[0] : entry

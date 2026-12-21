@@ -12,10 +12,17 @@ module PokeAccess
       end
     end
 
-    # Speaks one panel's text, queued, unless muted.
+    # Speaks one panel's text, queued, unless muted. A panel of fields (FIELD_TAGS: a label and the value it
+    # right-aligns) says each line as a sentence, label and value joined by a comma, or by a space after a colon.
     def self.say(text)
       return if @mute
-      PokeAccess.speak_clean(PokeAccess::KeyHints.localize(PokeAccess.clean(text.to_s), nil, true), false)
+      t = text.to_s
+      if t =~ PokeAccess::FIELD_TAGS
+        t = PokeAccess.sentences(t.split(/\r?\n/).map { |r| PokeAccess.clean_fields(r).gsub(/:, /, ": ") })
+      else
+        t = PokeAccess.clean(t)
+      end
+      PokeAccess.speak_clean(PokeAccess::KeyHints.localize(t, nil, true), false)
     end
 
     # Declares a function of this shape: the text is its first argument and it blocks, so it is read on the

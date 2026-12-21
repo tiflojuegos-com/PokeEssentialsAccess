@@ -6,7 +6,10 @@ module PokeAccess
     class Goal
       # Its tiles, the target's tile and entry, the key of the target's own tile when it is one of the goal's (nil
       # otherwise): a move onto it whose touch event takes the player on elsewhere (Moves::Step#entry) gets there too.
-      attr_reader :tiles, :tx, :ty, :entry
+      attr_reader :tiles, :tx, :ty
+      # The key a move's Step#entry ends the route on; a doorway off the map no walk gets into takes its own
+      # (Planner.exited_by_carry).
+      attr_accessor :entry
       # The floor the goal is got to on, as the map's floor switch is set there (Pathfinder::FLOOR), nil for either.
       attr_accessor :floor
 

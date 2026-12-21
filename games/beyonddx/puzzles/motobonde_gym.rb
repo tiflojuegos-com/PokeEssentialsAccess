@@ -1,0 +1,39 @@
+# Motobonde Gym (map 123): six doors (switches 62 to 67) between the entrance and Mwenye (event 39), each opened by a
+# floor switch stepped on (events 6, 5, 15, 16, 21 and 22, in the order the rooms lead on); the gym buttons (events 46
+# to 49, 53, 55 and 56) are traps that burn the team, cut its HP, call wild Pokémon back or, event 48, send the player
+# back to the entrance at (26, 29). ROOMS holds each room's box, its switch and the door switch it turns on, worked out
+# over the map's own doors; Mwenye's badge is switch 7, which also ends the buttons.
+module PokeAccess
+  module BdxMotobondeGym
+    MAP = 123
+    BADGE = 7
+    BACK = [26, 29]
+    SWITCHES = [6, 5, 15, 16, 21, 22]
+    BUTTONS = [46, 47, 48, 49, 53, 55, 56]
+    TO_ENTRANCE = 48
+    ROOMS = [[[23, 29, 10, 29], 6, 62], [[13, 29, 2, 7], 5, 63], [[13, 21, 10, 18], 15, 64],
+             [[12, 21, 21, 29], 16, 65], [[1, 10, 21, 29], 21, 66], [[1, 9, 10, 18], 22, 67]]
+
+    # A gym button's name: with the puzzle assist, that it is a trap.
+    def self.button(_ev)
+      PokeAccess::Puzzles.assist? ? :bdx_gym_button_trap : :bdx_gym_button
+    end
+  end
+end
+
+PokeAccess::Game.define("beyonddx") do
+  gym = PokeAccess::BdxMotobondeGym
+  mechanic(:state, gym::MAP) do
+    auto
+    name gym::SWITCHES, :bdx_floor_switch
+    name gym::BUTTONS, lambda { |ev| gym.button(ev) }
+    avoid gym::BUTTONS, :assist => true
+    sent_back :bdx_motobonde_back, :to => gym::BACK, :events => [gym::TO_ENTRANCE]
+    gym::ROOMS.each do |box, switch, door|
+      room = at(*box)
+      phase lambda { PokeAccess::Puzzles.assist? && !$game_switches[door] && room.call }, :quiet => true,
+            :hint => :puzzle_right_way_hint, :hidden => right_way(switch)
+    end
+    solved(nil, :quiet => true) { $game_switches[gym::BADGE] }
+  end
+end

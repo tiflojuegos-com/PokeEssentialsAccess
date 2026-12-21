@@ -1,18 +1,23 @@
-# Magic Gachapon (Kyu and Clara's GachaScene; royal, awakening): @banner_sel picks the banner and @sel the button,
-# read on refresh with the banner's name and featured rewards, its counters and each pull's reward.
+# Magic Gachapon (Kyu and Clara's GachaScene; royal, awakening, consonancia): @banner_sel picks the banner and @sel the
+# button, read on refresh with the banner's name and featured rewards, its counters and each pull's reward.
 module PokeAccess
   module MagicGachapon
     # Button labels as each copy's source writes them, before its _INTL, in cursor order: Royal's five (sprites
-    # numbered 1, 2, 4, 5, 3), Awakening's three; the copy is told by its fifth button sprite.
+    # numbered 1, 2, 4, 5, 3), Consonancia's four (1, 2, 4, 3), Awakening's three; the copy is told by its highest
+    # button sprite. The cursor's next place after the last button is the banner itself, where left and right change it.
     BUTTONS_FIVE  = ["Info.", "Tirar x1", "Tirar x10", "Ticket ULTRA", "Salir"]
+    BUTTONS_FOUR  = ["Info.", "Tirar x1", "Tirar x10", "Salir"]
     BUTTONS_THREE = ["Información", "Tirar", "Salir"]
 
-    # The three-button copy's cursor on the banner itself (Up), where left and right change banner.
-    BANNER_SEL = 3
+    # The folder of the character portraits a reveal shows, and the blank picture among them.
+    PORTRAIT_DIR = /\Agachapj\z/i
+    BLANK_PORTRAIT = /\Anada\z/i
 
     def self.buttons(scn)
       sprites = PokeAccess.ivar(scn, :@sprites)
-      (sprites && sprites["button5"]) ? BUTTONS_FIVE : BUTTONS_THREE
+      return BUTTONS_THREE unless sprites
+      return BUTTONS_FIVE if sprites["button5"]
+      sprites["button4"] ? BUTTONS_FOUR : BUTTONS_THREE
     end
 
     # A button's label as refresh paints it, through the game's _INTL (Royal's English build translates it).
@@ -33,8 +38,9 @@ module PokeAccess
       counts_changed = PokeAccess::Cursor.changed?(scn, :gacha_counts, counts)
       return unless PokeAccess::Cursor.changed?(scn, :gacha, [sel, bsel, counts])
       parts = []
-      btn = buttons(scn)[sel.to_i]
-      on_banner = btn.nil? && sel.to_i == BANNER_SEL
+      labels = buttons(scn)
+      btn = labels[sel.to_i]
+      on_banner = btn.nil? && sel.to_i == labels.length
       if (banner_changed || on_banner) && banners.is_a?(Array) && bsel.is_a?(Integer) && banners[bsel]
         name = PokeAccess.clean((banners[bsel].name rescue "").to_s)
         parts.push(PokeAccess::Verbosity.list_entry(name, bsel + 1, banners.length)) unless name.empty?
@@ -115,11 +121,29 @@ module PokeAccess
     # Marks that an item reward has just been said, so the reveal it runs next (rewardAnim) says nothing more.
     def self.reward_said; @reward_said = true; end
 
-    # A reveal (rewardAnim): the tier of its reward, unless the item reward that runs it has just been said.
-    def self.reveal(stars)
+    # A reveal (rewardAnim): the character a portrait shows, which the game names nowhere else, and the tier when its
+    # stars are painted (a copy passing none paints none); nothing after an item reward just said.
+    def self.reveal(path, stars)
       said = @reward_said
       @reward_said = false
-      tier(stars) unless said
+      return if said
+      name = portrait_name(path)
+      n = stars.to_i
+      if name
+        n > 0 ? reward(name, n) : PokeAccess.speak(name, true)
+      elsif n > 0
+        tier(n)
+      end
+    end
+
+    # The character a portrait from the gacha's own folder shows, by its file name with its words apart
+    # ("AlistairDesenmascarado", "Albora1"); nil for any other picture or the blank one.
+    def self.portrait_name(path)
+      dirs = path.to_s.tr("\\", "/").split("/")
+      id = dirs.pop.to_s.sub(/\.png\z/i, "")
+      return nil unless dirs.last.to_s =~ PORTRAIT_DIR
+      return nil if id.empty? || id =~ BLANK_PORTRAIT
+      id.gsub(/([a-z])([A-Z])/, '\\1 \\2').gsub(/([A-Z]+)([A-Z][a-z])/, '\\1 \\2').gsub(/([A-Za-z])(\d)/, '\\1 \\2')
     end
 
     # An item prize as the copy hands it over: Royal's carries an amount before the stars and is named by
@@ -163,8 +187,8 @@ PokeAccess::Hooks.before_hook("GachaScene", :itemReward, :optional => true) do |
   PokeAccess::MagicGachapon.item_prize(args)
   PokeAccess::MagicGachapon.reward_said
 end
-# The reveal every reward runs (a Pokemon, Royal's decorations, a banner's direct prize), stars second in both copies:
-# its tier, the name left to the game's own message.
+# The reveal every reward runs (a Pokemon, Royal's decorations, a banner's direct prize or character), picture first
+# and stars second in every copy: its tier, the name left to the game's own message unless only the portrait shows it.
 PokeAccess::Hooks.before_hook("GachaScene", :rewardAnim, :optional => true) do |_s, args|
-  PokeAccess::MagicGachapon.reveal(args[1])
+  PokeAccess::MagicGachapon.reveal(args[0], args[1])
 end

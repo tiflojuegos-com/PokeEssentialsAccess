@@ -84,6 +84,17 @@ class ChallengeRulesTest < PokeAccessTest
     end
   end
 
+  test "a toggle that changes other rows says them after the focused one, once" do
+    names = ["Nuzlocke", "Sin Piedad", "Una captura", "Variocolor", "Confirmar"]
+    win = RuleWindow.new(names, [0, 0, 1, 1, nil])
+    def win.index; 0; end
+    old = PokeAccess::ChallengeRules.toggles(win)
+    win.instance_variable_set(:@text_key, [1, 1, 1, 0, nil])
+    PokeAccess::ChallengeRules.side_changes(win, old)
+    assert_equal "Nuzlocke, #{on}. Sin Piedad, #{on}. Variocolor, #{off}", PokeAccess::ChallengeRules.text(win, 0)
+    assert_equal "Nuzlocke, #{on}", PokeAccess::ChallengeRules.text(win, 0)
+  end
+
   test "a rule whose toggle is kept apart, in @text_key, says its state the same" do
     win = RuleWindow.new(["Nuzlocke", "Nivel máximo", "Confirmar"], [1, 0, nil])
     { 0 => "Nuzlocke, #{on}", 1 => "Nivel máximo, #{off}", 2 => "Confirmar" }.each do |i, row|

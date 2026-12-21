@@ -30,6 +30,25 @@ class CatalogDetectTest < PokeAccessTest
     end
   end
 
+  test "Pokemon Zeta and Pokemon Omicron go to their shared profile, and Pokemon Z keeps its own" do
+    { "Pokemon Zeta" => "zetaomicron", "Pok\u00e9mon Zeta" => "zetaomicron", "Pokemon Omicron" => "zetaomicron",
+      "Pok\u00e9mon Omicron" => "zetaomicron", "Pokemon Z" => "pokemon_z", "Pok\u00e9mon Z" => "pokemon_z" }.each do |title, key|
+      assert_equal key, by_title(title), "for #{title.inspect}"
+    end
+    { "f:/fangames/pokemon zeta 1.5.5.2/game.exe" => "zetaomicron",
+      "f:/fangames/pokemon omicron 1.5.5.2/game.exe" => "zetaomicron",
+      "c:/games/pokemonzeta/game.exe" => "zetaomicron", "c:/games/pokemon_omicron/game.exe" => "zetaomicron",
+      "f:/fangames/pokemon z v2.18/game.exe" => "pokemon_z" }.each do |path, key|
+      assert_equal key, by_folder(path), "for #{path}"
+    end
+  end
+
+  test "the Zeta and Omicron pattern takes the whole word" do
+    ["d:/games/zetamon/game.exe", "d:/games/omicrons quest/game.exe"].each do |path|
+      assert_nil by_folder(path), "for #{path}"
+    end
+  end
+
   test "the first Soulstones and its sequel keep apart by folder" do
     { "f:/descargas/soulstones1/soulstones game-z.exe" => "soulstones1",
       "d:/games/soulstones-2 game.exe" => "soulstones2",

@@ -31,8 +31,9 @@ module PokeAccess
       pk = PokeAccess.ivar(panel, :@pokemon)
       return unless pk
       ann = PokeAccess.ivar(panel, :@text)
-      PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { member(pk, ann) })
-      PokeAccess::UIV21.speak_changed(:party, member(pk, ann), i)
+      chosen = PokeAccess.ivar(panel, :@preselected) ? true : false
+      PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { member(pk, ann, chosen) })
+      PokeAccess::UIV21.speak_changed(:party, member(pk, ann, chosen), i)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -40,12 +41,13 @@ module PokeAccess
 
     # A member as this panel shows it: the state slot kept under an annotation, no game party icons. SHINYICON
     # and PKRSICON pick the star and pokerus icon; a release without them draws the star and pokerus in the slot.
-    def self.member(pk, ann)
+    # param chosen true for the panel the item's move tints as its origin (preselected)
+    def self.member(pk, ann, chosen = false)
       return PokeAccess::UIV21.party_member(pk, ann) if PokeAccess::Summary.egg?(pk)
       rus = pokerus_icon(pk)
       PokeAccess::Party.member_line(pk, :annotation => ann, :status_always => true,
                                     :shiny => setting(:SHINYICON) != false, :pokerus_slot => setting(:PKRSICON).nil?,
-                                    :panel_marks => false, :marks => (rus ? [rus] : []))
+                                    :panel_marks => false, :marks => (rus ? [rus] : []), :chosen => chosen)
     end
 
     # The panel's own pokerus icon, or nil where it draws none.
@@ -91,7 +93,7 @@ module PokeAccess
         pk = PokeAccess.ivar(panel, :@pokemon) if panel
         word = PokeAccess.clean(PokeAccess.ivar(panel, :@text).to_s) if panel
         next if pk.nil? || word.nil? || word.empty?
-        who = PokeAccess::Summary.egg?(pk) ? PokeAccess::I18n.t(:pty_egg) : PokeAccess.clean(pk.name.to_s)
+        who = PokeAccess::Summary.egg?(pk) ? PokeAccess::Party.egg_word(pk) : PokeAccess.clean(pk.name.to_s)
         g = groups.assoc(word)
         g ? g[1].push(who) : groups.push([word, [who]])
       end

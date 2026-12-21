@@ -184,7 +184,7 @@ module PokeAccess
     # The move a TM/HM/TR teaches, or nil for a normal item, on either era.
     def self.machine_move(itemid)
       if (pbIsMachine?(itemid) rescue false)
-        mv = ($ItemData[itemid][ITEMMACHINE] rescue 0)
+        mv = PokeAccess::Data.optional(:machine_move, itemid)
         return mv if mv && (!mv.respond_to?(:>) || mv > 0)
       end
       if defined?(GameData) && defined?(GameData::Item)
@@ -215,26 +215,20 @@ module PokeAccess
     # The remembered description if it is for this item, else nil.
     def self.noted_item_desc(id); (@idesc && @idesc[0] == id) ? @idesc[1] : nil; end
 
-    # Describes a party pokemon at a glance: name, level, hp, the marks its panel draws, gender, held item and
-    # status; an egg is only "egg", as its panel shows it. An item kept as a symbol is named through the data, since
-    # on Ruby 3 the symbol's own name is the id.
+    # Describes a party pokemon at a glance: name, level, hp, the marks its panel draws, gender, held item and the
+    # state slot its panel draws (Party.status_slot); an egg is only "egg" with the marks its icon carries
+    # (Party.egg_word), as its panel shows it.
     def self.pokemon_info(pk)
       return nil unless pk
-      return PokeAccess::I18n.t(:pty_egg) if PokeAccess::Summary.egg?(pk)
+      return PokeAccess::Party.egg_word(pk) if PokeAccess::Summary.egg?(pk)
       t = PokeAccess::I18n.t(:pk_glance, :name => pk.name, :level => pk.level, :hp => pk.hp, :tot => pk.totalhp)
       marks = PokeAccess::Party.icon_mark_list(pk) + PokeAccess::Party.panel_marks(pk)
       t += " #{marks.join(', ')}." unless marks.empty?
       g = PokeAccess::Party.gender_glyph(pk); t += " #{g}." if g
-      itm = (pk.item rescue nil)
-      if itm && itm != 0
-        it = (!itm.is_a?(Symbol) && itm.respond_to?(:name)) ? (itm.name rescue nil) : PokeAccess::Data.item_name(itm)
-        t += " #{PokeAccess::I18n.t(:pk_holds, :item => it)}." if it && !it.to_s.empty?
-      end
-      st = (pk.status rescue nil)
-      unless st.nil? || st == 0 || st == :NONE
-        sn = PokeAccess::Data.status_name(st)
-        t += " #{PokeAccess::I18n.t(sn)}." if sn && !sn.to_s.empty?
-      end
+      its = PokeAccess::Party.items_shown(pk)
+      t += " #{PokeAccess::I18n.t(:pk_holds, :item => its.join(', '))}." unless its.empty?
+      st = PokeAccess::Party.status_slot(pk)
+      t += " #{st}." if st
       t
     end
 

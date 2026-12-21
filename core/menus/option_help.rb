@@ -3,18 +3,23 @@ module PokeAccess
   # the info key.
   module OptionHelp
     # Stores the focused option's description once the textbox proves per-option (in most gen-6 games it is the
-    # speech-frame sample): a new text at another index, or at the same index and value.
+    # speech-frame sample): a new text at another index, or at the same index and value. A profile that knows its
+    # textbox is help sets @access_help_ok, and the first text counts; once proven, an emptied textbox (an Exit row)
+    # empties the info key.
     def self.read(scene)
       tb = PokeAccess.sprite(scene, "textbox")
       d = (tb.text rescue nil)
-      return if d.nil? || d.to_s.strip.empty?
+      if d.nil? || d.to_s.strip.empty?
+        PokeAccess::Info.set_info(nil, nil) if PokeAccess.ivar(scene, :@access_help_ok)
+        return
+      end
       text = PokeAccess.clean(d)
       opt = PokeAccess.sprite(scene, "option")
       idx = (opt.index rescue nil)
       val = (opt[idx] rescue nil)
       seen = PokeAccess.ivar(scene, :@access_help_seen)
       scene.instance_variable_set(:@access_help_seen, [idx, val, text])
-      return if seen.nil?
+      return if seen.nil? && !PokeAccess.ivar(scene, :@access_help_ok)
       unless PokeAccess.ivar(scene, :@access_help_ok)
         return if seen[2] == text
         return if seen[0] == idx && seen[1] != val

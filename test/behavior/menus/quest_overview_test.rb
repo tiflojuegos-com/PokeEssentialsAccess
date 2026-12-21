@@ -234,6 +234,12 @@ class QuestOverviewTest < PokeAccessTest
     end
   end
 
+  test "Tectonic's journal keeps its tab in @quest_list_type, said the same way" do
+    scene = World.stub_scene(:@quests_text => ["Active", "Completed"], :@quest_list_type => 1)
+    UI.category(scene, [["Completed tasks", :positions, 6, -2]])
+    assert_equal [["Completed tasks", true]], SpeakCapture.log
+  end
+
   test "a tab with no name, or none at the journal's index, says nothing" do
     { "a blank name" => ["Active", ""], "no tab there" => ["Active"] }.each do |what, names|
       UI.category(World.stub_scene(:@quests_text => names, :@current_quest => 1), [])

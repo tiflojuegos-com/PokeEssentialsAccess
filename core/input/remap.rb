@@ -56,8 +56,8 @@ module PokeAccess
     }
     # The mod's modifiers, each a key of its own: a key with Alt could not be held beside another.
     PLAIN_KEYS = [:shift, :ctrl]
-    # The mod's keys that answer on the map alone: in a battle they hold no key, so a game's Alt there stays the
-    # engine's (alt_late?).
+    # The mod's keys that answer on the map alone: in a battle they hold no key, so a plain key there does not yield to
+    # them (alt_bound?).
     FIELD_MOD_KEYS = [:camera]
     # The reads of the game's input no binding reaches, each with what it answers while the free camera holds the input
     # (Camera.blocking?): mkxp-z's and those a game's own Ruby input defines, a button's let-go, its time and count held,
@@ -99,16 +99,25 @@ module PokeAccess
     # The extras the game reads as buttons of its own Input instead: action symbol => the constant's name.
     def self.extra_buttons; @extra_buttons ||= {}; end
 
+    # The extras a game's own key-binding screen lists as one of its actions: action symbol => that action's name.
+    def self.extra_controls; @extra_controls ||= {}; end
+
     # Registers a game-specific action the game reads by a raw key, so it can be rebound from the remap menu: by its
     # virtual-key or by mkxp-z's name for its letter (:M), and, given a button, as that constant of its Input too. A read
-    # any other way stays the game's. Registering a symbol again replaces its row in place.
-    def self.register_extra(sym, key, label, button = nil)
+    # any other way stays the game's. Given control, the game's own key-binding screen names it that action.
+    # Registering a symbol again replaces its row in place.
+    def self.register_extra(sym, key, label, button = nil, control = nil)
       extras.reject! { |row| row[0] == sym }
       extras.push([sym, key, label])
       if button
         extra_buttons[sym] = button
       else
         extra_buttons.delete(sym)
+      end
+      if control
+        extra_controls[sym] = control
+      else
+        extra_controls.delete(sym)
       end
       @button_extras = nil
     end
@@ -361,12 +370,14 @@ module PokeAccess
     # True on the frame the Shift of a button that waits for it (shift_late?) is let go with no other key.
     def self.shift_tap?; @shift_tap ? true : false; end
 
-    # Whether the game reads its Alt late now: Alt down, or let go since the last pulse, with an action on Alt plus a key
-    # and the game's Alt unbound. Asked at each read, as a game may read Alt inside its own Input.update, before the pulse.
+    # Whether the game reads its Alt late now: Alt down, or let go since the last pulse, and the game's Alt unbound. Alt
+    # always opens a combination of the mod's, its Ctrl+Alt gestures on any screen and Alt plus a key where an action is
+    # on one, so the game sees it only as it is let go alone. Asked at each read, as a game may read Alt inside its own
+    # Input.update, before the pulse.
     def self.alt_late?
       kb = PokeAccess::Keyboard
       return false unless kb.raw_down?(kb::VK_ALT) || @alt_was
-      codes_in_use.any? { |code| code && kb.alt_code?(code) } && !bound_code(:alt)
+      !bound_code(:alt)
     end
 
     # The key codes actions answer now: the player's bindings, the mod's keys (those of FIELD_MOD_KEYS out of a battle
@@ -493,12 +504,10 @@ module PokeAccess
       !bound_code(s).nil?
     end
 
-    # True for the game's Alt where it reads late (alt_late?: an action on Alt plus a key, the game's Alt unbound): its
-    # press? stays the engine's, the key as it is held (a turn in place while it is held), and only its trigger and
-    # repeat wait for it to be let go.
+    # True for the game's Alt where it reads late (alt_late?: the game's Alt unbound): its press? stays the engine's, the
+    # key as it is held (a turn in place while it is held), and only its trigger and repeat wait for it to be let go.
     def self.alt_held_live?(bi)
-      return false unless PokeAccess::Keys::GAKS && @live && sym_for_button(bi) == :alt && !bound_code(:alt)
-      codes_in_use.any? { |code| code && PokeAccess::Keyboard.alt_code?(code) }
+      PokeAccess::Keys::GAKS && @live && sym_for_button(bi) == :alt && !bound_code(:alt) ? true : false
     end
 
     # The order bound directions are asked in, fixed (a 1.8.7 Hash has none) so two pressed on the same frame resolve

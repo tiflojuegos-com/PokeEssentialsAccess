@@ -2,10 +2,12 @@
 # list's quests, named through $quest_data by id, the category tab and the two detail pages.
 module PokeAccess
   module QuestUI
-    # The focused quest: its name, and from the quest reading's medium level the marks the list draws for a story
-    # quest (bold) and a new one (badge); the info key keeps the whole row.
+    # The focused quest (on an empty tab, what empty_text says it paints): its name, and from the quest reading's
+    # medium level the marks the list draws for a story quest (bold) and a new one (badge); the info key keeps the
+    # whole row.
     def self.text(win, i)
       quests = win.instance_variable_get(:@quests)
+      return empty_text if quests.is_a?(Array) && quests.empty?
       return nil unless quests.is_a?(Array) && i >= 0 && i < quests.length
       q = quests[i]
       return nil if q.nil?
@@ -78,14 +80,25 @@ module PokeAccess
     def self.other_lines(quest, id)
       total = ($quest_data.getMaxStagesForQuest(id) rescue nil)
       stage = (quest.stage rescue nil)
-      lines = []
-      lines.push(PokeAccess::I18n.t(:quest_stage, :n => stage, :tot => total)) if stage && total
+      lines = [stage_line(stage, total)].compact
       lines.push(PokeAccess::I18n.t(:quest_giver, :who => shown(($quest_data.getQuestGiver(id) rescue nil))))
       lines.push(PokeAccess::I18n.t(:quest_where, :where => shown((quest.location rescue nil))))
       when_at = (quest.time.strftime("%B %d %Y %H:%M") rescue nil)
       lines.push(PokeAccess::I18n.t(time_key(id), :when => when_at)) if when_at && !when_at.to_s.empty?
       lines.push(PokeAccess::I18n.t(:quest_reward, :what => reward(id)))
       lines
+    end
+
+    # What an empty tab paints in its list: nothing in the plugin; a game that writes a word there redefines this from
+    # its profile.
+    def self.empty_text
+      nil
+    end
+
+    # The progress line page two paints, or nil without one. A game whose page paints none redefines this from its
+    # profile.
+    def self.stage_line(stage, total)
+      stage && total ? PokeAccess::I18n.t(:quest_stage, :n => stage, :tot => total) : nil
     end
 
     # The key of the time's label, as drawOtherInfo picks it: start for an active quest, completion for a completed
@@ -111,11 +124,12 @@ module PokeAccess
     end
 
     # The tab the journal is on, as the heading painted to a bitmap says it ("Active tasks"): the painted row that holds
-    # the tab's name, else the name alone.
+    # the tab's name, else the name alone. The tab's index is @current_quest, @quest_list_type in Tectonic's copy.
     # param pairs what the heading's draw painted, as PaintCapture.sample gives it
     def self.category(scene, pairs = nil)
       names = PokeAccess.ivar(scene, :@quests_text)
       i = PokeAccess.ivar(scene, :@current_quest)
+      i = PokeAccess.ivar(scene, :@quest_list_type) if i.nil?
       return unless names.is_a?(Array) && i.is_a?(Integer) && names[i]
       label = PokeAccess.clean(names[i].to_s)
       return if label.empty?

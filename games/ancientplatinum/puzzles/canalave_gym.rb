@@ -32,7 +32,7 @@ PokeAccess::Game.define("ancientplatinum") do
     auto
     gym::ROOMS.each do |boxes, doors|
       room = gym.within(boxes)
-      phase lambda { gym.open? && room.call }, :quiet => true, :hint => :ap_right_way_hint, :hidden => right_way(*doors)
+      phase lambda { gym.open? && room.call }, :quiet => true, :hint => :puzzle_right_way_hint, :hidden => right_way(*doors)
     end
     sent_back :loc_teleport_back, :events => gym::BACK_TO_START
     arrival_hint :ap_canalave_rule

@@ -87,7 +87,7 @@ What some rows do in full:
 - `:config` opens the menu only on the map scene; elsewhere it says so.
 - `:camera` is polled in the `:camera` step of the map frame (`Camera.tick`), before the locator's keys. It opens the
   camera only on the map, with control free, the locator's keys free and nothing carrying the player; otherwise it
-  says so. It is in `Remap::FIELD_MOD_KEYS`: in a battle it holds no key, so the game's Alt there stays the engine's
+  says so. It is in `Remap::FIELD_MOD_KEYS`: in a battle it holds no key, so a plain key there does not yield to it
   ([Shift and Alt](#shift-and-alt)).
 
 What a key says goes to the message history: the locator's keys, the free camera, `:coords` and the marker under
@@ -152,13 +152,13 @@ A key held for a mod's gesture can be one a game button also answers. Two of the
   its trigger and its repeat on the frame Shift is let go, once, and only if no other key went with it: Ctrl, Alt, a
   mod key, a game button, an arrow, the configuration menu or a text field (`Remap.shift_late?`, `Remap.shift_chord?`).
   Its `press?` stays the engine's. A game that reads the keyboard itself is left as it is.
-- The game's Alt. While any action answers a key with Alt and `:alt` itself is not bound, the game reads its Alt
-  trigger and repeat for one frame as it is let go, and only if no such action and no Ctrl went with it
-  (`Remap.alt_late?`, `Remap.watch_alt`), also in a game that reads it inside its own `Input.update`. Its `press?`
-  follows the key as it is held (`Remap.alt_held_live?`). Since `:camera` ships on Alt+K, this holds in every game out
-  of battle; in battle only another action on Alt counts (`Remap::FIELD_MOD_KEYS`). A game whose Alt sets its speed
-  keeps that key, and a combination does not change the speed on the way. A game that reads Alt by its raw key
-  (Desolation) reads it as ever.
+- The game's Alt. Alt always opens a combination of the mod's: the Ctrl+Alt gestures on any screen, and Alt plus a
+  key where an action answers one. So while `:alt` itself is not bound, the game reads its Alt trigger and repeat for
+  one frame as it is let go, and only if no such action and no Ctrl went with it (`Remap.alt_late?`,
+  `Remap.watch_alt`), in battle too and also in a game that reads it inside its own `Input.update`. Its `press?`
+  follows the key as it is held (`Remap.alt_held_live?`). A game whose Alt sets its speed keeps that key, and a
+  combination does not change the speed on the way, whichever key went down first. A game that reads Alt by its raw
+  key (Desolation) reads it as ever.
 
 ## Keys in the configuration menu
 
@@ -312,7 +312,7 @@ mod's, the mod keeps the letter, so its keys stay the same in every game, and th
 Vitro ships so its T, J and M, which save, open the quests and open the region map (`games/vitro/keys.rb`). Perseida ships
 so its M, which opens the region map, with `field_key_defaults`: in battle Alt sets the speed and the coordinates say
 nothing, so M stays the game's and opens the battle's information (`games/perseida/constants.rb`); Realidea does the same
-with its M. Awakening, Insurgence, Ópalo and Reminiscencia ship as GS Vitro does.
+with its M. Awakening, Insurgence, Ópalo, Reminiscencia and Zeta/Omicron ship as GS Vitro does.
 
 A key can also be `"Alt"`, for what a game reads on Shift, the mod's modifier (Sevii, Soulstones), or `"None"`, for an
 action the game also has on another key (Desolation's M, Uranium's O): it answers nothing, and the remap screen says it
