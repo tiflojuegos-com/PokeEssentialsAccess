@@ -11,7 +11,8 @@ module PokeAccess
     PORTRAIT_ALIASES = {
       "capopalestra1" => "ludopoli/danilo",
       "anziano + naso" => "ludopoli/vecchio",
-      "scienziato" => "allenatori/professore"
+      "scienziato" => "allenatori/professore",
+      "montanarofuga" => "allenatori/esploratorefune"
     }
 
     DECORATION_NAMES = { "fiaccola" => :xenoverse_torch, "camino" => :xenoverse_fireplace }

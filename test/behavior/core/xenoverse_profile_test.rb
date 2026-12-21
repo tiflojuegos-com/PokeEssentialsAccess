@@ -41,7 +41,7 @@ class XenoverseProfileTest < ProfileProcessTest
       def self.getFromMapHash(map_id, name)
         return name unless map_id == $game_map.map_id
         { "Aster" => "Professor Aster", "Capitano" => "Captain",
-          "Emilio" => "Emil", "Egidio" => "Elliot" }.fetch(name, name)
+          "Emilio" => "Emil", "Egidio" => "Elliot", "Funesto" => "Ropert" }.fetch(name, name)
       end
     end
 
@@ -673,6 +673,17 @@ class XenoverseProfileTest < ProfileProcessTest
       end
     end
 
+    def dungeon_guide_play
+      probe(:dungeon_guide) do
+        guide = [[355, 'fbNewMugshot("Funesto","allenatori/esploratorefune","default",:left)']]
+        another = [[355, 'fbNewMugshot("Funesto","ludopoli/another","default",:left)']]
+        [mugshot_target_name(guide, "montanarofuga"),
+         mugshot_target_name(guide, "montanarofuga", "Cave escort"),
+         mugshot_target_name(guide, "other_hiker"),
+         mugshot_target_name(another, "montanarofuga")]
+      end
+    end
+
     def sheet_named_mugshots_play
       probe(:sheet_named_mugshots) do
         captain = [[355, 'fbNewMugshot("Capitano","ludopoli/capitano","default",:left)']]
@@ -826,6 +837,7 @@ class XenoverseProfileTest < ProfileProcessTest
     mart_play
     naming_play
     mugshot_naming_play
+    dungeon_guide_play
     sheet_named_mugshots_play
     lapras_naming_play
     ambient_fixture_play
@@ -909,6 +921,10 @@ class XenoverseProfileTest < ProfileProcessTest
     assert_equal [injured_label, recovered_label, recovered_label], [injured, recovered, wreck]
     [riding, hidden, other_map, other_event].each { |name| refute_includes [injured_label, recovered_label], name }
     assert_equal ["Ferry Lapras", "Ferry Lapras"], [authored, renamed]
+  end
+
+  test "the dungeon guide uses the game-translated name and preserves authored names and portrait guards" do
+    assert_equal ["Ropert", "Cave escort", "other hiker", "montanarofuga"], played(:dungeon_guide)
   end
 
   test "an active literal mugshot continues across event script lines and keeps the name and portrait guards" do
