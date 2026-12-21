@@ -4018,6 +4018,7 @@ ins_cult_cloak=Used Darkrai cloak
 ins_scanner_door=Door with fingerprint scanner
 ins_cult_note=Mew's note
 ins_cult_ritual=Ritual scene
+ins_telnor_professor=Professor Sylvan
 ins_telnor_visitor=Visitor
 ins_telnor_damian=Damian
 ins_telnor_mother=Damian's mother

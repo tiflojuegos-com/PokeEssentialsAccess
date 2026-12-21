@@ -4032,6 +4032,7 @@ ins_cult_cloak=Manto usado do culto de Darkrai
 ins_scanner_door=Porta com leitor de impressões digitais
 ins_cult_note=Bilhete de Mew
 ins_cult_ritual=Cena do ritual
+ins_telnor_professor=Professora Sylvan
 ins_telnor_visitor=Visitante
 ins_telnor_damian=Damian
 ins_telnor_mother=Mãe de Damian

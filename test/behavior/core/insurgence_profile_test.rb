@@ -246,6 +246,16 @@ class InsurgenceProfileTest < PokeAccessTest
         PokeAccess::Config.set(:scene_triggers, original_guidance)
       end
 
+      probe(:telnor_professor) do
+        [
+          CultLandmarkEvent.new(87, 6, "professor", 0, "trainer_sylvan", []),
+          CultLandmarkEvent.new(88, 6, "professor", 0, "trainer_sylvan", []),
+          CultLandmarkEvent.new(87, 7, "professor", 0, "trainer_sylvan", []),
+          CultLandmarkEvent.new(87, 6, "EV006", 0, "trainer_sylvan", []),
+          CultLandmarkEvent.new(87, 6, "professor", 0, "", [])
+        ].map { |event| PokeAccess::Locator.ruled_name(event) }
+      end
+
       probe(:telnor_starter_balls) do
         balls = [12, 13, 14].map { |id| CultLandmarkEvent.new(87, id, "pokeball", 0, "Object ball", []) }
         unrelated = [
@@ -410,6 +420,10 @@ class InsurgenceProfileTest < PokeAccessTest
     assert_equal [nil, [], nil], disabled[1..-1], "scene triggers off: not offered"
     assert_nil completed[1], "the finished page is no scene"
     assert_equal [t(:loc_scene_trigger), :onto, :onto], unrelated, "the core reads the same page as a scene anywhere"
+  end
+
+  test "names Professor Sylvan only at her visible original laboratory event" do
+    assert_equal [t(:ins_telnor_professor), nil, nil, nil, nil], played(:telnor_professor)
   end
 
   test "distinguishes the lab's visible starter balls by position across starter modes" do

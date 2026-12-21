@@ -4018,6 +4018,7 @@ ins_cult_cloak=Capa usada del culto de Darkrai
 ins_scanner_door=Puerta con lector de huellas
 ins_cult_note=Nota de Mew
 ins_cult_ritual=Escena del ritual
+ins_telnor_professor=Profesora Sylvan
 ins_telnor_visitor=Visitante
 ins_telnor_damian=Damian
 ins_telnor_mother=Madre de Damian
