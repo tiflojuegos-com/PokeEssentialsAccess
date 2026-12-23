@@ -16,6 +16,11 @@ class StepGuideTest < PokeAccessTest
           "#...................#",
           "#@..................#",
           "#####################"]
+  # The same with a wall across it.
+  WALLED = ["#####################",
+            "#..........#........#",
+            "#@.........#........#",
+            "#####################"]
   # A cut tree, cleared with Cut, and a boulder, pushed.
   TREE = { :kind => :field, :label => :loc_cut_tree, :move => :CUT, :x => 4, :y => 1 }
   BOULDER = { :kind => :field, :label => :loc_strength_boulder, :move => nil, :x => 4, :y => 1 }
@@ -82,11 +87,13 @@ class StepGuideTest < PokeAccessTest
   end
 
   test "says why there is no route: none found, a search cut short, or a target out of range" do
+    PokeAccess::Config.regions_background = false
     assert_equal [T.t(:loc_no_route), T.t(:loc_route_gave_up), T.t(:loc_route_far)],
                  [Text.none(:none), Text.none(:cut), Text.none(:far)]
   end
 
   test "adds to a listed target how far it is, what is in its way, or why there is no route" do
+    PokeAccess::Config.regions_background = false
     rock = World.event(:id => 31, :name => "Pedrusco", :x => 4, :y => 1)
     lever = World.event(:id => 32, :name => "Interruptor", :x => 5, :y => 1)
     with_move_id(:CUT, 15) do
@@ -109,6 +116,7 @@ class StepGuideTest < PokeAccessTest
 
   test "says on the info key the steps, up to what an assisted route leads to, which way to surf, or why there " \
        "is none" do
+    PokeAccess::Config.regions_background = false
     steps = "#{leg_text(2, :dir_right)}, #{leg_text(1, :dir_up)}"
     here = Text.surf_hold(nil)
     { plan(:walk, [6, 6, 8]) => T.t(:loc_route, :steps => steps),
@@ -423,6 +431,7 @@ class StepGuideTest < PokeAccessTest
   end
 
   test "says a target beyond the search's reach is out of range, not that there is no way" do
+    PokeAccess::Config.regions_background = false
     hpa_fresh_grid(["######",
                     "#@..T#",
                     "######"])
@@ -434,7 +443,30 @@ class StepGuideTest < PokeAccessTest
     end
   end
 
+  test "while the map is worked out says so of a target out of range, on every line, and the answer once it is" do
+    { "gets there" => [OPEN, [leg_text(17, :dir_right)]], "does not" => [WALLED, [T.t(:loc_route_far)]] }.each do |what, (rows, last)|
+      hpa_fresh_grid(rows)
+      PokeAccess::Config.route_reach = 2
+      with_guide_state do |loc|
+        with_clock do |pass|
+          far = loc::SurfaceTarget.new(19, 1, "cofre", :spot)
+          steps_aim(loc, far)
+          working = T.t(:loc_route_working)
+          assert_equal [working], walk_to(loc, 1, 1), what
+          plan = loc.route_plan(far)
+          assert_equal [", " + working, T.t(:loc_route, :steps => working)], [Text.listing(plan), Text.line(plan)]
+          pass.call(G::CUT_SEC / 2)
+          assert_equal [], walk_to(loc, 1, 1), "said once"
+          PokeAccess::Routes::Regions.foot.slice(5000)
+          pass.call(0.02)
+          assert_equal last, walk_to(loc, 1, 1), "#{what}, on the very next frame"
+        end
+      end
+    end
+  end
+
   test "searches again for a target out of range only CUT_TILES tiles from where it was told, or CUT_SEC later" do
+    PokeAccess::Config.regions_background = false
     hpa_fresh_grid(OPEN)
     PokeAccess::Config.route_reach = 2
     with_guide_state do |loc|

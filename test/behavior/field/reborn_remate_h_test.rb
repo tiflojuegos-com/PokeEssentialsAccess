@@ -5,20 +5,11 @@ class RebornRemateHTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    clear_state
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -33,14 +24,14 @@ class RebornRemateHTest < PokeAccessTest
     refute(listed.any? { |t| t[0] == 39 && t[1] == 37 })
     PokeAccess::Config.puzzle_assist = true
     total = PokeAccess::RebornVrMineData::PLAN[:steps].length
-    assert_includes info_key, "{rbg_plan_step n=1 total=#{total} what={rbrh_push_n dir={rbrh_dir_right} n=4} " \
+    assert_includes info_key, "{rbg_plan_step n=1 total=#{total} what={rbrh_push_n dir={toward_right} n=4} " \
                               "where=24 {dir_right}, 31 {dir_up}}"
-    assert_includes listed, [39, 37, "{rbrh_push_n dir={rbrh_dir_right} n=4}"]
+    assert_includes listed, [39, 37, "{rbrh_push_n dir={toward_right} n=4}"]
     rock.x = 42
     assert_equal [41, 37], route.next_at
-    assert_equal "{rbrh_push_n dir={rbrh_dir_right} n=2}", route.next_label
+    assert_equal "{rbrh_push_n dir={toward_right} n=2}", route.next_label
     rock.x = 43
-    assert_equal "{rbrh_push dir={rbrh_dir_right}}", route.next_label
+    assert_equal "{rbrh_push dir={toward_right}}", route.next_label
   end
 
   test "A boulder pushed off the plan's line asks to leave the room so the boulders go back" do
@@ -91,7 +82,7 @@ class RebornRemateHTest < PokeAccessTest
     route = PokeAccess::RebornVrMineRoute
     assert_equal [:push, 75, i], route.target
     assert_equal [112, 61], route.next_at
-    assert_equal "{rbrh_push_n dir={rbrh_dir_left} n=2}", route.next_label
+    assert_equal "{rbrh_push_n dir={toward_left} n=2}", route.next_label
   end
 
   test "With the gate open the lever comes first, and with it on the fourth cart drops to B1F's south" do

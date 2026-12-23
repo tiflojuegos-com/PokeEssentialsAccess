@@ -19,8 +19,10 @@ PokeAccess::Game.define("reminiscencia") do
     (nm == "Anthony" && !($game_switches[106] rescue true)) ? "???" : nil
   end
 
-  # Names for the ids the game adds past the vanilla enums (its PBStatuses and PBFieldWeather values); two weather
-  # names are translated, as the game gives them in English.
-  names(:status_names, 6 => "Alarmado")
-  names(:field_weather_names, 8 => "Charco", 9 => "Ceniza", 10 => "Fuego")
+  # Names for the ids the game adds past the vanilla enums (its PBStatuses and PBFieldWeather values).
+  names(:status_names, 6 => :rem_help_alarm)
+  names(:field_weather_names, 8 => :rem_w_puddles, 9 => :w_ash, 10 => :rem_w_fire)
+
+  # Its battle button for the bag, a picture (battleCommandButtons.png), says "Bolsa" where the menu is given "Mochila".
+  names(:command_names, "Mochila" => :rem_menu_bag)
 end

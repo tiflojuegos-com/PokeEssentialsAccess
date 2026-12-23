@@ -1,9 +1,6 @@
 # Skyflyer's games (anil, royal, worldfrontier) paint a super shiny with its own purple star: the lists say it
-# (plugins/sky_base.rb), and so does the copy of the DBK battler panel Royal's code edits (royal_common), its file loaded
-# for each test and taken back after.
+# (plugins/sky_base.rb), and so does the copy of the DBK battler panel Royal's code edits (royal_common).
 class SuperShinyGdTest < PokeAccessTest
-  ROYAL = File.join(Harness::ROOT, "games", "royal_common", "super_shiny.rb")
-
   test "Royal's battler panel names a super shiny by its purple star" do
     with_royal_panel do
       assert_equal ["Pikachu", t(:pk_super_shiny)], PokeAccess::DBKBattlerInfo.identity_parts(battler(pikachu(true)))
@@ -44,23 +41,6 @@ class SuperShinyGdTest < PokeAccessTest
     b
   end
 
-  # Runs the block with Royal's super_shiny.rb loaded over the plugin's panel, then takes back all it installed: the
-  # panel's shiny word and the alias that kept it, the override's entry in the listing and the profile's name.
-  def with_royal_panel
-    panel = PokeAccess::DBKBattlerInfo
-    game = PokeAccess::Game
-    word = panel.method(:shiny_word)
-    methods = panel.singleton_methods(false)
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = game.profiles.dup
-    name = game.instance_variable_get(:@profile_name)
-    eval(Harness.source(ROYAL), TOPLEVEL_BINDING, ROYAL)
-    yield
-  ensure
-    panel.define_singleton_method(:shiny_word, word)
-    (panel.singleton_methods(false) - methods).each { |added| panel.singleton_class.send(:remove_method, added) }
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-    game.profiles.replace(profiles)
-    game.instance_variable_set(:@profile_name, name)
-  end
+  # Runs the block with Royal's super_shiny.rb over the plugin's panel.
+  def with_royal_panel(&blk); with_files("games/royal_common/super_shiny.rb", &blk); end
 end

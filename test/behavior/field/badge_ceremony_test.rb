@@ -15,9 +15,9 @@ class BadgeCeremonyTest < PokeAccessTest
     assert_equal ["Medalla Agua"], SpeakCapture.lines
   end
 
-  test "the script copies' table wins where both are defined" do
+  test "the plugin's table, loaded last, wins where both are defined" do
     with_ceremony(COPY_NAMES, PLUGIN_NAMES) { renderBadgeAnimation(1) }
-    assert_equal ["Medalla Doma"], SpeakCapture.lines
+    assert_equal ["Medalla Agua"], SpeakCapture.lines
   end
 
   test "a ceremony with no badge number is the first badge's" do

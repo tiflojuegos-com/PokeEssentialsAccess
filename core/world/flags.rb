@@ -81,11 +81,12 @@ module PokeAccess
       # conditions run it (Essentials 16's command_111).
       def self.raw_branches!; @raw_branches = true; end
 
-      # Forgets the scripts read and their answers, as the world is reset.
+      # Forgets the scripts read and their answers, and the genders kept, as the world is reset.
       def self.forget_scripts
         @scripts = {}
         @answers = nil
         @failing = {}
+        @genders = {}
       end
       forget_scripts
 
@@ -139,6 +140,18 @@ module PokeAccess
       # Whether a map has been visited.
       def self.visited(id); note([:visited, id], read([:visited, id])); end
 
+      # The player's gender read now, kept by trainer type in the engines before Essentials 19, which open the file of
+      # trainer types each time it is asked.
+      def self.player_gender
+        player = PokeAccess::Engine.player
+        return player.gender unless player.respond_to?(:trainertype)
+        type = player.trainertype
+        @genders.key?(type) ? @genders[type] : (@genders[type] = player.gender)
+      end
+
+      # The player's gender as the game numbers it (0 a boy, 1 a girl, 2 neither), or nil when no player answers.
+      def self.gender; note([:gender], read([:gender])); end
+
       # Whether the player can use a field move now (FieldMoves.can?), asked once a frame.
       def self.field_move(move); note([:field_move, move], read([:field_move, move])); end
 
@@ -152,13 +165,14 @@ module PokeAccess
 
       # The live value behind a key, a switch as the floor looked at has it (Floors), a scripted switch or variable for
       # an event by its script (scripted). A read that fails raises, as the page reader takes a condition it cannot read
-      # for unknown; only a facing nobody has reads as nil.
+      # for unknown; only a facing nobody has and a gender nobody tells read as nil.
       def self.read(k)
         case k[0]
         when :switch, :variable then k.length > 2 ? scripted(k) : stored(k[0], k[1])
         when :self_switch then ($game_self_switches[k[1]] ? true : false)
         when :vehicle then ($PokemonGlobal.send(k[1]) ? true : false)
         when :bag then PokeAccess::Engine.bag_quantity(k[1])
+        when :gender then (player_gender rescue nil)
         when :visited then ($PokemonGlobal.visitedMaps[k[1]] ? true : false)
         when :direction then ($game_map.events[k[1]].direction rescue nil)
         when :volatile then @volatile

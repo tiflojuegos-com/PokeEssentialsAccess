@@ -13,13 +13,16 @@ class ZKitchenTotemsTest < PokeAccessTest
   LUM = "Item205"
 
   test "lists each room's chart, box and pot as its turn comes, and none once the menu is cooked" do
-    { [] => [[5, 4], [26, 9, 28], [8, 6, 31]], [198] => [[49, 5], [47, 21, 33], [52, 7, 36]],
-      [198, 199] => [[15, 47], [5, 47, 39], [20, 35, 40]] }.each do |on, at|
+    { [] => [[5, 4, 20], [26, 9, 28], [8, 6, 31]], [198] => [[49, 5, 22], [47, 21, 33], [52, 7, 36]],
+      [198, 199] => [[15, 47, 26], [5, 47, 39], [20, 35, 40]] }.each do |on, at|
       in_kitchen(on)
       assert_equal [spot(at[0], :z_kitchen_chart), spot(at[1], :z_kitchen_box), spot(at[2], :z_kitchen_pot)],
                    PokeAccess::Puzzles.category_targets, "switches #{on.inspect}"
     end
     in_kitchen([198, 199, 201])
+    charts = [20, 21, 22, 26].map { |id| $game_map.events[id] }
+    assert_equal [t(:z_kitchen_chart)] * 3, charts.values_at(0, 2, 3).map { |ev| PokeAccess::Locator.target_name(ev) }
+    assert_equal [false, true, false, false], charts.map { |ev| PokeAccess::Locator.hidden?(ev) }, "one for the two tiles of each"
     assert_empty PokeAccess::Puzzles.category_targets
     refute PokeAccess::Puzzles.active?
   end
@@ -101,6 +104,9 @@ class ZKitchenTotemsTest < PokeAccessTest
     [198, 199, 201].each { |s| $game_switches[s] = on.include?(s) }
     $game_variables[96] = 0
     $game_variables[98] = 0
+    { 20 => [5, 4], 21 => [6, 4], 22 => [49, 5], 26 => [15, 47] }.each do |id, at|
+      place(id, at[0], at[1], [TestCmd.new(231, [1, "cartaBayas"]), TestCmd.new(232, [1, 10]), TestCmd.new(121, [202, 202, 0])])
+    end
     { 28 => [26, 9], 31 => [8, 6], 33 => [47, 21], 36 => [52, 7], 39 => [5, 47], 40 => [20, 35] }.each do |id, at|
       place(id, at[0], at[1], [TestCmd.new(101, ["!"])])
     end

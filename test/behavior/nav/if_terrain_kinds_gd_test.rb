@@ -2,16 +2,7 @@
 # terrain_kinds.rb): its other grasses, the middle of its tall grass, its sands, its river water and its suspended
 # bridges take the core's kind, and every other tag is classed as the core classes it.
 
-# The common's file, evaluated once as boot does, its profile name taken back out.
-if_kinds_path = File.join(Harness::ROOT, "games", "infinitefusion_common", "terrain_kinds.rb")
-if_kinds_profiles = PokeAccess::Game.profiles.dup
-if_kinds_name = PokeAccess::Game.instance_variable_get(:@profile_name)
-begin
-  eval(Harness.source(if_kinds_path), TOPLEVEL_BINDING, if_kinds_path)
-ensure
-  PokeAccess::Game.profiles.replace(if_kinds_profiles)
-  PokeAccess::Game.instance_variable_set(:@profile_name, if_kinds_name)
-end
+Harness.evaluate("games/infinitefusion_common/terrain_kinds.rb")
 
 class IfTerrainKindsGdTest < PokeAccessTest
   Terrain = PokeAccess::World::Terrain

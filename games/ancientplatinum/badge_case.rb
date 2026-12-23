@@ -1,7 +1,7 @@
 # Ancient Platinum's copy of Roei's Badgecase UI (BadgeCase_Scene, "Badges" in the pause menu, and the page shown as a
 # badge is won), edited to read its own Badges table: the case holds the table's entries as hashes and finds a badge by
 # its order or name, and drawBadgePage takes the badge. A grid of pictures with no words, two rows of four, each with a
-# page behind confirm once held. The grid says the badge under the cursor by the name its page always shows, held or
+# page behind confirm once held. The grid says the badge under the cursor, by its name where its page can be opened, held or
 # not, and its place; the page says what it paints top to bottom, with the type its icon shows.
 module PokeAccess
   module APBadgeCase
@@ -9,14 +9,15 @@ module PokeAccess
     TYPE_ROW = 118
     ACE_ROWS = [304, 324, 358]
 
-    # The badge under the cursor by its name, held or not and its place, or the page it shows.
+    # The badge under the cursor, named where its page can be opened, held or not and its place, or the page it shows.
     def self.line(entry, index, scene)
       return PokeAccess::Cursor.current(scene, :ap_badge_page) if page?(scene)
       list = PokeAccess.ivar(scene, :@badges)
       held = ::Badges.has?(::Badges.get_badge_from_data(list, index))
       shown = PokeAccess.ivar(scene, :@badges_showed)
-      state = PokeAccess::I18n.t(held ? :case_held : :case_missing)
-      "#{PokeAccess.clean(entry[:Name].to_s)}, #{state}, #{PokeAccess::I18n.t(:loc_count, :n => index + 1, :total => shown)}"
+      parts = [PokeAccess::I18n.t(held ? :case_held : :case_missing), PokeAccess::I18n.t(:loc_count, :n => index + 1, :total => shown)]
+      opens = held || PokeAccess.const_at("BadgecaseSetting::SHOW_UNOBTAINED_BADGES") == true
+      (opens ? [PokeAccess.clean(entry[:Name].to_s)] : []).concat(parts).join(", ")
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil

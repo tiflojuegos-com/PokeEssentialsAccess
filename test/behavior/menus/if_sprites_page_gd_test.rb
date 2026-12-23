@@ -2,7 +2,7 @@
 # many, its artist, whether in use or blacklisted, read on arrival, on left and right, on a toggle and in the chooser.
 
 # The Pokedex entry's sprites page, reduced to what the profile hooks: the sprite in use, update_displayed repainting
-# the sprite in the middle as drawPage does, the chooser's loop ending (a pick that closes the entry sets @endscene,
+# the sprite in the middle, which drawPage calls to draw the page, the chooser's loop ending (a pick that closes the entry sets @endscene,
 # as select_sprite does) and the toggle that puts the selected sprite in or out of its species' blacklist.
 class PokemonPokedexInfo_Scene
   def is_main_sprite
@@ -10,13 +10,23 @@ class PokemonPokedexInfo_Scene
   end
 
   def update_displayed
-    @paint.call if @paint
+    @paint_sprite.call if @paint_sprite
   end
 
   def pbChooseAlt(_brief = false)
+    return if @available.is_a?(Array) && @available.size <= 1
+    @selecting_sprites = true
+    (@frames || []).each do |frame|
+      frame.call(self)
+      pbUpdate
+    end
+    @selecting_blacklist = false
+    @selecting_sprites = false
     @endscene = true if @pick_closes
     nil
   end
+
+  def pbUpdate; nil; end
 
   def toggle_sprite_blacklist
     letters = $PokemonSystem.sprites_blacklist[getSpecies(@species).species]
@@ -27,124 +37,86 @@ end
 
 class IfSpritesPageGdTest < PokeAccessTest
   PDX = PokeAccess::PokedexInfoV21
-  META = PDX.singleton_class
-  PATH = File.join(Harness::ROOT, "games", "infinitefusion_common", "sprites_page.rb")
-  CHAINS = PokeAccess::Hooks.instance_variable_get(:@chains)
-  DRAW_PAGE = "PokemonPokedexInfo_Scene#drawPage"
   # A sprite as the page keeps it: its alt letter ("" for the base one).
   Sprite = Struct.new(:alt_letter)
-  # The game's options, holding Hoenn's sprites blacklist (alt letters by species number).
-  Options = Struct.new(:sprites_blacklist)
+  # The game's options, holding the sprites blacklist (alt letters by species number) and whether wild ones are random.
+  Options = Struct.new(:sprites_blacklist, :random_sprites)
   # The species data getSpecies gives: its species number.
   SpeciesData = Struct.new(:species)
 
-  # Evaluates the profile file once, as boot does, and answers what it puts on the shared entry reader: its page_id and
-  # its drawPage hook. Both are taken back out, so the other tests of the process keep the shared reader as it is
-  # (with_sprites_page puts them in); its hooks on the page's own controls stay bound to the stand-in above.
-  def self.load_profile
-    core = META.instance_method(:page_id)
-    chain = CHAINS[DRAW_PAGE]
-    shared = chain.length
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
-    begin
-      eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-      [META.instance_method(:page_id), chain.slice!(shared..-1)]
-    ensure
-      META.send(:define_method, :page_id, core)
-      chain.slice!(shared..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-    end
-  end
-  CORE_PAGE_ID = META.instance_method(:page_id)
-  IF_PAGE_ID, IF_DRAW_PAGE = load_profile
+  Harness.evaluate("games/infinitefusion_common/sprites_page.rb")
 
   test "page 3 is this page, which the shared entry reader leaves to it" do
-    pages = with_sprites_page { [3, 2, 1].map { |page| PDX.page_id(Object.new, page) } }
+    pages = [3, 2, 1].map { |page| PDX.page_id(Object.new, page) }
     assert_equal [:page_other, :page_area, :page_info], pages
   end
 
   test "arriving on the page reads its sprite: which of how many, the artist painted and that it is in use" do
     scene = entry(["", "a"], 0, ["Artista#1", "Otro"])
-    with_sprites_page { scene.drawPage(3) }
+    scene.drawPage(3)
     assert_equal [["#{pos(1, 2)}, Artista#1, #{in_use}", true]], SpeakCapture.log
   end
 
   test "drawing the page keeps its return" do
-    assert_equal 3, with_sprites_page { entry(["", "a"], 0, ["Artista#1"]).drawPage(3) }
+    assert_equal 3, entry(["", "a"], 0, ["Artista#1"]).drawPage(3)
   end
 
   test "the page drawn again where it was says the same sprite no more" do
     scene = entry(["", "a"], 0, ["Artista#1"])
-    with_sprites_page do
-      scene.drawPage(3)
-      SpeakCapture.clear
-      scene.drawPage(3)
-    end
+    scene.drawPage(3)
+    SpeakCapture.clear
+    scene.drawPage(3)
     assert_nothing_spoken
   end
 
   test "a new species on the page reads its sprite again, even the same line" do
     scene = entry(["", "a"], 0, ["Artista#1"])
-    with_sprites_page do
-      scene.drawPage(3)
-      SpeakCapture.clear
-      scene.instance_variable_set(:@species, 172)
-      scene.drawPage(3)
-    end
+    scene.drawPage(3)
+    SpeakCapture.clear
+    scene.instance_variable_set(:@species, 172)
+    scene.drawPage(3)
     assert_equal ["#{pos(1, 2)}, Artista#1, #{in_use}"], SpeakCapture.lines
   end
 
   test "the page the entry was on before is said again on the way back from this one" do
     scene = entry(["", "a"], 0, ["Artista#1"])
-    with_sprites_page do
-      scene.drawPage(1)
-      said = SpeakCapture.log.dup
-      assert_equal 1, said.length, "the page the entry opened on was said"
-      scene.drawPage(3)
-      SpeakCapture.clear
-      scene.drawPage(1)
-      assert_equal said, SpeakCapture.log
-    end
+    scene.drawPage(1)
+    said = SpeakCapture.log.dup
+    assert_equal 1, said.length, "the page the entry opened on was said"
+    scene.drawPage(3)
+    SpeakCapture.clear
+    scene.drawPage(1)
+    assert_equal said, SpeakCapture.log
   end
 
   test "leaving the page drops the sprite the info key held" do
     scene = entry(["", "a"], 0, ["Artista#1"])
-    with_sprites_page do
-      scene.drawPage(3)
-      scene.drawPage(2)
-    end
+    scene.drawPage(3)
+    scene.drawPage(2)
     assert_nil PokeAccess::Info.info_text
   end
 
   test "arriving on a page with no sprite to show leaves the info key as it was" do
     scene = entry([], 0, [])
-    with_sprites_page do
-      PokeAccess::Info.set_info(:text, "Ruta 101")
-      scene.drawPage(3)
-    end
+    PokeAccess::Info.set_info(:text, "Ruta 101")
+    scene.drawPage(3)
     assert_equal "Ruta 101", PokeAccess::Info.info_text
   end
 
   test "another page drawn again where it was leaves the info key as it was" do
     scene = entry(["", "a"], 0, ["Artista#1"])
-    with_sprites_page do
-      scene.drawPage(2)
-      PokeAccess::Info.set_info(:text, "Ruta 101")
-      scene.drawPage(2)
-    end
+    scene.drawPage(2)
+    PokeAccess::Info.set_info(:text, "Ruta 101")
+    scene.drawPage(2)
     assert_equal "Ruta 101", PokeAccess::Info.info_text
   end
 
   test "left and right on the page read the sprite they bring up" do
     scene = entry(["", "a", "b"], 0, ["Artista#1", "Otro"])
-    with_sprites_page do
-      scene.drawPage(3)
-      SpeakCapture.clear
-      scene.instance_variable_set(:@selected_index, 1)
-      scene.update_displayed
-    end
+    scene.drawPage(3)
+    SpeakCapture.clear
+    scene.instance_variable_set(:@selected_index, 1)
+    scene.update_displayed
     assert_equal [["#{pos(2, 3)}, Otro", true]], SpeakCapture.log
   end
 
@@ -187,19 +159,26 @@ class IfSpritesPageGdTest < PokeAccessTest
     end
   end
 
-  test "a sprite on its species' blacklist is said to be out of the random pick" do
+  test "while the chooser is on the blacklist, a sprite says whether it is in or out of the random pick" do
     scene = entry(["", "a"], 1, [])
+    choosing_blacklist(scene)
     with_blacklist(["a"]) do
       assert_equal "#{pos(2, 2)}, #{t(:if_sprite_excluded)}", PokeAccess::IFSpritesPage.text(scene, [])
+      scene.instance_variable_set(:@selected_index, 0)
+      assert_equal "#{pos(1, 2)}, #{in_use}, #{t(:if_sprite_allowed)}", PokeAccess::IFSpritesPage.text(scene, [])
+      scene.instance_variable_set(:@species, 172)
+      assert_equal "#{pos(1, 2)}, #{in_use}, #{t(:if_sprite_allowed)}", PokeAccess::IFSpritesPage.text(scene, []), "another"
     end
   end
 
-  test "a sprite another species blacklists, or a game with no blacklist, says nothing of it" do
+  test "outside the blacklist, or with random sprites off, no icon is drawn and nothing is said of it" do
     scene = entry(["", "a"], 1, [])
-    scene.instance_variable_set(:@species, 172)
-    assert_equal pos(2, 2), with_blacklist(["a"]) { PokeAccess::IFSpritesPage.text(scene, []) }, "another species"
-    scene.instance_variable_set(:@species, 25)
-    assert_equal pos(2, 2), PokeAccess::IFSpritesPage.text(scene, []), "no blacklist"
+    assert_equal pos(2, 2), with_blacklist(["a"]) { PokeAccess::IFSpritesPage.text(scene, []) }, "the page"
+    scene.instance_variable_set(:@selecting_blacklist, true)
+    assert_equal pos(2, 2), with_blacklist(["a"]) { PokeAccess::IFSpritesPage.text(scene, []) }, "not choosing yet"
+    choosing_blacklist(scene)
+    assert_equal pos(2, 2), with_blacklist(["a"], false) { PokeAccess::IFSpritesPage.text(scene, []) }, "not random"
+    assert_equal pos(2, 2), PokeAccess::IFSpritesPage.text(scene, []), "no options"
   end
 
   test "the blacklist toggle says the state the sprite's icon now shows" do
@@ -224,6 +203,40 @@ class IfSpritesPageGdTest < PokeAccessTest
   test "the sprite chooser says that left and right now change the sprite, and on leaving that the entry is back" do
     PokemonPokedexInfo_Scene.new.pbChooseAlt
     assert_equal [[t(:if_sprite_choosing), true], [t(:if_sprite_chosen), false]], SpeakCapture.log
+  end
+
+  test "the chooser opened on the blacklist says so with the state of its sprite, and the change as up leaves it" do
+    scene = entry(["", "a"], 1, [])
+    scene.instance_variable_set(:@selecting_blacklist, true)
+    leave = lambda { |s| s.instance_variable_set(:@selecting_blacklist, false) }
+    scene.instance_variable_set(:@frames, [lambda { |_s| nil }, leave, lambda { |_s| nil }])
+    with_blacklist(["a"]) { scene.pbChooseAlt }
+    assert_equal [[t(:if_sprite_blacklist), true], [t(:if_sprite_excluded), false], [t(:if_sprite_choosing), true],
+                  [t(:if_sprite_chosen), false]], SpeakCapture.log
+    SpeakCapture.clear
+    scene.pbUpdate
+    assert_nothing_spoken
+  end
+
+  test "the page drawn again as the chooser closes does not cut that the entry is back, the blacklist's state gone" do
+    scene = entry(["", "a"], 0, ["Artista#1", "Otro"])
+    scene.drawPage(3)
+    scene.instance_variable_set(:@selecting_blacklist, true)
+    right = lambda { |s| s.instance_variable_set(:@selected_index, 1); s.update_displayed }
+    scene.instance_variable_set(:@frames, [right])
+    SpeakCapture.clear
+    with_blacklist(["a"]) do
+      scene.pbChooseAlt
+      scene.drawPage(3)
+    end
+    assert_equal [t(:if_sprite_chosen), false], SpeakCapture.log.last
+    assert_equal "#{pos(2, 2)}, Otro, #{t(:if_sprite_excluded)}", SpeakCapture.log[-2][0]
+    assert_equal "#{pos(2, 2)}, Otro", PokeAccess::Info.info_text
+  end
+
+  test "a Pokemon with a single sprite opens no chooser, which the game only buzzes at" do
+    entry([""], 0, []).pbChooseAlt
+    assert_nothing_spoken
   end
 
   test "a pick that closes the whole entry leaves no entry to go back to" do
@@ -256,28 +269,25 @@ class IfSpritesPageGdTest < PokeAccessTest
     scene.instance_variable_set(:@available, letters.map { |l| Sprite.new(l) })
     scene.instance_variable_set(:@selected_index, selected)
     scene.instance_variable_set(:@in_use, 0)
-    scene.instance_variable_set(:@paint, lambda do
+    scene.instance_variable_set(:@paint, lambda { scene.update_displayed })
+    scene.instance_variable_set(:@paint_sprite, lambda do
       artist = artists[scene.instance_variable_get(:@selected_index)]
       pbDrawTextPositions(nil, [[artist, 181, 324, 0, nil, nil]]) if artist
     end)
     scene
   end
 
-  # Runs the block with the profile's page_id and drawPage hook on the shared entry reader, taken back out afterwards.
-  def with_sprites_page
-    META.send(:define_method, :page_id, IF_PAGE_ID)
-    CHAINS[DRAW_PAGE].concat(IF_DRAW_PAGE)
-    yield
-  ensure
-    CHAINS[DRAW_PAGE].reject! { |hook| IF_DRAW_PAGE.any? { |mine| mine.equal?(hook) } }
-    META.send(:define_method, :page_id, CORE_PAGE_ID)
+  # Puts the entry in the chooser, on the blacklist.
+  def choosing_blacklist(scene)
+    scene.instance_variable_set(:@selecting_blacklist, true)
+    scene.instance_variable_set(:@selecting_sprites, true)
   end
 
-  # Runs the block in Hoenn, Pikachu's (species 25) blacklist holding letters: the game's options and its getSpecies,
-  # both taken back afterwards.
-  def with_blacklist(letters)
+  # Runs the block with Pikachu's (species 25) blacklist holding letters: the game's options and its getSpecies, both
+  # taken back afterwards.
+  def with_blacklist(letters, random = true)
     was = $PokemonSystem
-    $PokemonSystem = Options.new({ 25 => letters })
+    $PokemonSystem = Options.new({ 25 => letters }, random)
     GameFunctions.with(:getSpecies => lambda { |species| SpeciesData.new(species == 25 ? 25 : nil) }) { yield }
   ensure
     $PokemonSystem = was

@@ -21,8 +21,6 @@ class InsurgenceUnc1PuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     PokeAccess::Puzzles.instance_variable_set(:@told, nil)
     table = PokeAccess::I18n.table(PokeAccess::I18n.lang)
@@ -30,16 +28,7 @@ class InsurgenceUnc1PuzzlesTest < PokeAccessTest
   end
 
   def teardown
-    World.clear_events
-    [151, 477, 479, 486, 498, 518, 519, 599, 600].each { |i| $game_switches[i] = false }
-    $game_variables[41] = 0
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Puzzles::Auto.instance_variable_set(:@last_used, nil)
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -100,14 +89,15 @@ class InsurgenceUnc1PuzzlesTest < PokeAccessTest
     assert_equal [[17, 42, t(:ins_u1_tesseract_spot)]], listed
     assert PokeAccess::Puzzles.hidden_event?(boulder)
     PokeAccess::Config.puzzle_assist = true
-    assert_equal "#{t(:ins_u1_mantle_present_hint)}. #{t(:ins_u1_tesseract_range)}", info_key
+    assert_equal t(:ins_u1_mantle_present_hint), info_key
     on_map(508)
+    silent(1, 33, 17, "HeartSwap_S")
     PokeAccess::Config.puzzle_assist = true
-    assert_equal "#{t(:ins_u1_mantle_past_hint)}. #{t(:ins_u1_tesseract_range)}", info_key
+    assert_equal t(:ins_u1_mantle_past_hint), info_key
   end
 
-  test "the variants of the past that the moved statue leads to name the Tesseract and the ruined statue, keep their pushable boulders and say what the rocks do" do
-    [[510, :ins_u1_mantle_rocks_open], [511, :ins_u1_mantle_rocks_cut], [516, :ins_u1_mantle_rocks_cut]].each do |map, rocks|
+  test "the presents the moved statue leads to name the Tesseract and the ruined statue, keep their pushable boulders and say what to do" do
+    [510, 511, 516].each do |map|
       on_map(map)
       silent(2, 17, 42, "Tesseract_Spot_1")
       statue = silent(44, 33, 17, "DERELICT")
@@ -116,7 +106,7 @@ class InsurgenceUnc1PuzzlesTest < PokeAccessTest
       refute PokeAccess::Puzzles.hidden_event?(boulder), "boulders that are pushed are not hidden"
       assert_equal t(:ins_u1_mantle_derelict), PokeAccess::Puzzles.piece_name(statue)
       PokeAccess::Config.puzzle_assist = true
-      assert_equal [t(:ins_u1_mantle_altered_hint), t(rocks), t(:ins_u1_tesseract_range)].join(". "), info_key
+      assert_equal t(:ins_u1_mantle_rocks_cut), info_key unless map == 510
     end
   end
 

@@ -13,47 +13,12 @@ end
 
 # The v20+ battle, Battle for the moment of the binding.
 class BattleCloseGdStock; include BattleCloseGdFight; end
-
 # The v20+ Safari Zone's battle, SafariBattle for the moment of the binding: not a Battle.
 class BattleCloseGdSafari; include BattleCloseGdFight; end
-
 class BattleCloseGdTest < PokeAccessTest
-  class << self
-    private
-
-    # Evaluates battle_g6 (as the harness reads it) with stand_ins under their game names for the moment, in place of
-    # any the stubs define (their Battle is a module of menus): the hooks it binds to them stay, while what it added to
-    # everything else (hooks on classes bound before, function bodies, the missing list) is put back.
-    def bind_battle_g6(stand_ins)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      missing = hooks.missing.dup
-      kept = {}
-      stand_ins.each do |n, k|
-        kept[n] = Object.send(:remove_const, n) if Object.const_defined?(n)
-        Object.const_set(n, k)
-      end
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      path = File.join(Harness::ROOT, "core", "battle", "gen6", "battle_g6.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    ensure
-      $VERBOSE = verbose
-      stand_ins.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-      (kept || {}).each { |n, k| Object.const_set(n, k) }
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.missing.replace(missing)
-    end
+  Harness.named(:Battle => BattleCloseGdStock, :SafariBattle => BattleCloseGdSafari) do
+    Harness.evaluate("core/battle/gen6/battle_g6.rb")
   end
-
-  # The battle hooks bound to the stand-ins once, as this file loads.
-  bind_battle_g6(:Battle => BattleCloseGdStock, :SafariBattle => BattleCloseGdSafari)
 
   test "inside the v20+ pbStartBattle the battle runs and can be read" do
     seen = nil

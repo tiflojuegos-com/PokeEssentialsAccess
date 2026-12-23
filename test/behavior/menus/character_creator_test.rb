@@ -22,8 +22,8 @@ class CharacterCreatorTest < PokeAccessTest
   ROWS = ["Name", "Gender", "Age", "Skin", "Hair", "Confirm"]
 
   test "says each row with its current value and its place among the rows" do
-    { 0 => value(:chr_name, t(:chr_no_name)), 1 => value(:chr_gender, t(:chr_male)), 2 => value(:chr_age, "10"),
-      3 => value(:chr_skin, t(:chr_skin_type, :n => "E")), 4 => value(:chr_hair, t(:chr_hair_dark_brown)),
+    { 0 => value(:chr_name, t(:chr_no_name)), 1 => value(:chr_gender, "Male"), 2 => value(:chr_age, "10"),
+      3 => value(:chr_skin, "Type E"), 4 => value(:chr_hair, "Dark Brown"),
       5 => t(:chr_confirm) }.each do |index, row|
       SpeakCapture.clear
       PokeAccess::CharacterCreator.focus(creator_at(index))
@@ -45,7 +45,7 @@ class CharacterCreatorTest < PokeAccessTest
     SpeakCapture.clear
     p.instance_variable_set(:@gender, 0)
     PokeAccess::CharacterCreator.focus(p)
-    assert_equal [[entry(value(:chr_gender, t(:chr_female)), 2, 6), true]], SpeakCapture.log
+    assert_equal [[entry(value(:chr_gender, "Female"), 2, 6), true]], SpeakCapture.log
   end
 
   test "says a typed name as the screen shows it, and a blank one as no name" do
@@ -66,20 +66,20 @@ class CharacterCreatorTest < PokeAccessTest
   end
 
   test "the first and last entries of each list are named" do
-    { [1, :@gender, 0] => value(:chr_gender, t(:chr_female)),
-      [4, :@hairColor, 0] => value(:chr_hair, t(:chr_hair_blonde)),
-      [4, :@hairColor, 3] => value(:chr_hair, t(:chr_hair_black)) }.each do |(index, ivar, val), row|
+    { [1, :@gender, 0] => value(:chr_gender, "Female"),
+      [4, :@hairColor, 0] => value(:chr_hair, "Blonde"),
+      [4, :@hairColor, 3] => value(:chr_hair, "Black") }.each do |(index, ivar, val), row|
       SpeakCapture.clear
       PokeAccess::CharacterCreator.focus(creator_at(index, ivar => val))
       assert_equal [[entry(row, index + 1, 6), true]], SpeakCapture.log, "#{ivar} #{val}"
     end
   end
 
-  test "a skin tone is said by the letter its label shows, or by its number where it has no label" do
-    { 1 => "A", 6 => "F", 0 => "0", 7 => "7" }.each do |tone, said|
+  test "a skin tone is said by its label, or by its number where it has no label" do
+    { 1 => "Type A", 6 => "Type F", 0 => "0", 7 => "7" }.each do |tone, said|
       SpeakCapture.clear
       PokeAccess::CharacterCreator.focus(creator_at(3, :@skinTone => tone))
-      assert_equal [[entry(value(:chr_skin, t(:chr_skin_type, :n => said)), 4, 6), true]], SpeakCapture.log,
+      assert_equal [[entry(value(:chr_skin, said), 4, 6), true]], SpeakCapture.log,
                    "tone #{tone}"
     end
   end
@@ -87,7 +87,7 @@ class CharacterCreatorTest < PokeAccessTest
   test "a build without the skin labels says the tone by its number" do
     labels = CharacterSelectMenuPresenter.send(:remove_const, :SKIN_COLOR_IDS)
     PokeAccess::CharacterCreator.focus(creator_at(3))
-    assert_equal [[entry(value(:chr_skin, t(:chr_skin_type, :n => "5")), 4, 6), true]], SpeakCapture.log
+    assert_equal [[entry(value(:chr_skin, "5"), 4, 6), true]], SpeakCapture.log
   ensure
     CharacterSelectMenuPresenter.const_set(:SKIN_COLOR_IDS, labels) if labels
   end
@@ -99,7 +99,7 @@ class CharacterCreatorTest < PokeAccessTest
 
   test "Hoenn's rival variant counts its rows against the four it shows" do
     PokeAccess::CharacterCreator.focus(creator_at(1, :@options => ["Name", "Skin", "Hair", "Confirm"]))
-    assert_equal [[entry(value(:chr_skin, t(:chr_skin_type, :n => "E")), 2, 4), true]], SpeakCapture.log
+    assert_equal [[entry(value(:chr_skin, "Type E"), 2, 4), true]], SpeakCapture.log
   end
 
   test "a row's place is said from the medium verbosity up" do
@@ -108,7 +108,7 @@ class CharacterCreatorTest < PokeAccessTest
       PokeAccess::CharacterCreator.focus(creator_at(1))
       SpeakCapture.lines
     end
-    row = value(:chr_gender, t(:chr_male))
+    row = value(:chr_gender, "Male")
     assert_equal [[row], [entry(row, 2, 6)], [entry(row, 2, 6)]], said
   end
 
@@ -128,7 +128,7 @@ class CharacterCreatorTest < PokeAccessTest
     { :update_cursor => [3], :move_menu_vertical => [1], :move_menu_horizontal => [3, 1] }.each do |meth, args|
       SpeakCapture.clear
       creator_at(3).send(meth, *args)
-      assert_equal [[entry(value(:chr_skin, t(:chr_skin_type, :n => "E")), 4, 6), true]], SpeakCapture.log,
+      assert_equal [[entry(value(:chr_skin, "Type E"), 4, 6), true]], SpeakCapture.log,
                    "after #{meth}"
     end
   end

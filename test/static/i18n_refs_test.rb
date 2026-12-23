@@ -35,6 +35,13 @@ class I18nRefsTest < PokeAccessTest
   # A symbol of a table literal that is not a hash key.
   TABLE_SYMBOL_RE = /(?<![:\w]):([a-z][a-z0-9_]*)\b(?!\s*=>)/
 
+  # A key a table gives a literal ("BW070" => :loc_shopkeeper, 240 => :rea_light_yellow, /luz/ => :loc_light, or the
+  # pair [/luz/, :loc_light]), as the profiles' naming tables do; a constant or a symbol before the arrow is no such table.
+  NAMED_RE = %r{(?:(?:["'\]]|/[a-z]*|\b\d+)\s*=>|/[a-z]*,)\s*:([a-z][a-z0-9]*_\w+)}
+
+  # Symbols such a table holds that are keys of the keyboard, not texts.
+  NOT_TEXT = %w[bdx_habitats bdx_speed rea_m].freeze
+
   test "every key a t call, a row, a reading or a names table names exists in lang/en.txt" do
     refs = {}
     sources.each do |base, src|
@@ -74,6 +81,16 @@ class I18nRefsTest < PokeAccessTest
     tables.each { |name, found| found.each { |k| refs[k] ||= name } }
     assert_operator refs.length, :>, 300, "the tables hold their keys"
     assert_equal [], missing(refs, en_keys), "every table key resolves in lang/en.txt"
+  end
+
+  test "every key a table gives a sheet, a name or a number exists in lang/en.txt" do
+    families = en_keys.keys.map { |k| k[/\A[a-z0-9]+_/] }.compact.group_by { |f| f }.select { |_f, all| all.length >= 5 }
+    refs = {}
+    sources.each do |base, src|
+      named_keys(src).each { |k| refs[k] ||= base if families.key?(k[/\A[a-z0-9]+_/]) && !NOT_TEXT.include?(k) }
+    end
+    assert_operator refs.length, :>, 1000, "the scan found the naming tables"
+    assert_equal [], missing(refs, en_keys), "every key of a naming table resolves in lang/en.txt"
   end
 
   test "a referenced key missing from lang/en.txt is reported with the file that names it" do
@@ -144,6 +161,12 @@ class I18nRefsTest < PokeAccessTest
     assert_equal [want, []], indexed_keys(src)
   end
 
+  test "the scanner reads the keys a naming table gives its literals, not in a comment" do
+    src = "SHEETS = { \"BW070\" => :loc_shopkeeper, 240 => :rea_light, :kind => :not_a_key }\n" \
+          "LOOKS = [{ /luz/i => :loc_light }, [/faro/, :loc_lamp]]\n# { \"x\" => :not_a_key }\n"
+    assert_equal %w[loc_shopkeeper rea_light loc_light loc_lamp], named_keys(src)
+  end
+
   test "a table a t call indexes with no literal in that file is reported as unresolved" do
     assert_equal [[], ["ELSEWHERE"]], indexed_keys("def a(i); PokeAccess::I18n.t(ELSEWHERE[i]); end")
   end
@@ -153,6 +176,11 @@ class I18nRefsTest < PokeAccessTest
   # [file basename, source] of every Ruby file in core, games and plugins.
   def sources
     Dir.glob(File.join(ROOT, "{core,games,plugins}", "**", "*.rb")).sort.map { |f| [File.basename(f), File.read(f)] }
+  end
+
+  # The keys NAMED_RE finds in a source, its comments left out.
+  def named_keys(src)
+    scan(src, NAMED_RE)
   end
 
   # The keys lang/en.txt defines, read as I18n reads its tables (values unstripped).
@@ -167,7 +195,7 @@ class I18nRefsTest < PokeAccessTest
     out = {}
     all.each do |k|
       out[k] = true
-      form = PokeAccess::I18n::PLURAL_KEY.match(k)
+      form = LangParity::PLURAL_KEY.match(k)
       out[form[1]] = true if form
     end
     out

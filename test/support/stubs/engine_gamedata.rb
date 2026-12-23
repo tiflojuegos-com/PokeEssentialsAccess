@@ -105,7 +105,7 @@ module GameData
   class MapMetadata; def self.try_get(i); nil; end; end
   # Trainer classes, looked up only through try_get: an id the game does not have answers nil.
   class TrainerType
-    NAMES = { :AQUAGRUNT_M => "Recluta Aqua", :TECHWIZARD => "Mago tecnico" }
+    NAMES = { :AQUAGRUNT_M => "Recluta Aqua", :TECHWIZARD => "Mago tecnico", :MASKEDVILLAIN => "Villano enmascarado" }
     def self.try_get(i); NAMES[i] ? new(i) : nil; end
     def initialize(i); @i = i; end
     def name; NAMES[@i]; end
@@ -141,6 +141,10 @@ module UI
 
     def refresh_move_cursor; end
     def refresh_ribbon_cursor; end
+
+    # The moves and ribbons loops, down to their opening: the cursor placed on its first slot.
+    def navigate_moves; @move_index ||= 0; refresh_move_cursor; end
+    def navigate_ribbons; @ribbon_index = 0; refresh_ribbon_cursor; end
   end
 end
 
@@ -160,6 +164,7 @@ class PokemonPartyCancelSprite2 < PokemonPartyConfirmCancelSprite; end
 
 class PokemonPartyPanel
   attr_reader :selected
+  attr_accessor :preselected
   def initialize(pokemon, index = 0, viewport = nil); @pokemon = pokemon; @text = nil; @selected = false; end
   def selected=(value); @selected = value; end
   def text=(value); @text = value; end
@@ -194,14 +199,20 @@ class PokemonParty_Scene
     @sprites.each { |k, s| s.selected = (k == "pokemon#{item}") }
   end
 
-  # The choose loop's entry, re-entered after every command with the cursor where it was, or on initialsel;
-  # on_choose stands for what the player does inside the loop before the choice is taken.
+  # The choose loop's entry, re-entered after every command with the cursor where it was, or on initialsel, once it has
+  # tinted the slot a switch starts from; on_choose stands for what the player does inside the loop before the choice.
   attr_accessor :on_choose
-  def pbChoosePokemon(_switching = false, initialsel = -1, _canswitch = 0)
+  def pbChoosePokemon(switching = false, initialsel = -1, _canswitch = 0)
+    @party.each_index { |i| @sprites["pokemon#{i}"].preselected = switching && i == @activecmd }
     @activecmd = initialsel if initialsel.is_a?(Integer) && initialsel >= 0
     @on_choose.call if @on_choose
     @activecmd
   end
+end
+
+# The sprite the v22 screens write on, whose own text method paints past pbDrawTextPositions.
+class BitmapSprite
+  def draw_themed_text(_string, _text_x, _text_y, _align = :left, _theme = :default, _outline = :shadow); end
 end
 
 # ===================================================================================================
@@ -267,6 +278,9 @@ module UI
       set_pocket(@filtered_list.keys.find { |p| !@filtered_list[p].empty? } || @pocket)
     end
 
+    def refresh_move_details; end
+    def set_sub_mode(sub_mode = :none); @sub_mode = sub_mode; end
+
     # The screen's loops, here returning at once: the item list's and the choose-item one.
     def navigate; end
     def navigate_choose_item; end
@@ -312,7 +326,15 @@ module UI
   end
 
   class MartVisuals < BaseVisuals
-    def initialize(stock, index = 0); super(); @stock = stock; @index = index; end
+    def initialize(stock, index = 0)
+      super()
+      @stock = stock
+      @index = index
+      initialize_sprites
+      refresh
+    end
+
+    def initialize_sprites; end
 
     # The focused item id, or nil on the trailing "Quit shopping" row.
     def item; @stock[@index]; end
@@ -323,6 +345,9 @@ module UI
     end
 
     def refresh_on_index_changed(old_index); end
+
+    # The screen's loop, here returning at once.
+    def navigate; end
   end
 
   # Inherits the cursor callback, as the real one does, so the one hook on MartVisuals covers the BP shop.
@@ -343,7 +368,8 @@ module UI
     def refresh_on_index_changed(old_index); end
   end
 
-  # The party: set_index (which both navigate loops call) does not chain to refresh_on_index_changed. Index
+  # The party: set_index (which both navigate loops call, and initialize too) does not chain to
+  # refresh_on_index_changed. Index
   # MAX_PARTY_SIZE is Cancel, or Confirm in :choose_entry_order mode, where Cancel is MAX_PARTY_SIZE + 1.
   class PartyVisuals < BaseVisuals
     def initialize(party, mode = :normal)
@@ -351,10 +377,18 @@ module UI
       @party = party
       @mode = mode
       @multi_select = (mode == :choose_entry_order)
-      @index = (party.length == 0) ? Settings::MAX_PARTY_SIZE : 0
+      @switch_index = -1
+      set_index((party.length == 0) ? Settings::MAX_PARTY_SIZE : 0)
     end
 
+    attr_reader :switch_index
+    def start_switching(index); @switch_index = index; end
+    def end_switching; @switch_index = -1; end
     def set_index(new_index); @index = new_index; end
+
+    # The screen's two choosing loops, here returning at once.
+    def navigate; end
+    def navigate_choose_pokemon; end
   end
 
   # The pause menu: @commands is [[ids], [names]], shown in a real command window in @sprites[:commands] that
@@ -401,6 +435,15 @@ module UI
       return if !forced && @slot_index == new_index
       @slot_index = new_index
     end
+
+    # The screen's loop, here returning at once.
+    def navigate; end
+
+    # A save gone from the list (dropped by the caller): the slot left under the cursor, or the next command with none.
+    def refresh_after_save_file_deleted
+      return set_index(@commands.keys[1]) if @save_data.empty?
+      set_slot_index([@slot_index, @save_data.length - 1].min, true)
+    end
   end
 
   # The in-game save: @index is a numeric slot, and the wrap allows one past the last save, the empty new slot.
@@ -419,6 +462,9 @@ module UI
       return if !forced && @index == new_index
       @index = new_index
     end
+
+    # The loop that chooses the slot, here returning at once.
+    def navigate; end
   end
 
   # The PC: index -1 box name, -2 party button, -3 close, 0+ a slot; box is -1 while the party panel is up, else the
@@ -468,6 +514,41 @@ module UI
 
     def show_party_panel; @box = -1; set_index(0); end
     def hide_party_panel; @box = @storage.currentBox; set_index(-2); end
+
+    # The two moves a Pokemon's menu makes by itself, which walk the cursor to the other side and, taking out, back.
+    def withdraw_pokemon
+      old_index = @index
+      show_party_panel
+      set_index(@storage.party.length)
+      hide_party_panel
+      set_index(old_index)
+    end
+
+    def store_pokemon(new_box, new_index)
+      hide_party_panel
+      go_to_next_box(new_box) if new_box != @box
+      set_index(new_index)
+      show_party_panel
+    end
+
+    # The buttons under the box, as the real one writes them: centred, the party's to the left.
+    def refresh_buttons
+      pbDrawTextPositions(nil, [["Party: #{@storage.party.length}", 270, 334], ["Exit", 446, 334]])
+    end
+
+    # The item in hand in the mode that switches items (item_in_hand= is a test seam).
+    attr_accessor :item_in_hand
+    def holding_item?; !@item_in_hand.nil?; end
+    def item; @item_in_hand; end
+
+    def set_sub_mode(sub_mode = :none); @sub_mode = sub_mode; end
+
+    # The questions the screen asks through its visuals.
+    def choose_box(_message, _start_box = -1); end
+    def choose_box_wallpaper(_text, _options, _index = 0); end
+
+    # The screen's loop, here returning at once.
+    def navigate; end
   end
 end
 
@@ -625,6 +706,16 @@ module UI
     alias pbShowCommands show_choice_message
   end
 
+  # v22's save screen from the save on: the file written is shown on its slot, then the message.
+  class Save < BaseScreen
+    def initialize(visuals); @visuals = visuals; end
+
+    def save_game(slot)
+      @visuals.set_index(slot, true)
+      show_message("Ash saved the game.")
+    end
+  end
+
   # v22's party screen, which keeps pbShowCommands as its own alias of its show_menu.
   class Party < BaseScreen
     def show_menu(text, _options = nil, _index = 0); text; end
@@ -678,7 +769,7 @@ class Game_Map
   end
 
   # Passability of a step from (x,y) in dir: a ledge only in its hop direction, a blocking event never, else open.
-  def passable?(x, y, dir)
+  def passable?(x, y, dir, _self_event = nil)
     dx = (dir == 6 ? 1 : (dir == 4 ? -1 : 0)); dy = (dir == 2 ? 1 : (dir == 8 ? -1 : 0))
     nx = x + dx; ny = y + dy
     ld = @ledges[[nx, ny]]
@@ -696,6 +787,7 @@ class Game_Temp;   attr_accessor :in_menu, :message_window_showing, :in_battle, 
 
 # The concrete command window modern screens instantiate (the v22 pause menu keeps one in @sprites[:commands]).
 class Window_CommandPokemon < Window_DrawableCommand; end
+class Window_CommandPokemonColor < Window_CommandPokemon; end
 
 # Two sibling numeric option kinds (lowest_value, highest_value): NumberOption paints "Type value/total",
 # SliderOption only its value, over a bar.
@@ -790,7 +882,10 @@ class PokemonSave_Scene
 end
 
 # The modal panel the engine blocks on until the confirm key (level-up stat gains); the modern one takes a scene.
-def pbTopRightWindow(text, scene = nil); [text, scene]; end
+def pbTopRightWindow(text, scene = nil); Input.update; [text, scene]; end
+
+# A wait, cut to one of its frames.
+def pbWait(_duration); Input.update; end
 
 # The EV Allocator plugin's full-description panel (an ability's or a move's whole text), so its watch binds at load.
 def pbFullAbilityWindow(text, scene = nil); [text, scene]; end
@@ -903,12 +998,24 @@ class SecretBaseMart_Scene
   def pbDisplay(msg, _brief = false); msg; end
   def pbDisplayPaused(msg); msg; end
   def pbConfirm(_msg); true; end
+  def pbChooseBuyItem; @sprites["itemwindow"].item; end
   def update; :updated; end
+  def pbRefresh; @sprites["itemtextwindow"].text = @leave if @leave; end
 end
 
-# The phone under the modern spelling, with its two windows.
+# The fork's shop of walls and floors, a class of its own with the same methods.
+SecretBaseMartParedSuelo_Scene = SecretBaseMart_Scene.dup
+
+# The modern phone's contact list, whose Action moves the contact under the cursor.
+class Window_PhoneList < Window_CommandPokemon
+  attr_accessor :switching
+end
+
+# The phone under the modern spelling, with its two windows; pbRefreshList writes the list a spec hands it.
 class PokemonPhone_Scene
   attr_reader :sprites
+  attr_accessor :rows
+  def pbRefreshList; @sprites["list"].commands = @rows.dup; end
   def initialize; @sprites = { "bottom" => FakeTextWin.new, "info" => FakeTextWin.new }; end
   def pbStartScene(*a); self; end
   def pbEndScene(*a); nil; end
@@ -935,8 +1042,8 @@ class PokemonPokedexInfo_Scene
     drawTextEx(nil, 0, 20, 200, 1, "Johto")
   end
 
-  # The page's text colour tags, as the plugin's shadowc3tag calls make them: black, red, blue.
-  DATA_TEXT_TAGS = ["<c3=585850FF,A8B8B8FF>", "<c3=E82010FF,F8A8B8FF>", "<c3=0070F8FF,78B8E8FF>"]
+  # The page's text colour tags, as the plugin's shadowc3tag calls make them: black, red, blue, green.
+  DATA_TEXT_TAGS = ["<c3=585850FF,A8B8B8FF>", "<c3=E82010FF,F8A8B8FF>", "<c3=0070F8FF,78B8E8FF>", "<c3=60B048FF,AED090FF>"]
 
   # The MUI ability or item sub-list, painted by paint_data_list.
   def pbDrawDataList(list, index, cursor = nil)
@@ -1009,16 +1116,20 @@ class PokemonPokedex_Scene
   attr_reader :sprites
   def initialize
     @seen_total = 42
+    @owned_total = 40
     @sprites = { "overlay" => nil, "pokedex" => DexIconSprite.new(1) }
   end
   def pbStartScene(*a); pbRefreshDexList; self; end
   def pbEndScene(*a); nil; end
   def pbRefreshDexList; pbRefresh; end
   def pbRefresh
-    pbDrawTextPositions(nil, [["Pokedex", 112, 10],
-                              [PokeAccess::Data.species_name(@sprites["pokedex"].species).to_s, 112, 58],
-                              ["Seen:", 42, 314], [@seen_total.to_s, 182, 314]])
+    pbDrawTextPositions(nil, header_rows)
     :dex_drawn
+  end
+  # What the header paints, which a game's own copy lays out its way.
+  def header_rows
+    [["Pokedex", 112, 10], [PokeAccess::Data.species_name(@sprites["pokedex"].species).to_s, 112, 58],
+     ["Seen:", 42, 314], [@seen_total.to_s, 182, 314], ["Owned:", 42, 346], [@owned_total.to_s, 182, 346]]
   end
   def seen_total=(n); @seen_total = n; end
   def focus_species=(id); @sprites["pokedex"].species = id; end
@@ -1034,8 +1145,45 @@ class PokemonPokedex_Scene
     moves.each { |i| @sprites["searchcursor"].index = i }
     :searched
   end
-  def pbRefreshDexSearch(params, index); [params, index]; end
+  # search_rows, an invented name, are the rows the main page paints.
+  attr_writer :search_rows
+  def pbRefreshDexSearch(params, index)
+    pbDrawTextPositions(nil, @search_rows || [])
+    [params, index]
+  end
   def pbRefreshDexSearchParam(mode, _cmds, _sel, index); [mode, index]; end
+
+  # A filter's sub-screen, closed as it opens: its cursor goes back to the main page's row.
+  def pbDexSearchCommands(mode, selitems, mainindex)
+    @sprites["searchcursor"].mode = mode
+    pbRefreshDexSearchParam(mode, @nameCommands, selitems, selitems[0])
+    @sprites["searchcursor"].mode = -1
+    @sprites["searchcursor"].index = mainindex
+    nil
+  end
+end
+
+# The move relearner of v19 to v21.1: opening draws the list, and so does each move of the cursor inside the choice loop
+# (moves, an invented name, stands for the arrow presses); the loop starts again after a declined question.
+class MoveRelearner_Scene
+  attr_accessor :moves
+
+  def pbStartScene(pokemon, list)
+    @pokemon = pokemon
+    @moves = list
+    @sprites = { "commands" => Window_CommandPokemon.new(list.map { |m| GameData::Move.get(Array(m)[0]).name }) }
+    pbDrawMoveList
+  end
+
+  def pbDrawMoveList; :drawn; end
+
+  def pbChooseMove(moves = [])
+    moves.each do |i|
+      @sprites["commands"].index = i
+      pbDrawMoveList
+    end
+    @moves[@sprites["commands"].index]
+  end
 end
 
 # The search screen's cursor, shared by the grid (mode -1) and the filter sub-screens.
@@ -1110,9 +1258,37 @@ class PokemonSummary_Scene
                         "A mysterious Egg obtained in Viridian City. It looks like it will take a long time to hatch.")
     :egg_page
   end
-  def drawSelectedMove(_move_to_learn, _selected); end
-  def pbStartForgetScene(party, partyindex, _move_to_learn); @party = party; @pokemon = party[partyindex]; end
-  def pbChooseMoveToForget(_move_to_learn); end
+  # The page with the move cursor: its own texts, among them, while a move is being learned, the key Anil's paints
+  # (forget_hint), then the move's detail.
+  attr_accessor :forget_hint
+  def drawSelectedMove(move_to_learn, _selected); drawPageFourSelecting(move_to_learn); end
+  def drawPageFourSelecting(move_to_learn)
+    texts = [["Movimientos", 14, 6], ["Categoría", 16, 118]]
+    texts.push([@forget_hint, 150, 6]) if move_to_learn && @forget_hint
+    pbDrawTextPositions(nil, texts)
+  end
+  def pbMoveSelection; :moves_done; end
+  def pbEndScene; end
+
+  # The move-to-forget scene, opened on the first move's detail with its cursor on forget_from (Tectonic opens it on the
+  # move to learn, 4); and its loop, which goes over the picks a spec queues as [slot browsed to, answer], -1 for B, and
+  # with forget_sheet opens the Pokemon's whole sheet before it answers, as La Base de Sky's action button does.
+  attr_accessor :forget_picks, :forget_from, :forget_sheet
+  def pbStartForgetScene(party, partyindex, move_to_learn)
+    @party = party
+    @pokemon = party[partyindex]
+    @sprites = { "movesel" => Struct.new(:index).new(@forget_from.to_i) }
+    drawSelectedMove(move_to_learn, @pokemon.moves[@forget_from.to_i])
+  end
+  def pbChooseMoveToForget(move_to_learn)
+    at, answer = (@forget_picks || []).shift || [0, 0]
+    unless at == @forget_from.to_i
+      @sprites["movesel"].index = at
+      drawSelectedMove(move_to_learn, @pokemon.moves[at])
+    end
+    PokemonSummaryScreen.new(PokemonSummary_Scene.new, false, false).pbStartScreen(@party, 0, 3) if @forget_sheet
+    answer
+  end
 
   # The action menu takes the command list first and no message; drawSelectedRibbon gets the ribbon id in vanilla,
   # (filter, index, page, maxpage) under the Improved Mementos plugin.
@@ -1129,13 +1305,27 @@ class PokemonSummary_Scene
   def pbMarking(pokemon); instance_exec(pokemon, &@marking_loop); end
 end
 
-# The v21 summary's screen and its loop for an item that restores PP (an Ether): the move-to-forget scene with no
-# move to learn, asked once after the item's question (anil/303_UI_Summary.rb:1375-1386); the messages are left out.
+# The modern summary's screen, which opens the whole sheet, and its two loops that ask for a move on the move-to-forget
+# scene: one to forget for a new move, asked again while the pick is a slot in hm_slots (an HM, refused); one for an item
+# to restore (an Ether), asked again on B. The game's messages between the tries are left out.
 class PokemonSummaryScreen
-  def initialize(scene, inbattle = false, allow_learn_moves = true); @scene = scene; end
+  attr_accessor :hm_slots
+  def initialize(scene, inbattle = false, allow_learn_moves = true); @scene = scene; @hm_slots = []; end
+  def pbStartScreen(party, partyindex, page = 1)
+    @scene.pbStartScene(party, partyindex, false, page, false)
+    @scene.pbEndScene
+  end
+  def pbStartForgetScreen(party, partyindex, move_to_learn)
+    @scene.pbStartForgetScene(party, partyindex, move_to_learn)
+    ret = @scene.pbChooseMoveToForget(move_to_learn)
+    ret = @scene.pbChooseMoveToForget(move_to_learn) while ret >= 0 && move_to_learn && @hm_slots.include?(ret)
+    ret
+  end
   def pbStartChooseMoveScreen(party, partyindex, _message)
     @scene.pbStartForgetScene(party, partyindex, nil)
-    @scene.pbChooseMoveToForget(nil)
+    ret = @scene.pbChooseMoveToForget(nil)
+    ret = @scene.pbChooseMoveToForget(nil) while ret < 0
+    ret
   end
 end
 
@@ -1148,6 +1338,10 @@ class PokemonStorageScene
   def pbMark(selected, heldpoke); instance_exec(selected, heldpoke, &@marking_loop); end
   def pbMarkingSetArrow(arrow, selection); [arrow, selection]; end
   def pbUpdateOverlay(*a); end
+
+  # The party's panel sliding in and out, which v21.1 ends by redrawing the overlay with no slot when none is held.
+  def pbShowPartyTab; pbUpdateOverlay(-1); end
+  def pbHidePartyTab; pbUpdateOverlay(-1); end
   def pbSelectBoxInternal(*a); end
   # Infinite Fusion's splicers inside the PC: the box cursor armed to fuse, or back to normal.
   def setFusing(on); @fusing = on; end
@@ -1155,7 +1349,7 @@ class PokemonStorageScene
   # The arrow's move, which the multi-select plugin (Storage System Utilities) follows.
   def pbSetArrow(*_a); :arrow; end
 
-  # Anil's PC search in its order: the jump to the chosen box, then the frames of the fade, which a spec
+  # La Base de Sky's PC search in its order: the jump to the chosen box, then the frames of the fade, which a spec
   # hands in as on_search_frame.
   attr_accessor :on_search_frame
   def pbSearch(box = 0); pbJumpToBox(box); @on_search_frame.call if @on_search_frame; :searched; end

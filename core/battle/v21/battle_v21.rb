@@ -26,15 +26,21 @@ if PokeAccess::Engine.has?("Battle::Scene::MenuBase#setIndexAndMode")
 end
 
 # Under each scene name:
-# - battle messages, also capturing the battle so the hp key can read the active battlers; on v22 only the battle is
-#   kept, as the scene hands the text to pbMessageDisplay, which the dialogue reader says (BattleScene.message_shown?);
+# - the battle, kept off each message so the hp key can read the active battlers;
+# - whose orders the command menu asks for, kept until the menu is written, and who chooses a target;
 # - the ability splash, said before the original, which is the blocking animation and runs only with the splash on;
-# - level-up stat gains (v18+ argument order), said before the original blocks on its panels, which are muted. Two
-#   hooks on purpose: an around body's errors propagate, a before-hook's are swallowed.
+# - level-up stat gains (v18+ argument order), said before the original blocks on its panels, the gains' own muted and
+#   the totals' after it read as it shows. Two hooks on purpose: an around body's errors propagate, a before-hook's are
+#   swallowed.
 ["Battle::Scene", "Battle::Visuals"].each do |cname|
-  PokeAccess::Hooks.before_hook(cname, :pbDisplayMessage) do |scene, args|
+  PokeAccess::Hooks.before_hook(cname, :pbDisplayMessage) do |scene, _args|
     PokeAccess::Battle.set_battle(scene.instance_variable_get(:@battle))
-    PokeAccess.say_dialogue(args[0]) if PokeAccess::BattleScene.message_shown?(scene, args)
+  end
+  PokeAccess::Hooks.before_hook(cname, :pbCommandMenuEx, :optional => true) do |scene, args|
+    PokeAccess::Battle.commanding(scene, args[0])
+  end
+  PokeAccess::Hooks.around_hook(cname, :pbChooseTarget, :optional => true) do |scene, nxt, args|
+    PokeAccess::BattleScene.choosing_target(scene, args[0]) { nxt.call }
   end
   PokeAccess::Hooks.before_hook(cname, :pbShowAbilitySplash) do |_s, args|
     PokeAccess.speak(PokeAccess::BattleScene.ability_text(args[0]), false)
@@ -43,19 +49,24 @@ end
     PokeAccess.speak(PokeAccess::Battle.levelup_from_args(a, true), false)
   end
   PokeAccess::Hooks.around_hook(cname, :pbLevelUp) do |_s, nxt, _a|
-    PokeAccess::ModalPanel.muted { nxt.call }
+    PokeAccess::ModalPanel.first_muted { nxt.call }
+  end
+end
+PokeAccess::ModalPanel.watch_scene("Battle::Scene")
+
+# The battle's messages, said as the scene's method that shows each one starts: the plain one and pbDisplay, its alias,
+# which keeps the unhooked method (what an item used in battle says it did); the paused one (exp, level up); and the
+# question of a prompt with options, whose method is the modal loop. A scene may write them itself or, as La Base de Sky's
+# does, through pbMessageDisplay (say_shown). v22's always do, and the dialogue reader says them there.
+[:pbDisplayMessage, :pbDisplay, :pbDisplayPausedMessage, :pbShowCommands].each do |meth|
+  PokeAccess::Hooks.around_hook("Battle::Scene", meth, :optional => meth != :pbDisplayMessage) do |_scene, nxt, args|
+    PokeAccess.say_shown(args[0]) { nxt.call }
   end
 end
 
-# Paused battle messages (exp, level up); v22's go through pbMessageDisplay, which the dialogue reader says.
-PokeAccess::Hooks.before_hook("Battle::Scene", :pbDisplayPausedMessage) do |scene, args|
-  PokeAccess.say_dialogue(args[0]) if PokeAccess::BattleScene.message_shown?(scene, args)
-end
-
-# The question of a battle prompt with options, which pbShowCommands writes straight onto the message window;
-# before, as the original is the modal loop. v22 asks it through pbMessageDisplay.
-PokeAccess::Hooks.before_hook("Battle::Scene", :pbShowCommands, :optional => true) do |_s, args|
-  PokeAccess.say_dialogue(args[0])
+# Whose orders the command menu asks for, as its box is given the question.
+PokeAccess::Hooks.after_hook("Battle::Scene::CommandMenu", :setTexts, :optional => true) do |_menu, _r, args|
+  PokeAccess::Battle.say_commanded(args[0].is_a?(Array) ? args[0][0] : nil)
 end
 
 # Damage and healing off the battler's pbReduceHP and pbRecoverHP (the scene's pbHPChanged needs an animation). The
@@ -63,13 +74,11 @@ end
 PokeAccess::Hooks.around_hook("Battle::Battler", :pbReduceHP) do |battler, nxt, _a|
   before = (battler.hp rescue nil)
   ret = nxt.call
-  unless before && (battler.hp rescue before) >= before
-    PokeAccess.speak(PokeAccess::BattleScene.hp_change_text(battler, ret, true), false)
-  end
+  PokeAccess::Battle.announce_hp_change(battler, battler.hp + ret.to_i) unless before && battler.hp >= before
   ret
 end
 PokeAccess::Hooks.after_hook("Battle::Battler", :pbRecoverHP) do |battler, ret, _a|
-  PokeAccess.speak(PokeAccess::BattleScene.hp_change_text(battler, ret, false), false)
+  PokeAccess::Battle.announce_hp_change(battler, battler.hp - ret.to_i)
 end
 
 # Remembers which mechanic the fight menu opens for, the second argument the Deluxe Battle Kit passes; v22's takes a
@@ -89,9 +98,7 @@ end
 # The shift button coming up available (0 to 1); :optional, absent where the engine has no shift (v22 makes it a
 # command of the command menu).
 PokeAccess::Hooks.after_hook("Battle::Scene::FightMenu", :shiftMode=, :optional => true) do |menu, _r, args|
-  v = args[0]
-  PokeAccess.speak(PokeAccess::I18n.t(:bt_shift), false) if v == 1 && menu.instance_variable_get(:@access_shift) != 1
-  menu.instance_variable_set(:@access_shift, v)
+  PokeAccess::BattleScene.shift_mode(menu, args[0])
 end
 
 # The icons a databox draws beside a battler's name (icon_own, shiny, icon_mega, icon_primal), as marks.

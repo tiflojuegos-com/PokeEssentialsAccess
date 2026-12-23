@@ -4,17 +4,17 @@ PokeAccess::Game.define("opalo") do
   config(:gender_numbers, 1 => :ap_girl, 2 => :ap_boy)
 
   picture_texts(
-    "MenuNuzNormalDif1Claro" => "Maestro. Los Pokemon debilitados mueren permanentemente; si pierdes un combate pierdes el reto.",
-    "MenuNuzNormalDif2Claro" => "Normal. Los Pokemon debilitados mueren permanentemente; tienes 1 resurreccion por gimnasio y 2 oportunidades mas si pierdes un combate.",
-    "MenuNuzNormalDif3Claro" => "Asistido. Los Pokemon debilitados mueren permanentemente; tienes 3 resurrecciones por gimnasio y 5 oportunidades mas si pierdes un combate.",
+    "MenuNuzNormalDif1Claro" => "Maestro. Los Pokémon debilitados mueren permanentemente; si pierdes un combate pierdes el reto.",
+    "MenuNuzNormalDif2Claro" => "Normal. Los Pokémon debilitados mueren permanentemente; tienes 1 resurrección por gimnasio y 2 oportunidades más si pierdes un combate.",
+    "MenuNuzNormalDif3Claro" => "Asistido. Los Pokémon debilitados mueren permanentemente; tienes 3 resurrecciones por gimnasio y 5 oportunidades más si pierdes un combate.",
     "intro1" => "Pokémon Ópalo by Eric Lostie. Pokémon Essentials: 2011-2014 Maruno, 2007-2010 Peter O. Based on work by Flameguru. Title Screen by Luka S.J."
   )
 end
 
 module PokeAccess
   module OpaloModes
-    NORMAL = "Modo Normal. Juega a Pokemon de forma tradicional, sin reglas adicionales."
-    NUZ    = "Modo Nuzlocke. Los Pokemon debilitados pueden morir permanentemente. Hay varios modos de dificultad."
+    NORMAL = "Modo Normal. Juega a Pokémon de forma tradicional, sin reglas adicionales."
+    NUZ    = "Modo Nuzlocke. Los Pokémon debilitados pueden morir permanentemente. Hay varios modos de dificultad."
     @screen = nil
     @last = nil
 

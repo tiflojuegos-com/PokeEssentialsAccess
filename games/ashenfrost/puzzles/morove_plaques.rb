@@ -1,6 +1,7 @@
 # Morove's inscriptions (Case Seventeen, variable 257 at 2): with Cobalt's key (variable 260 from 1, Map685 EV23) each
 # one read adds 1 to 260 once (self switch A); at 6 the game sets 7 and counts the task in 259. The camp's two tablets
-# (Map684 EV27 and EV28) mark each other. Listed without the assist, which adds how many are left, and where.
+# (Map684 EV27 and EV28) mark each other. All are listed, as one read looks and answers as the rest; with the assist, only
+# those left, with how many and where.
 module PokeAccess
   module AshenPlaques
     DAY = 257
@@ -31,10 +32,10 @@ module PokeAccess
       PLAQUES.select { |p| p[0] == map }.map { |p| p[1] }.flatten
     end
 
-    # Whether an event of this map is an inscription still to read on the day they are asked for.
-    def self.unread?(ev)
+    # Whether an inscription of this map is listed: on the day they are asked for and, with the assist, still to read.
+    def self.listed?(ev)
       plaque = PLAQUES.find { |p| p[0] == $game_map.map_id && p[1].include?(ev.id) }
-      plaque && open? && !read?(plaque) ? true : false
+      plaque && open? && !(PokeAccess::Puzzles.assist? && read?(plaque)) ? true : false
     end
 
     # The assist's line: the key first, then the maps the inscriptions left stand on.
@@ -57,7 +58,7 @@ PokeAccess::Game.define("ashenfrost") do
   plaques::PLAQUES.map { |p| p[0] }.uniq.each do |map|
     mechanic(:state, map, :part => :afd_plaques) do
       auto
-      name plaques.ids_on(map), :afd_plaque, :when => lambda { |ev| plaques.unread?(ev) }
+      name plaques.ids_on(map), :afd_plaque, :when => lambda { |ev| plaques.listed?(ev) }
       count :afd_plaques_count, :value => lambda { plaques.translated }, :of => plaques::PLAQUES.length, :assist => true,
                                 :hide_zero => true
       hint lambda { plaques.hint }

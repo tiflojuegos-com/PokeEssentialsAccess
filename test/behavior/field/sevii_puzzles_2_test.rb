@@ -1,6 +1,5 @@
-# Sevii's Distortion World and the Altering Cave's lower floor on the shipped profile: the floating rock and the sideways
-# waterfall of the first map, the floating island of the second, and the boulders that came down. What a sighted player
-# sees goes without the assist; the answer, with it.
+# Sevii's Distortion World on the shipped profile: the floating rock and the sideways waterfall of the first map, and the
+# floating island of the second. What a sighted player sees goes without the assist; the answer, with it.
 class SeviiPuzzles2Test < PokeAccessTest
   def dw
     PokeAccess::SeviiDistortion
@@ -17,6 +16,9 @@ class SeviiPuzzles2Test < PokeAccessTest
     rock.through = false
     $game_player.x = 52
     assert_equal :sevii_dw_fall_hint, dw.first_hint
+    $game_player.x = 54
+    $game_player.y = 3
+    assert_nil dw.first_hint, "the waterfall climbed"
   end
 
   test "the free camera names the sideways waterfall and its crest on the first map alone" do
@@ -72,6 +74,20 @@ class SeviiPuzzles2Test < PokeAccessTest
     assert_equal :sevii_dw_island_down, phase_title
   end
 
+  test "with the assist the island's phases say how to raise it and how to cross it, and nothing once crossed" do
+    on_map(587)
+    island = dw::ISLAND.map { |id| place(id, 8 + id, 3, 1160, 0) }
+    PokeAccess::Config.puzzle_assist = true
+    said = lambda { PokeAccess::Puzzles.info_line }
+    t = PokeAccess::I18n
+    assert_equal PokeAccess.sentences([t.t(:sevii_dw_island_down), t.t(:sevii_dw_island_hint)]), said.call
+    island.each { |ev| ev.opacity = 255 }
+    assert_equal PokeAccess.sentences([t.t(:sevii_dw_island_up), t.t(:sevii_dw_island_cross)]), said.call
+    $game_player.x = 17
+    $game_player.y = 2
+    assert_equal t.t(:sevii_dw_island_up), said.call
+  end
+
   test "the island's raising tile is listed with the assist alone, and only while the island is down" do
     on_map(587)
     island = dw::ISLAND.map { |id| place(id, 8 + id, 3, 1160, 0) }
@@ -80,29 +96,6 @@ class SeviiPuzzles2Test < PokeAccessTest
     assert_includes listed, "{sevii_dw_island_tile}"
     island.each { |ev| ev.opacity = 255 }
     refute_includes listed, "{sevii_dw_island_tile}"
-  end
-
-  test "the Altering Cave's lower hint waits for each boulder to come down, and reads EV11 by the southern hole as EV12 does" do
-    on_map(256)
-    cave = PokeAccess::SeviiAlteringCave
-    $game_variables[53] = 0
-    first = place(10, 22, 30, 0)
-    second = place(11, 22, 30, 0)
-    first.x = 5
-    assert_equal :sevii_altering_none, cave.lower_hint
-    $game_variables[53] = 2
-    assert_equal [8, [23, 30], :left], cave.ready_press
-    first.x = 21
-    first.y = 25
-    assert_nil cave.ready_press
-    $game_variables[53] = 1
-    second.x = 5
-    first.x = 22
-    first.y = 29
-    assert_equal :sevii_altering_push, cave.lower_hint[0]
-    $game_self_switches[[256, 8, "A"]] = true
-    $game_self_switches[[256, 10, "A"]] = true
-    assert_equal :sevii_altering_second, cave.lower_hint
   end
 
   def on_map(map)

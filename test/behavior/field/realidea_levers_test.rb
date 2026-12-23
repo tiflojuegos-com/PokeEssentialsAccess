@@ -6,20 +6,13 @@ eval(Harness.source(levers), TOPLEVEL_BINDING, levers)
 class RealideaLeversTest < PokeAccessTest
   Locator = PokeAccess::Locator
 
-  # Leaves the locator's toggles as an empty map builds them, so none placed here outlives the test.
-  def teardown
-    World.clear_events
-    Locator.refresh_lever_cache
-    super
-  end
-
   test "a lever of the Palancas2 sheet says the colour of its row, and whether it is pulled" do
     rows = [2, 4, 6, 8].each_with_index.map { |row, i| lever(i + 1, "Palancas2", row) }
     pulled = lever(5, "Palancas2", 8, :active => 1)
     Locator.refresh_lever_cache
     off = t(:loc_lever_off)
     assert_equal ["#{t(:rea_lever_green)}, #{off}", "#{t(:rea_lever_yellow)}, #{off}", "#{t(:rea_lever_red)}, #{off}",
-                  "#{t(:rea_lever_lilac)}, #{off}", "#{t(:rea_lever_lilac)}, #{t(:loc_lever_on)}"],
+                  "#{t(:rea_lever_purple)}, #{off}", "#{t(:rea_lever_purple)}, #{t(:loc_lever_on)}"],
                  (rows + [pulled]).map { |ev| Locator.target_name(ev) }
   end
 

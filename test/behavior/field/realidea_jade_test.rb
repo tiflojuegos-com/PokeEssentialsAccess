@@ -227,6 +227,31 @@ class RealideaJadeTest < PokeAccessTest
     end
   end
 
+  test "the assist answers the supervisor: to point one out, and the third" do
+    on_map(113) do
+      PokeAccess::World::Mechanics.declare(113, DANCE)
+      which = %w[1 2 3 4].map { |n| "Oricorio #{n}" }
+      pages = which.each_with_index.map do |name, i|
+        [TestCmd.new(402, [i, name], 1), TestCmd.new(123, i == 2 ? ["B", 0] : ["A", 1], 2), TestCmd.new(0, [], 2)]
+      end
+      ask = [TestCmd.new(102, [%w[Señalar Repetir Salir], 0], 0), TestCmd.new(402, [0, "Señalar"], 0),
+             TestCmd.new(102, [which, 0], 1), *pages.flatten, TestCmd.new(404, [], 1), TestCmd.new(0, [], 1),
+             TestCmd.new(402, [1, "Repetir"], 0), TestCmd.new(0, [], 1), TestCmd.new(402, [2, "Salir"], 0),
+             TestCmd.new(123, ["A", 1], 1), TestCmd.new(0, [], 1), TestCmd.new(404, [], 0)]
+      event = TestGameEvent.new(:id => 10, :pages => [TestPage.new(:list => ask)])
+      $game_map.events[10] = event
+      World.next_frame
+      PokeAccess::World::Mechanics.forget
+      int = $game_system.map_interpreter
+      int.instance_variable_set(:@event_id, 10)
+      answers = PokeAccess::Puzzles::Answers
+      assert_equal ["Señalar", "Oricorio 3"], [0, 2].map { |i| answers.right_option(int, ask, i) }
+    end
+  ensure
+    $game_map.events.delete(10)
+    PokeAccess::World::Mechanics.forget
+  end
+
   test "holds the dance live only on the theatre's map" do
     on_map(113) { perform }
     with_self_switches(supervisor(["A"])) do

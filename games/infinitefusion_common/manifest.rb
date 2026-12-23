@@ -3,6 +3,7 @@
 # and PokeBattle_Scene).
 {
   :modules => %w[
+    hud_text
     fusion_preview
     storage_fusion
     no_levels
@@ -10,11 +11,13 @@
     entry_pages
     dex_page
     fusion_marks
+    trainer_card
     outfits
     shop_actions
     shared_buildings
     character_creator
     field_moves
+    species_sheets
     water_current
     moves_list
     turbo_mode
@@ -25,6 +28,7 @@
     sprite_credits
     speech_bubbles
     game_lang
+    load_language
     shuffle_progress
     passability
     intro_movie
@@ -42,6 +46,10 @@
     fusion_quiz
     fusion_family
     quest_npcs
+    npc_icons
     art_gallery
+    mystery_gift
+    game_clock
+    contest_face
   ]
 }

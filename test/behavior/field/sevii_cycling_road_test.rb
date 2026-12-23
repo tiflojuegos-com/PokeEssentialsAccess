@@ -23,17 +23,7 @@ class SeviiCyclingHud
   end
 end
 
-hud_made = !Object.const_defined?(:CyclingRoadHUD)
-Object.const_set(:CyclingRoadHUD, SeviiCyclingHud) if hud_made
-begin
-  road = File.join(Harness::ROOT, "games", "sevii", "cycling_road.rb")
-  profiles = PokeAccess::Game.profiles.dup
-  eval(Harness.source(road), TOPLEVEL_BINDING, road)
-  PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-  PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-ensure
-  Object.send(:remove_const, :CyclingRoadHUD) if hud_made
-end
+Harness.named(:CyclingRoadHUD => SeviiCyclingHud) { Harness.evaluate("games/sevii/cycling_road.rb") }
 
 class SeviiCyclingRoadTest < PokeAccessTest
   # The run as variable 85 holds it, with its HUD.

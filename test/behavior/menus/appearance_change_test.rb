@@ -7,7 +7,7 @@ class AppearanceChangeTest < PokeAccessTest
   GIRL = 1
   EITHER = 2
 
-  # GameData::PlayerMetadata (v21 on): each appearance's trainer type, by its id.
+  # GameData::PlayerMetadata (v20 on): each appearance's trainer type, by its id.
   class PlayerMetadata
     def self.get(id); Struct.new(:trainer_type).new(:"POKEMONTRAINER_#{id}"); end
   end
@@ -78,6 +78,42 @@ class AppearanceChangeTest < PokeAccessTest
       assert_equal 3, with_trainer(Struct.new(:character_ID).new(3)) { PokeAccess::Appearance.current_id }, "v19 on"
       assert_equal 2, PokeAccess::Appearance.current_id, "gen 6"
     end
+  end
+
+  # v19's save, whose playerID is an alias of the player's character_ID that warns each time it is called.
+  class AliasedSave
+    attr_reader :warned
+    def initialize; @warned = 0; end
+    def playerID; @warned += 1; $Trainer.character_ID; end
+  end
+
+  test "asks v19's player whether the character is being chosen, never the alias its save keeps" do
+    was = $PokemonGlobal
+    $PokemonGlobal = AliasedSave.new
+    player = Struct.new(:character_ID)
+    chosen = [-1, 0, 3].map { |id| with_trainer(player.new(id)) { PokeAccess::Appearance.selecting? } }
+    assert_equal [[true, false, false], 0], [chosen, $PokemonGlobal.warned]
+  ensure
+    $PokemonGlobal = was
+  end
+
+  test "asks a gen-6 save, whose trainer keeps no appearance, without an error each frame" do
+    raised = 0
+    trace = TracePoint.new(:raise) { raised += 1 }
+    chosen = with_player_id(-1) { trace.enable { PokeAccess::Appearance.selecting? } }
+    assert_equal [true, 0], [chosen, raised]
+  end
+
+  test "the character is being chosen while the save's player is below zero, which a save that keeps none never raises over" do
+    with_player_id(-1) { assert_equal true, PokeAccess::Appearance.selecting? }
+    with_player_id(0) { assert_equal false, PokeAccess::Appearance.selecting? }
+    was = $PokemonGlobal
+    $PokemonGlobal = Object.new
+    raised = 0
+    trace = TracePoint.new(:raise) { raised += 1 }
+    assert_equal [false, 0], [trace.enable { PokeAccess::Appearance.selecting? }, raised]
+  ensure
+    $PokemonGlobal = was if was
   end
 
   private

@@ -12,10 +12,20 @@ module PokeAccess
       # game's Ruby would hold the game for seconds.
       WIDER = 4
       SECONDS = 0.5
+      # What part of a search's budget, one in so many, the one that holds a way against what stands gets (held), when the way
+      # it has already may be begun.
+      FIRM_SHARE = 4
+      # How many states are looked at first for a piece that can be pulled too (soon): so few that any machine looks at them
+      # all.
+      SHORT = 300
+      # How far from where a boulder starts, in tiles and in line with it, an obstacle is remembered once cleared (firmly).
+      NEAR = 2
       # How many states a search stays exact for, the cheapest plan first, and what the estimate weighs past them against
       # the presses already made: a hard room's route comes in far fewer states, a little longer at times.
       EXACT = 500
       WEIGHT = 3
+      # What facing a boulder with a short press that must not push it adds to a pull's price.
+      TAP_COST = 3
       # The bits a moved boulder takes in a packed state: its starting tile's key over the key of where it is now, with
       # whether it is spent.
       BITS = 32
@@ -58,6 +68,22 @@ module PokeAccess
           @info = info
           @others = others
         end
+
+        # The boulder's key, its box and its boulder_index entry.
+        attr_reader :rock, :box, :info
+
+        # The same goal with nothing of it walked yet: what it keeps (field, pairs) holds only for the events lent through
+        # as it was walked.
+        def afresh; RockGoal.new(@rock, @x, @y, @box, @info, @others); end
+
+        # True for a boulder a push moves a tile and no more, alone: what Solo plans.
+        def solo?
+          return false unless @info && @others.empty?
+          [6, 7, 8].all? { |i| @info[i].nil? } && !Pushes.sliding?
+        end
+
+        # True for a boulder that can be pulled as well.
+        def pulled?; @info && @info[3] ? true : false; end
 
         # No tile a move steps onto ends it (Goal#entry): its end is where the boulder is.
         def entry; nil; end
@@ -120,12 +146,15 @@ module PokeAccess
           m = manhattan(bx, by)
           return 0 if m == 0 || @info.nil?
           return FAR if spent?(moved)
-          n = field[Routes.pkey(bx, by)]
+          n = field(Routes.pkey(bx, by))
           price = 1 + PokeAccess::Pathfinder::GATE_COST
           return price if @far_pushes
           return n * price if n
           @field_cut ? m * price : FAR
         end
+
+        # True when no plan of pushes and pulls gets it there in fewer than n of them (own_bound).
+        def fewest?(n); n * (1 + PokeAccess::Pathfinder::GATE_COST) <= own_bound([]); end
 
         # The tile's Manhattan distance to the box.
         def manhattan(bx, by); off_box(@box, bx, by); end
@@ -142,40 +171,57 @@ module PokeAccess
           m ? [m[1], m[2]] : [x, y]
         end
 
-        # The pushes and pulls into the box from each tile, key => count, walked back from the box as the game moves the
-        # boulder (pushed_off?, pulled_off?). Meeting ice where boulders slide, a cut with slides or long pushes to
-        # count, or pushes its page sends further from some tiles (tile_push), sets @far_pushes and bound counts one
-        # push.
-        def field
-          return @field if @field
+        # The pushes and pulls into the box from the tile of key k, nil where none are known to: walked back from the box as
+        # the game moves the boulder (pushed_off?, pulled_off?), a room's whole floor at times, so only as far as that tile
+        # and gone on with at the next question. Walked whole at once where something past the tile counts (whole_field?):
+        # meeting ice where boulders slide, a cut with slides or long pushes to count, or pushes its page sends further
+        # from some tiles (tile_push), sets @far_pushes and bound counts one push.
+        def field(k)
+          unless @field
+            x0, y0, x1, y1 = @box
+            @field = {}
+            @frontier = []
+            (x0..x1).each { |x| (y0..y1).each { |y| @field[Routes.pkey(x, y)] = 0; @frontier.push([x, y]) } }
+            @far_pushes = @info[8] ? true : false
+            walk_field(whole_field? ? nil : k)
+          end
+          walk_field(k) unless @frontier.empty? || @field.key?(k)
+          @field[k]
+        end
+
+        # True where the field is walked whole at once: a slide, a long push or the bridge level a search has the engine at
+        # would make of it something else as it goes on.
+        def whole_field?
+          c = PokeAccess::Pathfinder.context
+          Pushes.sliding? || !(@info[6] || {}).empty? || !(c && !c.levels_live && !c.floor)
+        end
+
+        # Walks the field on until it tells tile k, whole with k nil: up to FIELD_CAP tiles, and while there is time.
+        def walk_field(k)
           terrain = PokeAccess::World::Terrain
           limits = PokeAccess::Pathfinder.limits
           long = @info[6] || {}
-          x0, y0, x1, y1 = @box
-          dist = {}
-          queue = []
           iced = false
-          (x0..x1).each { |x| (y0..y1).each { |y| dist[Routes.pkey(x, y)] = 0; queue.push([x, y]) } }
-          until queue.empty?
-            if dist.size > FIELD_CAP || limits.time_spent?
+          until @frontier.empty? || (k && @field.key?(k))
+            if @field.size > FIELD_CAP || limits.time_spent?
               @field_cut = true
+              @frontier = []
               break
             end
-            tx, ty = queue.shift
-            here = dist[Routes.pkey(tx, ty)]
+            tx, ty = @frontier.shift
+            here = @field[Routes.pkey(tx, ty)]
             iced ||= terrain.ice?(tx, ty)
             DIRS.each do |dir|
               sent = long[dir[2]]
               ax = tx - (sent ? sent[0] : dir[0]); ay = ty - (sent ? sent[1] : dir[1])
               iced ||= terrain.ice?(ax, ay)
-              k = Routes.pkey(ax, ay)
-              next if dist.key?(k) || !(pushed_off?(ax, ay, dir, sent, here) || pulled_off?(ax, ay, dir, sent))
-              dist[k] = here + 1
-              queue.push([ax, ay])
+              at = Routes.pkey(ax, ay)
+              next if @field.key?(at) || !(pushed_off?(ax, ay, dir, sent, here) || pulled_off?(ax, ay, dir, sent))
+              @field[at] = here + 1
+              @frontier.push([ax, ay])
             end
           end
-          @far_pushes = (Pushes.sliding? && (iced || @field_cut)) || (@field_cut && !long.empty?) || @info[8] ? true : false
-          @field = dist
+          @far_pushes = true if (Pushes.sliding? && (iced || @field_cut)) || (@field_cut && !long.empty?)
         end
 
         # True when a push along dir takes the boulder off (ax, ay), here pushes from the box where it lands: from behind it,
@@ -187,7 +233,7 @@ module PokeAccess
           return false if sent && (sent[2] || (!sent[3] && here > 0))
           probe = PokeAccess::World::Probe
           return false unless probe.landing(ax - dir[0], ay - dir[1])
-          sent ? true : probe.event_movable?(@info[0], ax, ay, dir[2], [ax, ay, ax - dir[0], ay - dir[1]])
+          sent ? true : probe.event_movable?(@info[0], ax, ay, dir[2], [ax, ay, ax - dir[0], ay - dir[1]], !ways.nil?)
         end
 
         # True when the player can pull the boulder a tile off (ax, ay) along dir, stepping back as Pushes.pull asks it.
@@ -212,27 +258,122 @@ module PokeAccess
 
       # The way to goal through pushes and pulls, up to the first of them or of another assisted step, as [steps,
       # gate]; nil when there is none within the limits. A player's goal takes what the assisted regions tell, as far as
-      # they do: its estimate, and no search at all when no boulder can open the way.
+      # they do: its estimate, and no search at all when no boulder can open the way. What goes away once used stays a
+      # wall to it, or the pushes past it would spend the budget that tells there is no way. A way that pushes a boulder
+      # onto what still stands is none the game allows, and gives way to one it does (firmly).
       def self.route(goal)
         rocks = Effects.push_pieces
         return nil if rocks.empty?
-        if goal.is_a?(RockGoal) && (f = follow(goal))
-          return f
-        end
+        return piece_route(goal, rocks) if goal.is_a?(RockGoal)
         walk = goal.is_a?(Goal) && !(PokeAccess::Config.edge_relax rescue false) ? Regions.assisted : nil
-        left = walk && walk.presses_back(goal.tiles, {}, 0, goal.entry)
-        pf = PokeAccess::Pathfinder
-        pf.with_gates_open do
-          PokeAccess::World::Probe.lend_through(rocks.values.map { |r| r[0] }) do
-            pf.searching do |limits|
-              next nil if left && sealed?(walk, goal, rocks)
-              limits.wider(WIDER, SECONDS) { searched(goal, rocks, walk, left) }
-            end
+        shut = walk && Uses.opening? ? Uses.index : {}
+        left = walk && walk.presses_back(goal.tiles, shut, nil, goal.entry)
+        PokeAccess::Pathfinder.searching do |limits|
+          lent(rocks) do
+            next nil if left && sealed?(walk, goal, rocks, shut)
+            way = limits.wider(WIDER, SECONDS) { held(goal, rocks, walk, left) }
+            way && way[0, 2]
           end
         end
       rescue StandardError => e
         PokeAccess.swallowed(e)
         nil
+      end
+
+      # A boulder's own way into its box: by the pushes it makes along with others (follow), by those it makes alone (Solo),
+      # else by the search that moves whatever else is in the way. A plan of Solo's once begun is gone on with
+      # (Solo.resumed): two searches taking turns could undo each other's moves.
+      def self.piece_route(goal, rocks)
+        f = follow(goal) || Solo.resumed(goal)
+        return f if f
+        return either_way(goal, rocks) if goal.pulled?
+        f = alone(goal)
+        return f == :none ? nil : f[0, 2] if f
+        moved(goal, rocks)
+      end
+
+      # The way of a boulder that can be pulled too, which may get there by fewer moves than Solo's pushes: a plan of as few
+      # moves as can be (RockGoal#fewest?), the search's when it comes to it soon or else Solo's, so that each move leaves
+      # one less to make whichever finds the next; with none, the search's, and Solo's where that stops short.
+      def self.either_way(goal, rocks)
+        near = soon(goal, rocks)
+        return near[0, 2] if near && near[2]
+        solo = alone(goal)
+        return solo[0, 2] if solo && solo[2]
+        way = near || moved(goal, rocks)
+        Solo.forget if way
+        way ||= solo
+        way && way[0, 2]
+      end
+
+      # The way the search over tiles finds for a boulder, as [steps, gate, whether by as few moves as can be], or nil.
+      def self.moved(goal, rocks)
+        PokeAccess::Pathfinder.searching do |limits|
+          limits.wider(WIDER, SECONDS) do
+            lent(rocks) do
+              way = held(goal, rocks, nil, nil)
+              way && [way[0], way[1], goal.fewest?(way[2])]
+            end
+          end
+        end
+      end
+
+      # The same within SHORT states, under a budget of its own: whether it finds one does not hang on the machine.
+      def self.soon(goal, rocks)
+        was = @cap
+        @cap = SHORT
+        Planner.aside { moved(goal, rocks) }
+      ensure
+        @cap = was
+      end
+
+      # What Solo answers (Solo.route), under a budget of its own: what it takes or stops short of is nothing to the other
+      # search.
+      def self.alone(goal)
+        Planner.aside { PokeAccess::Pathfinder.limits.wider(WIDER, SECONDS) { Solo.route(goal) } }
+      end
+
+      # Runs the block as a search that moves boulders: assisted steps allowed and every boulder lent through, with what
+      # goes away once used left standing (Uses.left_standing).
+      def self.lent(rocks, &blk)
+        Uses.left_standing do
+          PokeAccess::Pathfinder.with_gates_open do
+            PokeAccess::World::Probe.lend_through(rocks.values.map { |r| r[0] }, &blk)
+          end
+        end
+      end
+
+      # The way searched for goal, as [steps, gate, how many moves of boulders it makes]; where a push of it lands on
+      # something that still stands (landed_on), the one the game allows instead (firmly), for a part of the budget. When
+      # that search stops short of telling, the way found stands, unless it is its very first push that the game would refuse:
+      # with nothing then to fall back on, it gets the whole of it.
+      def self.held(goal, rocks, walk, left)
+        way = searched(goal, rocks, walk, left)
+        return way && [way[0], way[1], way[3]] unless way && way[2]
+        limits = PokeAccess::Pathfinder.limits
+        cuts = limits.cuts
+        part = way[2][2] ? 1.0 : 1.0 / FIRM_SHARE
+        firm = limits.wider(part, SECONDS * part) do
+          firmly(way[2], rocks) { searched(goal, rocks, walk, left) }
+        end
+        firm ||= way if limits.cuts > cuts && !way[2][2]
+        firm && [firm[0], firm[1], firm[3]]
+      end
+
+      # Runs the block's search with what stands stopping the boulders as it does in the game. What one of rocks may be
+      # pushed onto, on tile or within NEAR tiles in line with where one starts, is remembered once the player has cleared
+      # it (cleared), and lets them by from then on.
+      def self.firmly(tile, rocks)
+        was = @firm
+        @firm = { Routes.pkey(tile[0], tile[1]) => true }
+        rocks.each_key do |k|
+          x = k / PKEY_STRIDE
+          y = k % PKEY_STRIDE
+          DIRS.each { |dx, dy| (1..NEAR).each { |n| @firm[Routes.pkey(x + dx * n, y + dy * n)] = true } }
+        end
+        yield
+      ensure
+        @firm = was
       end
 
       # For pieces that move as one (RockGoal#pairs), the way to the first of the fewest pushes that take them into
@@ -252,11 +393,16 @@ module PokeAccess
           info = pairs.member(i)[2]
           way = Planner.walk(bx - dir[0], by - dir[1], true)
           next unless way.status == :found
-          gate = { :kind => :field, :label => label(info), :ev => info[0], :move => move_for(info), :x => bx, :y => by }
-          gate[:act] = true if info[2] == :act
-          return [way.route, gate]
+          return [way.route, gate_of(info, bx, by)]
         end
         nil
+      end
+
+      # The gate of a push of boulder info standing on (x,y) (Pathfinder's gates).
+      def self.gate_of(info, x, y)
+        gate = { :kind => :field, :label => label(info), :ev => info[0], :move => move_for(info), :x => x, :y => y }
+        gate[:act] = true if info[2] == :act
+        gate
       end
 
       # The search for goal: a boulder's stays an A* throughout, as its estimate leaves little to hurry past; a player's
@@ -272,13 +418,15 @@ module PokeAccess
 
       # True when the walk tells no route can get to goal: with every boulder that can move gone (or, where a route may
       # move only one, each in turn gone) the player still does not get there. It tells nothing where a boulder may stop
-      # a slide (sure_no?), can be pulled, or moves others along.
-      def self.sealed?(walk, goal, rocks)
+      # a slide (sure_no?), can be pulled, or moves others along. What stands on the tiles of shut stays
+      # (Uses.left_standing).
+      def self.sealed?(walk, goal, rocks, shut)
         return false unless walk.sure_no? && rocks.values.none? { |r| r[3] || r[7] }
-        can = lambda { |rock, x, y, dir| pushes?(x, y, dir, rock, [], { rock => rocks[rock] }) }
-        moving = walk.past_boulders(goal.tiles, rocks, {}, limit > 1, goal.entry, &can)
+        can = lambda { |rock, x, y, dir| rocks[rock] && pushes?(x, y, dir, rock, [], { rock => rocks[rock] }) }
+        walls = shut.dup.merge!(rocks)
+        moving = walk.past_boulders(goal.tiles, walls, {}, limit > 1, goal.entry, &can)
         return false unless moving
-        limit > 1 || moving.keys.all? { |rock| walk.past_boulders(goal.tiles, rocks, { rock => true }, false, goal.entry) }
+        limit > 1 || moving.keys.all? { |rock| walk.past_boulders(goal.tiles, walls, { rock => true }, false, goal.entry) }
       end
 
       # How many boulders a route may move: with the puzzle assist on, which plans a puzzle room for the player, up to
@@ -290,7 +438,8 @@ module PokeAccess
       # A best-first search over the packed states, priced in presses (a push, pull or other assisted step GATE_COST
       # more), estimated by goal.bound (a state at FAR left out): an A*, or with a block one for EXACT states that goes on
       # by the goal the block gives at WEIGHT times its estimate. The player moves as a route on foot replays, and a move
-      # onto the goal's entry ends a route of its own (state -1) as there.
+      # onto the goal's entry ends a route of its own (state -1) as there. The way, as cut has it, with what a push of it
+      # lands on standing (landed_on) or nil.
       def self.search(goal, rocks)
         pf = PokeAccess::Pathfinder
         aim = goal.entry
@@ -310,7 +459,7 @@ module PokeAccess
         weight = 1
         until heap.empty?
           iter += 1
-          return limits.cut! if iter > NODES
+          return limits.cut! if iter > (@cap || NODES)
           return nil if limits.spent?(iter)
           if iter == EXACT && block_given?
             goal = yield
@@ -320,15 +469,15 @@ module PokeAccess
           k = pf.heap_pop(heap)[2]
           next if closed[k]
           closed[k] = true
-          return cut(came, k) if k < 0
+          return told(came, k, states, rocks) if k < 0
           cx, cy, moved, lvl = states[k]
-          return cut(came, k) if goal.hit?(cx, cy, moved)
+          return told(came, k, states, rocks) if goal.hit?(cx, cy, moved, lvl)
           pf.use_level(lvl)
           DIRS.each do |dir|
             moves_from(cx, cy, dir, moved, rocks, lvl, mode).each do |nst, step, cost, entry|
               if entry && entry == aim && (g[-1].nil? || g[k] + cost < g[-1])
                 g[-1] = g[k] + cost
-                came[-1] = [k, [step[0], step[1], step[2], false]]
+                came[-1] = [k, [step[0], step[1], step[2], false, step[4]]]
                 pf.heap_push(heap, [g[-1], 0, -1])
               end
               nk = pack(nst)
@@ -347,6 +496,58 @@ module PokeAccess
         nil
       end
 
+      # The way back from state k as search answers it: [steps, gate, landing (landed_on), how many moves of boulders it
+      # makes], nil with no assisted step on it.
+      def self.told(came, k, states, rocks)
+        way = cut(came, k)
+        return nil unless way
+        landing = landed_on(came, k, states, rocks)
+        n = 0
+        while (c = came[k])
+          was = states[c[0]][2]
+          n += 1 if states[k] && states[k][2].any? { |m| rocks[m[0]] && !was.include?(m) }
+          k = c[0]
+        end
+        way.push(landing, n)
+      end
+
+      # The first thing the way to state k pushes a boulder onto while it stands (stands?), not cleared before on that way,
+      # as [x, y, whether by its first assisted step]; nil for none.
+      def self.landed_on(came, k, states, rocks)
+        gone = {}
+        links = []
+        while (c = came[k])
+          links.unshift([states[c[0]][2], states[k] ? states[k][2] : [], c[1][2]])
+          k = c[0]
+        end
+        links.select { |l| l[2] }.each_with_index do |(before, after, gate), i|
+          fresh = after.reject { |m| before.include?(m) }
+          hit = fresh.find { |m| !gone[Routes.pkey(m[1], m[2])] && stands?(m[1], m[2], [], rocks) }
+          return [hit[1], hit[2], i == 0] if hit
+          gone[Routes.pkey(gate[:x], gate[:y])] = true if fresh.empty? && gate[:x]
+        end
+        nil
+      end
+
+      # True when something solid stands on (x,y) that this search lends through, other than a boulder of its own (rocks):
+      # an obstacle to clear first, which stops a boulder as anything solid does (Game_Character#passable?). Not one the
+      # state remembers cleared (moved, see cleared).
+      def self.stands?(x, y, moved, rocks)
+        return false unless PokeAccess::World::Probe.lent_at?(x, y)
+        k = Routes.pkey(x, y)
+        return false if moved.any? { |m| m[0] == k && !rocks[k] }
+        PokeAccess::World::Events.at(x, y).any? { |r| !r.through && rocks.values.none? { |i| i[0].equal?(r.ev) } }
+      end
+
+      # The state's moved boulders once the player goes through gate: with what stood there, searching firmly and where a
+      # boulder may be pushed onto it, as one that is nowhere (GONE), under its tile's key.
+      def self.cleared(moved, gate)
+        return moved unless @firm && gate && gate[:x]
+        k = Routes.pkey(gate[:x], gate[:y])
+        return moved if !@firm[k] || moved.any? { |m| m[0] == k }
+        moved_to(moved, k, GONE[0], GONE[1], true)
+      end
+
       # The frontier ordered afresh by goal's estimate at WEIGHT, a route's end (state -1) at its cost; sorted, it is a
       # heap.
       def self.reweighed(heap, goal, states, g)
@@ -359,17 +560,26 @@ module PokeAccess
       end
 
       # The moves from (cx,cy) at bridge level lvl toward dir with the boulders where moved has them, each as [state,
-      # [direction, presses, gate, transfer], cost, entry (Moves::Step#entry)]: a push or a pull of the boulder in front,
-      # else a move of Moves.step, whose slides and hops stop at the boulders where the state has them though they are
-      # lent through, paying the tiles it crosses on a map where they cost (Moves.costed?, asked as the search starts).
+      # [direction, presses, gate, transfer, menu option taken], cost, entry (Moves::Step#entry)]: a push or a pull of the
+      # boulder in front, else a move of Moves.step, one for each option of a menu's tile (Moves::Step#alts), whose slides
+      # and hops stop at the boulders where the state has them though they are lent through, paying the tiles it crosses on
+      # a map where they cost (Moves.costed?, asked as the search starts).
       def self.moves_from(cx, cy, dir, moved, rocks, lvl, mode)
         rock = rock_at(cx + dir[0], cy + dir[1], moved, rocks)
         return [push(cx, cy, dir, rock, moved, rocks, lvl), pull(cx, cy, dir, rock, moved, rocks, lvl)].compact if rock
         t = Moves.with_rocks(lambda { |x, y| rock_at(x, y, moved, rocks) }) { Moves.step(cx, cy, lvl, dir, mode) }
-        return [] if t.nil? || rock_at(t.x, t.y, moved, rocks)
+        return [] if t.nil?
+        return [walked_move(t, cx, cy, dir, moved, rocks)].compact unless t.alts
+        [t].concat(t.alts).map { |s| walked_move(s, cx, cy, dir, moved, rocks) }.compact
+      end
+
+      # The move of Step t from (cx,cy) toward dir as moves_from gives it; nil where a boulder of the state stands on the
+      # tile it ends on.
+      def self.walked_move(t, cx, cy, dir, moved, rocks)
+        return nil if rock_at(t.x, t.y, moved, rocks)
         extra = @priced ? Moves.crossed_extra(cx, cy, t.x, t.y, dir, t.level, Moves.relocated?(t)) : 0
-        [[[t.x, t.y, moved, t.level], [dir[2], t.presses, t.gate, t.warp],
-          t.presses + extra + (t.gate ? PokeAccess::Pathfinder::GATE_COST : 0), t.entry]]
+        [[t.x, t.y, cleared(moved, t.gate), t.level], [dir[2], t.presses, t.gate, t.warp, t.choice && t.choice[0]],
+         t.presses + extra + (t.gate ? PokeAccess::Pathfinder::GATE_COST : 0), t.entry]
       end
 
       # Pushing the boulder rock in front of (cx,cy) along dir, to where that leaves it, then each event the push moves
@@ -381,8 +591,7 @@ module PokeAccess
         rolls = pushes?(cx, cy, dir, rock, moved, rocks)
         return nil unless rolls || (twins && movable?(rock, moved, rocks))
         nx = cx + dir[0]; ny = cy + dir[1]
-        gate = { :kind => :field, :label => label(info), :ev => info[0], :move => move_for(info), :x => nx, :y => ny }
-        gate[:act] = true if info[2] == :act
+        gate = gate_of(info, nx, ny)
         now = moved
         if rolls
           bx, by = pushed_to(info, nx, ny, dir, moved, rocks, cx, cy)
@@ -405,7 +614,8 @@ module PokeAccess
           next if m && m[1] == GONE[0] && m[2] == GONE[1]
           tx, ty = m ? [m[1], m[2]] : [tw.x, tw.y]
           ax = tx + dir[0]; ay = ty + dir[1]
-          next if rock_at(ax, ay, moved, rocks) || !probe.event_movable?(tw, tx, ty, dir[2], [tx, ty, cx, cy])
+          next if rock_at(ax, ay, moved, rocks) || (@firm && stands?(ax, ay, moved, rocks))
+          next unless probe.event_movable?(tw, tx, ty, dir[2], [tx, ty, cx, cy])
           moved = moved_to(moved, k, ax, ay, m ? m[3] : false)
         end
         moved
@@ -449,14 +659,16 @@ module PokeAccess
         while PokeAccess::World::Terrain.ice?(x, y) && guard < Moves::ARRIVAL_CAP
           guard += 1
           ax = x + dir[0]; ay = y + dir[1]
-          break if rock_at(ax, ay, moved, rocks) || !probe.event_movable?(ev, x, y, dir[2], [x, y, cx, cy])
+          break if rock_at(ax, ay, moved, rocks) || stands?(ax, ay, moved, rocks)
+          break unless probe.event_movable?(ev, x, y, dir[2], [x, y, cx, cy])
           x = ax; y = ay
         end
         [x, y]
       end
 
       # True when the boulder rock in front of (cx,cy) would move along dir: one the route may move, pushed that way (one
-      # that moves itself only takes the ways its page has), with no boulder beyond, that the game lets move there; a
+      # that moves itself only takes the ways its page has), with no boulder beyond (nor, searching firmly, anything else
+      # that stands), that the game lets move there; a
       # long push, or one its page sends further from that tile, goes through all that, onto a tile of the map.
       def self.pushes?(cx, cy, dir, rock, moved, rocks)
         nx = cx + dir[0]; ny = cy + dir[1]
@@ -466,11 +678,21 @@ module PokeAccess
         long = tile_push(rocks[rock], nx, ny, dir) || long_push(rocks[rock], dir)
         return ($game_map.valid?(nx + long[0], ny + long[1]) rescue true) if long
         return false if rock_at(nx + dir[0], ny + dir[1], moved, rocks)
-        PokeAccess::World::Probe.event_movable?(rocks[rock][0], nx, ny, dir[2], [nx, ny, cx, cy])
+        return false if @firm && stands?(nx + dir[0], ny + dir[1], moved, rocks)
+        rolls?(rocks[rock], nx, ny, dir)
+      end
+
+      # True when the game moves boulder info on (x,y) a tile along dir, pushed from behind it, as the map stands: a way it
+      # goes, its condition met, and the check its push asks, the plain passable? for one its own page steps.
+      def self.rolls?(info, x, y, dir)
+        return false unless (info[4].nil? || info[4].include?(dir[2])) && ready?(info, x + dir[0], y + dir[1])
+        stand = [x, y, x - dir[0], y - dir[1]]
+        PokeAccess::World::Probe.event_movable?(info[0], x, y, dir[2], stand, !info[4].nil?)
       end
 
       # Pulling the boulder rock in front of (cx,cy) along dir: the player steps back and it takes their tile, as the
-      # game checks it; nil for one that cannot be pulled, or where turning toward it with the way held would push it.
+      # game checks it; nil for one that cannot be pulled, or where turning toward it with the way held would push it and
+      # the game gives no other way to face it (Effects.tap_pull?).
       def self.pull(cx, cy, dir, rock, moved, rocks, lvl)
         info = rocks[rock]
         return nil unless info[3] && movable?(rock, moved, rocks) && ready?(info, cx, cy)
@@ -481,9 +703,12 @@ module PokeAccess
         probe = PokeAccess::World::Probe
         return nil unless probe.event_movable?(info[0], cx, cy, back, [rx, ry, cx, cy]) && probe.step?(cx, cy, back)
         return nil unless probe.event_movable?(info[0], rx, ry, back, [rx, ry, bx, by])
-        return nil if info[2] == :walk && pushes?(cx, cy, dir, rock, moved, rocks)
+        tap = info[2] == :walk && pushes?(cx, cy, dir, rock, moved, rocks)
+        return nil if tap && !Effects.tap_pull?(info[0])
         gate = { :kind => :pull, :label => label(info), :ev => info[0], :face => dir[2], :x => rx, :y => ry }
-        [[bx, by, moved_to(moved, rock, cx, cy), lvl], [dir[2], 1, gate], 1 + PokeAccess::Pathfinder::GATE_COST]
+        gate[:tap] = true if tap
+        price = 1 + PokeAccess::Pathfinder::GATE_COST + (tap ? TAP_COST : 0)
+        [[bx, by, moved_to(moved, rock, cx, cy), lvl], [dir[2], 1, gate], price]
       end
 
       # True when the game moves boulder info onto (x,y) now: one with no condition of its own, or one whose condition
@@ -541,7 +766,8 @@ module PokeAccess
       end
 
       # The steps of a route up to its first push, pull or other assisted step, with that step's gate and the
-      # transfers on the way (each at its step's last press, as Search.path_to has them); nil when it has none.
+      # transfers and the menu options taken on the way (each at its step's last press, as Search.path_to has them); nil
+      # when it has none.
       def self.cut(came, k)
         steps = []
         while (c = came[k])
@@ -550,14 +776,17 @@ module PokeAccess
         end
         path = PokeAccess::Pathfinder::Route.new
         warps = []
-        steps.each do |d, presses, gate, warp|
+        picks = {}
+        steps.each do |d, presses, gate, warp, pick|
           if gate
             path.warps = warps
             path.rooms = warps.length
+            path.choices = picks unless picks.empty?
             return [path, gate]
           end
           presses.times { path.push(d) }
           warps.push(path.length - 1) if warp
+          picks[path.length - 1] = pick if pick
         end
         nil
       end

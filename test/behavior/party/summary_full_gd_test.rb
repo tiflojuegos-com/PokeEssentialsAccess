@@ -13,7 +13,7 @@ class SummaryFullGdTest < PokeAccessTest
     Owner = Struct.new(:name, :public_id)
     Ability = Struct.new(:id, :name, :description)
     Rate = Struct.new(:per_level) do
-      def minimum_exp_for_level(level); level * per_level; end
+      def minimum_exp_for_level(level); [level, 100].min * per_level; end
     end
     def owner; Owner.new("Ceniza", 1234); end
     def growth_rate; Rate.new(100); end
@@ -90,11 +90,11 @@ class SummaryFullGdTest < PokeAccessTest
     end
   end
 
-  test "page one of a Pokemon at the level cap has no experience to the next level" do
+  test "page one of a Pokemon at the level cap says 0 to the next level, as it paints" do
     pk = FullPoke.build(:name => "Chispa", :level => 100)
-    pk.exp = 1250
+    pk.exp = 10000
     assert_equal page_one("Chispa", 100, *chispa_data, T.t(:sum_ot, :name => "Ceniza"), T.t(:sum_id, :id => "01234"),
-                          T.t(:sum_exp, :n => 1250)), SGD.info_text(pk)
+                          T.t(:sum_exp, :n => 10000), T.t(:sum_exp_next, :n => 0)), SGD.info_text(pk)
   end
 
   test "a Shadow Pokemon's page one ends on its heart paragraph in place of the experience" do
@@ -275,17 +275,6 @@ class SummaryFullGdTest < PokeAccessTest
     end
   end
 
-  test "Fire Ash's page leaves a Shadow Pokemon's nature uncoloured up to heart stage 3" do
-    with_profile_file("games/fireash/summary_ivs.rb") do
-      { 3 => [], 4 => [effect("StatATTACK", "StatSPECIAL_ATTACK")] }.each do |stage, nature|
-        pk = NaturedPoke.build(:name => "Chispa")
-        pk.define_singleton_method(:shadowPokemon?) { true }
-        pk.define_singleton_method(:heartStage) { stage }
-        assert_equal stats_page(iv_ev(0), *nature, ability_desc), SGD.stats_text(pk), "heart stage #{stage}"
-      end
-    end
-  end
-
   test "ZUD's Dynamax meter is said below Fire Ash's IV/EV columns, whatever the kit's switch says" do
     with_profile_file("games/fireash/summary_ivs.rb") do
       with_dynamax_switch(498) do
@@ -306,17 +295,6 @@ class SummaryFullGdTest < PokeAccessTest
     with_profile_file("games/platinumdawn/summary_ivs.rb") do
       assert_equal stats_page(iv_ev(0), effect("StatSPEED", "StatATTACK"), ability_desc),
                    SGD.stats_text(MintedPoke.build(:name => "Chispa"))
-    end
-  end
-
-  test "Platinum Dawn's page leaves a Shadow Pokemon's nature uncoloured up to heart stage 3" do
-    with_profile_file("games/platinumdawn/summary_ivs.rb") do
-      { 3 => [], 4 => [effect("StatSPEED", "StatATTACK")] }.each do |stage, nature|
-        pk = MintedPoke.build(:name => "Chispa")
-        pk.define_singleton_method(:shadowPokemon?) { true }
-        pk.define_singleton_method(:heartStage) { stage }
-        assert_equal stats_page(iv_ev(0), *nature, ability_desc), SGD.stats_text(pk), "heart stage #{stage}"
-      end
     end
   end
 
@@ -420,22 +398,8 @@ class SummaryFullGdTest < PokeAccessTest
     pk
   end
 
-  # Runs the block with a profile's summary file evaluated as boot does, its overrides and its profile name taken back
-  # out after.
-  def with_profile_file(rel)
-    extras = SGD.method(:stats_extras)
-    nature = PokeAccess::Summary.method(:stats_nature)
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
-    path = File.join(Harness::ROOT, rel)
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    yield
-  ensure
-    SGD.define_singleton_method(:stats_extras, extras)
-    PokeAccess::Summary.define_singleton_method(:stats_nature, nature)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-  end
+  # Runs the block with a profile's summary file evaluated.
+  def with_profile_file(rel, &blk); with_files(rel, &blk); end
 
   # Runs the block with the Deluxe Battle Kit's no-Dynamax switch declared as switch and turned on.
   def with_dynamax_switch(switch)

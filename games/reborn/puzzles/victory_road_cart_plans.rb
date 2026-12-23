@@ -141,7 +141,6 @@ PokeAccess::Game.define("reborn") do
       spot :at => lambda { plans.next_at }, :label => lambda { plans.next_label }, :assist => true
       info { plans.info_line }
       active { PokeAccess::Puzzles.assist? && !plans.target.nil? }
-      hint :rbg_plan_hint
       solved(nil, :quiet => true) { $game_switches[pl[:done]] }
     end
   end

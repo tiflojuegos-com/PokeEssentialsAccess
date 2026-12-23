@@ -1,6 +1,7 @@
 # Vitro's Berry Blender (BerryBlenderScene, 0237_Contest_Berry blender): not Sevii's minigame, but three buttons over four slots that
 # show the chosen berries as icons, and a grid of berries with their counts for adding or taking one. Each button with the grey
-# of one it cannot use, what the slots hold, and each cell. The blend itself and the block go through the game's messages.
+# of one it cannot use, what the slots hold, and each cell. The blend itself and the block go through the game's messages, after
+# which the button is said again.
 module PokeAccess
   module VitroBlender
     # Which buttons pbRefreshButtons leaves in colour for a count of berries.
@@ -28,6 +29,12 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The buttons take the keys back (pbWaitButton, entered after each command): the one under the cursor is said again,
+    # queued, unless it is still the last thing said.
+    def self.waiting(scene)
+      focus(scene) if PokeAccess::Cursor.again(scene, :vitro_bb_button)
     end
 
     # The slots as pbRefreshSlots repaints them, said when they changed, and the button under the cursor.
@@ -93,6 +100,7 @@ end
 
 PokeAccess::Game.define("vitro") do
   before("BerryBlenderScene", :pbStartScene, :optional => true) { |_s, _a| PokeAccess.speak(_INTL("Licuabayas"), false) }
+  before("BerryBlenderScene", :pbWaitButton, :optional => true) { |s, _a| PokeAccess::VitroBlender.waiting(s) }
   after("BerryBlenderScene", :pbRefreshSlots, :optional => true) { |s, _r, a| PokeAccess::VitroBlender.slots(s, a[0]) }
   after("BerryBlenderScene", :pbRefreshButtons, :optional => true) { |s, _r, _a| PokeAccess::VitroBlender.focus(s) }
   on_paint("BerryBlenderScene", :pbShowSelector, :optional => true) do |s, pairs, _a|

@@ -45,12 +45,21 @@ class PcTargetsTest < PokeAccessTest
   end
 
   test "a person who opens the PC stays a person" do
-    page = TestPage.new(:trigger => 0, :sprite => "trainer_SCIENTIST_M",
-                        :list => [TestCmd.new(101, ["¿Quieres usar el PC?"]), TestCmd.new(355, ["pbPokeCenterPC"])])
-    event = paged([page], page)
+    event = keeper("trainer_SCIENTIST_M")
     refute Loc.pc_terminal?(event)
     assert_includes Loc.candidates(:people), event
     refute_includes Loc.candidates(:objects), event
+  end
+
+  test "whoever opens the PC talking keeps their name and says so; the machine is the PC" do
+    pc = PokeAccess::I18n.t(:loc_pc)
+    someone = keeper("trainer_SCIENTIST_M")
+    named = ["Doctora", "Pokemart or PC", "PC"].map { |own| someone.name = own; Loc.target_name(someone) }
+    assert_equal ["Doctora, #{pc}", "Pokemart or PC"], named[0, 2]
+    refute_equal pc, named[2], "a name that only tells the machine is not theirs"
+    thing = keeper("Objeto PC")
+    said = ["Asistente", "PC (Money)", "EV060"].map { |own| thing.name = own; Loc.target_name(thing) }
+    assert_equal ["Asistente, #{pc}", pc, pc], said, "a thing with a name of its own, and the machine"
   end
 
   test "a PC with nothing to do on its page yet, or used by touch or on its own, is not drawn on the map" do
@@ -106,5 +115,12 @@ class PcTargetsTest < PokeAccessTest
     $game_map.events[event.id] = event
     World.next_frame
     event
+  end
+
+  # An event drawn with sheet that asks before it opens the PC.
+  def keeper(sheet)
+    page = TestPage.new(:trigger => 0, :sprite => sheet,
+                        :list => [TestCmd.new(101, ["¿Quieres usar el PC?"]), TestCmd.new(355, ["pbPokeCenterPC"])])
+    paged([page], page)
   end
 end

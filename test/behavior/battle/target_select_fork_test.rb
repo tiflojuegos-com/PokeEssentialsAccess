@@ -11,45 +11,15 @@ class TargetSelectForkTest < PokeAccessTest
   Battler = Struct.new(:name, :pokemon)
   FlagBattle = Struct.new(:doublebattle, :battlers)
 
-  # A battle with no doublebattle flag, told single or double by how many battlers a side holds (v18 on).
-  SidedBattle = Struct.new(:side_size, :battlers) do
-    def pbSideSize(_side); side_size; end
+  # A battle with no doublebattle flag, told single or double by how many battlers each side holds (v18 on).
+  SidedBattle = Struct.new(:side_sizes, :battlers) do
+    def pbSideSize(side); side_sizes[side]; end
   end
 
-  class << self
-    private
-
-    # Evaluates battle_g6 (as the harness reads it) with stand_ins under their game names for the moment: the hooks it
-    # binds to them stay, while what it added to everything else (hooks on classes bound before, function bodies, the
-    # missing list) is put back. Answers the bindings it reported missing.
-    def bind_battle_g6(stand_ins)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      missing = hooks.missing.dup
-      hooks.missing.clear
-      made = stand_ins.reject { |n, _k| Object.const_defined?(n) }
-      made.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      path = File.join(Harness::ROOT, "core", "battle", "gen6", "battle_g6.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      hooks.missing.dup
-    ensure
-      $VERBOSE = verbose
-      (made || {}).each_key { |n| Object.send(:remove_const, n) }
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.missing.replace(missing)
-    end
-  end
-
-  # The gen-6 battle hooks bound to the fork's scene once, as this file loads, and what that binding reported missing.
-  REPORTED_MISSING = bind_battle_g6(:PokeBattle_Scene => IfTargetScene)
+  PokeAccess::Hooks.missing.clear
+  Harness.named(:PokeBattle_Scene => IfTargetScene) { Harness.evaluate("core/battle/gen6/battle_g6.rb") }
+  # The methods of the scene that binding did not find.
+  REPORTED_MISSING = PokeAccess::Hooks.missing.dup
 
   test "the target mode names the battler under the cursor, interrupting; the others start a turn and say nothing" do
     { [0] => [], [1] => [], [0, 0] => [], [1, 1] => [], [0, 2] => [[bulbasaur, true]],
@@ -106,12 +76,14 @@ class TargetSelectForkTest < PokeAccessTest
     assert_equal :selected, fork_scene.pbSelectBattler(1, 2)
   end
 
-  test "reads only in a double battle, told by its flag or by the battlers a side holds" do
+  test "reads only where a side holds several, told by the battle's flag or by either side's size" do
     battlers = [Battler.new("Bulbasaur", :mon), Battler.new("Charmander", :mon)]
     [["flag on", FlagBattle.new(true, battlers), [[charmander, true]]],
      ["flag off", FlagBattle.new(false, battlers), []],
-     ["two a side", SidedBattle.new(2, battlers), [[charmander, true]]],
-     ["one a side", SidedBattle.new(1, battlers), []]].each do |what, battle, want|
+     ["two a side", SidedBattle.new([2, 2], battlers), [[charmander, true]]],
+     ["one against two", SidedBattle.new([1, 2], battlers), [[charmander, true]]],
+     ["two against one", SidedBattle.new([2, 1], battlers), [[charmander, true]]],
+     ["one a side", SidedBattle.new([1, 1], battlers), []]].each do |what, battle, want|
       scene = IfTargetScene.new(battle)
       PokeAccess::Battle.announce_target(scene, -1)
       SpeakCapture.clear

@@ -231,14 +231,6 @@ class BootLoaderTest < PokeAccessTest
     assert_equal [true, "accessibility/core: sin manifest.rb\n\n"], [finished, log], out
   end
 
-  test "leaves the languages' parity to the suite: the boot neither checks it nor logs it" do
-    asked = []
-    log = stubbing(PokeAccess::I18n, :parity_issues => lambda { asked.push(:parity); ["en:k: missing"] }) do
-      logged { boot({}) }
-    end
-    assert_equal [[], []], [asked, log.split("\n").grep(/i18n/)]
-  end
-
   private
 
   # Boots a game folder made of files (paths under accessibility/) as the game's preload does, its settings.ini and

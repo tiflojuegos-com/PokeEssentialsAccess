@@ -2,6 +2,7 @@
 # its sprites (the shiny name, the caught ball, the Mega, Primal, Ultra Burst, Dynamax, Alpha, Noble and Totem
 # symbols), each side's balls as the lineup slides in, and the page a capture shows, read as painted.
 require File.expand_path("ebdx_stand_ins", File.dirname(__FILE__))
+EbdxStandIns.load_plugin
 
 class EbdxSceneGdTest < PokeAccessTest
   T = PokeAccess::I18n
@@ -23,6 +24,29 @@ class EbdxSceneGdTest < PokeAccessTest
     foe = EbdxBattler.new(1, "Mareep")
     DataBoxEBDX.new(foe, Mon.new(true, true), "caught" => pic).refresh
     assert_equal [T.t(:dex_caught)], PokeAccess::Battle.shown_marks(foe)
+  end
+
+  test "an Alpha Pokemon, whose name Golden Crown paints white, says no shiny" do
+    foe = EbdxBattler.new(1, "Snorlax")
+    box(foe, true, "alpha" => pic).refresh
+    assert_equal [T.t(:bt_m_alpha)], PokeAccess::Battle.shown_marks(foe)
+  end
+
+  test "the boss of a raid, whose name Golden Crown paints white, says no shiny" do
+    foe = EbdxBattler.new(1, "Snorlax")
+    PBEffects.const_set(:MaxRaidBoss, 991) unless PBEffects.const_defined?(:MaxRaidBoss)
+    foe.define_singleton_method(:effects) { { PBEffects::MaxRaidBoss => true } }
+    box(foe, true, "dynamax" => pic).refresh
+    assert_equal [T.t(:bt_m_dynamax)], PokeAccess::Battle.shown_marks(foe)
+  end
+
+  test "a bad poisoning is said as plain poison over a box whose status icon tells them no apart" do
+    foe = EbdxBattler.new(1, "Rattata")
+    foe.define_singleton_method(:status) { :POISON }
+    foe.define_singleton_method(:statusCount) { 1 }
+    assert_equal T.t(:st_toxic), PokeAccess::Battle.shown_status(foe)
+    box(foe, false, {}).refresh
+    assert_equal PokeAccess::Data.status_name(:POISON).to_s, PokeAccess::Battle.shown_status(foe)
   end
 
   test "the shiny gold of the name and the Primal symbol are marks too" do
@@ -81,6 +105,16 @@ class EbdxSceneGdTest < PokeAccessTest
     party = Array.new(7) { EbdxMember.new(10) }
     PartyLineupEBDX.new(EbdxBattle.new([], 1, [[], party]), 1).refresh
     assert_equal [T.t(:ura_balls_foe, :list => T.t(:ura_balls_ok, :n => 6))], SpeakCapture.lines
+  end
+
+  test "brief leaves the lineups out, as every other lineup" do
+    said = vb_levels do
+      SpeakCapture.clear
+      PartyLineupEBDX.new(EbdxBattle.new([], 1, [[EbdxMember.new(10)], []]), 0).refresh
+      SpeakCapture.lines.dup
+    end
+    line = T.t(:ura_balls_mine, :list => T.t(:ura_balls_ok, :n => 1))
+    assert_equal [[], [line], [line]], said
   end
 
   test "the trainer sliding in to speak leads its next line by name" do

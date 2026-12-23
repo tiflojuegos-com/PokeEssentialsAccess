@@ -140,9 +140,25 @@ module PokeAccess
       sliding? || flag($PokemonGlobal, :forced_movement?) || carrier?
     end
 
+    # Runs the map's pause menu, the map covered while it lasts: some games' Game_Temp has no in_menu, and other menus
+    # never set it.
+    def self.in_pause
+      was = @paused
+      @paused = true
+      yield
+    ensure
+      @paused = was
+    end
+
+    # The engine's menu flag set or let go: control may have changed, and once let go the pause menu covers the map no more.
+    def self.menu_flag(on)
+      @paused = false unless on
+      changed!
+    end
+
     # True on the map scene with a map and a player and no menu open over it.
     def self.on_map?
-      return false unless $game_map && $game_player && scene_map?
+      return false unless $game_map && $game_player && scene_map? && !@paused
       !flag($game_temp, :in_menu)
     end
 
@@ -226,6 +242,10 @@ module PokeAccess
 end
 
 # The engine's battle and menu flags change control at once: the map frame does not run under a menu that never
-# updates the map, nor while a battle runs. Insurgence has no menu flag.
+# updates the map, nor while a battle runs. The menu flag let go inside the pause menu hands the map back, for the field
+# move or the item used from it.
 PokeAccess::Hooks.after_hook("Game_Temp", :in_battle=) { |_t, _r, _args| PokeAccess::Control.changed! }
-PokeAccess::Hooks.after_hook("Game_Temp", :in_menu=, :optional => true) { |_t, _r, _args| PokeAccess::Control.changed! }
+PokeAccess::Hooks.after_hook("Game_Temp", :in_menu=, :optional => true) { |_t, _r, args| PokeAccess::Control.menu_flag(args[0]) }
+PokeAccess::Hooks.around_hook("Scene_Map", :call_menu, :optional => true) do |_scene, nxt, _a|
+  PokeAccess::Control.in_pause { nxt.call }
+end

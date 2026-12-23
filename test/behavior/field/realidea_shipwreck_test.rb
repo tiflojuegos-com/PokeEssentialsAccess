@@ -61,6 +61,7 @@ class RealideaShipwreckTest < PokeAccessTest
   FISH_PUZZLE = Harness.declared(278)
   # The telegraph's answer: twelve symbols.
   ANSWER = %w[punto raya raya punto punto punto punto punto raya punto raya raya]
+  ANSWER_TEXT = "punto raya raya punto; punto punto punto punto; raya punto raya raya"
   # The wheel's answer: six headings, as its log paints them.
   HEADINGS = ["[O]", "[NO]", "[NE]", "[E]", "[S]", "[E]"]
   # The telegraph's guide (GUIA2) as it paints the alphabet.
@@ -116,11 +117,11 @@ class RealideaShipwreckTest < PokeAccessTest
     end
   end
 
-  test "its opening line adds the guide's key once the guide is owned and, with the assist, the answer's length" do
+  test "its opening line adds the guide's key once the guide is owned and, with the assist, the answer" do
     keys = t(:rea_morse_keys)
     guide_key = t(:rea_morse_guide_key)
     arrows = t(:rea_morse_arrows)
-    goal = t(:rea_morse_goal, :n => 12)
+    goal = t(:puzzle_answer, :a => ANSWER_TEXT)
     { [true, false] => "#{keys}. #{guide_key}. #{arrows}", [false, true] => "#{keys}. #{arrows}. #{goal}",
       [true, true] => "#{keys}. #{guide_key}. #{arrows}. #{goal}" }.each do |(guide, assist), line|
       PokeAccess::Config.puzzle_assist = assist
@@ -132,7 +133,7 @@ class RealideaShipwreckTest < PokeAccessTest
 
   test "with key hints off it opens with only what the puzzle assist adds" do
     PokeAccess::Config.verbosity = :brief
-    { false => [], true => [[t(:rea_morse_goal, :n => 12), false]] }.each do |assist, said|
+    { false => [], true => [[t(:puzzle_answer, :a => ANSWER_TEXT), false]] }.each do |assist, said|
       PokeAccess::Config.puzzle_assist = assist
       SpeakCapture.clear
       Ship.morse(telegraph(:guide_owned => true))
@@ -433,6 +434,17 @@ class RealideaShipwreckTest < PokeAccessTest
     $game_map.events.delete(5)
     assert_equal [t(:rea_fish_intro), t(:rea_fish_exit), t(:rea_fish_board), fish_at("GAMBA", 1, 6),
                   fish_at(CARVANHA, 2, 5)].join(". "), Ship.fish_title
+  end
+
+  test "the puzzle assist says the arrows left of the way through, or to start over once the fish leave it" do
+    fish = fish_board
+    arrows = %w[right down right left left].map { |way| t("dir_#{way}".to_sym) }
+    Ship::FISH_PLAN.each_with_index do |(places, _arrow), i|
+      fish.each_with_index { |f, k| f.x, f.y = places[k] }
+      assert_equal [:rea_fish_plan, { :list => arrows[i..-1].join(", ") }], Ship.fish_hint
+    end
+    fish[0].x = 13
+    assert_equal t(:rea_fish_off_plan), Ship.fish_hint
   end
 
   test "once moved, the fish are said where they stand after six frames standing still, interrupting" do

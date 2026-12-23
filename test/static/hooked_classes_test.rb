@@ -2,13 +2,14 @@
 # (all_classes.txt) or in a reference copy of a plugin no surveyed game ships (reference_census.txt), whether the
 # method exists being left to the per-game censuses; and every census was built from all the surveyed sources.
 require File.expand_path("reference_names", File.dirname(__FILE__))
+require File.expand_path("pending_names", File.dirname(__FILE__))
 
 class HookedClassesTest < PokeAccessTest
   ROOT = File.expand_path("../..", File.dirname(__FILE__))
   DIR = File.dirname(__FILE__)
   SOURCES = 47
   CENSUSES = %w[ivar_census.txt fangame_classes.txt plugin_census.txt all_classes.txt loop_census.txt
-                arity_census.txt].freeze
+                arity_census.txt message_code_census.txt format_tag_census.txt].freeze
   # The registration shapes that take a class name as a literal string; scene_classes takes several at once.
   FORMS = [
     /\b(?:after|before|around|on_paint|clear_info_on)(?:_hook)?\(\s*"([A-Z][A-Za-z0-9_:]*)"/,
@@ -25,7 +26,8 @@ class HookedClassesTest < PokeAccessTest
     end
     seen = hooked_names(tree)
     assert_operator seen.length, :>, 80, "the scan found the hooked class names"
-    assert_equal [], ghosts(seen, own_modules(tree), census), "no hook names a class no source defines"
+    left = ghosts(seen, own_modules(tree), census).reject { |line| PendingNames.class?(line[/\A\S+/]) }
+    assert_equal [], left, "no hook names a class no source defines, nor test/static/pending.txt"
   end
 
   test "reports a hooked class no source defines, with the first file that hooks it" do

@@ -61,6 +61,9 @@ class PokemonEditor_Scene
   def pbRefresh; :hub; end
   def pbShow; pbRefresh; end
   def move(row, col); @cursor_row = row; @cursor_col = col; pbRefresh; end
+  def pbMainLoop; current_section; end
+  def pbResetWorking(original); pbReplaceWorking(original.clone); end
+  def pbReplaceWorking(pkmn); @working = pkmn; pbRefresh; end
 end
 
 # The stat points editor: the points per stat being set, the cursor, and the values they lead to.
@@ -108,6 +111,7 @@ module WFEstadisticas
   def pbChooseAbility(pkmn); WfEditorScript.run(pkmn); 2; end
   def pbEditMoves(pkmn); WfEditorScript.run(pkmn); :done; end
   def pbChooseLearnableMove(pkmn, _replace = nil); WfEditorScript.run(pkmn); :SURF; end
+  def apply_frontier_set(pkmn, set); pkmn.ev.update(set); :applied; end
 end
 
 controls_was = PokeAccess::RoyalControls.key
@@ -122,7 +126,8 @@ class WorldfrontierEditorGdTest < PokeAccessTest
   Editor = PokeAccess::WfEditor
 
   # A move's data as the editor's panels read it.
-  MoveData = Struct.new(:id, :name, :power, :accuracy, :type, :category, :description, :total_pp, :function_code)
+  MoveData = Struct.new(:id, :name, :power, :accuracy, :type, :category, :description, :total_pp, :function_code,
+                        :flags)
 
   def setup
     super
@@ -161,6 +166,100 @@ class WorldfrontierEditorGdTest < PokeAccessTest
     end
   end
 
+  test "a set put on the copy is said whole, its four panels, once, before the question that follows" do
+    with_moves do
+      hub = PokemonEditor_Scene.new(WfMon.new("Pikachu"), WfMon.new("Pikachu"))
+      hub.pbRefresh
+      SpeakCapture.clear
+      WFEstadisticas.apply_frontier_set(hub.working, { :ATTACK => 32, :HP => 32, :SPEED => 2 })
+      hub.pbRefresh
+      hub.pbRefresh
+      panels = [:stats, :moves, :nature, :ability].map { |s| Editor.section_text(hub, s) }
+      assert_equal [[PokeAccess.sentences(panels), true]], SpeakCapture.log
+      assert_match(/#{Regexp.escape(I18n.t(:wf_ed_points, :n => 66, :max => 66))}/, panels[0])
+    end
+  end
+
+  test "the changes undone say the four panels as they were" do
+    with_moves do
+      orig = WfMon.new("Pikachu")
+      hub = PokemonEditor_Scene.new(orig, WfMon.new("Pikachu"))
+      hub.working.ev[:ATTACK] = 12
+      hub.move(2, 1)
+      SpeakCapture.clear
+      hub.pbMainLoop
+      hub.pbResetWorking(orig)
+      hub.pbMainLoop
+      panels = [:stats, :moves, :nature, :ability].map { |s| Editor.section_text(hub, s) }
+      assert_equal [[PokeAccess.sentences(panels), true]], SpeakCapture.log
+      refute_includes panels[0], I18n.t(:wf_ed_changed)
+    end
+  end
+
+  test "a question or a notice closed says the hub's focus again, queued, and a panel come back from says it once" do
+    with_moves do
+      hub = PokemonEditor_Scene.new(WfMon.new("Pikachu"), WfMon.new("Pikachu"))
+      hub.move(2, 2)
+      SpeakCapture.clear
+      hub.pbMainLoop
+      asked(hub)
+      hub.pbMainLoop
+      assert_equal [["No", true], ["Salir sin cambiar", false]], SpeakCapture.log
+      hub.move(1, 1)
+      SpeakCapture.clear
+      hub.pbMainLoop
+      hub.pbShow
+      hub.pbMainLoop
+      assert_equal 1, SpeakCapture.log.length
+    end
+  end
+
+  test "a set turned down says the panel it gives back, or the button the cursor is on, once" do
+    with_moves do
+      hub = PokemonEditor_Scene.new(WfMon.new("Pikachu"), WfMon.new("Pikachu"))
+      [[0, 0], [2, 0]].each do |row, col|
+        hub.move(row, col)
+        snapshot = hub.working.clone
+        snapshot.ev = hub.working.ev.dup
+        WFEstadisticas.apply_frontier_set(hub.working, { :ATTACK => 32 })
+        hub.pbRefresh
+        SpeakCapture.clear
+        PokeAccess.speak("No", true)
+        hub.pbReplaceWorking(snapshot)
+        hub.pbMainLoop
+        focus = Editor.section_text(hub, hub.current_section)
+        assert_equal [["No", true], [focus, row == 0]], SpeakCapture.log
+      end
+    end
+  end
+
+  test "a set taken says the hub's focus again after its question, with the panels said before it" do
+    with_moves do
+      hub = PokemonEditor_Scene.new(WfMon.new("Pikachu"), WfMon.new("Pikachu"))
+      hub.move(1, 0)
+      WFEstadisticas.apply_frontier_set(hub.working, { :ATTACK => 32 })
+      hub.pbRefresh
+      SpeakCapture.clear
+      asked(hub)
+      assert_equal [["No", true], [Editor.section_text(hub, :nature), false]], SpeakCapture.log
+    end
+  end
+
+  test "the hub says the points spent only when they are all of them" do
+    hub = PokemonEditor_Scene.new(WfMon.new("Pikachu"), WfMon.new("Pikachu"))
+    hub.working.ev[:ATTACK] = 32
+    refute_match(/#{Regexp.escape(I18n.t(:wf_ed_points, :n => 32, :max => 66))}/, Editor.section_text(hub, :stats))
+  end
+
+  test "a move's detail says the property icons its panel draws, the most it has room for" do
+    move = MoveData.new(:SURF, "Surf", 90, 100, :WATER, 1, "Una gran ola.", 15, "None", ["Sound", "Unknown", "ZMove_X"])
+    text = Editor.detail(move, WfMon.new("Pikachu"), "Surf", nil)
+    list = [I18n.t(:dbkf_sound), I18n.t(:dbkf_zmove)].join(", ")
+    assert_match(/#{Regexp.escape(I18n.t(:dbk_flags, :list => list))}\z/, text)
+    move.flags = (1..12).map { |i| "ZMove_#{i}" }
+    assert_equal 9, Editor.flag_words(move).length
+  end
+
   test "the stat editor opens on the Pokemon, its nature and points, then says each row and each change of points" do
     stats = PokemonStatEditor_Scene.new(WfMon.new("Pikachu"))
     stats.pbRefresh
@@ -176,13 +275,15 @@ class WorldfrontierEditorGdTest < PokeAccessTest
   end
 
   test "the nature picker opens on the current cell and follows the keys its cursor sound plays for" do
-    WfEditorScript.steps = [lambda { |_c| pressing(Input::DOWN) { pbPlayCursorSE } },
-                            lambda { |_c| pressing(Input::LEFT) { pbPlayCursorSE } }]
+    infos = []
+    WfEditorScript.steps = [lambda { |_c| infos << PokeAccess::Info.info_text; pressing(Input::DOWN) { pbPlayCursorSE } },
+                            lambda { |_c| infos << PokeAccess::Info.info_text; pressing(Input::LEFT) { pbPlayCursorSE } }]
     assert_equal :JOLLY, WFEstadisticas.pbChooseNature(:ADAMANT)
     hurana = "Huraña, #{I18n.t(:wf_nat_effect, :up => 'StatATTACK', :down => 'StatDEFENSE')}"
     assert_equal [["EDITOR DE NATURALEZA. #{hurana}", false], [PokeAccess::KeyHints.localize("[?]: Elegir [?]: Atrás"), false],
                   ["Dócil, Neutra", true]], SpeakCapture.log.values_at(0, 1, 2)
     assert_equal 3, SpeakCapture.log.length, "the empty cell the left key reaches says nothing"
+    assert_equal [hurana, "Dócil, Neutra"], infos, "the info key follows the cell"
   end
 
   test "the ability picker says the option whose description its panel draws, with its place" do
@@ -196,6 +297,20 @@ class WorldfrontierEditorGdTest < PokeAccessTest
                   ["#{entry('Pararrayos', 2, 2)}. Atrae la electricidad.", true]], SpeakCapture.log
   end
 
+  test "of two abilities with one description, the picker says the one its keys lead to" do
+    draw = lambda { |_p| WFEstadisticas._draw_centered_wrapped(nil, "Potencia el Ataque Especial.") }
+    WfEditorScript.steps = [draw, lambda { |p| pressing(Input::UP) { pbPlayCursorSE }; draw.call(p) },
+                            lambda { |p| pressing(Input::DOWN) { pbPlayCursorSE }; draw.call(p) }]
+    mon = WfMon.new("Klink")
+    mon.ability_index = 2
+    with_abilities("STATIC" => "Potencia el Ataque Especial.", "LIGHTNINGROD" => "Potencia el Ataque Especial.") do
+      WFEstadisticas.pbChooseAbility(mon)
+    end
+    lines = SpeakCapture.lines.reject { |l| l =~ /Elegir/ }
+    assert_equal [entry("Pararrayos", 2, 2), entry("Elec", 1, 2), entry("Pararrayos", 2, 2)],
+                 lines.map { |l| l.sub("EDITOR DE HABILIDAD. ", "").sub(". Potencia el Ataque Especial.", "") }
+  end
+
   test "the move editor says its slots as the keys move its cursor, and a slot again when its move changes" do
     mon = WfMon.new("Pikachu")
     WfEditorScript.steps = [lambda { |_p| Editor.poll },
@@ -207,6 +322,14 @@ class WorldfrontierEditorGdTest < PokeAccessTest
     assert_match(/\AEDITOR DE MOVIMIENTOS\. Pikachu\. #{Regexp.escape(rayo)}/, lines[0])
     assert_equal entry("- vacío -", 2, 4), lines[2]
     assert_match(/\A#{Regexp.escape(entry('Surf', 2, 4))}\. #{Regexp.escape(I18n.t(:mv_type, :t => 'TypeWATER'))}/, lines[3])
+  end
+
+  test "the move editor says what the mark of a protected move means as it opens" do
+    mon = WfMon.new("Pikachu")
+    mon.moves[1] = WfMove.new(:PROTECTED)
+    WfEditorScript.steps = [lambda { |_p| Editor.poll }]
+    with_moves { WFEstadisticas.pbEditMoves(mon) }
+    assert_equal "[P]: Movimiento protegido (no se puede cambiar ni olvidar)", SpeakCapture.lines[1]
   end
 
   test "the move editor says the slot D marks for a swap, that mark as its cursor comes back to it, and the unmark" do
@@ -245,6 +368,17 @@ class WorldfrontierEditorGdTest < PokeAccessTest
     assert_equal [marked, [entry("- vacío -", 2, 4), true], [moved, true], marked, marked], SpeakCapture.log[2..-1]
   end
 
+  test "the move a letter typed in the search leads to waits behind the letter" do
+    surf = MoveData.new(:SURF, "Surf", 90, 100, :WATER, 1, "Una gran ola.", 15, "None")
+    fly = MoveData.new(:FLY, "Vuelo", 90, 95, :FLYING, 0, "Vuela.", 15, "None")
+    WfEditorScript.steps = [lambda { |p| draw_learnable(surf, p, "1 / 20") },
+                            lambda { |p| SpeakCapture.clear; PokeAccess::Keys.typing!; draw_learnable(fly, p, "7 / 20") }]
+    WFEstadisticas.pbChooseLearnableMove(WfMon.new("Pikachu"))
+    assert_equal [false], SpeakCapture.log.map { |_text, interrupt| interrupt }
+  ensure
+    PokeAccess::Keys.instance_variable_set(:@typing_ttl, 0)
+  end
+
   test "the learnable list says the move its panel draws with the place its counter paints, the title first" do
     surf = MoveData.new(:SURF, "Surf", 90, 100, :WATER, 1, "Una gran ola.", 15, "None")
     fly = MoveData.new(:FLY, "Vuelo", 90, 95, :FLYING, 0, "Vuela.", 15, "None")
@@ -257,6 +391,15 @@ class WorldfrontierEditorGdTest < PokeAccessTest
     assert_match(/\AAPRENDER MOVIMIENTO\. #{Regexp.escape(entry('Surf', 1, 20))}\. #{water}/, lines[0])
     assert_match(/\A#{Regexp.escape(entry('Vuelo', 2, 20))}\. #{Regexp.escape(I18n.t(:mv_type, :t => 'TypeFLYING'))}/, lines[2])
     assert_equal 3, lines.length, "the same move drawn again says nothing"
+  end
+
+  test "the learnable list says its title again when a filter changes it" do
+    surf = MoveData.new(:SURF, "Surf", 90, 100, :WATER, 1, "Una gran ola.", 15, "None")
+    title = "APRENDER MOVIMIENTO · Especial"
+    WfEditorScript.steps = [lambda { |p| draw_learnable(surf, p, "1 / 20") },
+                            lambda { |p| draw_learnable(surf, p, "1 / 9", title) }]
+    WFEstadisticas.pbChooseLearnableMove(WfMon.new("Pikachu"))
+    assert_match(/\A#{Regexp.escape(title)}\. #{Regexp.escape(entry('Surf', 1, 9))}/, SpeakCapture.lines[2])
   end
 
   test "the move editor's cursor waits while the learnable list it opens runs, and its slot is said again after" do
@@ -276,6 +419,12 @@ class WorldfrontierEditorGdTest < PokeAccessTest
   end
 
   private
+
+  # A question of the hub's answered, after which its loop takes the keys again.
+  def asked(hub)
+    PokeAccess.speak("No", true)
+    hub.pbMainLoop
+  end
 
   # A list row with its place, as the verbosity in use says it.
   def entry(name, n, tot)
@@ -314,10 +463,10 @@ class WorldfrontierEditorGdTest < PokeAccessTest
     meta.send(:define_method, :get, original)
   end
 
-  # One repaint of the learnable list: the side panel's move, then its counter, then the frame after.
-  def draw_learnable(move, pkmn, counter)
+  # One repaint of the learnable list: the side panel's move, then its title and counter, then the frame after.
+  def draw_learnable(move, pkmn, counter, title = "APRENDER MOVIMIENTO")
     WFEstadisticas._draw_move_detail_panel(nil, nil, nil, move, pkmn)
-    pbDrawTextPositions(nil, [["APRENDER MOVIMIENTO", 0, 0], [counter, 16, 400]])
+    pbDrawTextPositions(nil, [[title, 0, 0], [counter, 16, 400]])
     Editor.poll
   end
 end

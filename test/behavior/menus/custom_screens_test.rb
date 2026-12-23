@@ -30,6 +30,9 @@ class ScrollTree
   def positionSelector; :moved; end
   def raiseStat; :raised; end
   def pbEndScene; :ended; end
+
+  # The loop, by what it is made to do between its frames.
+  def makeloop; yield self; end
 end
 
 class AyudasUI
@@ -60,6 +63,17 @@ eval(Harness.source(extras_path), TOPLEVEL_BINDING, extras_path)
 class PickBlessing
   def updateCursor; :moved; end
   def swapCard; :swapped; end
+
+  # The loop, by what it is made to do between its frames, and a re-roll the coins allow or not.
+  def looping; yield self; end
+
+  def resetCards(pays)
+    return CustomScreensTest.message("No tienes suficientes Monedas.") unless pays
+    @blessings = @blessings.reverse
+    PokeAccess::Frame.pulse
+    swapCard
+    drawMaintext
+  end
 
   def drawMaintext
     pbDrawImagePositions(nil, [["Graphics/Pictures/Blessings/A", 400, 286, 0, 0, -1, -1],
@@ -184,6 +198,37 @@ class CustomScreensTest < PokeAccessTest
     assert_equal [["Z: Correr", false]], SpeakCapture.log
   ensure
     PokeAccess::PaintCapture.take(:rem_info)
+  end
+
+  test "Reminiscencia's ending results end with the team its icons show, its other notices do not" do
+    was = $Trainer
+    $Trainer = Struct.new(:party).new([Poke.build(:name => "Lugia"), Poke.build(:name => "Phione")])
+    team = PokeAccess::I18n.t(:rem_ending_team, :list => "Lugia, Phione")
+    { "showEndingResults" => "Cofres abiertos: 4. #{team}", "showControles" => "Cofres abiertos: 4" }.each do |fn, line|
+      SpeakCapture.clear
+      PokeAccess::ReminInfoScreens.show(fn) do
+        pbDrawTextPositions(nil, [["Cofres abiertos: 4", 320, 40, 2]])
+        PokeAccess::ReminInfoScreens.poll
+      end
+      assert_equal [[line, false]], SpeakCapture.log, fn
+    end
+  ensure
+    $Trainer = was
+  end
+
+  test "Reminiscencia's difficulty notices, drawn as pictures, are said with the key they wait for as hints are" do
+    hint = PokeAccess::I18n.t(:rem_notice_continue, :c => PokeAccess::KeyHints.key(:c, "C"))
+    { "PantallaDificultad" => :rem_difficulty_notice,
+      "PantallaDificultad2" => :rem_difficulty_notice_extra }.each do |picture, key|
+      SpeakCapture.clear
+      PokeAccess::ReminInfoScreens.notice(picture)
+      assert_equal [["#{PokeAccess::I18n.t(key)} #{hint}", true]], SpeakCapture.log, picture
+    end
+    PokeAccess::Config.verbosity = :brief
+    SpeakCapture.clear
+    PokeAccess::ReminInfoScreens.notice("PantallaDificultad")
+    PokeAccess::ReminInfoScreens.notice("LluviaOverlay")
+    assert_equal [[PokeAccess::I18n.t(:rem_difficulty_notice), true]], SpeakCapture.log
   end
 
   test "says Reminiscencia's save screen play time right after the save's first question" do
@@ -485,7 +530,7 @@ class CustomScreensTest < PokeAccessTest
     $game_variables[397] = 7
     PokeAccess::AwakeningFates.equip_summary(equip_scene)
     assert_equal [[[t(:awk_energy, :n => 45), t(:awk_slot, :n => 1, :name => "Talismán del Sol"),
-                    t(:awk_slot, :n => 2, :name => t(:awk_slot_empty))].join(". "), false]],
+                    t(:awk_slot, :n => 2, :name => t(:awk_slot_empty)), t(:awk_talisman_keys)].join(". "), false]],
                  SpeakCapture.log
   end
 
@@ -495,7 +540,7 @@ class CustomScreensTest < PokeAccessTest
     PokeAccess::AwakeningFates.equip_summary(equip_scene(false))
     empty = t(:awk_slot_empty)
     assert_equal [[[t(:awk_energy, :n => 0), t(:awk_slot, :n => 1, :name => empty),
-                    t(:awk_slot, :n => 2, :name => empty)].join(". "), false]],
+                    t(:awk_slot, :n => 2, :name => empty), t(:awk_talisman_keys)].join(". "), false]],
                  SpeakCapture.log
   end
 
@@ -773,13 +818,16 @@ class CustomScreensTest < PokeAccessTest
     end
   end
 
-  test "a raid grid stamp with no page numbers is not a page" do
+  test "the raid level heading the grid goes before the first species, and again when the grid is opened anew" do
     raid_database do |rd|
-      paint(RAID_PAGES, "Pokémon", 0)
-      rd.selecting(true)
-      SpeakCapture.clear
-      paint(RAID_OVERLAY, "Raichu", 340)
-      assert_equal ["Raichu"], SpeakCapture.lines
+      2.times do
+        rd.selecting(true)
+        SpeakCapture.clear
+        paint(RAID_PAGES, "Raid: Lv. 3", 54)
+        ["Raichu", "Pichu"].each { |name| paint(RAID_OVERLAY, name, 340) }
+        assert_equal ["Raid: Lv. 3. Raichu", "Pichu"], SpeakCapture.lines
+        rd.selecting(false)
+      end
     end
   end
 
@@ -1309,6 +1357,24 @@ class CustomScreensTest < PokeAccessTest
     assert_equal [[tree_row(:rem_st_spatk, 5, 800, t(:rem_tree_short)), true]], SpeakCapture.log
   end
 
+  test "the tree says its stat again, queued, once a question or a refusal closes, and a purchase only its own row" do
+    tree = screen(ScrollTree, :@selec => 0)
+    said = with_tree([[500, 10], [800, 5]], 600) do |bag|
+      tree.positionSelector
+      refused = loop_said(tree, :makeloop) { self.class.message("¿Quieres aumentar esta estadística?") }
+      bought = loop_said(tree, :makeloop) do
+        self.class.message("¿Quieres aumentar esta estadística?")
+        bag.instance_variable_set(:@coins, 100)
+        $Trainer.buffStatFriend[0] = [900, 12]
+        tree.raiseStat
+      end
+      [refused, bought]
+    end
+    question = ["¿Quieres aumentar esta estadística?", true]
+    assert_equal [[question, [tree_row(:rem_st_atk, 10, 500), false]],
+                  [question, [tree_row(:rem_st_atk, 12, 900, t(:rem_tree_short), coins(100)), true]]], said
+  end
+
   test "an upgrade price the coins just cover is not marked short" do
     with_tree([[600, 10]], 600) { screen(ScrollTree, :@selec => 0).positionSelector }
     assert_equal [[tree_row(:rem_st_atk, 10, 600, coins(600)), true]], SpeakCapture.log
@@ -1548,6 +1614,21 @@ class CustomScreensTest < PokeAccessTest
       scene.drawMaintext
     end
     assert_equal [[legend, false]], SpeakCapture.log
+  end
+
+  test "the blessings say the lit card again, queued, after a refusal, and after a re-roll the new one and the legend once" do
+    ask = lambda { self.class.message("¿Seguro?") }
+    question = ["¿Seguro?", true]
+    refused, short, rolled = with_blessings(:B1 => [1, 2, nil, "Sube el ataque."], :B2 => [1, 2, nil, "Cura."]) do
+      scene = chooser([:B1, :B2])
+      scene.drawMaintext
+      scene.updateCursor
+      [loop_said(scene, :looping) { ask.call }, loop_said(scene, :looping) { ask.call; scene.resetCards(false) },
+       loop_said(scene, :looping) { ask.call; scene.resetCards(true) }]
+    end
+    assert_equal [question, [blessing_card, false]], refused
+    assert_equal [question, ["No tienes suficientes Monedas.", true], [blessing_card, false]], short
+    assert_equal [question, [blessing_card.sub("Sube el ataque.", "Cura."), true], [legend, false]], rolled
   end
 
   test "without key hints, the blessing legend says the coins alone" do
@@ -1987,6 +2068,21 @@ class CustomScreensTest < PokeAccessTest
 
   def coins(n)
     t(:rem_coins, :n => n)
+  end
+
+  # A message as the game shows one: the seams of a return around it, a frame with it up and what it says.
+  def self.message(text)
+    PokeAccess::MenuReturn.enter!
+    PokeAccess.speak(text, true)
+    PokeAccess::Frame.pulse
+    PokeAccess::MenuReturn.leave!
+  end
+
+  # What a screen's loop says while the block runs in it and in the two frames after.
+  def loop_said(scene, meth)
+    SpeakCapture.clear
+    scene.send(meth) { yield; 2.times { PokeAccess::Frame.pulse } }
+    SpeakCapture.log.dup
   end
 
   # Runs the block with the help sections whose tags are unlocked (ayudasUI).

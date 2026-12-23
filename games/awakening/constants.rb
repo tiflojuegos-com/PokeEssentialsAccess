@@ -6,9 +6,6 @@ PokeAccess::Game.define("awakening") do
   # Its statues (pbMoverEstatuas) are pulled with the action button, and pushed holding the way toward them.
   pull_script(/pbMoverEstatuas/)
 
-  # Its Kernel.pbSurf refuses while anyone walks along as a dependent event.
-  surf_company(:dependents)
-
   # The hint letters of the buttons the game kept (its Input moves X, Y and Z and reads A, S, D, F and G raw).
   key_hints "Z" => :a, "X" => :b, "C" => :c, "Q" => :l, "W" => :r
 
@@ -27,12 +24,6 @@ PokeAccess::Game.define("awakening") do
 
   # Its engine reads a watcher's "Trainer(n)" anywhere in the name (Game_Player#pbTriggeredTrainerEvents).
   sight_names(PokeAccess::Routes::Sight::ANYWHERE_NAME_RE)
-  # Dimitri, Claude and Edelgard are fought with pbBossFight, a trainer's battle, and called by who speaks first.
-  boss_fight = /\bpbBossFight\b/
-  battle_call(boss_fight, :trainer)
-  event_name do |event|
-    locator = PokeAccess::Locator
-    boss = locator.marked_role(event) == :trainer && locator.script_call_find(event) { |s| s =~ boss_fight }
-    boss ? locator.text_speaker(event) : nil
-  end
+  # Dimitri, Claude and Edelgard are fought with pbBossFight, a trainer's battle.
+  battle_call(/\bpbBossFight\b/, :trainer)
 end

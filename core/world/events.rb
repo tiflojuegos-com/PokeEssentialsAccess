@@ -35,8 +35,11 @@ module PokeAccess
       STRIDE = 100000
       NONE = [].freeze
       # The move route commands that take a step: the four ways and the diagonals, at random, toward or away from the
-      # player, forward, backward and a jump.
+      # player, forward, backward and a jump (JUMP), which may land where it started.
       STEP_CODES = (1..14)
+      JUMP = 14
+      # Those that may let the player through who stays on one tile: going through, and a script.
+      OPENING_CODES = [37, 45]
 
       @providers = {}
       @changes = []
@@ -52,7 +55,7 @@ module PokeAccess
       def self.on_change(&blk); @changes.push(blk); end
 
       # True when the event walks about by itself: its page moves it at random, toward the player, or along a route
-      # that takes a step.
+      # that takes a step, or that hops on the spot and may let the player through it (OPENING_CODES).
       def self.mover?(r)
         pg = r.page
         return false if pg.nil?
@@ -60,7 +63,16 @@ module PokeAccess
         return true if t == 1 || t == 2
         return false unless t == 3
         list = (pg.move_route.list rescue nil)
-        list.is_a?(Array) && list.any? { |c| STEP_CODES.include?((c.code rescue 0)) }
+        return false unless list.is_a?(Array)
+        codes = list.map { |c| (c.code rescue 0) }
+        list.any? { |c| step?(c) } || (codes.include?(JUMP) && codes.any? { |c| OPENING_CODES.include?(c) })
+      end
+
+      # True when the move route command c takes a step: a jump on the spot takes none.
+      def self.step?(c)
+        code = (c.code rescue 0)
+        return STEP_CODES.include?(code) unless code == JUMP
+        ((c.parameters rescue nil) || []).any? { |n| n.to_i != 0 }
       end
 
       # The engine's events that walk about by themselves (mover?) and block the way.
@@ -167,9 +179,11 @@ module PokeAccess
         at(x, y).select { |r| r.x == x && r.y == y }
       end
 
-      # The tiles the records covered as last read, as [x, y], without reading the events again (a map being left).
+      # The tiles the records covered or stopped a step on (stopped) as last read, as [x, y], without reading the events
+      # again (a map being left).
       def self.covered
-        (@cover || {}).keys.map { |k| [k / STRIDE, k % STRIDE] }
+        tiles = (@cover || {}).keys.map { |k| [k / STRIDE, k % STRIDE] }
+        (@list || []).inject(tiles) { |out, r| shifted?(r.name) ? out | stopped(r.tiles, r.name) : out }
       end
 
       # Every record, in the engine's order.
@@ -373,12 +387,14 @@ module PokeAccess
       # True for the triggers whose pages a route reads: the action button and the two touches.
       def self.routed?(trigger); trigger == 0 || trigger == 1 || trigger == 2; end
 
-      # Counts a change, a turn too when asked, and tells the listeners its tiles, the record and how (see on_change).
+      # Counts a change, a turn too when asked, and tells the listeners the tiles it may open or shut (stopped), the
+      # record and how (see on_change).
       def self.changed(tiles, turn, r, how)
         @gen += 1
         @turns += 1 if turn
         return if tiles.empty?
-        @changes.each { |blk| blk.call(tiles, r, how) }
+        may_stop = stopped(tiles, r.name)
+        @changes.each { |blk| blk.call(may_stop, r, how) }
       end
 
       # Reads again the facets whose flags changed; a record whose facets now give another value is a turn.
@@ -398,8 +414,8 @@ module PokeAccess
       end
 
       # The tiles an event covers: w x h right and up from (x, y), the size the engine keeps (v19+) or the size(w,h) or
-      # sizeC(w,h) in the name (gen 6), else one tile. The script's sizeC blocks the same width a tile further left, which
-      # the probe asks the engine; this is where the event is acted on.
+      # sizeC(w,h) in the name (gen 6), else one tile. This is where the event is acted on; the script's sizeC stops a
+      # step a tile further left (stopped).
       def self.area(x, y, w, h, name)
         w, h = size_in(name) unless w.is_a?(Integer) && h.is_a?(Integer)
         out = []
@@ -414,6 +430,14 @@ module PokeAccess
         return hit if hit
         m = name.to_s.match(/sizec?\(\s*(\d+)\s*,\s*(\d+)\s*\)/i)
         @sizes[name] = m ? [m[1].to_i, m[2].to_i] : [1, 1]
+      end
+
+      # Whether an event of this name stops a step a tile to the left of where it is acted on (sizeC, gen 6).
+      def self.shifted?(name); name.to_s =~ /sizec\(\s*\d+\s*,\s*\d+\s*\)/i ? true : false; end
+
+      # The tiles an event of this name on tiles may stop a step on: its own, and for a sizeC those a tile further left.
+      def self.stopped(tiles, name)
+        shifted?(name) ? tiles | tiles.map { |x, y| [x - 1, y] } : tiles
       end
 
       # Puts a record on a tile's list at its place in the engine's order.

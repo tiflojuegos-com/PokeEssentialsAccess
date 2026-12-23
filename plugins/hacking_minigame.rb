@@ -357,6 +357,11 @@ module PokeAccess
       PokeAccess.speak(line, true) if line
     end
 
+    # The circuit not given up: the node and its ways out again, queued.
+    def self.stayed(s)
+      PokeAccess.speak(node_line(s).to_s, false) if @scene && @scene.equal?(s)
+    end
+
     # A Charge Node that took or gave the charge.
     def self.charge_moved(s, n)
       parts = [PokeAccess::I18n.t(charged?(s) ? :hack_player_charged : :hack_player_empty), wire_word(s, n)]
@@ -542,9 +547,12 @@ end
 PokeAccess::Hooks.before_hook("HackingGame_Scene", :pbRevealKeys, :optional => true) do |s, a|
   PokeAccess::HackingMinigame.revealed(s, a[0])
 end
-# Before, because the original is the question's modal loop.
-PokeAccess::Hooks.before_hook("HackingGame_Scene", :pbShowCommandsCustom, :optional => true) do |_s, a|
+# The question of giving up, whose modal loop this is: said ahead of it, and the node again after a No.
+PokeAccess::Hooks.around_hook("HackingGame_Scene", :pbShowCommandsCustom, :optional => true) do |s, nxt, a|
   PokeAccess.say_dialogue(a[0])
+  choice = nxt.call
+  PokeAccess::HackingMinigame.stayed(s) unless choice == 0
+  choice
 end
 PokeAccess::Hooks.after_hook("HackingGame_Scene::HackingKey", :initialize, :optional => true) do |key, _r, _a|
   PokeAccess::HackingMinigame.key_made(key)

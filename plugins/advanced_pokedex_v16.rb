@@ -11,14 +11,17 @@ module PokeAccess
       if total > 0 && PokeAccess::Verbosity.keep?(:positions, :medium)
         out.push(PokeAccess::I18n.t(:adv_dex_page, :n => PokeAccess.ivar(scene, :@page), :m => total))
       end
-      PokeAccess.sentences(out.concat(painted.map { |t| PokeAccess.clean(t) }))
+      PokeAccess.sentences(out.concat(PokeAccess::PaintCapture.pair_figures(painted.map { |t| PokeAccess.clean(t) })))
     end
 
-    # The entry as it opens: the species, its types and the first page, or that it is not caught.
+    # The entry as it opens: the species, its types, which the page draws caught or not (it takes them from the species'
+    # data where the scene keeps none yet), and the first page, or that it is not caught.
     def self.opening(scene)
+      species = PokeAccess.ivar(scene, :@species)
       types = [PokeAccess.ivar(scene, :@type1), PokeAccess.ivar(scene, :@type2)].compact.uniq
       names = types.map { |t| PokeAccess::Data.type_name(t) }.compact
-      head = [PokeAccess::Data.species_name(PokeAccess.ivar(scene, :@species))]
+      names = PokeAccess::Data.species_types(species) if names.empty?
+      head = [PokeAccess::Data.species_name(species)]
       unless names.empty?
         head.push(PokeAccess::I18n.t(:pdx_type, :t => PokeAccess::Util.types_phrase(names[0], names[1])))
       end

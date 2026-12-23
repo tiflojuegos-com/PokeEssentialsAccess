@@ -49,15 +49,6 @@ module PokeAccess
       parts[0, 3] + [[PokeAccess::I18n.t(:mv_power, :p => power), :full]] + parts[3, parts.length]
     end
 
-    # The battler whose orders the menu asks for, in a double battle: the box that bobs says it and the title no longer.
-    def self.chooser(scene, index)
-      battle = PokeAccess.ivar(scene, :@battle)
-      return unless battle && PokeAccess::Battle.doubles?(battle)
-      b = battle.battlers[index]
-      name = PokeAccess.clean((b.name rescue "").to_s)
-      PokeAccess.speak(name, false) unless name.empty?
-    end
-
     # Runs a read of the command menu's cursor (the block). As the menu opens it may be on no button, which is said,
     # and the first opening of the battle adds the keys.
     def self.command(disp, index, interrupt)
@@ -77,7 +68,8 @@ module PokeAccess
       disp.instance_variable_set(:@access_hinted, true)
       labels = PokeAccess.ivar(PokeAccess::Battle.command_window(disp), :@commands) || []
       keys = (0...[labels.length, MENU_KEYS.length].min).map do |i|
-        "#{PokeAccess::KeyHints.key(MENU_KEYS[i][0], MENU_KEYS[i][1])} #{PokeAccess.clean(labels[i].to_s)}"
+        label = PokeAccess::Battle.painted_command(labels[i].to_s)
+        "#{PokeAccess::KeyHints.key(MENU_KEYS[i][0], MENU_KEYS[i][1])} #{PokeAccess.clean(label)}"
       end
       line = PokeAccess::I18n.t(:perseida_bt_keys, :list => keys.join(", "), :info => info_key)
       if ball_shortcut?(PokeAccess::Battle.battle)
@@ -93,6 +85,15 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
+    end
+
+    # The ball list closed with no Ball chosen: says the focused command again, whose cursor did not move. The capture after
+    # a battle opens the same list, with no command menu up.
+    def self.ball_list_closed(chosen)
+      battle = PokeAccess::Battle.battle
+      return if chosen > 0 || battle.nil?
+      menu = PokeAccess.sprite(battle.scene, "commandwindow")
+      PokeAccess::Battle.back_to_menu(battle.scene) if menu && menu.visible
     end
 
     # Runs a strip (the block), keeping the text it paints for hold_strip: the sign in place of the ability, or the
@@ -134,15 +135,15 @@ PokeAccess::Hooks.after_hook("FightMenuDisplay", :zodiacButton=) do |disp, _r, a
   PokeAccess::PerseidaBattle.button(disp, :@access_zodiac, :perseida_star_power, args[0])
 end
 
-PokeAccess::Hooks.before_hook("PokeBattle_Scene", :pbCommandMenu) do |scene, args|
-  PokeAccess::PerseidaBattle.chooser(scene, args[0])
-end
-
 PokeAccess::Hooks.wrap_kernel("showAbilityMessage", "perseida_strip", :around) do |args, call_next|
   PokeAccess::PerseidaBattle.strip(args) { call_next.call }
 end
 PokeAccess::Hooks.wrap_kernel("pbDrawOutlineText", "perseida_strip_text", :before) do |args, _r|
   PokeAccess::PerseidaBattle.strip_text(args[5])
+end
+
+PokeAccess::Hooks.wrap_kernel("pbChooseItemFromList2", "perseida_ball_list", :after) do |_args, chosen|
+  PokeAccess::PerseidaBattle.ball_list_closed(chosen)
 end
 
 PokeAccess::Frame.each_pulse { PokeAccess::PerseidaBattle.poll_turbo }

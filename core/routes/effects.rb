@@ -40,6 +40,7 @@ module PokeAccess
 
       @touch_sources = []
       @pull_scripts = []
+      @tap_pulls = []
       @push_rules = []
       @field_gates = []
       @side_rules = []
@@ -406,12 +407,15 @@ module PokeAccess
 
       # The engine's own answer to "does this event fire when the player stands on it": a sprite-less (or
       # through) event on a tile the map lets anyone stand on. Asked of the event where the engine has it. The map's
-      # answer, which the tiles and other events change, makes the facet asking it volatile; it is asked with the engine
-      # shown the floor looked at (World::Floors.engine). A Lens of Truth event is asked as a route meets it
-      # (World::Lens.met).
+      # answer, which the tiles and other events change, makes the facet asking it volatile, and an event on water, which
+      # opens to a surfer alone, notes the surf too; it is asked with the engine shown the floor looked at
+      # (World::Floors.engine), the player placed on the event where the game answers from their tile
+      # (World::Probe.standing). A Lens of Truth event is asked as a route meets it (World::Lens.met).
       def self.fires_on_arrival?(ev)
-        PokeAccess::World::Flags.volatile!
-        PokeAccess::World::Lens.met(ev) { PokeAccess::World::Floors.engine { stood_over?(ev) } }
+        w = PokeAccess::World
+        w::Flags.volatile!
+        w::Flags.vehicle(:surfing) if w::Events.tiles_of(ev).any? { |x, y| Moves.surf_water?(x, y) }
+        w::Lens.met(ev) { w::Floors.engine { w::Probe.standing(ev.x, ev.y) { stood_over?(ev) } } }
       end
 
       # The engine's over_trigger? of ev, or where it has none, its sprite-less or through event on passable ground.
@@ -568,18 +572,28 @@ module PokeAccess
         hit ? hit[1] : nil
       end
 
-      # The gate of the obstacle standing on (x,y), or nil.
+      # The gate of the obstacle standing on (x,y), or of what an assisted search sets aside there till it is used
+      # (Uses.gate); nil for none.
       def self.gate_at(x, y)
         g = gate_index[Routes.pkey(x, y)]
-        return nil unless g
+        return Uses.gate(x, y) unless g
         gate = { :kind => :field, :label => g[0], :move => g[1], :item => g[3], :ev => g[2], :x => x, :y => y }
         gate[:bump] = true if g[4]
         gate
       end
 
       # Registers a script a game moves its pushables with that also lets the player pull them (the action button
-      # facing one: the player steps back and it follows).
-      def self.pull_script(pattern); @pull_scripts.push(pattern); end
+      # facing one: the player steps back and it follows); with tap, the game also turns the player in place with a short
+      # press, so one that would go the other way if pushed can be faced and pulled.
+      def self.pull_script(pattern, tap = false)
+        @pull_scripts.push(pattern)
+        @tap_pulls.push(pattern) if tap
+      end
+
+      # True when a pushable that a longer press would push can still be faced and pulled (pull_script's tap).
+      def self.tap_pull?(ev)
+        @tap_pulls.any? { |re| script_text(ev) =~ re }
+      end
 
       # Registers a script a game moves its pushables with, ahead of the stock ones (PUSH_SCRIPTS): the field move it
       # needs (nil for none) and, with a block, the condition the game moves them under, asked as a route is searched with
@@ -700,10 +714,16 @@ module PokeAccess
         hit = PUSH_SCRIPTS.find { |re, _m| src =~ re }
         return [hit[1]] if hit
         return [nil] if self_pushed?(ev)
-        (PokeAccess::Locator.fieldmove_label(ev) rescue nil) == :loc_strength_boulder ? [:STRENGTH] : nil
+        named_boulder?(ev) ? [:STRENGTH] : nil
       rescue StandardError => e
         PokeAccess.swallowed(e)
         nil
+      end
+
+      # True for an event named as a Strength boulder while it is drawn: one spent in its hole keeps the name alone.
+      def self.named_boulder?(ev)
+        return false if ev.character_name.to_s.empty? && (ev.tile_id rescue 0).to_i == 0
+        (PokeAccess::Locator.fieldmove_label(ev) rescue nil) == :loc_strength_boulder
       end
 
       # The move-route code that steps each way (down, left, right, up).
@@ -763,9 +783,13 @@ module PokeAccess
 
       # True when what a push turned on (EventPages' sets) leaves the event on a page that stops nobody.
       def self.gone_after?(ev, sets)
-        over = {}
-        sets.each { |s| over[s.is_a?(String) ? [:self, ev.id, s] : [:switch, s]] = true }
         links = PokeAccess::World::Mechanics::Links
+        over = {}
+        sets.each do |s|
+          if s.is_a?(Array) then links.temp_switches(ev, s[1], over)
+          else over[s.is_a?(String) ? [:self, ev.id, s] : [:switch, s]] = true
+          end
+        end
         !links.blocks?(links.live_page(ev, over))
       end
 

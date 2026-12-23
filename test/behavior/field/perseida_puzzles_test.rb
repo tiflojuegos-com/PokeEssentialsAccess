@@ -71,24 +71,31 @@ class PerseidaPuzzlesTest < PokeAccessTest
     assert_includes info_key, t(:perseida_cetus_title, :n => 2, :color => t(:perseida_cetus_red))
     assert_includes info_key, t(:perseida_cetus_hint2)
     $game_variables[64] = 2
-    refute PokeAccess::Puzzles.active?
+    assert_equal t(:perseida_cetus_rule), PokeAccess::Puzzles.info_line
     on_map(105, 9)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:perseida_cetus_title, :n => 3, :color => t(:perseida_cetus_none))
     assert_includes info_key, t(:perseida_cetus_hint3)
     $game_variables[64] = 3
-    refute PokeAccess::Puzzles.active?
+    assert_equal t(:perseida_cetus_rule), PokeAccess::Puzzles.info_line
   end
 
-  test "the Bard's statues are counted, their holes listed and, with the assist, named and followed one by one" do
+  test "the Bard's statues are counted, all listed with their holes and none said as it moves; with the assist, one by one" do
     on_map(135, 5, 68 => 5)
     assert_equal [t(:perseida_bard_statues_rule)], @arrival
     statues = HOLES.keys.map { |id| push_statue(id) }
-    assert_equal [[2, 8], [5, 4], [13, 4], [16, 8]].map { |x, y| [x, y, t(:perseida_bard_hole)] }, listed
+    holes = [[2, 8], [5, 4], [13, 4], [16, 8]].map { |x, y| [x, y, t(:perseida_bard_hole)] }
+    names = statues.map { |ev| [ev.x, ev.y, ev.name] }
+    assert_equal holes, listed - names
+    assert_equal names.sort, (listed & names).sort
+    statues.each { |ev| assert_equal [], tick { ev.x += 1 }, ev.name }
+    statues.each { |ev| ev.x -= 1 }
     assert_equal [t(:puzzle_progress, :label => t(:perseida_bard_statues), :n => 1, :of => 4)], tick { $game_switches[121] = true }
-    assert_equal [[2, 8], [5, 4], [13, 4], [16, 8]].map { |x, y| [x, y, t(:perseida_bard_hole)] }.reject { |r| r[0] == 2 }, listed
+    assert_equal holes.reject { |r| r[0] == 2 }, listed - names
+    assert_includes info_key, t(:puzzle_progress, :label => t(:perseida_bard_statues), :n => 1, :of => 4)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:perseida_bard_push_hint, :statue => "Jumpluff")
+    tick
     jumpluff = statues[0]
     jumpluff.x = 11
     dist = PokeAccess::Puzzles.offset_phrase(2, -2)

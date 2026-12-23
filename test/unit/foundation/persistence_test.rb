@@ -222,7 +222,8 @@ class PersistenceTest < PokeAccessTest
     { Tags => ["3:7=Puerta", "5:2=\thide"], Marks => ["87:1,1=Entrada"],
       MapNames => ["7=Pueblo", "12=Bosque", "40=Cueva"] }.each do |store, lines|
       assert_equal lines.length, store.export, "#{store}: the count"
-      assert_equal File.read(store::FILE), File.read(store::EXPORT), "#{store}: the export is the store's file"
+      kept = File.readlines(store::FILE).reject { |line| line =~ /\A# (guardado: \d+|fin)\n\z/ }.join
+      assert_equal kept, File.read(store::EXPORT), "#{store}: the export is the store's file, less the save's own lines"
       assert_equal lines, data_lines(store::EXPORT), "#{store}: its lines"
     end
   end
@@ -385,6 +386,280 @@ class PersistenceTest < PokeAccessTest
     Dir.rmdir(PROBE) if File.directory?(PROBE)
   end
 
+  test "leaves a file as it was when the write of it is cut half way" do
+    write(PROBE, "a=1\nb=2\n")
+    assert_raises(RuntimeError) do
+      PokeAccess::KVFile.write(PROBE) { |f| f.write("a=3\n"); raise "cut" }
+    end
+    assert_equal [[["a", "1"], ["b", "2"]], []], [kv_pairs(PROBE), copies(PROBE)]
+  end
+
+  test "writes over a file another program holds open, and leaves no copy beside it" do
+    write(PROBE, "a=1\n")
+    File.open(PROBE, "r") { PokeAccess::KVFile.write(PROBE) { |f| f.write("a=2\n") } }
+    assert_equal ["a=2\n", []], [File.read(PROBE), copies(PROBE)]
+  end
+
+  test "reads the whole copy a write over a held file left when it was cut, and the next write puts it in place" do
+    write(PROBE, "a=1\nb=2\n")
+    held_open(PROBE) do
+      cut = lambda { |path, *_rest| write(path, "a="); raise "cut" }
+      stubbing(PokeAccess::KVFile, :write_over => cut) do
+        assert_raises(RuntimeError) { PokeAccess::KVFile.write(PROBE) { |f| f.write("a=3\nb=2\n") } }
+      end
+    end
+    assert_equal ["a=", [["a", "3"], ["b", "2"]]], [File.read(PROBE), kv_pairs(PROBE)], "the whole copy is read"
+    PokeAccess::KVFile.write(PROBE) { |f| f.write("a=4\n") }
+    assert_equal ["a=4\n", []], [File.read(PROBE), copies(PROBE)], "and gives way to the next write"
+  end
+
+  test "keeps the copy an earlier cut write needs when the file cannot be written over either" do
+    write(PROBE, "a=")
+    write("#{PROBE}.new", "a=3\n")
+    held_open(PROBE, true) do
+      assert_raises(Errno::EACCES) { PokeAccess::KVFile.write(PROBE) { |f| f.write("a=4\n") } }
+    end
+    assert_equal [["a", "4"]], kv_pairs(PROBE)
+  end
+
+  test "leaves a read-only file and one nobody may write to as they were, with no copy beside them" do
+    write(PROBE, "a=1\n")
+    File.chmod(0444, PROBE)
+    assert_raises(Errno::EACCES) { PokeAccess::KVFile.write(PROBE) { |f| f.write("a=2\n") } }
+    assert_equal [false, "a=1\n", []], [File.writable?(PROBE), File.read(PROBE), copies(PROBE)], "read-only"
+    File.chmod(0644, PROBE)
+    held_open(PROBE, true) do
+      assert_raises(Errno::EACCES) { PokeAccess::KVFile.write(PROBE) { |f| f.write("a=2\n") } }
+    end
+    assert_equal ["a=1\n", []], [File.read(PROBE), copies(PROBE)], "held by a program that lets nobody write"
+  ensure
+    File.chmod(0644, PROBE) if File.exist?(PROBE)
+  end
+
+  test "keeps a dictionary's file whole when one of its entries cannot be written" do
+    Tags.set(3, 7, "Puerta")
+    Tags.set(4, 1, "Tienda")
+    before = File.read(Tags::FILE)
+    assert_equal false, stubbing(Tags, :line_for => lambda { |_k, _v| raise "bad entry" }) { Tags.save }
+    assert_equal before, File.read(Tags::FILE)
+  end
+
+  test "joins what a file that could not be read as the store loaded holds before it writes it over" do
+    write(Marks::FILE, "1:2,3=Tienda\n1:9,9=Cueva\n")
+    stubbing(PokeAccess::KVFile, :each => false) do
+      assert_nil Marks.get(1, 2, 3)
+      Marks.set(1, 9, 9, "Mina")
+    end
+    assert_equal ["1:2,3=Tienda", "1:9,9=Cueva"], data_lines(Marks::FILE), "still not read: left as it was"
+    Marks.set(5, 1, 1, "Puente")
+    assert_equal ["1:2,3=Tienda", "1:9,9=Mina", "5:1,1=Puente"], data_lines(Marks::FILE)
+  end
+
+  TwoCopies::CASES.each do |row|
+    test "keeps the last word with two copies of the game open: #{row[0]}" do
+      assert_equal row[4], TwoCopies.play(row)
+    end
+  end
+
+  test "numbers each save and ends the file with a last line, one plain comment each" do
+    2.times { |i| Marks.set(1, i, i, "Tienda") }
+    lines = File.readlines(Marks::FILE).map(&:chomp)
+    assert_equal ["# guardado: 2", "1:0,0=Tienda", "1:1,1=Tienda", "# fin"], lines.last(4)
+  end
+
+  test "keeps what an editor added to, changed in and took off a file since the store last matched it" do
+    write(Marks::FILE, "1:1,1=Tienda\n1:2,2=Cueva\n1:3,3=Puente\n")
+    Marks.set(1, 1, 1, "Mercado")
+    edit(Marks::FILE, "Mercado" => "Feria", "Cueva" => "Gruta", "1:3,3=Puente\n" => "")
+    File.open(Marks::FILE, "a") { |f| f.write("7:4,4=Faro") }
+    Marks.set(1, 9, 9, "Mina")
+    assert_equal ["1:1,1=Feria", "1:2,2=Gruta", "1:9,9=Mina", "7:4,4=Faro"], data_lines(Marks::FILE)
+    assert_equal ["Feria", "Faro", nil], [Marks.get(1, 1, 1), Marks.get(7, 4, 4), Marks.get(1, 3, 3)], "in the store too"
+  end
+
+  test "is not taken back by an editor that writes the text it opened before the session's changes" do
+    write(Marks::FILE, "1:1,1=Tienda\n1:2,2=Cueva\n1:4,4=Pozo\n1:5,5=Torre\n")
+    Marks.set(1, 4, 4, "Aljibe")
+    Marks.delete(1, 5, 5)
+    opened = File.read(Marks::FILE)
+    Marks.set(1, 1, 1, "Mercado")
+    Marks.delete(1, 2, 2)
+    Marks.set(1, 3, 3, "Puente")
+    Marks.set(1, 5, 5, "Torre")
+    write(Marks::FILE, "#{opened.sub('Aljibe', 'Fuente')}7:4,4=Faro\n")
+    Marks.set(1, 9, 9, "Mina")
+    assert_equal ["1:1,1=Mercado", "1:3,3=Puente", "1:4,4=Fuente", "1:5,5=Torre", "1:9,9=Mina", "7:4,4=Faro"],
+                 data_lines(Marks::FILE), "its own changes stay, in what this session had not touched since"
+  end
+
+  test "lets an editor take back what it had added, a save made in between" do
+    Marks.set(1, 1, 1, "Tienda")
+    opened = File.read(Marks::FILE)
+    edit(Marks::FILE, "# fin" => "2:2,2=Faro\n# fin")
+    Marks.set(1, 3, 3, "Puente")
+    assert_equal ["1:1,1=Tienda", "1:3,3=Puente", "2:2,2=Faro"], data_lines(Marks::FILE)
+    write(Marks::FILE, opened)
+    Marks.set(1, 4, 4, "Pozo")
+    assert_equal ["1:1,1=Tienda", "1:3,3=Puente", "1:4,4=Pozo"], data_lines(Marks::FILE)
+  end
+
+  test "an import adds nothing over what an editor or another copy put in the file meanwhile, nor while it cannot be read" do
+    Marks.set(9, 9, 9, "Mina")
+    edit(Marks::FILE, "# fin" => "1:1,1=Tienda\n# fin")
+    OtherCopy.new(Marks) { Marks.set(1, 2, 2, "Cueva") }
+    write(Marks::IMPORT, "1:1,1=Otra\n1:2,2=Otra\n1:3,3=Puente\n")
+    assert_equal 1, Marks.import_now
+    assert_equal ["1:1,1=Tienda", "1:2,2=Cueva", "1:3,3=Puente", "9:9,9=Mina"], data_lines(Marks::FILE).sort
+    write(Marks::IMPORT, "1:1,1=Otra\n1:4,4=Pozo\n")
+    stubbing(Marks, :join_file => false) { assert_equal [0, true], [Marks.import_now, !Marks.not_saved.nil?] }
+    assert File.exist?(Marks::IMPORT), "it waits for the next time"
+  end
+
+  test "sets what is said of a wide doorway's tiles in one save" do
+    before = Tags.rev
+    Tags.set(1, 5, "Salida")
+    one = Tags.rev - before
+    before = Tags.rev
+    Tags.set(1, [5, 6, 7], "Puerta")
+    assert_equal one, Tags.rev - before
+    Tags.set_category(1, [5, 6, 7], :exits)
+    Tags.set_hidden(1, [6, 7], true)
+    assert_equal ["1:5=Puerta\tcat=exits", "1:6=Puerta\tcat=exits\thide", "1:7=Puerta\tcat=exits\thide"], data_lines(Tags::FILE)
+  end
+
+  test "forgets a wide doorway's tiles in one save, and saves nothing when it holds none of them" do
+    Tags.set(1, [5, 6, 7], "Puerta")
+    before = Tags.rev
+    Tags.delete(1, 5)
+    one = Tags.rev - before
+    before = Tags.rev
+    Tags.delete(1, [6, 7, 8])
+    assert_equal [one, []], [Tags.rev - before, data_lines(Tags::FILE)]
+    before = Tags.rev
+    Tags.delete(1, [6, 7])
+    assert_equal before, Tags.rev
+  end
+
+  test "takes nothing as deleted from a file cut short, and goes on from what is whole" do
+    (1..4).each { |i| Marks.set(i, 1, 1, "M#{i}") }
+    whole = File.read(Marks::FILE)
+    Marks.reload!
+    assert_equal 4, Marks.count
+    [whole[0, whole.index("3:1")], "# PokeAc"].each_with_index do |cut, i|
+      write(Marks::FILE, cut)
+      Marks.set(9, 9, i, "Mina")
+      assert_equal %w[1:1,1=M1 2:1,1=M2 3:1,1=M3 4:1,1=M4], data_lines(Marks::FILE).first(4)
+    end
+  end
+
+  test "the first save over a file of an earlier version takes nothing as deleted but what the session deletes" do
+    write(Marks::FILE, "1:1,1=Tienda\n1:2,2=Cueva\n1:3,3=Puente\n")
+    assert_equal "Tienda", Marks.get(1, 1, 1)
+    write(Marks::FILE, "1:1,1=Feria\n1:2,2=Cueva\n")
+    Marks.delete(1, 2, 2)
+    assert_equal ["1:1,1=Feria", "1:3,3=Puente"], data_lines(Marks::FILE)
+    edit(Marks::FILE, "1:3,3=Puente\n" => "")
+    Marks.set(2, 2, 2, "Mina")
+    assert_equal ["1:1,1=Feria", "2:2,2=Mina"], data_lines(Marks::FILE), "from then on, what is gone is"
+  end
+
+  test "keeps a change that could not be saved, and what another copy saves meanwhile" do
+    Marks.set(1, 1, 1, "Tienda")
+    File.chmod(0444, Marks::FILE)
+    Marks.set(1, 1, 1, "Mercado")
+    File.chmod(0644, Marks::FILE)
+    OtherCopy.new(Marks) { Marks.set(1, 1, 1, "Feria"); Marks.set(1, 2, 2, "Cueva") }
+    Marks.set(1, 3, 3, "Puente")
+    assert_equal ["1:1,1=Mercado", "1:2,2=Cueva", "1:3,3=Puente"], data_lines(Marks::FILE)
+  end
+
+  test "joins a tag's name, category and hiding one by one with what another copy of the game set of it" do
+    write(Tags::FILE, "1:5=Juan\n2:6=Ana\tcat=people\n3:7=Cartel\thide\n4:8=Pozo\n")
+    assert_equal "Juan", Tags.get(1, 5)
+    write(Tags::FILE, "1:5=Juanito\n2:6=Ana\tcat=objects\n3:7=Letrero\thide\n4:8=Pozo\thide\n6:1=Faro\n")
+    Tags.set_category(1, 5, :people)
+    Tags.set(2, 6, "Anita")
+    Tags.set_hidden(3, 7, false)
+    Tags.set(4, 8, "")
+    Tags.set_category(6, 1, :signs)
+    assert_equal ["1:5=Juanito\tcat=people", "2:6=Anita\tcat=objects", "3:7=Letrero", "4:8=\thide", "6:1=Faro\tcat=signs"],
+                 data_lines(Tags::FILE)
+  end
+
+  test "forgets a tag whole once the last thing it held is taken off, here or outside" do
+    write(Tags::FILE, "1:5=Juan\tcat=people\n2:6=Ana\n")
+    Tags.set(1, 5, "")
+    edit(Tags::FILE, "1:5=\tcat=people\n" => "")
+    Tags.set(2, 6, "")
+    Tags.set(3, 7, "Pozo")
+    assert_equal ["3:7=Pozo"], data_lines(Tags::FILE)
+    assert_equal [[3, 7, { "name" => "Pozo" }]], records
+  end
+
+  test "loses nothing to a file deleted or emptied meanwhile" do
+    write(Marks::FILE, "1:1,1=Tienda\n")
+    assert_equal "Tienda", Marks.get(1, 1, 1)
+    [lambda { File.delete(Marks::FILE) }, lambda { write(Marks::FILE, "") }].each_with_index do |harm, i|
+      harm.call
+      Marks.set(5, i, i, "Mina")
+      assert_includes data_lines(Marks::FILE), "1:1,1=Tienda"
+    end
+  end
+
+  test "exports what the store holds and counts what the export's file holds, saved in its own file or not" do
+    Tags.set(3, 7, "Puerta")
+    ReadOnlyStore.with(Tags) do
+      Tags.set(4, 1, "Tienda")
+      assert_equal [2, ["3:7=Puerta", "4:1=Tienda"]], [Tags.export, data_lines(Tags::EXPORT)]
+      assert_equal ["3:7=Puerta"], data_lines(Tags::FILE)
+    end
+    write(Tags::FILE, "#{File.read(Tags::FILE)}9:9=Faro\n")
+    assert_equal [3, 3], [Tags.export, data_lines(Tags::EXPORT).length], "with what was added to the file meanwhile"
+  end
+
+  test "says a change could not be saved until one is" do
+    ReadOnlyStore.with(Tags) do
+      Tags.set(3, 7, "Puerta")
+      assert_equal [ReadOnlyStore.line(Tags)] * 2, [Tags.outcome("hecho"), Tags.not_saved]
+      assert_match(/tags\.txt/, Tags.not_saved)
+    end
+    Tags.set(3, 8, "Tienda")
+    assert_equal ["hecho", nil], [Tags.outcome("hecho"), Tags.not_saved]
+    assert_equal ["3:7=Puerta", "3:8=Tienda"], data_lines(Tags::FILE), "the unsaved one with it"
+  end
+
+  test "sets an import aside only once what it added is saved" do
+    write(Marks::FILE, "1:2,3=Tienda\n")
+    write(Marks::IMPORT, "1:9,9=Antigua\n")
+    File.chmod(0444, Marks::FILE)
+    assert_equal "Antigua", Marks.get(1, 9, 9), "the session has it"
+    assert_equal [1, true], [Marks.import_now, File.exist?(Marks::IMPORT)], "it waits while the file cannot be written"
+    File.chmod(0644, Marks::FILE)
+    assert_equal 1, Marks.import_now, "counted again once it is saved"
+    assert_equal [["1:9,9=Antigua", "1:2,3=Tienda"].sort, false], [data_lines(Marks::FILE).sort, File.exist?(Marks::IMPORT)]
+  ensure
+    File.chmod(0644, Marks::FILE) if File.exist?(Marks::FILE)
+  end
+
+  test "leaves an import it cannot read where it is, and adds nothing of it" do
+    write(Marks::IMPORT, "1:9,9=Ajena\n")
+    real = PokeAccess::KVFile.method(:each)
+    refuse = lambda { |path, *opts, &blk| path == Marks::IMPORT ? false : real.call(path, *opts, &blk) }
+    stubbing(PokeAccess::KVFile, :each => refuse) { 2.times { assert_nil Marks.import_now } }
+    assert_equal [true, 0], [File.exist?(Marks::IMPORT), Marks.count]
+    assert_equal [1, "Ajena"], [Marks.import_now, Marks.get(1, 9, 9)], "once it can be read"
+  end
+
+  test "leaves a settings.ini it could not read as it was for the session, and says it is not saved" do
+    with_settings_file do
+      write(Settings::FILE, "footstep_volume=60\n")
+      stubbing(PokeAccess::KVFile, :each => false) { Settings.apply }
+      assert_equal [false, "footstep_volume=60\n"], [Settings.write, File.read(Settings::FILE)]
+      Settings.apply
+      assert_equal [true, "60"], [Settings.write, Settings.read["footstep_volume"]], "read at last"
+    end
+  end
+
   test "clamps a stored number to its setting's bounds" do
     row = PokeAccess::Config.setting(:footstep_volume)
     { "250" => 100, "-5" => 0, "70" => 70 }.each do |text, want|
@@ -416,14 +691,49 @@ class PersistenceTest < PokeAccessTest
   def wipe
     STORES.each do |store|
       [store::FILE, store::IMPORT, store::EXPORT, store.imported_path].each { |f| File.delete(f) if File.exist?(f) }
+      File.delete(*copies(store::FILE))
       store.reload!
     end
     File.delete(PROBE) if File.exist?(PROBE)
+    File.delete(*copies(PROBE))
+  end
+
+  # The copies a write left beside path.
+  def copies(path)
+    [".tmp", ".new"].map { |ext| "#{path}#{ext}" }.select { |f| File.exist?(f) }
+  end
+
+  # Runs the block while another handle keeps path open, which bars a rename over it on Windows and is played elsewhere;
+  # alone for a program that lets nobody else write it.
+  def held_open(path, alone = false)
+    rename = File.method(:rename)
+    open = File.method(:open)
+    refuse = lambda { raise Errno::EACCES, path }
+    stubs = { :rename => lambda { |from, to| to == path ? refuse.call : rename.call(from, to) } }
+    stubs[:open] = lambda { |f, *mode, &blk| f == path && mode[0] == "w" ? refuse.call : open.call(f, *mode, &blk) } if alone
+    stubbing(File, stubs) { yield }
+  end
+
+  # Runs the block with each method of mod answering its value (called when it is a lambda); put back after.
+  def stubbing(mod, answers)
+    saved = {}
+    answers.each do |meth, value|
+      saved[meth] = mod.method(meth)
+      mod.define_singleton_method(meth) { |*args, &blk| value.is_a?(Proc) ? value.call(*args, &blk) : value }
+    end
+    yield
+  ensure
+    saved.each { |meth, real| mod.define_singleton_method(meth, real) }
   end
 
   # Writes text to path, byte for byte.
   def write(path, text)
     File.open(path, "wb") { |f| f.write(text) }
+  end
+
+  # Changes the text of path as an editor that opened it as it stands, {from => to}.
+  def edit(path, changes)
+    write(path, changes.inject(File.read(path)) { |text, (from, to)| text.sub(from, to) })
   end
 
   # A file's data lines: its lines past the comments.

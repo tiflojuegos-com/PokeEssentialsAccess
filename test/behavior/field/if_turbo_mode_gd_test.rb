@@ -4,14 +4,7 @@
 class IfTurboModeGdTest < PokeAccessTest
   # The poller's memory as the mod boots, taken as this file loads, before any test runs.
   BOOT = PokeAccess::Turbo.instance_variables.map { |k| [k, PokeAccess::Turbo.instance_variable_get(k)] }
-  # The core's speed reading and the profile's override of it: the profile file is evaluated once, here, and the core's
-  # reading put straight back, since the override would reach every other test of this engine; each test puts the
-  # profile's in for its block.
-  CORE_SPEED = PokeAccess::Turbo.method(:current_speed)
-  path = File.join(Harness::ROOT, "games", "infinitefusion_common", "turbo_mode.rb")
-  eval(Harness.source(path), TOPLEVEL_BINDING, path)
-  PROFILE_SPEED = PokeAccess::Turbo.method(:current_speed)
-  PokeAccess::Turbo.define_singleton_method(:current_speed, CORE_SPEED)
+  Harness.evaluate("games/infinitefusion_common/turbo_mode.rb")
 
   test "in Hold mode the presses cycle an index the game ignores, and nothing is said" do
     with_speedup(0) { [1, 2, 0].each { |n| press(n) } }
@@ -34,12 +27,10 @@ class IfTurboModeGdTest < PokeAccessTest
 
   private
 
-  # Runs the block on the map with the profile's speed reading in place, the speed-up setting at mode (an options
-  # menu lacking it for nil), the stages x1, x2 and x3, and the index at 0 already seen; the core's speed reading, the
-  # game's globals and the poller's memory are put back after.
+  # Runs the block on the map with the speed-up setting at mode (an options menu lacking it for nil), the stages x1, x2
+  # and x3, and the index at 0 already seen; the game's globals and the poller's memory are put back after.
   def with_speedup(mode)
     saved = [$scene, $PokemonSystem, $GameSpeed]
-    PokeAccess::Turbo.define_singleton_method(:current_speed, PROFILE_SPEED)
     $scene = Scene_Map.new
     $PokemonSystem = mode.nil? ? Object.new : Struct.new(:speedup).new(mode)
     $GameSpeed = 0
@@ -50,7 +41,6 @@ class IfTurboModeGdTest < PokeAccessTest
       yield
     end
   ensure
-    PokeAccess::Turbo.define_singleton_method(:current_speed, CORE_SPEED)
     $scene, $PokemonSystem, $GameSpeed = saved
     forget_speed
   end

@@ -1,22 +1,9 @@
 # Consonancia's title: Cinematic OP's Scene_Intro#main, loaded over Luka's animated title's, fades in two credit
-# pictures, splash1 and splash2 (IntroEventScene::SPLASH_IMAGES), plays the intro video and then builds the animated
-# title, whose prompt plugins/modular_title.rb says. The pictures' text is said from transcriptions, queued, once per
-# Scene_Intro while its title is not built: the toolkit loads on the first frame of those pictures, so no hook on them
-# would run then. The video (Graphics.play_movie, Cinematic OP's one call) is announced as it starts. The new game's
-# intro opens on a picture of the controls, said from its transcription when shown.
+# pictures, said from their transcription, plays the intro video and then builds the animated title, whose prompt
+# plugins/modular_title.rb says. The video (Graphics.play_movie, Cinematic OP's one call) is announced as it starts. The
+# pictures events put up with an empty message over them, the new game's controls first, are said from their transcription.
 module PokeAccess
   module ConsonanciaSplashes
-    # Says the credit pictures' text once for a Scene_Intro whose title screen is not up yet.
-    def self.intro(scene)
-      return unless defined?(::Scene_Intro) && scene.is_a?(::Scene_Intro)
-      return if PokeAccess.ivar(scene, :@access_cons_splash) || PokeAccess.ivar(scene, :@screen)
-      scene.instance_variable_set(:@access_cons_splash, true)
-      PokeAccess::TitleScreen.splash(PokeAccess.const_at("IntroEventScene::SPLASH_IMAGES"))
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
-    end
-
     # Queues, as the intro video starts, that one plays and, when it can be skipped, the keys that skip it (mkxp-z
     # takes the confirm and cancel buttons) while hints are said.
     def self.video(args)
@@ -46,7 +33,10 @@ PokeAccess::Game.define("consonancia") do
                                "activar o hablar con personajes. D: Permite usar uno o varios objetos claves que hayan " \
                                "sido asignados previamente. Alt: Habilita el turbo a x2, pulsarlo otra vez lo habilita " \
                                "a x3. Volverlo a pulsar lo desactiva.")
-  poll_each_frame { PokeAccess::ConsonanciaSplashes.intro($scene) }
+  # The National Pokedex's diploma (map 80) and the researcher's notes on the Unown (map 386).
+  picture_texts("Diploma" => "Este documento certifica que has completado con éxito tu Pokédex Nacional. MARGARITA",
+                "Alfabeto Unown" => :cons_unown_notes)
+  poll_each_frame { PokeAccess::TitleScreen.intro_splash($scene) }
 end
 
 PokeAccess::Hooks.wrap_singleton("Graphics", :play_movie, "game_consonancia_video", :before) do |args, _r|

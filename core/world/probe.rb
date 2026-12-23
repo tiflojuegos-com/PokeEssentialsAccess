@@ -178,6 +178,41 @@ module PokeAccess
         (Terrain.outside?(lx, ly) ? Neighbours.lending(lx, ly, &ask) : ask.call) == OPEN
       end
 
+      # True when the tile (x, y) alone is open to the player toward d, whatever lies ahead: the game's one-tile
+      # Game_Map#passable?, asked as the player, whom neither ice nor a bridge overhead stops.
+      # param asker the character it is asked for, nil for nobody in particular
+      def self.open?(x, y, d, asker = $game_player)
+        pl = $game_player
+        spot = placing? ? [pl.x, pl.y, pl.direction] : nil
+        @asking += 1
+        begin
+          place(pl, x, y, d) if spot
+          $game_map.passable?(x, y, d, asker) ? true : false
+        ensure
+          place(pl, spot[0], spot[1], spot[2]) if spot
+          @asking -= 1
+        end
+      rescue StandardError => e
+        PokeAccess.swallowed(e)
+        false
+      end
+
+      # True when the game lets Surf start from (x, y) toward d as far as that tile goes: open?, asked as its own Surf
+      # asks it: for nobody in particular before Essentials 17, which brought pbCheckHiddenMoveBadge.
+      def self.surfs_from?(x, y, d)
+        old = PokeAccess::Engine.gen6? && !Object.private_method_defined?(:pbCheckHiddenMoveBadge)
+        open?(x, y, d, old ? nil : $game_player)
+      end
+
+      # surfs_from? for a game whose Surf asks the surfer's whole step: the water's tile too must be open back toward
+      # (x, y). Past the map's edge, where the water is another map's, only the shore is asked.
+      def self.surfs_across?(x, y, d)
+        dd = PokeAccess::DIR_DELTA[d]
+        wx = x + dd[0]
+        wy = y + dd[1]
+        open?(x, y, d) && (Terrain.outside?(wx, wy) || afloat { open?(wx, wy, 10 - d) })
+      end
+
       # The tile (x, y) if the player could stand on it (some step out of it is open), else nil.
       def self.landing(x, y)
         return nil unless ($game_map.valid?(x, y) rescue false)
@@ -185,15 +220,16 @@ module PokeAccess
       end
 
       # True if an event could move one tile toward d from (x,y) by the game's own push check, its through flag off;
-      # with stand, [event x, event y, player x, player y], both are posed there and the followers set aside meanwhile.
-      def self.event_movable?(ev, x, y, d, stand = nil)
+      # with stand, [event x, event y, player x, player y], both are posed there and the followers set aside meanwhile;
+      # steps is true for one its own page steps, which goes by the plain passable? in every game.
+      def self.event_movable?(ev, x, y, d, stand = nil, steps = false)
         was = (ev.through rescue false)
         (ev.through = false) rescue nil
         @asking += 1
         back = stand && [ev.x, ev.y, $game_player.x, $game_player.y]
         aside = back ? set_aside(followers) : []
         pose(ev, stand) if back
-        if @loose_pushes
+        if @loose_pushes || steps
           ev.passable?(x, y, d) ? true : false
         elsif ev.respond_to?(:can_move_in_direction?)
           ev.passable?(x, y, d, true) ? true : false
@@ -271,7 +307,7 @@ module PokeAccess
           pairs.each do |ev, through|
             next if seen[ev.object_id]
             seen[ev.object_id] = true
-            Events.tiles_of(ev).each { |x, y| tiles[key(x, y)] = true }
+            Events.stopped(Events.tiles_of(ev), (ev.name rescue nil)).each { |x, y| tiles[key(x, y)] = true }
             saved.push([ev, (ev.through rescue false)])
             (ev.through = through) rescue nil
           end
@@ -291,7 +327,7 @@ module PokeAccess
         @before_lending.each { |blk| blk.call } if outer.nil?
         tiles = outer ? outer.dup : {}
         tiles[key(x, y)] = true
-        Events.tiles_of(ev).each { |tx, ty| tiles[key(tx, ty)] = true }
+        Events.stopped(Events.tiles_of(ev), (ev.name rescue nil)).each { |tx, ty| tiles[key(tx, ty)] = true }
         spot = [ev.x, ev.y, (ev.through rescue false)]
         begin
           @lent = tiles
@@ -309,6 +345,9 @@ module PokeAccess
 
       # True while events are lent through (the world's events are as before, whatever the engine now says).
       def self.lending?; !@lent.nil?; end
+
+      # True when an event on (x, y) is lent through now.
+      def self.lent_at?(x, y); @lent && @lent[key(x, y)] ? true : false; end
 
       # The tiles lent through now, sorted, or nil while none are: what a memo made meanwhile depends on.
       def self.lent_tiles; @lent && @lent.keys.sort; end
@@ -496,6 +535,20 @@ module PokeAccess
       # True while a game's block asks for the player to be placed on each step's origin.
       def self.placing?
         @placers.any? { |b| (b.call rescue false) }
+      end
+
+      # Runs the block with the player on (x, y), their facing kept, where the game answers from where they stand
+      # (placing?); put back whatever happens.
+      def self.standing(x, y)
+        pl = $game_player
+        return yield unless pl && placing?
+        spot = [pl.x, pl.y, pl.direction]
+        begin
+          place(pl, x, y, spot[2])
+          yield
+        ensure
+          place(pl, spot[0], spot[1], spot[2])
+        end
       end
 
       # Puts the player on (x, y) facing d: through its writers where the engine has them (Insurgence), else its

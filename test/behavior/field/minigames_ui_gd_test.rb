@@ -416,7 +416,9 @@ class MinigamesUiGdTest < PokeAccessTest
     screen.main
     keys = t(:mg_slot_keys, :wager => t(:key_arrow_down), :spin => "C", :quit => "X")
     assert_equal [["#{t(:mg_slot_credit, :n => 120)}. #{keys}", false]], SpeakCapture.log
-    assert_equal "#{t(:mg_slot_credit, :n => 120)}. #{t(:mg_slot_paytable)}", board, "while the game is played"
+    table = t(:mg_slot_paytable, :a => t(:mg_slot_magnemite), :b => t(:mg_slot_shellder), :c => t(:mg_slot_pikachu),
+                                 :d => t(:mg_slot_psyduck))
+    assert_equal "#{t(:mg_slot_credit, :n => 120)}. #{table}", board, "while the game is played"
     assert_nil Minigames.board, "once it ended"
   end
 

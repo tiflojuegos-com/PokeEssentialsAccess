@@ -214,10 +214,16 @@ module PokeAccess
       PokeAccess::I18n.t(:mg_tile_clear)
     end
 
+    # The items the wall's @items rows are buried from, each [item, odds, x, y, width, height, pattern]: the game's ITEMS
+    # table; a profile whose game buries its own answers those.
+    def self.mining_items(_scene)
+      PokeAccess.const_at("MiningGameScene::ITEMS")
+    end
+
     # Whether the item part on square pos belongs to an item already dug out (its @items row flagged [3] as it
-    # flashes), by the game's ITEMS table: [item, odds, x, y, width, height, pattern].
+    # flashes), by the items they come from (mining_items).
     def self.mining_won_at?(scene, pos)
-      table = PokeAccess.const_at("MiningGameScene::ITEMS")
+      table = mining_items(scene)
       return false unless table
       w = mine_size[0]
       x = pos % w
@@ -322,18 +328,31 @@ module PokeAccess
       names.map { |n| PokeAccess::I18n.t(:mg_found, :name => n) }.join(". ")
     end
 
-    # The wall caves in after 49 hits, its crack bar grows a block per 6 hits, and a hammer blow costs 2 hits.
+    # The wall caves in after 49 hits, its crack bar grows a block per 6 hits, and a hammer blow costs 2 hits, 3 in the
+    # copies before Essentials 16.
     COLLAPSE_HITS = 49
     CRACK_BLOCK = 6
     HAMMER_HITS = 2
+    EARLY_HAMMER_HITS = 3
+
+    # Declares the game's copies older than Essentials 16 (the profile DSL's early_minigames): a hammer blow takes
+    # EARLY_HAMMER_HITS, sevens of both colours pay in EARLY_SEVENS alone, and the reels always wait for C.
+    def self.early!; @early = true; end
+
+    def self.early?; @early ? true : false; end
 
     # The blows of the pick, or of the hammer, left before the wall caves in; nil once it has, or with no crack bar.
     def self.mining_left(scene, hammer)
       hits = (PokeAccess.sprite(scene, "crack").hits rescue nil)
       return nil if hits.nil?
-      left = COLLAPSE_HITS - hits.to_i
-      return nil if left <= 0
-      hammer ? (left + HAMMER_HITS - 1) / HAMMER_HITS : left
+      left = COLLAPSE_HITS - hits.to_f
+      left <= 0 ? nil : (left / blow_hits(hammer)).ceil
+    end
+
+    # The hits one blow of the pick, or of the hammer, puts on the wall; a plugin that softens them overrides this.
+    def self.blow_hits(hammer)
+      return 1 unless hammer
+      early? ? EARLY_HAMMER_HITS : HAMMER_HITS
     end
 
     # The blows of the tool in hand left before the wall caves in, queued, on each new crack block after the first.
@@ -360,9 +379,20 @@ module PokeAccess
     SLOT_LINES = [[:mg_slot_row_mid, [1, 1, 1]], [:mg_slot_row_top, [0, 0, 0]], [:mg_slot_row_bottom, [2, 2, 2]],
                   [:mg_slot_diag1, [0, 1, 2]], [:mg_slot_diag2, [2, 1, 0]]]
 
+    # A reel symbol by its number; a game whose sheet draws other pictures overrides this.
     def self.slot_symbol(n)
       key = SLOT_SYMBOLS[n.to_i]
       key ? PokeAccess::I18n.t(key) : n.to_s
+    end
+
+    # A symbol of the "Casino HGSS" sheet, which some games on Essentials BES lay over the stock one, or nil for those it
+    # draws alike: a Poke Ball at 1, Marill at 4 and an orange seven at 5.
+    def self.slot_symbol_hgss(n)
+      case n.to_i
+      when 1 then PokeAccess::Data.item_name(:POKEBALL)
+      when 4 then PokeAccess::Data.species_name(:MARILL)
+      when 5 then PokeAccess::I18n.t(:mg_slot_seven_orange)
+      end
     end
 
     # Voices, queued, the slot machine as its loop starts: the credit, then its three keys as a hint; publishes the
@@ -406,7 +436,7 @@ module PokeAccess
     def self.slot_wager_line(w, credit)
       text = PokeAccess::I18n.t(:mg_slot_wager, :n => w)
       text = "#{text}, #{PokeAccess::I18n.t(:mg_slot_credit, :n => credit.to_i)}" if credit
-      return text unless w < 3 && credit.to_i > 0
+      return text unless w < 3 && (credit.to_i > 0 || early?)
       PokeAccess::Verbosity.with_hint(text, PokeAccess::I18n.t(:mg_slot_spin_hint, :key => PokeAccess::KeyHints.key(:c, "C")))
     end
 
@@ -454,8 +484,14 @@ module PokeAccess
       parts = []
       parts << PokeAccess::I18n.t(:mg_slot_credit, :n => credit.to_i) if credit
       parts << PokeAccess::I18n.t(:mg_slot_wager, :n => w) if w > 0
-      parts << PokeAccess::I18n.t(:mg_slot_paytable)
+      parts << slot_paytable
       parts.join(". ")
+    end
+
+    # The prize table painted under the reels, whose small pictures are the reels' own.
+    def self.slot_paytable
+      a, b, c, d = [1, 2, 3, 4].map { |n| slot_symbol(n) }
+      PokeAccess::I18n.t(:mg_slot_paytable, :a => a, :b => b, :c => c, :d => d)
     end
 
     # Voices a spin's result: the lines played (the paying ones with their prize), the coins won, the bonus sign, the
@@ -486,6 +522,9 @@ module PokeAccess
       parts.join(". ")
     end
 
+    # The sevens of both colours that pay in the copies before Essentials 16.
+    EARLY_SEVENS = [[5, 5, 6], [6, 6, 5]]
+
     # What one line pays as pbPayout counts it, [coins, bonus]: bonus 2 for three sevens of one colour, 1 for sevens
     # of both; three replays pay no coins (the free game is said apart).
     def self.slot_line_pay(syms)
@@ -496,7 +535,7 @@ module PokeAccess
       when [7, 7, 7] then [0, 0]
       else
         if syms.all? { |s| s == 5 || s == 6 }
-          [90, 1]
+          early? && !EARLY_SEVENS.include?(syms) ? [0, 0] : [90, 1]
         elsif syms[0] == 0
           [syms[1] == 0 ? 4 : 2, 0]
         else

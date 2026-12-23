@@ -3,7 +3,7 @@
 # shaped like the game's. What is heard without the puzzle assist is the room and its state; the answers come with it.
 # Gamedata pass.
 class FireashPuzzlesGdTest < PokeAccessTest
-  MAPS = [112, 136, 189, 190, 191, 192, 193, 413, 442, 611, 629, 673, 840, 865]
+  MAPS = [112, 136, 178, 189, 190, 191, 192, 193, 339, 341, 413, 442, 611, 629, 673, 729, 840, 865, 866, 956]
   CAN_AT = { 15 => [18, 11], 16 => [18, 13], 17 => [16, 13], 18 => [14, 11], 19 => [14, 13], 20 => [12, 13], 21 => [12, 11],
              22 => [10, 11], 23 => [10, 13], 24 => [8, 13], 25 => [8, 11], 26 => [6, 13], 28 => [6, 11], 29 => [16, 11] }
   CANS = CAN_AT.keys
@@ -14,21 +14,11 @@ class FireashPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [6, 43, 44, 59, 60, 61, 119, 215, 270, 271].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Config.verbosity = :full
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -202,6 +192,32 @@ class FireashPuzzlesGdTest < PokeAccessTest
     refute_includes info_key.to_s, t(:fa_route20_hint)
     $game_switches[271] = true
     refute PokeAccess::Puzzles.active?
+  end
+
+  test "the ice gyms say what their floor does until their leader is beaten, an ice cave once" do
+    { 339 => 89, 729 => 206, 866 => 256 }.each do |map, badge|
+      on_map(map)
+      assert_equal [t(:fac_ice_rule)], frame, map
+      $game_switches[badge] = true
+      mechanics.forget
+      assert_equal [], frame, map
+    end
+    on_map(341)
+    assert_equal [t(:fac_ice_rule)], frame
+    mechanics.forget
+    assert_equal [], frame
+  end
+
+  test "Koga's gym and its copy tell of the walls nobody sees with the assist alone, until the leader is beaten" do
+    { 178 => 9, 956 => 402 }.each do |map, badge|
+      on_map(map)
+      assert_equal [], frame
+      refute_includes info_key, t(:fac_hidden_walls_hint)
+      PokeAccess::Config.puzzle_assist = true
+      assert_includes info_key, t(:fac_hidden_walls_hint)
+      $game_switches[badge] = true
+      refute_includes info_key, t(:fac_hidden_walls_hint)
+    end
   end
 
   private

@@ -225,6 +225,54 @@ class GuideTrackTest < PokeAccessTest
     end
   end
 
+  test "a plate whose event runs whole between two map frames, as Pokemon Z's, sends the guide on through the way it opened" do
+    guided do |loc, _pass|
+      target = plate_room
+      steps_aim(loc, target)
+      walk_to(loc, 1, 1)
+      walk_to(loc, 1, 2)
+      walk_to(loc, 1, 3)
+      press_whole(43)
+      up = walk_to(loc, 1, 3)
+      on = [walk_to(loc, 1, 2), walk_to(loc, 1, 1)]
+      assert_equal [[leg(2, :dir_up)], [[], [leg(6, :dir_right)]]], [up, on], "not back onto the plate, which would shut it"
+    end
+  end
+
+  test "a lever whose event runs whole is left once it has opened the way, the guide saying where to go" do
+    guided do |loc, _pass|
+      steps_aim(loc, plate_room(0, "lever"))
+      walk_to(loc, 1, 1)
+      held = walk_to(loc, 1, 2)
+      press_whole(43)
+      assert_equal [[T.t(:loc_control_press, :what => "Red", :dir => T.t(:side_down))], [leg(1, :dir_up)]],
+                   [held.last(1), walk_to(loc, 1, 2)]
+    end
+  end
+
+  test "a puzzle's target on an event that walks is followed to where the event stands" do
+    hpa_fresh_grid(ROOM)
+    guided do |loc, pass|
+      ev = World.event(:id => 62, :x => 7, :y => 2)
+      steps_aim(loc, PokeAccess::Locator::SurfaceTarget.new(7, 2, "Golem", :puzzle_control, 62))
+      walk_to(loc, 1, 2)
+      ev.x = 3
+      pass.call(1.0)
+      walk_to(loc, 1, 2)
+      assert_equal [[3, 2], [6]], [[loc.target.x, loc.target.y], G.remaining]
+    end
+  end
+
+  test "a puzzle's goal box, whose ref is the piece it is for, stays where it lies as the piece moves" do
+    hpa_fresh_grid(ROOM)
+    guided do |loc, _pass|
+      World.event(:id => 62, :x => 3, :y => 2)
+      steps_aim(loc, PokeAccess::Locator::SurfaceTarget.new(7, 1, "Box", :puzzle_goal, 62))
+      loc.ensure_target
+      assert_equal [7, 1], [loc.target.x, loc.target.y]
+    end
+  end
+
   test "once the regions are made anew, the next step searches for a target with no way again" do
     hpa_fresh_grid(APART)
     guided do |loc, _pass|
@@ -250,6 +298,7 @@ class GuideTrackTest < PokeAccessTest
   end
 
   test "a target out of range is not tried again within eight tiles of where it was told, and is at eight" do
+    PokeAccess::Config.regions_background = false
     hpa_fresh_grid(['#' * 30, '#@' + '.' * 27 + '#', '#' * 30])
     PokeAccess::Config.route_reach = 10
     guided do |loc, _pass|
@@ -939,6 +988,47 @@ class GuideTrackTest < PokeAccessTest
   # The cues logged by with_cue_log as [file, volume, pitch].
   def heard(log)
     log.map { |e| [cue_name(e), e[1], e[2]] }
+  end
+
+  # The assisted room of Pokemon Z's third gym: rays (event 20) shut the corridor at (5,1) until switch 142, which a
+  # plate or a lever (event 43) at the end of the nook, (1,3), turns on and off; answers the person past the rays.
+  def plate_room(trigger = 1, sprite = "")
+    $game_map.load_grid(['##########', '#@.......#', '#.########', '#.########', '##########'])
+    a_on = { :self_switch_valid => true, :self_switch_ch => "A" }
+    writes = [[0, {}], [1, a_on]].map do |v, cond|
+      TestPage.new(:trigger => trigger, :sprite => sprite, :condition => cond,
+                   :list => [TestCmd.new(250), TestCmd.new(121, [142, 142, v]), TestCmd.new(123, ["A", v]), TestCmd.new(0)])
+    end
+    plate = TestGameEvent.new(:id => 43, :x => 1, :y => 3, :pages => writes)
+    plate.blocking = !sprite.empty?
+    gone = TestPage.new(:trigger => 0, :sprite => "", :condition => { :switch1_valid => true, :switch1_id => 142 })
+    rays = TestGameEvent.new(:id => 20, :x => 5, :y => 1, :pages => [TestPage.new(:trigger => 0, :sprite => "rayosR"), gone])
+    rays.blocking = true
+    $game_map.events[43] = plate
+    $game_map.events[20] = rays
+    mech = PokeAccess::World::Mechanics
+    mech.declare($game_map.map_id, :kind => :state, :watch => [{ :switch => 142, :label => "Red" }], :controls => true,
+                 :obstacles => [{ :match => /rayos/i, :kind => :wall }])
+    mech.forget
+    PokeAccess::Config.puzzle_assist = true
+    PokeAccess::World.reset!
+    World.event(:id => 61, :x => 8, :y => 1)
+  end
+
+  # Works event id as the engine does one with nothing to wait for: set up on the map's interpreter, run to its end and
+  # the pages refreshed, all before the map frame that follows.
+  def press_whole(id)
+    PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar($game_map.events[id], :@list), id)
+    $game_switches[142] = true
+    [43, 20].each do |e|
+      ev = $game_map.events[e]
+      page = ev.instance_variable_get(:@event).pages[1]
+      { :@active => page, :@list => page.list, :@trigger => page.trigger }.each { |iv, v| ev.instance_variable_set(iv, v) }
+      ev.character_name = page.graphic.character_name
+      ev.blocking = !ev.character_name.empty?
+    end
+    World.next_frame
+    PokeAccess::Locator.refresh_on_event_end
   end
 
   # A transfer pad at (3,1) landing on (5,1), and the target at (7,1) past it.

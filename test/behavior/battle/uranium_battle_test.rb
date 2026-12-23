@@ -1,5 +1,4 @@
-require "rbconfig"
-require "timeout"
+require File.expand_path("elite_battle_cases", File.dirname(__FILE__))
 
 # Uranium's Elite Battle System menus (command, move and question boxes, the target choice), its battle messages and
 # bag, driven through loops shaped as Uranium's own in a Ruby of their own, as its classes must exist before the load.
@@ -342,7 +341,7 @@ class UraniumBattleTest < PokeAccessTest
                UraMove.new(0, "", 0)]
       URANIUM_HOOKS = %w[NewCommandWindow#refreshCommands NewCommandWindow#update NewCommandWindow#text=
                          NewFightWindow#battler= NewFightWindow#update NewFightWindow#megaButtonSet NewChoiceSel#update
-                         NewChoiceSel#dispose NewBattleBag#show NewBattleBag#update NewBattleBag#useItem?
+                         NewBattleBag#show NewBattleBag#update NewBattleBag#useItem?
                          PokeBattle_Scene#pbCommonAnimation]
 
       # Runs a scenario after the suite's reset, no target under the cursor, and prints its value or what it raised.
@@ -558,11 +557,15 @@ class UraniumBattleTest < PokeAccessTest
         2.times { run([:none, :none, K::B]) { scene.pbItemMenu(0) } }
         { :log => said }
       end
-      outcome("bag item info") do
-        bag
-        scene = PokeBattle_Scene.new(single)
-        run([:none, :none, K::C, K::RIGHT, K::B, :none, K::B]) { scene.pbItemMenu(0) }
-        PokeAccess::Info.info_text
+      outcome("bag info") do
+        bag({ 2 => [[1, 3], [50, 2]] }, [1, 50], 1)
+        shown = NewBattleBag.new(nil, nil)
+        [{ :@index => 0 }, { :@index => 4 }, { :@selPocket => 2, :@pname => "Medicine", :@pages => 1, :@pocket => [[1, 3], [50, 2]], :@item => 1 },
+         { :@back => true }, { :@selPocket => 0, :@index => 5 }].map do |state|
+          state.each { |k, v| shown.instance_variable_set(k, v) }
+          PokeAccess::UraniumBattleBag.update(shown)
+          PokeAccess::Info.info_text
+        end
       end
 
       outcome("target") do
@@ -611,13 +614,7 @@ class UraniumBattleTest < PokeAccessTest
     end
   RUBY
 
-  test "the profile loads over the Elite Battle System's classes" do
-    assert_equal [], outcome("load")
-  end
-
-  test "every hook of its battle readers binds" do
-    assert_equal [], outcome("unbound")
-  end
+  EliteBattleCases.define(self, "uranium")
 
   test "every menu still returns the choice the game's loop made" do
     { "commands" => 1, "safari commands" => 3, "double commands" => 0, "commands, flag raising" => 0,
@@ -672,34 +669,12 @@ class UraniumBattleTest < PokeAccessTest
     assert_equal "", outcome("safari commands")[:info]
   end
 
-  test "the fight menu opens on its move, queued, then says Mega Evolution is ready" do
-    assert_equal [[tackle, false], [t(:bt_mega_ready), false]], outcome("fight opened")[:log]
-  end
-
-  test "moving along the moves reads each, interrupting" do
-    assert_equal [[tackle, false], [growl, true]], outcome("fight moved")[:log]
-  end
-
-  test "the Mega Evolution button toggled says on and off" do
-    assert_equal [[tackle, false], [t(:bt_mega_ready), false], [t(:bt_mega_on), true], [t(:bt_mega_off), true]],
-                 outcome("fight mega toggled")[:log]
-  end
-
   test "reopened, the fight menu says the last move again, queued" do
     assert_equal [[growl, false]], outcome("fight reopened")[:log]
   end
 
   test "a Mega button left up from an earlier turn is not said once the battler cannot mega evolve" do
     assert_equal [[tackle, false]], outcome("fight mega gone")[:log]
-  end
-
-  test "a battle question is said, then its boxes, the first queued" do
-    assert_equal [["Use next Pokémon?", false], ["Yes", false], ["No", true]], outcome("question")[:log]
-  end
-
-  test "the bag's main screen says each pocket button by the name its header paints, and back" do
-    assert_equal [["Medicine", true], ["Poké Balls", true], ["Battle Items", true], ["Berries", true],
-                  [t(:bb_back), true]], outcome("bag pockets")[:log]
   end
 
   test "an empty pocket says the game's message and stays on the pockets" do
@@ -718,33 +693,18 @@ class UraniumBattleTest < PokeAccessTest
                  outcome("bag pocket walked")[:log]
   end
 
-  test "a pocket's page is said when the cursor reaches its seventh item" do
-    assert_equal [["Medicine", true], ["Medicine, 1/2. Pocion, x1", true], ["Item3, x1", true], ["Item5, x1", true],
-                  ["Medicine, 2/2. Item7, x1", true], ["Medicine", true]], outcome("bag pages")[:log]
-  end
-
   test "choosing an item says its description, then the use and don't-use boxes, the first queued" do
     assert_equal [["Medicine", true], ["Medicine, 1/1. Pocion, x3", true], ["Caramelo Raro, x2", true],
                   ["msg50", true], [t(:ura_bag_use), false], [t(:ura_bag_dont_use), true], ["Medicine", true]],
                  outcome("bag declined")[:log], "declined, the bag goes back to its pockets, the boxes said no more"
   end
 
-  test "accepting the item ends the confirmation on its first box" do
-    assert_equal [["Medicine", true], ["Medicine, 1/1. Pocion, x3", true], ["Caramelo Raro, x2", true],
-                  ["msg50", true], [t(:ura_bag_use), false]], outcome("bag accepted")[:log]
-  end
-
-  test "with an item used before, the last-used button names it" do
-    assert_equal [["Medicine", true], ["Berries", true], ["#{t(:bb_last)}, Caramelo Raro", true], ["Medicine", true]],
-                 outcome("bag last used")[:log]
-  end
-
   test "reopening the bag says its focused button again" do
     assert_equal [["Medicine", true], ["Medicine", true]], outcome("bag reopened")[:log]
   end
 
-  test "the focused item in a pocket is what the info key describes" do
-    assert_equal "Caramelo Raro", outcome("bag item info"), "the focused item by the name its button paints"
+  test "the info key describes what the bag's cursor is on: a pocket, the last item used, an item or the way back" do
+    assert_equal ["Medicine", "Pocion", "Caramelo Raro", t(:bb_back), t(:bb_back)], outcome("bag info")
   end
 
   test "choosing a target for the second battler says a foe, then its partner as an ally" do
@@ -782,53 +742,7 @@ class UraniumBattleTest < PokeAccessTest
                  outcome("two nuclear")[:log]
   end
 
-  # Every scenario's outcome, from one run of the world (a script in a temporary folder, stopped after two minutes),
-  # kept for the whole test process: name => [:ok, value] or [:error, message]; a run that printed none keeps its
-  # raw output under nil.
-  def self.outcomes
-    @outcomes ||= Dir.mktmpdir("pa-uranium") do |dir|
-      support = File.join(Harness::ROOT, "test", "support")
-      path = File.join(dir, "uranium_world.rb")
-      File.write(path, "require #{File.join(support, 'harness').inspect}\n#{WORLD}\n" \
-                       "ERRS = Harness.load_all('uranium')\n" \
-                       "%w[speak_capture reset].each { |f| require File.join(#{support.inspect}, f) }\n" \
-                       "SpeakCapture.install\n#{SCENARIOS}")
-      out = IO.popen([{ "PA_ENGINE" => "gen6" }, RbConfig.ruby, path], :err => [:child, :out]) do |io|
-        begin
-          Timeout.timeout(120) { io.read }
-        rescue Timeout::Error
-          Process.kill("KILL", io.pid)
-          "the world ran past two minutes and was stopped"
-        end
-      end
-      rows = out.to_s.scan(/^OUTCOME (.+?)\t(\S+)$/).map { |name, data| [name, Marshal.load(data.unpack1("m0"))] }
-      rows.empty? ? { nil => out.to_s } : rows.to_h
-    end
-  end
-
   private
-
-  def t(key, vars = nil); PokeAccess::I18n.t(key, vars); end
-
-  # The value a scenario of the world ended with; fails with the reason when it raised or never ran.
-  def outcome(name)
-    all = self.class.outcomes
-    flunk "the world printed no outcome: #{all[nil].to_s[0, 400]}" if all.key?(nil)
-    status, value = all.fetch(name) { flunk "no outcome named #{name.inspect}" }
-    flunk "#{name} raised #{value}" unless status == :ok
-    value
-  end
-
-  def tackle; move_line(0, "Tackle"); end
-  def growl; move_line(1, "Growl"); end
-
-  # What core's move reader says for the world's move at index, in the world's own process, checked to open with the
-  # name its button paints.
-  def move_line(index, painted)
-    line = outcome("move lines")[index]
-    assert_match(/\A#{Regexp.escape(painted)}\. /, line.to_s, "the line for #{painted} opens with its painted name")
-    line
-  end
 
   def ball(key, n); t(key, :n => n); end
 

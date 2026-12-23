@@ -25,6 +25,11 @@ module PokeAccess
       return nil unless ids && $game_variables[beaten].to_i < ids.length
       :rbe_sr_waking
     end
+
+    # True once every statue is beaten, or nothing is left past them.
+    def self.over?
+      ROWS.all? { |ids, beaten| $game_variables[beaten].to_i >= ids.length } || PokeAccess::RebornBeyond.done?(:ruin)
+    end
   end
 end
 
@@ -36,11 +41,12 @@ PokeAccess::Game.define("reborn") do
     name all, lambda { |ev| statues.awake?(ev) ? :rbe_sr_statue_awake : :rbe_sr_statue }
     watch :var => 382, :say => lambda { statues.waking_line }
     arrival_hint lambda { PokeAccess::Puzzles.assist? ? :rbe_sr_hint : nil }
-    solved(nil, :quiet => true) { statues::ROWS.all? { |ids, beaten| $game_variables[beaten].to_i >= ids.length } }
+    solved(nil, :quiet => true) { statues.over? }
   end
 
   mechanic(:state, 661, :part => :arceus_button) do
     auto
-    name 40, :rbe_sr_button, :when => lambda { |_ev| !$game_switches[885] }
+    name 40, lambda { |_ev| PokeAccess::Puzzles.assist? ? :rbe_sr_button : :rbn_di_arceus },
+         :when => lambda { |_ev| !$game_switches[885] }
   end
 end

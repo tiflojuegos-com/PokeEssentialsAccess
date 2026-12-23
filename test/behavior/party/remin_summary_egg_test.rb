@@ -120,10 +120,13 @@ class ReminSummaryEggTest < PokeAccessTest
     end
   end
 
-  test "the ability key says the ability, and the key that reads its description while hints are said" do
-    plain = T.t(:rem_sum_ability, :a => "Habilidad1")
-    hinted = "#{plain} #{T.t(:rem_sum_ability_hint)}"
-    assert_equal [plain, hinted, hinted], vb_levels { Remi.ability_text(chispa) }
+  test "the ability key says the ability with the description the sheet writes, which the info key keeps" do
+    described = "#{T.t(:rem_sum_ability, :a => 'Habilidad1')} Desc1"
+    with_ability_description("Desc1") do
+      assert_equal [described] * 3, vb_levels { Remi.ability_text(chispa) }
+      assert_equal described, PokeAccess::Info.info_text
+    end
+    with_ability_description(nil) { assert_equal T.t(:rem_sum_ability, :a => "Habilidad1"), Remi.ability_text(chispa) }
   end
 
   test "a Pokemon whose ability cannot be read says it has none" do
@@ -159,9 +162,26 @@ class ReminSummaryEggTest < PokeAccessTest
     assert_equal [move_line("Mov33", "Tipo1", 73, 35), move_line("Mov57", "Tipo1", 97, 10)], [first, Remi.text(scene)]
   end
 
-  test "the ability key's redraw says the ability" do
+  test "the ability key's redraw says the ability, and another Pokemon's after its name" do
     scene = World.stub_scene(:@pokemon => chispa, :@infohab => true)
-    assert_equal "#{T.t(:rem_sum_ability, :a => 'Habilidad1')} #{T.t(:rem_sum_ability_hint)}", Remi.text(scene)
+    ability = T.t(:rem_sum_ability, :a => "Habilidad1")
+    with_ability_description(nil) do
+      first = Remi.text(scene)
+      scene.instance_variable_set(:@pokemon, chispa(:name => "Rayo"))
+      assert_equal [ability, "Rayo. #{ability}"], [first, Remi.text(scene)]
+    end
+  end
+
+  test "a Pokemon with no nickname is named once" do
+    assert_equal sheet("Especie25#{MALE}"), Remi.estado(Object.new, chispa(:name => "Especie25"))
+  end
+
+  test "the ball the sheet draws follows the head" do
+    found = PokeAccess::Summary.method(:ball_name)
+    PokeAccess::Summary.define_singleton_method(:ball_name) { |_pk| "Ocaso Ball" }
+    assert_equal sheet("Chispa#{MALE}, Especie25", :ball => "Ocaso Ball"), Remi.estado(Object.new, chispa)
+  ensure
+    PokeAccess::Summary.define_singleton_method(:ball_name, found)
   end
 
   test "switching to another Pokemon reads its sheet" do
@@ -182,11 +202,14 @@ class ReminSummaryEggTest < PokeAccessTest
 
   # The sheet Chispa's fields paint, as sentences: head, nature, what follows the nature, stats, IV stars, EVs, what
   # follows them, ability, item, moves and the keys.
-  # opts: :nature its name; :after_nature, :after_evs sentences; :hp the HP shown; :item the item sentence; :keys false
+  # opts: :ball the ball's name; :nature its name; :after_nature, :after_evs sentences; :hp the HP shown; :item the item sentence; :keys false
   #   leaves the keys out
   def sheet(head, opts = {})
     hp = opts.fetch(:hp, 31)
-    parts = [head, T.t(:sm_nature, :n => opts.fetch(:nature, "Naturaleza0"))] + (opts[:after_nature] || [])
+    parts = [head]
+    parts.push(T.t(:sum_ball, :b => opts[:ball])) if opts[:ball]
+    parts.push(T.t(:sm_nature, :n => opts.fetch(:nature, "Naturaleza0")))
+    parts.concat(opts[:after_nature] || [])
     parts.push(stat_row(T.t(:rem_sum_stats), [T.t(:list_pos, :i => hp, :n => 40), 30, 28, 32, 26, 35]))
     parts.push(stat_row(T.t(:rem_sum_rating), [3, 2, 2, 1, 0, 1].map { |n| T.t(:list_pos, :i => n, :n => 3) }))
     parts.push(stat_row(T.t(:rem_sum_evs), [4, 252, 0, 1, 248, 6]))
@@ -207,6 +230,15 @@ class ReminSummaryEggTest < PokeAccessTest
   def move_line(name, type, power, pp)
     [name, T.t(:mv_type, :t => type), T.t(:cat_physical), T.t(:mv_power, :p => power), T.t(:mv_acc, :a => 100),
      T.t(:mv_pp, :pp => pp, :tot => pp)].join(". ")
+  end
+
+  # Runs the block with every ability described by text.
+  def with_ability_description(text)
+    real = PokeAccess::Data.method(:ability_description)
+    PokeAccess::Data.define_singleton_method(:ability_description) { |_id| text }
+    yield
+  ensure
+    PokeAccess::Data.define_singleton_method(:ability_description, real)
   end
 
   # Runs the block with the game's pbHiddenPower working out the given [type, power].

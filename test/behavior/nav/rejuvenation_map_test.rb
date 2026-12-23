@@ -1,11 +1,10 @@
 # Rejuvenation's region map (games/rejuvenation/region_map.rb and encounters.rb), a rework of PokemonRegionMapScene
 # with a @selection cursor over $cache.town_map and no pbGetMapLocation: the opening line, each square with its point
 # of interest, fly and the player's head, the fly jump through its own provider, the Pokedex nest page it becomes in
-# mode 2 and that page's encounter list.
+# mode 2, that page's encounter list, and the keys a picture over the map paints.
 
 # The nest page's encounter list (X on the page): one row per way the species is met.
 class Window_EncounterDetails < Window_AdvancedCommandPokemon; end
-
 # The bar's writers the rework adds: the point of interest beside the place, and the line the nest page paints in the
 # middle when it has no nest.
 class MapBottomSprite
@@ -35,7 +34,8 @@ class PokemonRegionMapScene
 end
 
 class RejuvenationMapTest < PokeAccessTest
-  PATHS = %w[region_map encounters].map { |f| File.join(Harness::ROOT, "games", "rejuvenation", "#{f}.rb") }
+  %w[region_map encounters].each { |f| Harness.evaluate("games/rejuvenation/#{f}.rb") }
+
   Place = Struct.new(:name, :poi, :flyData, :region)
   # A town map entry whose place the game fails to read.
   Unreadable = Struct.new(:poi, :flyData, :region) do
@@ -52,16 +52,15 @@ class RejuvenationMapTest < PokeAccessTest
   GEAREN = "Gearen City, Gearen Laboratory"
   ENCOUNTERS = [[12, "Route 1", :Land, 25], [13, "Route 1", :OldRod, 10], [14, "Oceana Pier", :Water, 30]]
   FIGURE = [0x2007].pack("U")
+  # The nest page's keys, its cursor hidden and its encounters listed.
+  NEST_KEYS = lambda do
+    [[:rj_map_key_focus, "C"], [:rj_map_key_rates, "A"]].map { |key, letter| PokeAccess::I18n.t(key, :key => letter) }.join(". ")
+  end
 
   # A sprite of the scene: where it is drawn and whether it shows.
   class Sprite
     attr_accessor :x, :y, :visible
     def initialize(x = 0, y = 0, visible = true); @x = x; @y = y; @visible = visible; end
-  end
-
-  class << self
-    # Whether the profile was loaded: it loads once per process, its hooks binding once by name.
-    attr_accessor :loaded
   end
 
   test "opens with the region and the square under the cursor, its point of interest and the player's head, queued" do
@@ -94,7 +93,6 @@ class RejuvenationMapTest < PokeAccessTest
   end
 
   test "the map's start returns what the game's own start returns" do
-    load_profile
     s = PokemonRegionMapScene.new
     s.instance_variable_set(:@build, map_build)
     assert_equal true, s.pbStartScene(false, 0)
@@ -161,7 +159,6 @@ class RejuvenationMapTest < PokeAccessTest
   end
 
   test "leaves a region map that is not the rework to the core" do
-    load_profile
     { "neither a cursor nor a town table" => {}, "a cursor over a town list" => { :@selection => [4, 5], :@mapdata => [] },
       "a town table with no cursor" => { :@mapdata => TOWN, :@region => [0] } }.each do |what, ivars|
       s = PokemonRegionMapScene.new
@@ -179,17 +176,41 @@ class RejuvenationMapTest < PokeAccessTest
 
   test "the nest page opens with the nest and the places the species is found in, never the region nor the player" do
     start(nest_build([[9, 5]], ENCOUNTERS), 2)
-    assert_equal [["Pikachu's nest. #{t(:pdx_places, :list => "Route 1, Oceana Pier")}", false]], SpeakCapture.log
+    assert_equal [["Pikachu's nest. #{t(:pdx_places, :list => "Route 1, Oceana Pier")}. #{NEST_KEYS.call}", false]], SpeakCapture.log
   end
 
   test "the nest page names each place once and leaves out a blank one" do
     start(nest_build([[9, 5]], [[12, "Route 1", :Land, 25], [13, "", :Water, 5], [14, "Route 1", :OldRod, 10]]), 2)
-    assert_equal ["Pikachu's nest. #{t(:pdx_places, :list => "Route 1")}"], SpeakCapture.lines
+    assert_equal ["Pikachu's nest. #{t(:pdx_places, :list => "Route 1")}. #{NEST_KEYS.call}"], SpeakCapture.lines
   end
 
-  test "a nest page with no nests says what it paints in the middle" do
+  test "a nest page with no nests says what it paints in the middle, and not the key of the encounters it lacks" do
     start(nest_build([], []), 2)
-    assert_equal ["Pikachu's nest. No Known Nests"], SpeakCapture.lines
+    assert_equal ["Pikachu's nest. No Known Nests. #{t(:rj_map_key_focus, :key => "C")}"], SpeakCapture.lines
+  end
+
+  test "the map opens with the keys that change it once the story lets them, the fly map too, and says them no more" do
+    [0, 1].each do |mode|
+      SpeakCapture.clear
+      s = with_story(2) { start(map_build, mode) }
+      with_story(2) { step(s, [3, 5]) }
+      assert_equal ["Aevium Region. #{GEAREN}, #{t(:rmap_you)}. #{t(:rj_map_keys_change, :prev => "Q", :next => "W")}",
+                    t(:brm_square, :x => 3, :y => 5)], SpeakCapture.lines, "mode #{mode}"
+    end
+  end
+
+  test "before the story lets them, the keys that change the map are not said, though they are painted" do
+    with_story(1) { start(map_build) }
+    assert_equal ["Aevium Region. #{GEAREN}, #{t(:rmap_you)}"], SpeakCapture.lines
+  end
+
+  test "with key hints left out, neither the map nor the nest page says its keys" do
+    PokeAccess::Config.verbosity = :brief
+    with_story(2) { start(map_build) }
+    start(nest_build([], []), 2)
+    assert_equal ["Aevium Region. #{GEAREN}, #{t(:rmap_you)}", "Pikachu's nest. No Known Nests"], SpeakCapture.lines
+  ensure
+    PokeAccess::Config.verbosity = :full
   end
 
   test "the nest page's hidden cursor says nothing" do
@@ -205,10 +226,11 @@ class RejuvenationMapTest < PokeAccessTest
     s.pbChangeMapFocus(true)
     held = SpeakCapture.lines.dup
     s.pbUpdate
-    assert_equal [[], ["Gearen City"]], [held, SpeakCapture.lines], "nothing on the focus, then the square"
+    square = "Gearen City. #{t(:rj_map_keys_change, :prev => "Q", :next => "W")}"
+    assert_equal [[], [square]], [held, SpeakCapture.lines], "nothing on the focus, then the square and its picture's keys"
   end
 
-  test "the nest page's cursor given the map again says its square again" do
+  test "the nest page's cursor given the map again says its square again, without the keys" do
     s = start(nest_build([[9, 5]], ENCOUNTERS), 2)
     [true, false, true].each do |focus|
       s.pbChangeMapFocus(focus)
@@ -349,7 +371,6 @@ class RejuvenationMapTest < PokeAccessTest
   end
 
   test "an index past the encounter list reads nothing" do
-    load_profile
     win = Window_EncounterDetails.new(["<icon=Encounters/Land> 40% Route 2"])
     win.index = 1
     assert_nil PokeAccess::Menus.focused_text(win)
@@ -386,21 +407,8 @@ class RejuvenationMapTest < PokeAccessTest
     [ivar(bar, :@maplocation), ivar(bar, :@mapdetails), ivar(bar, :@mapname)]
   end
 
-  # Evaluates the profile's two files once per process, as the harness loads a file, leaving the suite's profiles
-  # as they were.
-  def load_profile
-    return if self.class.loaded
-    self.class.loaded = true
-    game = PokeAccess::Game
-    kept = [game.profiles.dup, game.instance_variable_get(:@profile_name)]
-    PATHS.each { |path| eval(Harness.source(path), TOPLEVEL_BINDING, path) }
-    game.profiles.replace(kept[0])
-    game.instance_variable_set(:@profile_name, kept[1])
-  end
-
   # A rework scene started in mode (0 the map, 1 to fly, 2 the nest page) with build standing in for the game's own.
   def start(build, mode = 0)
-    load_profile
     s = PokemonRegionMapScene.new
     s.instance_variable_set(:@build, build)
     mode == 2 ? s.pbStartScene(false, 2, :PIKACHU, false) : s.pbStartScene(false, mode)
@@ -469,8 +477,16 @@ class RejuvenationMapTest < PokeAccessTest
 
   # The encounter list's line for a row, as its window reads it focused.
   def encounter(row)
-    load_profile
     PokeAccess::Menus.focused_text(Window_EncounterDetails.new([row]))
+  end
+
+  # Runs the block with the story variable that lets the map be changed at n.
+  def with_story(n)
+    had = $game_variables
+    $game_variables = { :GDCStory => n }
+    yield
+  ensure
+    $game_variables = had
   end
 
   # Runs the block with the game's record of visited maps answering visited, taken back after.

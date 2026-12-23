@@ -2,14 +2,6 @@
 # the grid, or how close it is by the screens' bands where none is painted; a free slot is just free; the first read
 # of the screen is queued, later moves interrupt, and Royal's level is said before the first slot.
 class IncubatorStepsTest < PokeAccessTest
-  # The core's header and Royal's override of it: the profile file is evaluated once, here, and the core's header put
-  # straight back, since the override would reach every other test of this engine; Royal's tests put it in for a block.
-  CORE_HEADER = PokeAccess::Incubator.method(:header)
-  path = File.join(Harness::ROOT, "games", "royal_common", "incubator_level.rb")
-  eval(Harness.source(path), TOPLEVEL_BINDING, path)
-  ROYAL_HEADER = PokeAccess::Incubator.method(:header)
-  PokeAccess::Incubator.define_singleton_method(:header, CORE_HEADER)
-
   test "an egg's slot says its steps and the sentence painted beside the grid, its markup left out" do
     painted = "<c3=FFFFFF>El huevo está listo.</c3>"
     text = with_incubators([egg(1), nil]) { PokeAccess::Incubator.text(slot(0), painted) }
@@ -92,6 +84,19 @@ class IncubatorStepsTest < PokeAccessTest
     assert_equal [[whole_slot, true]], SpeakCapture.log, "the egg just put in"
   end
 
+  test "a slot redrawn after a question is read again, queued, and Royal's level is not" do
+    with_royal_header do
+      with_incubators([egg(1)], 2) do
+        scene = slot(0)
+        redraw(scene, "El huevo está listo.")
+        PokeAccess.speak("¿Quieres retirar este huevo?", true)
+        SpeakCapture.clear
+        redraw(scene, "El huevo está listo.")
+      end
+    end
+    assert_equal [[whole_slot, false]], SpeakCapture.log
+  end
+
   test "an egg swapped for another in the slot is read again" do
     eggs = [egg(1)]
     with_incubators(eggs) do
@@ -168,11 +173,6 @@ class IncubatorStepsTest < PokeAccessTest
     $PokemonGlobal = saved
   end
 
-  # Runs the block with Royal's profile reading the incubator's level as the screen's header, the core's put back after.
-  def with_royal_header
-    PokeAccess::Incubator.define_singleton_method(:header, ROYAL_HEADER)
-    yield
-  ensure
-    PokeAccess::Incubator.define_singleton_method(:header, CORE_HEADER)
-  end
+  # Runs the block with Royal's profile reading the incubator's level as the screen's header.
+  def with_royal_header(&blk); with_files("games/royal_common/incubator_level.rb", &blk); end
 end

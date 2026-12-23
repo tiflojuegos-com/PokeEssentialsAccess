@@ -17,6 +17,9 @@ class BerrydexInfo_Scene
   end
 end
 
+# The list's window, rows of [berry, name, dex number].
+class Window_Berrydex < Window_DrawableCommand; end
+
 # The list screen: pbRefresh repaints the title and counters, the icon sprite showing the focused berry.
 class PokemonBerrydex_Scene
   Icon = Struct.new(:berry)
@@ -28,6 +31,13 @@ class PokemonBerrydex_Scene
 
   def pbRefresh
     pbDrawTextPositions(nil, @rows)
+  end
+
+  # A berry's pages, the block, over the list, which is repainted as they close with its cursor on the berry they left.
+  def pbDexEntry(index)
+    @sprites["berrydex"].index = yield(index)
+    pbRefresh
+    :closed
   end
 end
 
@@ -87,6 +97,22 @@ class BerrydexHeaderGdTest < PokeAccessTest
   test "the list screen's refresh reads its header as the game paints it" do
     PokemonBerrydex_Scene.new(HEADER.map { |text, x, y| [text || "12", x, y] }, :ORANBERRY).pbRefresh
     assert_equal [["BayaDex, Registradas: 12, Plantadas: 3", false]], SpeakCapture.log
+  end
+
+  test "back from a berry's pages the list says the berry they were left on at once, and its next frame does not repeat it" do
+    win = Window_Berrydex.new([[:ORANBERRY, "Baya Aranja", 1], [:SITRUSBERRY, "Baya Zidra", 2]])
+    scene = PokemonBerrydex_Scene.new([], nil)
+    scene.instance_variable_set(:@sprites, { "berrydex" => win })
+    GameFunctions.with(:pbBerryRegistered? => lambda { |_id| true }) do
+      [0, 1].each do |left|
+        win.update
+        SpeakCapture.clear
+        assert_equal :closed, scene.pbDexEntry(0) { left }
+        win.update
+        name = [["Baya Aranja", 1], ["Baya Zidra", 2]][left]
+        assert_equal [[PokeAccess::I18n.t(:bdx_entry, :num => name[1], :name => name[0]), true]], SpeakCapture.log
+      end
+    end
   end
 
   test "reads a berry's page as laid out, each label beside the value on its row" do
@@ -162,6 +188,16 @@ class BerrydexHeaderGdTest < PokeAccessTest
     end
     assert_equal [["ItemCHERIBERRY. #{section(:bdx_page_info)}. 01 Cheri Berry. Size 2.0 cm. Firm Soft. #{spicy}",
                    true]], SpeakCapture.log
+  end
+
+  test "the first page of a copy that draws the flavours as a pentagon ends with each one's strength" do
+    scene = page_scene
+    scene.instance_variable_set(:@sprites, { "pentagonstats" => Object.new })
+    with_berries(:CHERIBERRY => Berry.new({ "Spicy" => 10, "Dry" => 0 }, "")) do
+      PokeAccess::BerryDex.page(scene, 1, paint(PAGE))
+    end
+    all = PokeAccess::I18n.t(:bdx_flavors, :list => "#{PokeAccess::I18n.t(:bdx_fl_spicy)} 10")
+    assert_equal "Firm Soft. #{all}", SpeakCapture.lines[0][/Firm Soft.*/]
   end
 
   test "a description that closes its own sentence takes no second period before the flavour" do

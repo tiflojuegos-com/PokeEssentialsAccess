@@ -3,62 +3,81 @@
 # their page's speed, as every event of this engine moves: a tile every 4 frames against 8 walking and 6 running). One
 # that touches the player sends them back to (55, 35) and the run starts over; the finish is the tile at (19, 8), event
 # 52, beside the man at (20, 8), event 51 ("meta"). While it runs, the nearest Tauros is said as it comes a band closer,
-# and the finish is listed. With the puzzle assist each leg of the shortest way is said at the tile it starts on, the
-# rest of the leg the run starts on from either start, and "run" with the leg when a Tauros comes within two tiles.
-# Simulated against the events: walking, always caught; running at once, about half the runs reach the finish; by bike,
-# all of them.
+# and the finish is listed. With the puzzle assist each leg of the shortest way is said as it starts, wherever the
+# player has got to dodging the other runners, and "run" with the leg when a Tauros comes within two tiles. Simulated
+# against the events: walking, always caught; running at once, about half the runs reach the finish; by bike, all.
 module PokeAccess
   module IberiaEncierro
     MAP = 100
     RUN = 137
     BULLS = [33, 34, 35, 36]
     FINISH = 52
-    START = [50, 39]
-    # The shortest way from START to the finish, as [direction, tiles] legs.
-    LEGS = [[2, 7], [4, 28], [8, 1], [4, 9], [8, 2], [4, 1], [8, 15], [6, 1], [8, 17], [6, 1], [8, 1], [6, 4], [8, 2],
-            [6, 1]]
+    # The longest way to the finish told, in tiles: from the start it takes 90.
+    REACH = 120
     # Distances in tiles: the nearest Tauros is said each time it comes within a closer one.
     BANDS = [6, 4, 2]
     # Distance at which, with the assist, "run" is said.
     CLOSE = 2
     DIR_WORDS = { 2 => :dir_down, 4 => :dir_left, 6 => :dir_right, 8 => :dir_up }
 
-    # The way's tiles, each with the direction of the step on from it.
-    def self.way
-      @way ||= begin
+    # The directions that get nearer the finish from each tile of the street no more than REACH from it, by the map's
+    # passability with the Tauros and the runners lent through; walked back from the finish as a run starts.
+    def self.ways
+      @ways ||= PokeAccess::World::Probe.lend_through(PokeAccess::World::Events.walkers) do
+        ev = $game_map.events[FINISH]
+        dist = { [ev.x, ev.y] => 0 }
+        queue = dist.keys
         out = {}
-        x, y = START
-        LEGS.each do |d, n|
-          n.times do
-            out[[x, y]] = d
-            x += PokeAccess::DIR_DELTA[d][0]
-            y += PokeAccess::DIR_DELTA[d][1]
+        until queue.empty?
+          x, y = queue.shift
+          left = dist[[x, y]]
+          next if left >= REACH
+          PokeAccess::DIR_DELTA.each do |d, (dx, dy)|
+            from = [x - dx, y - dy]
+            next if (dist[from] && dist[from] <= left) || !PokeAccess::World::Probe.step?(from[0], from[1], d)
+            (out[from] ||= []).push(d)
+            next if dist[from]
+            dist[from] = left + 1
+            queue.push(from)
           end
         end
         out
       end
     end
 
-    # The leg from a tile of the way, as said ("7 abajo"), or nil off it.
+    # The leg from a tile, as [direction, tiles]: of the ways that get nearer the finish, the one that goes straight the
+    # longest; nil from a tile with none.
     def self.leg(pos)
-      d = way[pos]
-      return nil unless d
-      n = 0
-      x, y = pos
-      while way[[x, y]] == d
-        n += 1
-        x += PokeAccess::DIR_DELTA[d][0]
-        y += PokeAccess::DIR_DELTA[d][1]
-      end
-      PokeAccess::I18n.t(:loc_leg, :n => n, :dir => PokeAccess::I18n.t(DIR_WORDS[d]))
+      (ways[pos] || []).map { |d| [d, straight(pos, d)] }.max_by { |_d, n| n }
     end
 
-    # True on a tile where a leg of the way starts.
-    def self.turn?(pos)
-      d = way[pos]
-      return false unless d
-      back = [pos[0] - PokeAccess::DIR_DELTA[d][0], pos[1] - PokeAccess::DIR_DELTA[d][1]]
-      way[back] != d
+    # The tiles a way straight along d from pos goes on getting nearer the finish.
+    def self.straight(pos, d)
+      n = 0
+      while (ways[pos] || []).include?(d)
+        pos = [pos[0] + PokeAccess::DIR_DELTA[d][0], pos[1] + PokeAccess::DIR_DELTA[d][1]]
+        n += 1
+      end
+      n
+    end
+
+    # A leg as said ("7 abajo").
+    def self.leg_text(leg)
+      PokeAccess::I18n.t(:loc_leg, :n => leg[1], :dir => PokeAccess::I18n.t(DIR_WORDS[leg[0]]))
+    end
+
+    # Keeps the leg the player is on as they come onto pos: the same one while they walk along it, else the one from
+    # there; true when it is a new one.
+    def self.follow(pos)
+      if @leg && @leg[1] > 1
+        dx, dy = PokeAccess::DIR_DELTA[@leg[0]]
+        if pos == [@at[0] + dx, @at[1] + dy]
+          @leg = [@leg[0], @leg[1] - 1]
+          return false
+        end
+      end
+      @leg = leg(pos)
+      !@leg.nil?
     end
 
     # The nearest Tauros as [distance, dx, dy], or nil.
@@ -76,27 +95,26 @@ module PokeAccess
         !($game_system.map_interpreter.running? rescue false)
     end
 
-    # One frame of the run: the nearest Tauros as it comes a band closer and, with the assist, the leg at each turn.
+    # One frame of the run: the nearest Tauros as it comes a band closer and, with the assist, each leg as it starts, the
+    # first behind the call that starts the run.
     def self.tick
-      return @level = @at = nil unless running?
+      return @level = @at = @leg = @ways = nil unless running?
       bull = nearest
       level = bull ? BANDS.select { |b| bull[0] <= b }.length : 0
+      starting = @level.nil?
       closer = @level && level > @level
       @level = level
       pos = [$game_player.x, $game_player.y]
       assist = PokeAccess::Puzzles.assist?
+      fresh = assist && @at != pos && follow(pos)
+      @at = pos
       if closer
         where = PokeAccess::Puzzles.offset_phrase(bull[1], bull[2])
-        if assist && bull[0] <= CLOSE && leg(pos)
-          PokeAccess.speak(PokeAccess::I18n.t(:ib_encierro_flee, :where => where, :leg => leg(pos)), true)
-        else
-          PokeAccess.speak(PokeAccess::I18n.t(:ib_encierro_bull, :where => where), true)
-        end
+        flee = assist && bull[0] <= CLOSE && @leg
+        return PokeAccess.speak(PokeAccess::I18n.t(:ib_encierro_flee, :where => where, :leg => leg_text(@leg)), true) if flee
+        PokeAccess.speak(PokeAccess::I18n.t(:ib_encierro_bull, :where => where), true)
       end
-      fresh = @at.nil?
-      return @at = pos unless assist && @at != pos && (fresh || turn?(pos)) && leg(pos)
-      @at = pos
-      PokeAccess.speak(leg(pos), !closer)
+      PokeAccess.speak(leg_text(@leg), !closer && !starting) if fresh
     end
 
     PokeAccess::Frame.each_pulse { PokeAccess::IberiaEncierro.tick } unless @pulsing

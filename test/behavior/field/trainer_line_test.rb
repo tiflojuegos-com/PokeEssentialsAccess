@@ -1,5 +1,6 @@
 # The trainer line of the gen-6 player ($Trainer), whose Pokedex counts are its own, and under Reminiscencia, whose
-# profile says its coins and heart scales instead of money and badges; the shared cases are in trainer_line_cases.rb.
+# profile says its coins and heart scales instead of money and badges, and the play time of the games whose card counts
+# it their own way; the shared cases are in trainer_line_cases.rb.
 require File.expand_path("trainer_line_cases", File.dirname(__FILE__))
 
 class TrainerLineTest < PokeAccessTest
@@ -25,6 +26,25 @@ class TrainerLineTest < PokeAccessTest
     end
   end
 
+  test "the play time counts forty frames a second in the games whose card does, whatever the speed-up makes of the rate" do
+    %w[insurgence sevii soulstones1].each do |game|
+      with_files("games/#{game}/constants.rb") do
+        at_rate(120) { with_frame_count(7500 * 40) { assert_equal 7500, PokeAccess::Util.playtime_seconds, game } }
+      end
+    end
+  end
+
+  test "the play time follows the frame rate in the games whose card does" do
+    at_rate(120) { with_frame_count(7500 * 120) { assert_equal 7500, PokeAccess::Util.playtime_seconds } }
+  end
+
+  test "Uranium's play time is the save's own and the real time since it was loaded, and none before that" do
+    with_files("games/uranium/trainer_card.rb") do
+      with_clock(7500, Time.now.to_i - 600) { assert_in_delta 8100, PokeAccess::Util.playtime_seconds, 5 }
+      with_clock(nil, nil) { assert_nil PokeAccess::Util.playtime_seconds }
+    end
+  end
+
   test "under Reminiscencia money is spoken as coins" do
     with_reminiscencia do
       assert_equal t(:rem_coins, :n => 1500), PokeAccess::Info.trainer_part(:money, trainer)
@@ -33,28 +53,31 @@ class TrainerLineTest < PokeAccessTest
 
   private
 
-  # Runs the block with Reminiscencia's profile (games/reminiscencia/constants.rb) evaluated over this process; all it
-  # writes (money label, trainer parts and order, key hints, transfer patterns, name filters, name tables, the
-  # profile list) is put back after.
-  def with_reminiscencia
-    cfg = PokeAccess::Config
-    saved = [cfg.money_label, cfg.trainer_parts.dup, PokeAccess::Info::TRAINER_PARTS.dup, cfg.key_hint_letters.dup,
-             PokeAccess::Locator::TRANSFER_SCRIPTS.dup, PokeAccess.name_filters.dup, cfg.status_names.dup,
-             cfg.field_weather_names.dup, PokeAccess::Game.profiles.dup]
-    path = File.join(Harness::ROOT, "games", "reminiscencia", "constants.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    PokeAccess::Locator.clear_verdicts
+  # Runs the block with the game drawing that many frames a second, its own rate put back after.
+  def at_rate(rate)
+    was = Graphics.method(:frame_rate)
+    Graphics.define_singleton_method(:frame_rate) { rate }
     yield
   ensure
-    cfg.money_label = saved[0]
-    cfg.trainer_parts = saved[1]
-    PokeAccess::Info::TRAINER_PARTS.replace(saved[2])
-    cfg.key_hint_letters.replace(saved[3])
-    PokeAccess::Locator::TRANSFER_SCRIPTS.replace(saved[4])
-    PokeAccess.name_filters.replace(saved[5])
-    cfg.status_names.replace(saved[6])
-    cfg.field_weather_names.replace(saved[7])
-    PokeAccess::Game.profiles.replace(saved[8])
+    Graphics.define_singleton_method(:frame_rate, was)
+  end
+
+  # Runs the block with the seconds Uranium's save keeps and the moment it was loaded, its own put back after.
+  def with_clock(total, loaded)
+    was = [$totalPlayTime, $loadTime]
+    $totalPlayTime, $loadTime = total, loaded
+    yield
+  ensure
+    $totalPlayTime, $loadTime = was
+  end
+
+  # Runs the block with Reminiscencia's constants.rb evaluated.
+  def with_reminiscencia(&blk)
+    with_files("games/reminiscencia/constants.rb") do
+      PokeAccess::Locator.clear_verdicts
+      blk.call
+    end
+  ensure
     PokeAccess::Locator.clear_verdicts
   end
 

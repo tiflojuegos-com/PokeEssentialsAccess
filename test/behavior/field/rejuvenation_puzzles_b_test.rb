@@ -2,6 +2,8 @@
 # Excellus, Helojak Factory, Club S.T.F.U., Marble Mansion, Atebit Town, the School of Nightmares, Hiyoshi City, the
 # Darchlight Caves and Heracross Woods. Without the assist, what the screen shows; with it, the way.
 class RejuvenationPuzzlesBTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [274, 575, 576, 577, 604, 1324, 1449, 1450]
   VARS = [96, 115, 181, 183, 184, 186, 246, 265, 294, 296, 456, 514, 546, 684, 694]
 
@@ -9,21 +11,11 @@ class RejuvenationPuzzlesBTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -190,8 +182,8 @@ class RejuvenationPuzzlesBTest < PokeAccessTest
     check = TestCmd.new(111, [12, '$game_variables[28]=="SORRY"'])
     int = Object.new
     int.instance_variable_set(:@list, [script, upcase, check, TestCmd.new(0, [])])
-    int.instance_variable_set(:@index, 0)
-    assert_equal "SORRY", PokeAccess::Puzzles::Answers.expected(int, 0)
+    int.instance_variable_set(:@index, 1)
+    assert_equal "SORRY", PokeAccess::Puzzles::Answers.expected(int, 1)
     on_map(94, 10, 41)
     man = place(25, 10, 39, "Man 1", 0, "NPC 22_2")
     assert_equal "{rj_school_masked_man}", PokeAccess::Puzzles.piece_name(man)
@@ -250,20 +242,6 @@ class RejuvenationPuzzlesBTest < PokeAccessTest
   end
 
   private
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
 
   def place(id, x, y, name, trigger = 0, sprite = "", direction = 2)
     page = TestPage.new(:trigger => trigger, :sprite => sprite, :direction => direction,

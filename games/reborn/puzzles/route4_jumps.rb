@@ -22,31 +22,18 @@ module PokeAccess
 
     # Drops what was read of the last map.
     def self.forget; @tables = nil; end
-
-    # True when a stone next to (x,y) throws the player who faces it from there.
-    def self.from?(x, y)
-      PokeAccess::RebornJumpTiles::DELTA.any? { |d, (dx, dy)| (j = table[[x + dx, y + dy]]) && j[d] }
-    end
-
-    # Where a press toward d from (x,y) lands: the jump's landing, false where it stays in place, nil with no stone
-    # thrown that way in front.
-    def self.hop(x, y, d)
-      dx, dy = PokeAccess::RebornJumpTiles::DELTA[d]
-      j = (table[[x + dx, y + dy]] || {})[d]
-      return nil unless j
-      lx = x + j[0]
-      ly = y + j[1]
-      PokeAccess::RebornJumpTiles.landable?(lx, ly) ? [lx, ly] : false
-    end
   end
 end
 
 PokeAccess::World::Epoch.on(:map) { PokeAccess::RebornRoute4Jumps.forget }
 
 PokeAccess::Game.define("reborn") do
-  jumps = PokeAccess::RebornRoute4Jumps
-  terrain_exit(:maps => jumps::MAPS, :tiles => lambda { |x, y| jumps.from?(x, y) }) { |x, y, dir| jumps.hop(x, y, dir[2]) }
-  mechanic(:state, jumps::MAPS, :part => :jumps) do
+  stones = PokeAccess::RebornRoute4Jumps
+  jumps = PokeAccess::RebornJumpTiles
+  terrain_exit(:maps => stones::MAPS, :tiles => lambda { |x, y| jumps.from?(x, y, stones.table) }) do |x, y, dir|
+    jumps.hop(x, y, dir[2], stones.table)
+  end
+  mechanic(:state, stones::MAPS, :part => :jumps) do
     auto
     arrival_hint :rbk_r4_jump_rule, :once => true
   end

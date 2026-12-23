@@ -1,5 +1,7 @@
 # Terastal Phenomenon by Lucidious89 and its successor [DBK] Terastallization: the Tera Type icon pbDisplayTeraType paints
-# on the summary's first page and in the PC's panel, each where its settings turn it on. ZUD's has no such icon.
+# on the summary's first page and in the PC's panel, each where its settings turn it on, and the one the fight menu's
+# button takes once pressed (Terastal Phenomenon's alone). ZUD's has no such icon. A terastallized battler's databox
+# paints the same strip in place of its Mega icon.
 module PokeAccess
   module TerastalPhenomenon
     # The Pokemon's Tera Type in words, or nil where it has none to say.
@@ -12,6 +14,19 @@ module PokeAccess
       nil
     end
   end
+end
+
+PokeAccess::Battle.icon_mark(/\Atera_types\z/i, :bt_m_tera)
+
+# The button's picture turns to the battler's Tera Type as it is pressed: said after the button and the move.
+PokeAccess::Hooks.around_hook("Battle::Scene", :pbFightMenu_RefreshMechanic, :optional => true) do |_scene, nxt, args|
+  mechanic, _index, menu = args
+  pressed = mechanic == :tera && menu.mode == 2
+  ret = nxt.call
+  if mechanic == :tera && !pressed && menu.mode == 2
+    PokeAccess.speak(PokeAccess::TerastalPhenomenon.mark(menu.battler), false)
+  end
+  ret
 end
 
 PokeAccess::Hooks.override(PokeAccess::Summary, :header_icons, :tag => "terastal_phenomenon") do |_m, original, args|

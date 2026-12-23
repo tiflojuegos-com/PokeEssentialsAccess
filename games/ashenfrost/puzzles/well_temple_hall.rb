@@ -27,7 +27,7 @@ module PokeAccess
       return 29 if any?([25, 26]) && !any?([20, 21]) && !any?([28, 29])
       return 21 unless any?([20, 21, 25, 26])
       return nil if any?([25, 26]) && any?([28, 29])
-      any?([22, 23, 24]) ? nil : 24
+      any?([23, 24]) ? nil : 24
     end
 
     # An Unown's letter, from its name in the editor ("Zap - D").

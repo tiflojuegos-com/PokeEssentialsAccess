@@ -1,11 +1,13 @@
 module PokeAccess
-  # Improved Mementos (Royal): the summary's ribbons page becomes the worn memento's (drawPageMementos), read as
-  # painted, label by value; the rank, drawn as icons up to four, is the one label written with no value.
+  # Improved Mementos: the summary's ribbons page becomes the worn memento's (drawPageMementos), read as painted, label
+  # by value; the rank, drawn as icons up to four, is a label written with no value, as is the last one, of a key drawn
+  # beside it (Decades).
   module ImprovedMementos
-    # Where the page's own block starts (the plugin's xpos and ypos): the header above and the picture to
-    # the left are the summary's, read with its other pages.
+    # What the page's own block starts at (the plugin's xpos and ypos: 290 and 96, or 218 and 74 on a narrow screen,
+    # whose texts start at 322): the header above and the picture to the left are the summary's, read with its other
+    # pages.
     LEFT = 290
-    TOP = 96
+    TOP = 74
 
     # The page as spoken, or nil when nothing of it was captured; the key hint is left to the summary.
     def self.page_text(pk, pairs)
@@ -49,16 +51,15 @@ module PokeAccess
     end
 
     # The lines with the worn memento's rank after its bare label (the one followed straight by another label), or
-    # that label dropped when none is worn.
+    # that label dropped when none is worn, and with it the last line when it is a label, whose key is a picture.
     def self.with_rank(lines, pk)
       rank = worn_rank(pk)
       out = []
       lines.each_with_index do |l, i|
         nxt = lines[i + 1]
-        bare = l =~ /:\z/ && (nxt.nil? || nxt =~ /:\z/)
-        if !bare
+        if l !~ /:\z/ || (nxt && nxt !~ /:\z/)
           out.push(l)
-        elsif rank > 0
+        elsif nxt && rank > 0
           out.push("#{l} #{rank}")
         end
       end

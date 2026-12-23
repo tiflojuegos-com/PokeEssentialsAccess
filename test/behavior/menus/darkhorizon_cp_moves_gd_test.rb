@@ -14,11 +14,22 @@ class Window_BattlePointShop < Window_DrawableCommand
   def initialize(stock, adapter); super([]); @stock = stock; @adapter = adapter; end
 end
 
-# The move shop's scene: its points window and its prompts on its own help window.
+# The move shop's scene: its points window, its list, a call of whose loop is one frame here, and its prompts on its own
+# help window.
 class BattlePointShop_Moves_Scene
-  def pbStartScene(_idx_shop, _adapter)
-    @sprites = { "battlepointwindow" => Window_AdvancedTextPokemon.new("CP:<r>5 CP") }
+  def pbStartScene(_idx_shop, adapter)
+    @sprites = { "battlepointwindow" => Window_AdvancedTextPokemon.new("CP:<r>5 CP"),
+                 "itemwindow" => Window_BattlePointShop.new([[:FAIRYWIND, 1], [:SPIKES, 2]], adapter) }
+    @sprites["itemwindow"].index = 0
     :started
+  end
+
+  def pbChooseItem
+    list = @sprites["itemwindow"]
+    list.active = true
+    list.update
+    list.active = false
+    list.index
   end
 
   def pbDisplay(_msg, _brief = false); :shown; end
@@ -80,7 +91,24 @@ class DarkhorizonCpMovesGdTest < PokeAccessTest
     end
   end
 
+  test "back on the list after a prompt, its row is said again, queued, once" do
+    scene = BattlePointShop_Moves_Scene.new
+    scene.pbStartScene(0, BattlePointShopAdapter_Moves.new)
+    row = ["MoveFAIRYWIND, 1 CP, TypeTYPE1", false]
+    assert_equal [row], said { scene.pbChooseItem }
+    assert_equal [], said { scene.pbChooseItem }
+    scene.pbDisplayPaused("You don't have enough CP.")
+    assert_equal [row], said { scene.pbChooseItem }
+  end
+
   private
+
+  # What the block says, each line with whether it cuts in.
+  def said
+    SpeakCapture.clear
+    yield
+    SpeakCapture.log
+  end
 
   # Puts a window's cursor on row i and runs its update, as the shop's list does each frame.
   def focus(win, i)

@@ -429,6 +429,10 @@ class XenoversePulidoTest < PokeAccessTest
     seen = place(9, 15, 42, [door(18, 42, 27)], "", 1)
     assert_equal [t(:xv_bait_honey), t(:xv_bait_tree)].sort, names.sort
     assert PokeAccess::Puzzles.hidden_event?(seen)
+    $game_switches[638] = true
+    $game_switches[641] = true
+    assert_includes PokeAccess::Puzzles.info_line.to_s, t(:xv_bait_carried, :bait => t(:xv_bait_raspberry)), "not the last map's honey"
+    $game_switches[641] = false
     $game_switches[640] = true
     assert_includes PokeAccess::Puzzles.info_line.to_s, t(:xv_bait_carried, :bait => t(:xv_bait_honey))
     PokeAccess::Config.puzzle_assist = true
@@ -454,10 +458,11 @@ class XenoversePulidoTest < PokeAccessTest
     assert_includes names, t(:xv_nest_door_out, :door => t(:xv_root_door_middle), :pokemon => species(:TYRANITAR))
     on_map(497)
     place(2, 22, 9, [door(497, 48, 10)], "pedanenido", 1)
+    place(6, 61, 5, [door(499, 25, 28)], "pedanenido", 1)
     place(7, 50, 20, [door(498, 15, 17)], "pedanenido", 1)
-    assert_equal [t(:xv_nest_pad)] * 2, names
+    assert_equal [t(:xv_nest_pad)] * 3, names
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [t(:xv_nest_pad_on), t(:xv_nest_pad_out)].sort, names.sort
+    assert_equal [t(:xv_nest_pad_on), t(:xv_nest_pad_out), t(:xv_nest_pad_out)].sort, names.sort
     on_map(499)
     place(12, 20, 9, [door(496, 9, 13)], "pedanenido", 1)
     PokeAccess::Config.puzzle_assist = true
@@ -506,7 +511,7 @@ class XenoversePulidoTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = false
     World.clear_events
     $game_map.map_id = map
-    [227, 469, 475, 497, 640, 643, 997, 1093, 1095, 1130, 1187, 1188, 1189, 1193, 1198, 1422, 1500].each do |s|
+    [227, 469, 475, 497, 638, 640, 641, 643, 997, 1093, 1095, 1130, 1187, 1188, 1189, 1193, 1198, 1422, 1500].each do |s|
       $game_switches[s] = false
     end
     World.next_frame

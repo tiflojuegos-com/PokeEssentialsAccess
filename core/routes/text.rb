@@ -113,9 +113,11 @@ module PokeAccess
         PokeAccess::I18n.t(:list_and, :rest => parts[0..-2].join(", "), :last => parts[-1])
       end
 
-      # Why a target has no route, for the plan's kind: beyond reach (:far), a search stopped short of telling (:cut),
-      # a way by water barred with someone along (:company), else none found.
+      # Why a target has no route, for the plan's kind: beyond reach (:far), or the map still being worked out while
+      # that may yet give it one (Planner.working?), a search stopped short of telling (:cut), a way by water barred
+      # with someone along (:company), else none found.
       def self.none(kind)
+        return PokeAccess::I18n.t(:loc_route_working) if kind == :far && Planner.working?
         PokeAccess::I18n.t(NONE_KEYS[kind] || :loc_no_route)
       end
 
@@ -222,9 +224,10 @@ module PokeAccess
         when :lens then lens_line(:loc_lens_route, :loc_lens_route_need)
         else
           return t.t(:loc_gate_route_bump, :what => obstacle(g)) if g[:bump]
+          return "#{t.t(:loc_gate_route_bare, :what => obstacle(g))}, #{used(g)}" if g[:use]
           return t.t(:loc_gate_route_push, :what => obstacle(g)) if g[:move].nil? && g[:item].nil?
           fm = PokeAccess::FieldMoves
-          return t.t(:loc_gate_route_bare, :what => obstacle(g)) unless fm.named?
+          return t.t(:loc_gate_route_bare, :what => obstacle(g)) unless fm.named?(g)
           key = fm.clear?(g) == false ? :loc_gate_route_need : :loc_gate_route
           if key == :loc_gate_route && fm.by_action?(g)
             return "#{t.t(:loc_gate_route_bare, :what => obstacle(g))}, #{t.t(:loc_act_route)}"
@@ -232,6 +235,9 @@ module PokeAccess
           t.t(key, :what => obstacle(g), :move => fm.clearer(g))
         end
       end
+
+      # How what is used with the action button is passed (Uses.gate): the button, with a battle where it fights.
+      def self.used(g); PokeAccess::I18n.t(g[:battle] ? :loc_act_battle : :loc_act_route); end
 
       # What an assisted route leads up to, as "route to <this>" names it.
       def self.gate_what(g)
@@ -262,7 +268,8 @@ module PokeAccess
         when :dismount then return t.t(:loc_dismount_here, :dir => side(g[:face]))
         when :lens then return lens_line(:loc_lens_here, :loc_lens_need_here)
         when :pull
-          return t.t(:loc_gate_pull, :what => obstacle(g), :dir => side(g[:face]), :toward => toward(10 - g[:face]))
+          key = g[:tap] ? :loc_gate_pull_tap : :loc_gate_pull
+          return t.t(key, :what => obstacle(g), :dir => side(g[:face]), :toward => toward(10 - g[:face]))
         end
         dx = g[:x] - px
         dy = g[:y] - py
@@ -272,12 +279,13 @@ module PokeAccess
           return t.t(g[:step] ? :loc_control_step : :loc_control_press, :what => what, :dir => side(d))
         end
         return t.t(:loc_gate_bump, :what => what, :dir => side(d)) if g[:bump]
+        return "#{t.t(:loc_gate_bare, :what => what, :dir => side(d))}, #{used(g)}" if g[:use]
         if g[:move].nil? && g[:item].nil?
           key = g[:act] ? :loc_gate_push_act : :loc_gate_push
           return t.t(key, :what => what, :dir => side(d), :toward => toward(d))
         end
         fm = PokeAccess::FieldMoves
-        return t.t(:loc_gate_bare, :what => what, :dir => side(d)) unless fm.named?
+        return t.t(:loc_gate_bare, :what => what, :dir => side(d)) unless fm.named?(g)
         key = fm.clear?(g) == false ? :loc_gate_need : :loc_gate_use
         if key == :loc_gate_use && fm.by_action?(g)
           return "#{t.t(:loc_gate_bare, :what => what, :dir => side(d))}, #{t.t(:loc_act_route)}"

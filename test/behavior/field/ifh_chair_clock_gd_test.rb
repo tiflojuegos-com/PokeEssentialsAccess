@@ -48,7 +48,6 @@ class IfhChairClockGdTest < PokeAccessTest
   # Evaluates the profile file once, as boot does, its wraps bound to the chair, the jump and the clock above, with
   # the player above lent Game_Player's name while it binds.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     stub = Object.send(:remove_const, :Game_Player)
     Object.const_set(:Game_Player, IfhChairPlayer)
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
@@ -57,7 +56,6 @@ class IfhChairClockGdTest < PokeAccessTest
       Object.send(:remove_const, :Game_Player)
       Object.const_set(:Game_Player, stub)
     end
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 

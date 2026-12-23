@@ -1,11 +1,9 @@
 # Insurgence's field rules (games/insurgence): its own field-move conditions, the rolling boulders, the Ancient Tower's
 # pitfalls, waterfalls without a crest, the Rock Climb, sludge, and the names of its recurring events. Only the profile's modules are
 # loaded here; their overrides belong to the Insurgence process (insurgence_profile_test).
-unless defined?(PokeAccess::InsurgenceNames)
-  %w[field_moves.rb routes.rb water.rb naming.rb].each do |file|
-    path = File.join(Harness::ROOT, "games", "insurgence", file)
-    Harness.source(path).scan(/^module PokeAccess\r?\n.*?^end\r?\n/m).each { |m| eval(m, TOPLEVEL_BINDING, path) }
-  end
+%w[field_moves.rb routes.rb water.rb naming.rb].each do |file|
+  path = File.join(Harness::ROOT, "games", "insurgence", file)
+  Harness.source(path).scan(/^module PokeAccess\r?\n.*?^end\r?\n/m).each { |m| eval(m, TOPLEVEL_BINDING, path) }
 end
 
 class InsurgenceRulesTest < PokeAccessTest
@@ -231,7 +229,7 @@ class InsurgenceRulesTest < PokeAccessTest
   end
 
   test "a Pikachu built the same way is pushed too, keeping its own name" do
-    pikachu = rolling(:name => "pikachu", :sprite => "025")
+    pikachu = rolling(:name => "pikachu", :sprite => "PIKACHU")
     assert_equal [[nil], "pikachu"], [Effects.push_move(pikachu), PokeAccess::Locator.target_name(pikachu)]
   end
 
@@ -354,7 +352,7 @@ class InsurgenceRulesTest < PokeAccessTest
     assert_nil Moves.falls_step(6, 3, 2, 0), "the core alone carries a surfer from a crest only"
     Moves.crestless_falls!
     landed = [3, 4].map { |y| s = Moves.falls_step(6, y, 2, 0); s && [s.x, s.y] }
-    assert_equal [[6, 5], [6, 5]], landed, "declared crestless, from either of the fall's tiles"
+    assert_equal [[6, 5], nil], landed, "declared crestless, from any tile with more of the fall below"
   ensure
     Moves.instance_variable_set(:@crestless, was)
   end
@@ -374,11 +372,18 @@ class InsurgenceRulesTest < PokeAccessTest
     end
   end
 
-  test "climbs nothing facing the rocks across, with no rocks in front, or without the Hiking Boots" do
+  test "climbs nothing facing the rocks across or with no rocks in front" do
     on_rocks do
       assert_nil in_game([BOOTS]) { Climb.step(1, 3, [1, 0, 6], 0) }, "facing across"
       assert_nil in_game([BOOTS]) { Climb.step(1, 5, [0, -1, 8], 0) }, "no rocks in front"
-      assert_nil in_game([SCUBA]) { Climb.step(2, 5, [0, -1, 8], 0) }, "without the boots"
+    end
+  end
+
+  test "without the Hiking Boots a climb is told, asking for them, only where no way by water may do" do
+    on_rocks do
+      dry, wet = [false, true].map { |water| with_water(water) { in_game([SCUBA]) { Climb.step(2, 5, [0, -1, 8], 0) } } }
+      assert_equal [[2, 1], :HIKINGBOOTS], [dry.tile, dry.gate[:item]]
+      assert_nil wet
     end
   end
 
@@ -469,9 +474,9 @@ class InsurgenceRulesTest < PokeAccessTest
     assert_equal [nil, false, false], [Names.name(broken), Names.object?(broken), Names.hidden?(broken)]
   end
 
-  test "drops a trainer sprite's variant and a Pokemon sprite's form, and nothing from any other sprite" do
-    { "trchar050_1" => "trchar050", "718_3" => "718", "025_12" => "025", "NPC 14" => nil, "trchar050" => nil,
-      "7180_3" => nil, "trchar050_x" => nil }.each do |sprite, want|
+  test "drops a trainer sprite's variant, and nothing from any other sprite" do
+    { "trchar050_1" => "trchar050", "718_3" => nil, "NPC 14" => nil, "trchar050" => nil,
+      "trchar050_x" => nil }.each do |sprite, want|
       assert_answer want, Names.base_sprite(sprite), sprite
     end
   end
@@ -652,6 +657,15 @@ class InsurgenceRulesTest < PokeAccessTest
     yield
   ensure
     $game_map.clear_grid
+  end
+
+  # Runs the block with the climb's question whether the player may go by water answered.
+  def with_water(answer)
+    asked = Climb.method(:by_water?)
+    Climb.define_singleton_method(:by_water?) { answer }
+    yield
+  ensure
+    Climb.define_singleton_method(:by_water?, asked)
   end
 
   # A waterfall on (6, 3) and (6, 4) over water on (6, 5), with no crest, and the player afloat.

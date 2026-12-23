@@ -240,7 +240,40 @@ class FrameTest < PokeAccessTest
     assert_equal :engine_answer, got
   end
 
+  test "an error of the engine's own in a step, a poller, a job or the pulse itself stays out of the game" do
+    ran = []
+    with_engine_error do |error|
+      isolated_frame do
+        Frame.step(:sound, 1, :fails) { raise error, "the step" }
+        Frame.step(:sound, 2, :next) { ran.push(:step) }
+        Frame.each_pulse { raise error, "the poller" }
+        Frame.each_pulse { ran.push(:poller) }
+        Frame.run_stage(:sound)
+        swapping(PokeAccess::Remap, :update, proc { |*_a| raise error, "the job" }) { Frame.pulse }
+      end
+      swapping(Frame, :pulse, proc { |*_a| raise error, "the pulse" }) do
+        swapping(Input, :update__access_orig, proc { |*_a| ran.push(:engine) }) { Input.update }
+      end
+    end
+    assert_equal [:step, :poller, :engine], ran
+  end
+
+  test "an exit asked for in a poller goes through the pulse" do
+    isolated_frame do
+      Frame.each_pulse { raise SystemExit }
+      assert_raises(SystemExit) { Frame.pulse }
+    end
+  end
+
   private
+
+  # Runs the block with SDLError defined as mkxp-z defines it, straight under Exception, handing it over.
+  def with_engine_error
+    Object.const_set(:SDLError, Class.new(Exception))
+    yield ::SDLError
+  ensure
+    Object.send(:remove_const, :SDLError)
+  end
 
   # The reasons that hold the player now, for the cues and for the locator keys.
   def scopes

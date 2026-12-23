@@ -28,22 +28,17 @@ module SpeechAssertions
 end
 
 class PokeAccessTest < Minitest::Test
-  # Runs the block, then puts the locator's profile rules and name_event entries back as they were: for a test that
-  # loads a profile's file into the suite's own process.
-  def keeping_locator_rules
-    loc = PokeAccess::Locator
-    rules = loc.instance_variable_get(:@rules)
-    named = loc.instance_variable_get(:@named)
-    kept_rules = Hash[rules.map { |kind, list| [kind, list.dup] }]
-    kept_named = Hash[named.map { |kind, index| [kind, Hash[index.map { |key, list| [key, list.dup] }]] }]
-    yield
-  ensure
-    loc.instance_variable_set(:@rules, kept_rules)
-    loc.instance_variable_set(:@named, kept_named)
+  # The block's value with files of the mod evaluated as boot does (Harness.evaluate), over stand-ins if given
+  # (Harness.named), all they and the block changed of the mod undone after: for the tests of a class that need what its
+  # others must not have.
+  def with_files(*rels, named: {}, &blk)
+    load = lambda { Harness.named(named) { rels.each { |rel| Harness.evaluate(rel) } } }
+    Isolation.within_change([rels, named], load, &blk)
   end
 
   include SpeechAssertions
   include SpeechHelpers
+  include EngineHelpers
   include RouteHelpers
   include HpaHelpers
   include GuideHelpers
@@ -62,12 +57,25 @@ class PokeAccessTest < Minitest::Test
     define_method(name, &body)
   end
 
+  # Minitest 5 runs a class by run, and later ones by run_suite.
+  define_singleton_method(Minitest::Runnable.respond_to?(:run_suite) ? :run_suite : :run) do |*args|
+    Isolation.run_class(self) { super(*args) }
+  end
+
   def setup
     PokeAccessTest.current = "#{self.class}##{name}"
     Reset.before_test
+    @failed_bodies = PokeAccess::Hooks.instance_variable_get(:@body_logged).length
   end
 
   def teardown
     flunk "the test asserts nothing" if passed? && assertions.zero?
+    fresh = PokeAccess::Hooks.instance_variable_get(:@body_logged)[@failed_bodies..-1]
+    flunk "a hook's body failed unseen: #{fresh.join(', ')}" if passed? && !fresh.empty? && !@bodies_may_fail
+  end
+
+  # Says a test makes a hook's body fail on purpose; any other whose body fails, fails.
+  def failing_bodies_expected
+    @bodies_may_fail = true
   end
 end

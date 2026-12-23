@@ -30,6 +30,10 @@ class MtsMutatorGuardTest < PokeAccessTest
   # array literal cannot be, and no two numeric ivars are added in this code.
   IVAR_PLUS_RE = Regexp.new('@[a-z_]\\w*\\s*\\+\\s*(@[a-z_]\\w*|\\[)')
 
+  # Risk shape 1d, `name += spec[:key]`: a local read off a declaration and grown by another of its lists is the
+  # declaration's own list, which grows in place.
+  GROWN_RE = /(?<![@\w.])[a-z_]\w*\s*\+=\s*[a-z_]\w*\[:\w+\]/
+
   # Risk shape 2, `<holder> - <rhs>`: an @ivar, a constant or a .keys/.values/.dup/.uniq/.to_a receiver minus a
   # non-numeric rhs, a set difference (`@index - 1` does not trip it).
   MINUS_RE = Regexp.new('(@[a-z_]\w*|\b' + CONST + '\b|\.(?:keys|values|dup|uniq|to_a)\b)\s*-\s*(\[|' + CONST +
@@ -46,7 +50,7 @@ class MtsMutatorGuardTest < PokeAccessTest
   WATCH_MINUS_RE = Regexp.new('(?<!\.)(?<!def )\b(?:' + CACHE_ACCESSORS.join('|') + ')\b\s*-\s*(\[|' + CONST +
                               '\b|@[a-z_]\w*|[a-z_]\w*)')
 
-  RISKS = [PLUS_RE, INDEXED_PLUS_RE, IVAR_PLUS_RE, MINUS_RE, WATCH_MINUS_RE, KEPT_RE]
+  RISKS = [PLUS_RE, INDEXED_PLUS_RE, IVAR_PLUS_RE, GROWN_RE, MINUS_RE, WATCH_MINUS_RE, KEPT_RE]
 
   # A numeric coercion right after a match (`(a - b).abs`, `.to_i`...) marks it as arithmetic, and drops it.
   NUMERIC_WRAP = /\A\s*\)?\.(abs|max|min|to_i|to_f|floor|ceil|round)\b/
@@ -92,6 +96,7 @@ class MtsMutatorGuardTest < PokeAccessTest
       "rows = GRID[y][x] + [z]" => ["GRID[y][x] + ["],
       "loose = (@arrival_rules + @leave_rules).any?" => ["@arrival_rules + @leave_rules"],
       "@seen + [x]" => ["@seen + ["],
+      "avoids += spec[:assist_avoids] if spec[:assist_avoids]" => ["avoids += spec[:assist_avoids]"],
       "rest = available_languages - [cur]" => ["available_languages - ["],
       "all = walls(inst) + ctrls" => ["walls(inst) +"]
     }.each { |line, want| assert_equal want, flagged(line), "for #{line}" }

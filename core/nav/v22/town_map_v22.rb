@@ -1,18 +1,19 @@
 module PokeAccess
   # v22 town map (UI::TownMapVisuals), said as the v21 map is (RegionMap): the square under the cursor with its detail,
-  # fly mark, the player and its marks; the help its input icons paint on a switch of fly mode or zoom, whose zoomed
-  # panel adds the detail and the marks one by one; and the panel where the player marks a point. J/K/L/I jump
-  # through its fly points by TownMap's :v22 provider, whose cursor this reads.
+  # fly mark, the player, the roaming Pokemon drawn there and its marks; the help its input icons paint on a switch of
+  # fly mode or zoom, whose zoomed panel adds the detail and the marks one by one; and the panel where the player marks a
+  # point. J/K/L/I jump through its fly points by TownMap's :v22 provider, whose cursor this reads.
   module TownMapV22
-    # The point under the cursor as the screen reads it (get_point_data), or nil off every point or one a switch hides.
-    def self.point(vis)
-      pd = (vis.send(:get_point_data) rescue nil)
+    # The point under the cursor, or on the square at, as the screen reads it (get_point_data), or nil off every point or
+    # one a switch hides.
+    def self.point(vis, at = [])
+      pd = (vis.send(:get_point_data, *at) rescue nil)
       pd.is_a?(Hash) ? pd : nil
     end
 
-    # The focused point's name as refresh_map_name paints it, or nil where it paints none.
-    def self.name_at(vis)
-      raw = (point(vis) || {})[:real_name]
+    # The focused point's name, or that on the square at, as refresh_map_name paints it, or nil where it paints none.
+    def self.name_at(vis, at = [])
+      raw = (point(vis, at) || {})[:real_name]
       return nil unless raw
       painted((pbGetMessageFromHash(MessageTypes::REGION_LOCATION_NAMES, raw) rescue raw))
     end
@@ -72,6 +73,36 @@ module PokeAccess
       false
     end
 
+    # The roaming Pokemon the map draws (initialize_pins, a pin for each one loose with a picture of its own), as
+    # [name, square x, square y]; one whose area is an even number of squares across lies between two, a half in it.
+    def self.roamers(vis)
+      pins = PokeAccess.ivar(vis, :@pins_pos)
+      return [] unless pins.is_a?(Hash)
+      found = pins.map { |key, pos| key.to_s =~ /\Aroamer_(\d+)\z/ ? [$1.to_i, pos] : nil }.compact
+      found.sort_by { |i, _pos| i }.map do |i, pos|
+        name = PokeAccess::Data.species_name(::Settings::ROAMING_SPECIES[i][:species])
+        name ? [name, pos[0], pos[1]] : nil
+      end.compact
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      []
+    end
+
+    # The names of the roaming Pokemon drawn on the square, or half on it.
+    def self.roamers_at(vis, x, y)
+      roamers(vis).select { |_name, px, py| (px - x).abs <= 0.5 && (py - y).abs <= 0.5 }.map { |name, _px, _py| name }
+    end
+
+    # Says, queued, the roaming Pokemon the map draws, each at its place, in sight as the map opens or its region changes.
+    def self.say_roamers(vis)
+      list = roamers(vis).map do |name, px, py|
+        x, y = px.floor, py.floor
+        place = name_at(vis, [x, y]) || PokeAccess::I18n.t(:brm_square, :x => x, :y => y)
+        PokeAccess::I18n.t(:rmap_roamer, :name => name, :place => place)
+      end
+      PokeAccess.speak(PokeAccess::I18n.t(:rmap_roamers, :list => list.join(", ")), false) unless list.empty?
+    end
+
     # The marks the player set on the square, a mark number per slot (0 for an empty slot), or nil where it has none.
     def self.marks(vis, x, y)
       list = ($PokemonGlobal.townMapMarkings[vis.region] rescue nil)
@@ -86,8 +117,8 @@ module PokeAccess
     end
 
     # The square's line, as RegionMap's: its place or its coordinates, the detail where descriptions are said or the
-    # zoomed panel shows it, the fly mark, the player, a revealed area, and that it is marked (the marks one by one
-    # in the zoomed panel).
+    # zoomed panel shows it, the fly mark, the player, a revealed area, the roaming Pokemon there, and that it is marked
+    # (the marks one by one in the zoomed panel).
     def self.square_text(vis, x, y)
       zoomed = zoomed?(vis)
       parts = [name_at(vis) || PokeAccess::I18n.t(:brm_square, :x => x, :y => y)]
@@ -96,6 +127,7 @@ module PokeAccess
       parts.push(PokeAccess::I18n.t(:brm_fly)) if fly_here?(vis, x, y)
       parts.push(PokeAccess::I18n.t(:rmap_you)) if player_square?(vis, x, y)
       parts.push(PokeAccess::I18n.t(:rmap_extra)) if extra_here?(vis, x, y)
+      parts.concat(roamers_at(vis, x, y))
       slots = marks(vis, x, y)
       parts.push(zoomed ? marks_text(slots) : PokeAccess::I18n.t(:tm22_marked)) if slots
       parts.join(", ")
@@ -129,13 +161,14 @@ module PokeAccess
       PokeAccess.speak(t, !first && !same)
     end
 
-    # As the map fades in: takes the jump keys and reads the opening square, queued, then, while key hints are said,
-    # the help its input icons painted as it was built.
+    # As the map fades in: takes the jump keys and reads the opening square and the roaming Pokemon drawn, queued, then,
+    # while key hints are said, the help its input icons painted as it was built.
     def self.opened(vis)
       PokeAccess::RegionMap.forget(vis)
       PokeAccess::TownMap.opened(vis)
       vis.instance_variable_set(:@access_tm_open, true)
       announce(vis)
+      say_roamers(vis)
       help = PokeAccess.ivar(vis, :@access_tm_help)
       PokeAccess.speak(help, false) if help && PokeAccess::Verbosity.hints?
     end
@@ -238,6 +271,7 @@ module PokeAccess
       end
       PokeAccess::Hooks.around_hook("UI::TownMapVisuals", :set_region, :optional => true) do |vis, nxt, _a|
         vis.instance_variable_set(:@access_tm_switching, true)
+        was = PokeAccess.ivar(vis, :@region)
         begin
           ret = nxt.call
         ensure
@@ -245,6 +279,7 @@ module PokeAccess
         end
         begin
           announce(vis)
+          say_roamers(vis) unless PokeAccess.ivar(vis, :@region) == was
         rescue StandardError => e
           PokeAccess.swallowed(e)
         end

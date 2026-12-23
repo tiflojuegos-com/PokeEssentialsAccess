@@ -37,6 +37,7 @@ class ZudV20GdTest < PokeAccessTest
     # What lair_StartBattle does to a raid it fights: the silhouette and the type icon go, the tile stays.
     def battle(i)
       @sprites["Shadow_#{i}"].visible = false
+      @sprites["Shadow_#{i}"].color.alpha = 0
       @sprites["Type_#{i}"].visible = false
     end
 
@@ -46,6 +47,7 @@ class ZudV20GdTest < PokeAccessTest
         @sprites[key] = Tile.new(at[0], at[1])
         next unless key =~ /\APokemon_(\d+)\z/
         @sprites["Shadow_#{$1}"] = Tile.new(at[0] + 16, at[1] - 16)
+        @sprites["Shadow_#{$1}"].color.alpha = 255
         @sprites["Type_#{$1}"] = Tile.new(at[0] - 32, at[1] + 4)
         @sprites["Type_#{$1}"].src_rect.y = FIRE_ROW * 28
       end
@@ -109,6 +111,14 @@ class ZudV20GdTest < PokeAccessTest
     s = scene("NPCEquip_0" => [164, 232], "Pokemon_3" => [164, 200], "SelectNS_0" => [164, 168])
     fire = T.t(:zlair_t_raid_type, :type => PokeAccess::Data.type_name(:FIRE))
     assert_equal "#{up}: #{T.t(:zlair_ev_backpacker)}, #{fire}, #{T.t(:zlair_t_selection)}", Map.path_line(s, 0)
+  end
+
+  test "a raid whose Pokemon the map's view hides by its key still waits, and one battled shown by it does not" do
+    s = scene("Pokemon_3" => [164, 232], "Pokemon_4" => [164, 200])
+    s.battle(4)
+    s.sprites["Shadow_3"].visible = false
+    s.sprites["Shadow_4"].visible = true
+    assert_equal [true, false], [3, 4].map { |i| Map.fresh_raid?(s, i) }
   end
 
   test "a raid already battled keeps its tile but names nothing along a route, and says it is cleared on the map; the boss's has its mark" do
@@ -177,6 +187,16 @@ class ZudV20GdTest < PokeAccessTest
   test "a Flare is named and passed over" do
     s = scene("Flare_0" => [164, 232], "SelectNS_0" => [164, 200])
     assert_equal "#{up}: #{T.t(:zlair_t_flare)}, #{T.t(:zlair_t_selection)}", Map.path_line(s, 0)
+  end
+
+  test "a dark lair says a way only as far as its light goes, and the map view nothing past it" do
+    s = scene("Flare_0" => [164, 232], "Pokemon_3" => [164, 200], "SelectNS_0" => [164, 168])
+    s.instance_variable_set(:@darkness_map, true)
+    s.instance_variable_set(:@darkness_bmp, Struct.new(:radius).new(64))
+    assert_equal "#{up}: #{T.t(:zlair_t_flare)}, #{T.t(:zlair_t_dark)}", Map.path_line(s, 0)
+    assert_equal [[164, 232], nil], [Map.hovered(s, Tile.new(148, 216)), Map.hovered(s, Tile.new(148, 184))]
+    s.instance_variable_get(:@darkness_bmp).radius = 176
+    assert_includes Map.path_line(s, 0), T.t(:zlair_t_selection)
   end
 
   test "the map view names a Reset and a Flare tile" do
@@ -356,8 +376,23 @@ class ZudV20GdTest < PokeAccessTest
     prizes = [Mon.new("Eevee", false, false), Mon.new("Ditto", false, true)]
     s = MenuScene.new("partysprite0" => Tile.new(0, 60), "partysprite1" => Tile.new(0, 100), "rightarrow" => Tile.new(0, 105))
     Menus.run(s, :prize, prizes) { Menus.poll }
-    assert_equal [[PokeAccess::Verbosity.list_entry("Ditto, #{T.t(:pk_shiny)}", 2, 2), false]], SpeakCapture.log
+    ditto = PokeAccess.sentences([PokeAccess::Verbosity.list_entry("Ditto, #{T.t(:pk_shiny)}", 2, 2), Menus.summary_hint])
+    assert_equal [[ditto, false]], SpeakCapture.log
     assert_equal Menus.pokemon_line(prizes[1]), info_row
+  end
+
+  test "the prize screen says the ore the adventure earned, once, with the first prize" do
+    prizes = [Mon.new("Eevee", false, false), Mon.new("Ditto", false, false)]
+    s = MenuScene.new("partysprite0" => Tile.new(0, 60), "partysprite1" => Tile.new(0, 100), "rightarrow" => Tile.new(0, 65))
+    s.instance_variable_set(:@textPos, [["Eevee", 340, 73, 0], ["Ditto", 340, 113, 0], ["x3 Dynite Ore", 44, 41, 0]])
+    Menus.run(s, :prize, prizes) do
+      Menus.poll
+      s.sprites["rightarrow"].y = 105
+      Menus.poll
+    end
+    first = PokeAccess.sentences([PokeAccess::Verbosity.list_entry("Eevee", 1, 2), "x3 Dynite Ore", Menus.summary_hint])
+    assert_equal [first, PokeAccess::Verbosity.list_entry("Ditto", 2, 2)], SpeakCapture.lines
+    assert_includes info_row, "x3 Dynite Ore"
   end
 
   test "the item screen keeps the item for the info key, the training screen the course" do

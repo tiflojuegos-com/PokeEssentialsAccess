@@ -1,4 +1,4 @@
-# Realidea's blocking-loop minigames (games/realidea/minigames.rb): the type duel, the dance and the two parfaits, read
+# Realidea's blocking-loop minigames (games/realidea/minigames.rb): the type duel, the dance and the berry parfait, read
 # on plain scenes carrying the ivars each game keeps, and followed through each game's own loop on a stand-in.
 
 # The type duel (Pelea tipos): update runs its blocking loop, one frame per entry of @steps, each leaving its ivar
@@ -15,17 +15,6 @@ end
 
 # The dance (Bailedoki): actu runs its blocking loop, one frame per entry of @steps, as PPT#update does.
 class Bailedoki
-  def actu
-    (@steps || []).each do |changes|
-      changes.each { |k, v| instance_variable_set(k, v) }
-      Graphics.update
-      Input.update
-    end
-  end
-end
-
-# The parfait (Postresjuego): actu runs its blocking loop, one frame per entry of @steps, as PPT#update does.
-class Postresjuego
   def actu
     (@steps || []).each do |changes|
       changes.each { |k, v| instance_variable_set(k, v) }
@@ -265,40 +254,16 @@ class RealideaMinigamesTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "says the parfait's column under the cursor on every move, interrupting" do
-    parfait = scene(:@cursor => 0)
-    Mini.postres(parfait)
-    Mini.postres(parfait)
-    parfait.instance_variable_set(:@cursor, 2)
-    Mini.postres(parfait)
-    assert_equal [[t(:rea_col, :n => 1), true], [t(:rea_col, :n => 3), true]], SpeakCapture.log
-  end
-
-  test "says the parfait's bar as a percentage each time it fills, queued" do
-    parfait = scene(:@barra => 0)
-    [0, 150, 150, 300].each do |bar|
-      parfait.instance_variable_set(:@barra, bar)
-      Mini.postres(parfait)
-    end
-    assert_equal [[t(:rea_postre, :n => 0), false], [t(:rea_postre, :n => 50), false], [t(:rea_postre, :n => 100), false]],
-                 SpeakCapture.log
-  end
-
   test "names only the column's number while positions are left out" do
-    said = lambda do |parfait|
-      vb_levels do
-        SpeakCapture.clear
-        Mini.send(parfait[0], scene(parfait[1]))
-        SpeakCapture.lines
-      end
-    end
     recipe = t(:rea_baya_recipe, :recipe => JAR_NAMES.join(", "))
     with_recipe(RECIPE) do
-      assert_equal [[t(:rea_col_bare, :n => 2)], [t(:rea_col, :n => 2)], [t(:rea_col, :n => 2)]],
-                   said.call([:postres, { :@cursor => 1 }]), "the parfait at brief, medium and full"
-      assert_equal [["#{t(:rea_col_bare, :n => 1)}. #{recipe}"], ["#{t(:rea_col, :n => 1)}. #{recipe}"],
-                    ["#{t(:rea_col, :n => 1)}. #{recipe}"]],
-                   said.call([:postres_baya, { :@cursor => 0, :@sprites => berries }]), "the berry parfait"
+      said = vb_levels do
+        SpeakCapture.clear
+        Mini.postres_baya(scene(:@cursor => 0, :@sprites => berries))
+        SpeakCapture.lines
+      end
+      assert_equal [:rea_col_bare, :rea_col, :rea_col].map { |key| ["#{t(key, :n => 1)}. #{recipe}"] }, said,
+                   "at brief, medium and full"
     end
   end
 
@@ -437,17 +402,6 @@ class RealideaMinigamesTest < PokeAccessTest
     partner.instance_variable_set(:@numaciertos, 1)
     Input.update
     assert_equal [t(:dir_right), t(:rea_baile_turn)], lines
-    assert_nothing_spoken "once its loop is over"
-  end
-
-  test "follows the parfait while its loop runs and lets it go as it ends" do
-    parfait = game(Postresjuego, :@steps => [{ :@cursor => 0, :@barra => 0 }, { :@barra => 150 }, { :@cursor => 2 }])
-    parfait.actu
-    lines = SpeakCapture.lines.dup
-    SpeakCapture.clear
-    parfait.instance_variable_set(:@barra, 300)
-    Input.update
-    assert_equal [t(:rea_col, :n => 1), t(:rea_postre, :n => 0), t(:rea_postre, :n => 50), t(:rea_col, :n => 3)], lines
     assert_nothing_spoken "once its loop is over"
   end
 

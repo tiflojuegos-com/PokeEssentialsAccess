@@ -3,12 +3,11 @@
 # Mirage Mansion, the laser before the Shadow Lab's far door and the Gateon Port bridge pieces that only rearm the sensors.
 # What is heard without the puzzle assist is what the room shows; the answers come with it. Gamedata pass.
 class DarkhorizonRepasoGdTest < PokeAccessTest
-  MAPS = [23, 105, 138, 151]
+  MAPS = [23, 82, 105, 138, 151]
   SWITCHES = [117, 142, 181, 183, 186]
   BARE = 999
   TEMPLATES = { "dh_pz_tyranitar_wall" => "tyranitar wall", "dh_pz_tyranitar_hint" => "tyranitar hint",
-                "dh_pz_tyranitar_hint_near" => "tyranitar hint near",
-                "dh_pz_crates" => "crates", "dh_pz_storeroom_page" => "storeroom page" }
+                "dh_pz_crates" => "crates" }
 
   class << self
     attr_accessor :declared
@@ -16,28 +15,14 @@ class DarkhorizonRepasoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @x = $game_player.x
-    @y = $game_player.y
     table = PokeAccess::I18n.table(PokeAccess::I18n::REFERENCE)
     @stubbed = TEMPLATES.keys.reject { |key| table.key?(key) }
     @stubbed.each { |key| table[key] = TEMPLATES[key] }
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    $game_variables[31] = 0
     $game_self_switches = @selfs
-    $game_player.x = @x
-    $game_player.y = @y
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     table = PokeAccess::I18n.table(PokeAccess::I18n::REFERENCE)
     @stubbed.each { |key| table.delete(key) }
     super
@@ -51,25 +36,25 @@ class DarkhorizonRepasoGdTest < PokeAccessTest
     assert_equal [], frame
     refute PokeAccess::Puzzles.active?
     PokeAccess::Config.puzzle_assist = true
-    assert_equal t(:dh_pz_tyranitar_hint), info_key
+    assert_equal wall_next, info_key
     $game_switches[117] = true
     assert_equal [], listed
     refute_includes info_key.to_s, t(:dh_pz_tyranitar_hint)
     refute_equal t(:dh_pz_tyranitar_wall), PokeAccess::Locator.target_name(wall)
   end
 
-  test "arriving with the assist says the way across the cave on the west part, the wall itself on the east, nothing once open" do
+  test "arriving with the assist says the wall comes next, listing the way into the cave, out of it and then the wall, nothing once open" do
+    [[23, [22, 45], 5, [23, 19]], [82, [10, 8], 4, [25, 12]], [23, [51, 24], 11, [57, 26]]].each do |map, at, id, tile|
+      on_map(map)
+      stand(*at)
+      tyranitar_wall if map == 23
+      event(id, tile[0], tile[1]) unless id == 11
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal [wall_next], frame
+      assert_equal [tile], listed.select { |r| r[2] == t(:puzzle_right_way) }.map { |r| r[0, 2] }
+    end
     on_map(23)
-    stand(22, 45)
-    tyranitar_wall
-    PokeAccess::Config.puzzle_assist = true
-    assert_equal [t(:dh_pz_tyranitar_hint)], frame
-    on_map(23)
-    stand(51, 22)
-    tyranitar_wall
-    PokeAccess::Config.puzzle_assist = true
-    assert_equal [t(:dh_pz_tyranitar_hint_near)], frame
-    on_map(23)
+    stand(51, 24)
     tyranitar_wall
     $game_switches[117] = true
     PokeAccess::Config.puzzle_assist = true
@@ -87,18 +72,6 @@ class DarkhorizonRepasoGdTest < PokeAccessTest
     assert_equal 1, shown.count { |r| r[2] == t(:dh_pz_crates) }
     $game_variables[31] = 4
     assert_equal [[7, 10, t(:dh_pz_journal_page)], [32, 5, t(:dh_pz_journal_page)]], listed
-  end
-
-  test "the hint says the storeroom's page waits behind the crates only while they stand and it is unread" do
-    on_map(151)
-    event(15, 7, 10)
-    PokeAccess::Config.puzzle_assist = true
-    assert_includes hint_text, t(:dh_pz_storeroom_page)
-    $game_variables[31] = 4
-    refute_includes hint_text, t(:dh_pz_storeroom_page)
-    $game_variables[31] = 3
-    $game_self_switches[[151, 19, "A"]] = true
-    refute_includes hint_text, t(:dh_pz_storeroom_page)
   end
 
   test "the laser before the Shadow Lab's far door is named until the fourth code is known" do
@@ -119,6 +92,8 @@ class DarkhorizonRepasoGdTest < PokeAccessTest
   end
 
   def t(*args); PokeAccess::I18n.t(*args); end
+
+  def wall_next; PokeAccess.sentences([t(:dh_pz_tyranitar_hint), t(:puzzle_right_way_hint)]); end
 
   def mechanics; PokeAccess::World::Mechanics; end
 
@@ -175,8 +150,6 @@ class DarkhorizonRepasoGdTest < PokeAccessTest
     add(TestGameEvent.new(:id => 71, :x => 34, :y => 19, :name => "size(2,2)", :pages => sensor))
     add(TestGameEvent.new(:id => 1, :x => 33, :y => 19, :name => "GateonPortBridge", :tile_id => 884, :pages => [piece]))
   end
-
-  def hint_text; PokeAccess::Puzzles.label_of(mechanics.instances.first.spec[:hint]); end
 
   def info_key; PokeAccess::Info.map_text; end
 

@@ -21,7 +21,7 @@ PokeAccess::Game.define("gruelinggold") do
     name 1..5, lambda { |ev| statues.watching?(ev.id) ? :gg_rocket_statue : :gg_rocket_statue_off }
     name 9, :gg_rocket_computer, :when => lambda { |_ev| !$game_switches[143] }
     avoid statues::ALARMS, :assist => true
-    solved(nil, :quiet => true) { $game_switches[143] }
+    solved(nil, :quiet => true) { (1..5).none? { |id| statues.watching?(id) } }
     phase lambda { PokeAccess::Puzzles.assist? }, :quiet => true, :hint => :gg_rocket_hint
   end
 end

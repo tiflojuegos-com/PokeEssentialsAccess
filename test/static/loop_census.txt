@@ -11,7 +11,7 @@
 # A row marked NO-DUMP is one no surveyed game defines: it was not checked and found clean, it
 # could not be checked at all. The two used to print identically, which made a sixth of the file
 # read as evidence it was not.
-# after-style hook sites: 491 / blocking somewhere: 1 / no dump defines it: 2
+# after-style hook sites: 553 / blocking somewhere: 1 / no dump defines it: 2
 # after-style sites the extractor cannot resolve (computed class or method): 44
 AdvancedPokedexScene#displayPage = 
 AdvancedPokedexScene#pbStartScene = 
@@ -24,6 +24,8 @@ AlbumEntrenadores_Scene#refresh =
 AlbumScene#showPage = 
 Albumfotos#inputs = 
 ArcyContest#updateHearts = 
+AutosaveIndicator#initialize = 
+BagSearcher#search_by_name = 
 BallSelectorInterface#update_display = 
 Battle#pbToggleSpecialActions = 
 Battle::Battler#pbRecoverHP = 
@@ -34,14 +36,14 @@ Battle::Scene#pbDrawMoveFlagIcons =
 Battle::Scene#pbDrawTypeEffectiveness = 
 Battle::Scene#pbFightMenu_BattleMechanic = 
 Battle::Scene#pbShowRotationButton = 
-Battle::Scene#pbUpdateBallSelection = 
 Battle::Scene#pbUpdateBattlerInfo = 
 Battle::Scene#pbUpdateMoveInfoWindow = 
 Battle::Scene#pbUpdateNameWindow = 
 Battle::Scene#pbUpdateSpeakerWindows = 
-Battle::Scene#rewriteArcyPlates = 
 Battle::Scene#wf_update_info_buttons = 
 Battle::Scene::Animation::LineupAppear#initialize = 
+Battle::Scene::BossPokemonDataBox#refresh = 
+Battle::Scene::CommandMenu#setTexts = 
 Battle::Scene::FightMenu#shiftMode= = 
 Battle::Scene::MenuBase#index= = 
 Battle::Scene::MenuBase#mode= = 
@@ -72,6 +74,7 @@ ButtonEventScene#addLabel =
 ButtonEventScene#addLabelForScreen = 
 ButtonEventScene#set_up_screen = 
 CaseUI_Menu_Scene#switch_menu = 
+CharacterCustomizationScene#changeClothes = 
 CharacterSelectMenuPresenter#updateDisplayedName = 
 CharmCase_Scene#pbRefresh = 
 CharmCase_Scene#pbStartCharmScene = 
@@ -79,6 +82,7 @@ ChooseBerryMultiple_Scene#drawSelectedBerries =
 ClawMachine#pbDrawText = 
 ClawMachine#pbEndScene = 
 ClawMachine#pbStartScene = 
+ClothesShopView#updatePreviewWindow = 
 ColorCodeDoor#handle_input = 
 CommandMenuDisplay#index= = 
 CommandMenuDisplay#setIndexAndMode = 
@@ -100,7 +104,11 @@ DatingSimBuildScreen#setWindowSelect =
 DatingSimMainScreen#setText = 
 DatingSimSupportScreen#updatePoints = 
 DatingSimTaskScreen#setGenderPage = 
+DefaultBallDisplay#pbSet = 
 DexNav#loadCurrentPage = 
+DexNav_SearchOverlay#drawSearchOverlay = 
+DexNest#close = 
+DexSearch#updateField = 
 DiegoWTsStarterSelection#pbAnimation = 
 DoublePreviewScreen#updateSelectionGraphics = 
 Drawer#pbRefresh = 
@@ -109,6 +117,7 @@ DuelWindow#duel_refresh =
 EVReorganizeScene#drawScreen = 
 EggMoveLearner_Scene#pbDrawMoveList = 
 EggRelearner_Scene#pbDrawMoveList = 
+Ekans_Game_Data#make_move = 
 Ekans_Interface_Game#set_sitrus_timer = 
 Ekans_Interface_Hiscores#get_text_pos = 
 Ekans_Interface_Main#draw = 
@@ -123,6 +132,8 @@ EncounterList_Scene#pbMoveDexSel =
 EquipScreen#pbEndScreen = 
 EquipScreen#update_description = 
 EquipScreen#update_lore_window = 
+FameChecker::InfoList#changePosition = 
+FameChecker::InfoList#setFamousPerson = 
 FatesMenuPanels#cambio = 
 FatesMenuPanels#initialize = 
 FightMenuDisplay#battler= = 
@@ -130,6 +141,7 @@ FightMenuDisplay#cometryButton= =
 FightMenuDisplay#impulseButton= = 
 FightMenuDisplay#megaButton= = 
 FightMenuDisplay#setIndexAndMode = 
+FightMenuDisplay#shiftMode= = 
 FightMenuDisplay#teraButton= = 
 FightMenuDisplay#toggleExtraInfo = 
 FightMenuDisplay#zButton= = 
@@ -139,6 +151,7 @@ FightMenuDisplaySpecial#setIndex =
 FightWindowEBDX#battler= = 
 FishingMinigame#createGraphics = 
 FishingMinigame#refresh = 
+FrenteOpeningFieldDisplay#wf_skip_opening_field_display? = 
 Fullbox_Choice#setSelection = 
 FusionQuiz#refresh_streak_ui = 
 FusionQuizAppScene#pbStartScene = 
@@ -167,13 +180,17 @@ HallDeLaFama#create_gen5_final_windows =
 HallDeLaFama#gen5_pokemon_info = 
 HallOfFameScene#moveSprite = 
 HallOfFameScene#pbEndScene = 
+HallOfFameScene#showLight = 
 HallOfFameScene#writePokemonDataPC = 
 HallOfFameScene#writeTrainerData = 
+HallOfFameSimple_Scene#pbStartSceneEntry = 
 HallOfFameTextWindow#text= = 
 HallOfFameTextWindow#visible= = 
 HallOfFameViewerScene#update_display = 
+HatShopView#updateSelectedLayerGraphicsVisibility = 
 Hatcher#dispose = 
 Hatcher#refresh = 
+HatsMartAdapter#toggleSecondHat = 
 IMGroup#toggle_pin = 
 IconMenu#setActive = 
 Idol#pbStartScene = 
@@ -191,15 +208,12 @@ IslaDesafioMapScene#pbRefresh =
 IslaDesafioMapScene#show_loading = 
 ItemBerryPots_Scene#pbBerryPlantVar = 
 ItemBerryPots_Scene#pbUpdateCursor = 
-ItemCraft_Scene#pbRedrawItem = 
-ItemCraft_Scene#pbRedrawMenu = 
 ItemCraft_Scene#refreshNumbers = 
 ItemsM#redrawSelector = 
 JumpMinigame::Play#drawPoints = 
 JumpMinigame::Play#drawRope = 
 LineupAppearAnimation#initialize = 
 LocationWindow#initialize = 
-Logros_Scene#showTexts = 
 LuckSwapScene#pbUpdate = 
 Mankey#inputs = 
 MapBottomSprite#maplocation= = 
@@ -217,6 +231,7 @@ MenuSelector2OpcionesScene#pbEndScene =
 MiningGameCursor#update = 
 MiningGameScene#pbEndScene = 
 MiningGameScene#pbHit = 
+Miniorgame#comprobarGO = 
 Mission_Overlay#pbShow = 
 ModularTitleScreen#initialize = 
 MonotypeMenu::MonotypeMenu_Scene#pbRedrawList = 
@@ -232,35 +247,52 @@ MultiSelectOptionsScene#refreshList =
 NewBattleBag#drawPocket = 
 NewBattleBag#update = 
 NewCommandWindow#text= = 
-NewCommandWindow#update = 
+NewDexNav#updateNavArrow = 
 NewFightWindow#battler= = 
 NewFightWindow#megaButtonSet = 
-NewFightWindow#megaButtonTrigger = 
 NewFightWindow#update = 
 NextGenCommandWindow#drawLineup = 
 NextGenCommandWindow#text= = 
 NextGenCommandWindow#update = 
+NextGenDataBox#refresh = 
 NextGenFightWindow#battler= = 
 NextGenFightWindow#megaButtonTrigger = 
 NextGenFightWindow#update = 
+OnlineLobby#buttonSelection = 
+OnlineLobby#displayParty = 
+OnlineLobby#dispose = 
+OnlineLobby#enableSelector = 
+OnlineLobby#moveSelector = 
+OnlineLobby#pbDisplayAvaiblePlayerList = 
+OnlineLobby#setButtonSelection = 
+OnlineLobby#updateStatus = 
+OnlinePartySelection#updateStatuses = 
 OutfitSelector#changeToNextClothes = 
 OutfitSelector#changeToNextHairstyle = 
 OutfitSelector#changeToNextHat = 
+OverworldPokemonEvent#setup_pokemon = 
 PartyLineupEBDX#refresh = 
 Perlita#escogersaquito = 
+PhantomPath#getPlayerOnGameArea? = 
+PhantomPath#initialize = 
 Phasmophobia#initialize = 
 PickBlessing#swapCard = 
 PickBlessing#updateCursor = 
-PickDifficulty#update = 
 PlaceDecoration_Scene#pbUpdate = 
 Poffin#announceStart = 
+Poffin#createArrow = 
+Poffin#createScene = 
+Poffin#nextLevel = 
 PokeBattle_Battle#pbDynamax = 
 PokeBattle_Battler#showAbilityMessage = 
 PokeBattle_Scene#partyAnimationUpdate = 
+PokeBattle_Scene#pbChangePokemon = 
 PokeBattle_Scene#pbDamageAnimation = fireash, goldencrown, infinitefusion, infinitefusion_hoenn, platinumdawn, tectonic, thisgymofmine
+PokeBattle_Scene#pbFrameUpdate = 
 PokeBattle_Scene#rewriteType = 
 PokeBattle_Scene#showAbilityMessage = 
 PokeBlock#disappear_scene = 
+PokeContestScene#change_star_f = 
 PokeContestScene#choose_move = 
 PokeContestScene#pbDrawText = 
 PokeContestScene#set_name_move = 
@@ -268,18 +300,20 @@ PokeNavAppScene#hover =
 PokeNavAppScene#pbEndScene = 
 PokeNavAppScene#pbStartScene = 
 PokeRadarAppScene#showWeatherIcon = 
+PokeRadar_UI#set_text = 
 PokeSearch_Scene#drawPresent = 
 PokeSearch_Scene#pbStartScene = 
 PokeblockCase_Scene#pbEndScene = 
 PokeblockCondition_Scene#pbDrawPokemonInfo = 
 PokeblockCondition_Scene#pbUpdateConditionBars = 
 PokedexFormScene#pbRefresh = 
-PokedexFormScene#pbUpdate = 
 PokedexSearchSelectionSprite#index= = 
+PokedexSearcher#search_by_name = 
 PokegearButton#selected= = 
 PokemonBag#removeFavorite = 
 PokemonBag#sort_pocket_alphabetically = 
 PokemonBag_Scene#pbHandleSort = 
+PokemonBag_Scene#pbRefresh = 
 PokemonBag_Scene#pbRefreshIndexChanged = 
 PokemonBerryMartScene#drawCurrentBerries = 
 PokemonChallenges_Scene#pbEndScene = 
@@ -290,16 +324,21 @@ PokemonContestResults_Scene#pbShowIntroRoundBars =
 PokemonContestResults_Scene#pbShowPlaces = 
 PokemonContestResults_Scene#pbShowTalentRoundBars = 
 PokemonContestTalent_Scene#pbMoveShowDetails = 
+PokemonContestTalent_Scene#pbUpdateContestantInfo = 
 PokemonContestTalent_Scene#updateApplauseMeter = 
 PokemonCurrydex_Scene#pbEndScene = 
 PokemonCurrydex_Scene#pbStartScene = 
 PokemonEditor_Scene#pbRefresh = 
 PokemonEntryScene2#pbUpdate = 
+PokemonHatPresenter#flipHatHorizontally = 
+PokemonHatPresenter#flipHatVertically = 
 PokemonHatView#update = 
 PokemonIntroOption_Scene#pbChangeSelection = 
 PokemonLanguageSelection#updateSelection = 
 PokemonLoadScene#pbChooseAutoSubFile = 
 PokemonLoadScene#pbMoveSaveSel = 
+PokemonLoad_Scene#arcyAmie = 
+PokemonLoad_Scene#pbEnterLanguageOption = 
 PokemonMGift_Scene#pbUpdate = 
 PokemonMenu2_Scene#update = 
 PokemonMenu_Scene#pbEndScene = 
@@ -315,11 +354,14 @@ PokemonPartyConfirmCancelSprite#selected= =
 PokemonPartyPanel#selected= = 
 PokemonPartyPanel#text= = 
 PokemonParty_Scene#pbSelect = 
+PokemonPauseMenu_Scene#pbShowLevelCap = 
 PokemonPauseMenu_Scene#update = 
 PokemonPauseMenu_Scene#update_button = 
 PokemonPhone_Scene#pbEndScene = 
+PokemonPhone_Scene#pbRefreshList = 
 PokemonPhone_Scene#pbStartScene = 
 PokemonPokedexInfo_Scene#drawPage = 
+PokemonPokedexInfo_Scene#handleEncTypeChoice = 
 PokemonPokedexInfo_Scene#pbDrawDataNotes = 
 PokemonPokedexInfo_Scene#pbDrawSpeciesDataList = 
 PokemonPokedexInfo_Scene#toggle_area_region = 
@@ -329,23 +371,26 @@ PokemonPokedexScene#pbRefreshDexSearch =
 PokemonPokedexScene#pbRefreshMainMenu = 
 PokemonPokedexScene#pbStartRegionScene = 
 PokemonPokedex_Scene#pbRefresh = 
-PokemonPokedex_Scene#pbRefreshDexSearch = 
 PokemonPokedex_Scene#pbRefreshDexSearchParam = 
 PokemonPokedex_Scene#pbStartScene = 
 PokemonPokedex_Scene#updateSearch2Cursor = 
+PokemonPokegearScreen#toggleDarkMode = 
 PokemonPokegearTheme_Scene#pbUpdate = 
 PokemonPokegearTheme_Scene#refresh_date = 
-PokemonPokegear_Scene#pbUpdate = 
 PokemonPokegear_Scene#refresh_date = 
 PokemonPokegear_Scene#swap_apps = 
 PokemonReadyMenu_Scene#pbUpdate = 
 PokemonRegionMapScene#endNestScene = 
+PokemonRegionMap_Scene#drawEncTable = 
+PokemonRegionMap_Scene#get_roaming_icon = 
 PokemonRegionMap_Scene#hideExtendedPreview = 
 PokemonRegionMap_Scene#pbEndScene = 
 PokemonRegionMap_Scene#updateSpeciesInfo = 
 PokemonRulesetScene#pbStartScene = 
 PokemonSave#initialize = 
+PokemonScreen_Scene#pbHardRefresh = 
 PokemonScreen_Scene#pbRefresh = 
+PokemonScreen_Scene#pbStartScene = 
 PokemonShop_Scene#pbRefresh = 
 PokemonStatEditor_Scene#pbRefresh = 
 PokemonStorageScene#pbMarkingSetArrow = 
@@ -382,6 +427,7 @@ Pokepoker#updateselect =
 PunchBag::Scene#pbDrawStars = 
 PunchBagScene#computeScore = 
 PunchBagScene#pbStartScene = 
+PurifyChamberScene#pbOpenSetDetail = 
 PurifyChamberSetView#refresh = 
 QuestInfo_Scene#pbUpdate = 
 QuestList_Scene#drawOtherInfo = 
@@ -404,15 +450,25 @@ RentalChooseScene#refresh_top_slots =
 ResultPanelScene#pbStartScene = 
 ResultPanelScene#pbUpdateCursor = 
 SafariCaughtIcons_UI#initialize = 
+SafariHUD#initialize = 
 Scene_Glosario#refresh = 
 Scene_Map#addSprite = 
 Scene_MoveTutor#refreshMoveList = 
 Scene_Trade#their_list = 
+Scene_Trade#trade_declined = 
 Scene_Trade#update_selector = 
 ScreenChooseFileSave#choosePanelInfor = 
 ScrollTree#pbEndScene = 
 ScrollTree#positionSelector = 
 ScrollTree#raiseStat = 
+SecretBagParedSuelo_Scene#pbShowDescription = 
+SecretBag_Scene#pbShowDescription = 
+SecretBaseController#moveSecretBaseItem = 
+SecretBaseController#rotateFurniture = 
+SecretBaseController#rotateSecretBaseItem = 
+SecretBaseMartParedSuelo_Scene#pbRefresh = 
+SecretBaseMartParedSuelo_Scene#update = 
+SecretBaseMart_Scene#pbRefresh = 
 SecretBaseMart_Scene#update = 
 SeleccionTipo#pbStartScene = 
 SeleccionTipo#redrawSelector = 
@@ -426,9 +482,12 @@ SpeciesTypeMatch_Scene#pbUpdate =
 SponsorScene#pbRefreshInfo = 
 SpriteWindow_Selectable#update = 
 Sprite_Timer#update = 
+Spriteset_Map#addUserAnimation = 
 StarterMenu_Scene#pbRedrawList = 
 StarterTeamSelector_Scene#pbRefresh = 
+StartersSelectionScene#initializeGraphics = 
 StartersSelectionScene#updateStarterSelectionGraphics = 
+StorageGrabber#place_with_positions = 
 SwapChooseScene#refresh_help_text = 
 SwapChooseScene#reset_blink = 
 SwapChooseScene#update_cursor_position = 
@@ -452,23 +511,25 @@ TradeUI_Base#refreshOverlay =
 TypeMatch_Scene#pbChooseTypeFromList = 
 UI::BagSellVisuals#refresh_unit_price_window = 
 UI::BagSellVisuals#set_pocket = 
+UI::BagVisuals#refresh_move_details = 
 UI::BagVisuals#set_pocket = 
-UI::LoadVisuals#set_index = 
+UI::LoadVisuals#refresh_after_save_file_deleted = 
 UI::LoadVisuals#set_slot_index = 
+UI::MartVisuals#initialize = 
 UI::MoveReminderVisuals#refresh_on_index_changed = 
 UI::OptionsVisuals#draw_page_tabs = 
+UI::OptionsVisuals#refresh_on_index_changed = 
 UI::OptionsVisuals#refresh_page_tabs = 
 UI::OptionsVisuals#refresh_selected_option = 
 UI::PartyVisuals#set_help_text = 
 UI::PauseMenuVisuals#set_commands = 
 UI::PauseMenuVisuals#update_visuals = 
 UI::PokedexEntryVisuals#choose_region = 
+UI::PokedexEntryVisuals#refresh_shown_form = 
 UI::PokedexSearchCursor#index= = 
-UI::PokemonSummaryVisuals#refresh_markings_cursor = 
+UI::PokedexVisuals#refresh = 
 UI::PokemonSummaryVisuals#refresh_move_cursor = 
 UI::PokemonSummaryVisuals#refresh_ribbon_cursor = 
-UI::PokemonSummaryVisuals#set_party_index = 
-UI::SaveVisuals#set_index = 
 UI::TownMapVisuals#refresh_markings_cursor = 
 UI::TownMapVisuals#refresh_on_cursor_move = 
 UI::TrainerCard#start_screen = 
@@ -483,7 +544,6 @@ WalkerScene#title_bar =
 WalkerScene#wrap = 
 WallClockScene#update_clock = NO-DUMP
 WeatherIcon#initialize = 
-WindowTextEntryKeyboardPerKey#delete = 
 WindowTextEntryKeyboardPerKey#insert = 
 Window_AdvancedTextPokemon#text= = 
 Window_AdvancedTextPokemonCentro#text= = 
@@ -496,9 +556,11 @@ Window_FieldEffectNotes#initialize =
 Window_InputNumberPokemon#initialize = 
 Window_InputNumberPokemon#update = 
 Window_JukeboxCommand#refresh = 
+Window_PhoneList#switching= = 
 Window_PokemonOption_Sky#update = 
-Window_TextEntry#deleteAtCursor = 
 Window_TextEntry#insert = 
+Window_TextEntry#text= = 
+Window_TextEntry_Keyboard#update = 
 Window_UnformattedTextPokemon#resizeToFit = 
 Window_UnformattedTextPokemon#text= = 
 Window_Wardrobe#initialize = 
@@ -519,6 +581,7 @@ WonderCardScene#pbStartScene =
 # core/menus/gen6/move_relearner_g6.rb: PokeAccess::Hooks.after_hook(PokeAccess::MoveRelearnerGen6::SCENE, :pbUpdate, :optional => true,
 # core/menus/load_screen.rb: PokeAccess::Hooks.after_hook(PokeAccess::Engine.scene_class("PokemonLoad_Scene", "PokemonLoadScene").to_s, :pbDrawSaveCommands, :optional => true) do |_s, _r, args|
 # core/menus/load_screen.rb: PokeAccess::Hooks.after_hook(PokeAccess::Engine.scene_class("PokemonLoad_Scene", "PokemonLoadScene").to_s, :pbMoveSaveSel, :optional => true) do |scene, _r, args|
+# core/menus/marking.rb: PokeAccess::Hooks.after_hook(cname, :refresh_markings_cursor, :optional => true) do |vis, _r, _a|
 # core/menus/number_entry.rb: PokeAccess::Hooks.after_hook(cn, :text=) do |w, _r, args|
 # core/menus/option_help.rb: PokeAccess::Hooks.after_hook(cn, meth.to_sym, :optional => true) do |scene, _r, _a|
 # core/menus/v21/move_relearner_v21.rb: PokeAccess::Hooks.after_hook(PokeAccess::MoveRelearnerV21::SCENE, :pbDrawMoveList) do |scene, _r, _a|
@@ -538,13 +601,12 @@ WonderCardScene#pbStartScene =
 # core/party/v21/ribbons_v21.rb: PokeAccess::Hooks.after_hook(PokeAccess::SummaryV21::SCENE, :drawSelectedRibbon) do |scene, _r, args|
 # core/party/v21/summary_v21.rb: PokeAccess::Hooks.after_hook(PokeAccess::SummaryV21::SCENE, :pbUpdate, :optional => true) do |scene, _r, _a|
 # core/party/v21/summary_v21.rb: PokeAccess::Hooks.after_hook(PokeAccess::SummaryV21::SCENE, :drawSelectedMove) do |scene, _r, args|
-# core/party/v22/summary_v22.rb: PokeAccess::Hooks.after_hook("UI::PokemonSummaryVisuals", m) do |vis, _ret, _args|
 # games/awakening/compendium.rb: after(cname, :update) { |s, _r, _a| PokeAccess::AwakeningCompendium.focus(s) }
 # games/infinitefusion_common/character_creator.rb: after("CharacterSelectMenuPresenter", meth, :optional => true) do |pres, _r, _a|
 # games/royal/curry_result.rb: read_on_open("ResultadosCurry_Scene") do |scr|
 # games/royal/curry_result.rb: read_on_open("ResultadosCurryPuntos_Scene") do |scr|
 # games/royal_common/iconos_leyenda.rb: read_on_open("IconosLeyenda_Scene") { |_s| PokeAccess::I18n.t(:royal_icon_legend) }
-# games/royal_common/selectors.rb: after(cls, meth.to_sym) { |_s, _r, _a| PokeAccess::RoyalSelectors.say(option) }
+# games/royal_common/selectors.rb: after(cls, meth.to_sym) { |_s, _r, _a| selectors.say(option) }
 # plugins/bes_battle.rb: PokeAccess::Hooks.after_hook("FightMenuDisplay", setter.to_sym, :optional => true) do |disp, _r, args|
 # plugins/better_region_map.rb: PokeAccess::Hooks.after_hook("BetterRegionMap", m.to_sym, :optional => true) { |scene, _r, _a| PokeAccess::BetterMap.read(scene) }
 # plugins/secret_bases.rb: PokeAccess::Hooks.after_hook(cname, :pbEndScene, :optional => true) { |_s, _r, _a| PokeAccess::Info.clear_text }

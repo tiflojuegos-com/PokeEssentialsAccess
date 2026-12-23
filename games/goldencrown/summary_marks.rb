@@ -1,5 +1,7 @@
 # Golden Crown's summary, its edited stock copy: beside the shiny star the header paints an Alpha symbol for an Alpha
-# Pokemon, a Noble one for the Noble forms and a Totem one for the Totem forms, each by the game's own check.
+# Pokemon, a Noble one for the Noble forms and a Totem one for the Totem forms, each by the game's own check; the PC's
+# panel paints the Alpha one, the party's (BW Party Screen) none. Its moves page writes the Max Move's description for a
+# Dynamaxed Pokemon.
 module PokeAccess
   module GoldenCrownMarks
     # The forms the summary paints the Noble and the Totem symbol for, as its isSpecies? checks list them.
@@ -24,6 +26,13 @@ end
 
 PokeAccess::Game.define("goldencrown") do
   override("PokeAccess::Summary", :header_icons) do |_mod, original, args|
-    ([original.call] + PokeAccess::GoldenCrownMarks.words(args[0])).reject { |s| s.to_s.empty? }.join(", ")
+    [original.call].concat(PokeAccess::GoldenCrownMarks.words(args[0])).reject { |s| s.to_s.empty? }.join(", ")
+  end
+
+  override("PokeAccess::SummaryGameData", :described_move) { |_mod, _original, args| args[1] }
+
+  override("PokeAccess::Party", :pc_details) do |_mod, original, args|
+    details = original.call
+    (args[0].alpha? rescue false) ? [[PokeAccess::I18n.t(:bt_m_alpha), :full]].concat(details) : details
   end
 end

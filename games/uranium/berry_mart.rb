@@ -6,7 +6,7 @@ module PokeAccess
     # The info key keeps the item's description, or the Pokemon's Pokedex entry the scene shows for it.
     def self.row(win, i)
       stock = PokeAccess.ivar(win, :@stock) || []
-      return PokeAccess::I18n.t(:pc_cancel) if i >= stock.length
+      return PokeAccess::Menus.close_row(:pc_cancel) if i >= stock.length
       item = stock[i]
       mon = (PokeAccess.ivar(win, :@pokemon) || [])[i]
       name = mon ? PBSpecies.getName(item) : PokeAccess.ivar(win, :@adapter).getDisplayName(item)
@@ -53,6 +53,8 @@ PokeAccess::Game.define("uranium") do
   [:pbDisplay, :pbDisplayPaused, :pbConfirm].each do |meth|
     before("PokemonBerryMartScene", meth) { |_s, args| PokeAccess.say_screen_message(args) }
   end
+  # Back on the list after a notice or a no, its row is said again.
+  before("PokemonBerryMartScene", :pbChooseBuyItem) { |scene, _a| PokeAccess::Shops.row_again(scene) }
   clear_info_on("PokemonBerryMartScene", :pbEndBuyScene)
   clear_info_on("PokemonBerryMartScene", :pbEndSellScene)
 end

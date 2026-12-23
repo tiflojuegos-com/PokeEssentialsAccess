@@ -5,8 +5,8 @@ module PokeAccess
     # Spoken name of a type symbol, or nil.
     def self.type_name(sym); (GameData::Type.get(sym).name rescue nil); end
 
-    # The text for the page drawn, by the scene's @page_id (a plugin's page order), else by page number; nil for
-    # an egg's page, which Summary.say_egg_page reads.
+    # The text for the page drawn, by the scene's @page_id (a plugin's page order), else by page number; a page of
+    # neither is read as painted; nil for an egg's page, which Summary.say_egg_page reads.
     # param memo the paragraphs the page painted as formatted text, which is how the memo page writes itself
     # param pairs the page's capture with each row's position, where page one's Pokedex number is read
     def self.page_text(scene, page, memo = nil, painted = nil, pairs = nil)
@@ -19,9 +19,10 @@ module PokeAccess
       when :page_info    then info_text(pk, PokeAccess::Summary.painted_dex_number(pairs), PokeAccess::Summary.heart_of(pk, memo))
       when :page_memo    then memo_page_text(pk, memo)
       when :page_skills  then skills_text(scene, pk, painted)
-      when :page_allstats then allstats_text(pk)
+      when :page_allstats then allstats_text(pk, painted)
       when :page_moves   then moves_text(pk)
       when :page_ribbons then ribbons_text(pk)
+      else painted_page(pairs)
       end
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -38,7 +39,15 @@ module PokeAccess
       when 3 then skills_text(scene, pk, painted)
       when 4 then moves_text(pk)
       when 5 then ribbons_text(pk)
+      else painted_page(pairs)
       end
+    end
+
+    # A page a game or a plugin adds with no reader of its own: its painted lines, top to bottom, without the key hints,
+    # which the caller adds; nil when it painted none.
+    def self.painted_page(pairs)
+      lines = PokeAccess::PaintCapture.lines(pairs) { |r| PokeAccess.clean(r[0]) !~ PokeAccess::Summary::HINT }
+      lines.empty? ? nil : PokeAccess.sentences(lines)
     end
 
     # Page one: name, header icons, dex number, species, types, held item and trainer lines; eggs use say_egg_page.
@@ -124,7 +133,7 @@ module PokeAccess
     end
 
     # Enhanced Pokemon UI's EV/IV face of the stats page: each stat's EV and IV, their totals, the EVs left under
-    # the limit and the Hidden Power type the page draws as an icon.
+    # the limit, the Hidden Power type the page draws as an icon and the nature's effect its tinted labels show.
     def self.eviv_text(pk)
       rows = []
       ev_total = 0
@@ -142,6 +151,8 @@ module PokeAccess
       hp = (pbHiddenPower(pk)[0] rescue nil)
       hp_name = hp ? type_name(hp) : nil
       rows.push(PokeAccess::I18n.t(:sm_hidden_power, :t => hp_name)) if hp_name
+      nat = PokeAccess::Summary.nature_effect_line(pk)
+      rows.push(nat) if nat
       "#{PokeAccess::I18n.t(:sm_stats)}. #{rows.join('. ')}"
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -166,16 +177,24 @@ module PokeAccess
       PokeAccess::Summary.moves_text(pk)
     end
 
-    # The all-stats page (page_allstats): each stat's value, IV and EV, the EV total, the Hidden Power icon's type
-    # and the nature's effect its tinted labels show.
-    def self.allstats_text(pk)
+    # The all-stats page (page_allstats): each stat's value, IV and EV, with its base value and their total where the
+    # game's copy paints them, the EV total, the Hidden Power icon's type and the nature's effect its tinted labels show.
+    # param painted the strings the page painted, or nil when it was not captured
+    def self.allstats_text(pk, painted = nil)
       rows = []
       ev_total = 0
+      base = base_painted?(painted) ? (pk.baseStats rescue nil) : nil
       GameData::Stat.each_main do |s|
         ev = pk.ev[s.id].to_i
         ev_total += ev
-        rows.push(PokeAccess::I18n.t(:sm_allstats_row, :stat => s.name, :tot => stat_value(pk, s.id),
-                                     :iv => pk.iv[s.id].to_i, :ev => ev))
+        vars = { :stat => s.name, :tot => stat_value(pk, s.id), :iv => pk.iv[s.id].to_i, :ev => ev }
+        vars[:base] = base[s.id] if base
+        rows.push(PokeAccess::I18n.t(base ? :sm_allstats_base_row : :sm_allstats_row, vars))
+      end
+      if base && painted.any? { |t| t.to_s =~ /\ABST/ }
+        sum = 0
+        GameData::Stat.each_main { |s| sum += base[s.id].to_i }
+        rows.push(PokeAccess::I18n.t(:sm_bst, :n => sum))
       end
       rows.push(PokeAccess::I18n.t(:sm_ev_total, :n => ev_total))
       hp = (pbHiddenPower(pk)[0] rescue nil)
@@ -186,6 +205,12 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       stats_text(pk)
+    end
+
+    # Whether an all-stats page paints a fourth figure for each stat, its base value: 24 figures on their own, against
+    # the 18 of its value, IV and EV.
+    def self.base_painted?(painted)
+      Array(painted).select { |t| t.to_s =~ /\A\d+\z/ }.length >= 24
     end
 
     # A stat's value by its id, as the stats pages print it (the maximum, for HP).
@@ -214,7 +239,9 @@ module PokeAccess
     @painted_power = :display_damage
 
     # Declares the figure the game's pages paint a move's power by, :display_power or :display_damage.
-    def self.painted_power(name); @painted_power = name; end
+    def self.painted_power(name)
+      @painted_power = Declared.word("painted_move_power", name, [:display_power, :display_damage])
+    end
 
     # A move's figure under the display name a page paints it by (first, else painted_power), else under the other
     # one, as v22 has display_power alone; nil for neither. args go to the call as given.
@@ -232,6 +259,11 @@ module PokeAccess
       pw = PokeAccess.attr_of(data, :power, :base_damage) if pw.nil?
       pw.to_i
     end
+
+    # The move whose description the page writes while it paints another in a move's place (ZUD's Max Moves): the move's
+    # own; a game whose page writes the other's overrides this.
+    # param shown the move painted in its place
+    def self.described_move(move, _shown); move; end
 
     # A focused move at the summary move reading's level: name, type, category, power, accuracy, pp and
     # description; type and category as this Pokemon uses them (display_*), as the icons show.

@@ -7,6 +7,10 @@
     constants
     quest_log
     jinx_scent
+    pictures
+    game_corner
+    people
+    things
     puzzles/celeste_gym
     puzzles/keneph
     puzzles/vejyr

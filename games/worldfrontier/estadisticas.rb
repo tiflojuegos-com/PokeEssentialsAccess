@@ -44,19 +44,39 @@ module PokeAccess
     end
 
     # A move's detail as the editor's side panel paints it, at a reading's level (nil: whole), after the name given:
-    # type, category, power (the most friendship gives, for the moves whose power rests on it), accuracy, PP and
-    # description.
+    # type, category, power (the most friendship gives, for the moves whose power rests on it), accuracy, PP,
+    # description and the property icons.
     def self.detail(data, pk, name, reading)
       power = data.power
       happy = defined?(::WFHappinessMoves) && (::WFHappinessMoves.happiness_move?(data.function_code) rescue false)
       power = ::WFHappinessMoves::MAX_POWER if happy
       tot = (data.total_pp rescue nil)
-      PokeAccess::MoveInfo.leveled(reading, name, type_name(data, pk), power, data.accuracy,
-                                   :cat => PokeAccess::MoveInfo.category_word(data.category), :pp => tot,
-                                   :total_pp => tot, :desc => data.description)
+      line = PokeAccess::MoveInfo.leveled(reading, name, type_name(data, pk), power, data.accuracy,
+                                          :cat => PokeAccess::MoveInfo.category_word(data.category), :pp => tot,
+                                          :total_pp => tot, :desc => data.description)
+      words = reading.nil? || PokeAccess::Verbosity.keep?(reading, :full) ? flag_words(data) : []
+      words.empty? ? line : PokeAccess.sentences([line, PokeAccess::I18n.t(:dbk_flags, :list => words.join(", "))])
     end
 
-    # The hub's panel or button: its title and what it shows, each value marked where the copy changed it.
+    # The most property icons the side panel has room for.
+    FLAG_ICONS = 9
+
+    # The words of the property icons under a move's figures, its own flags in their order, as the battle's move panel
+    # says them.
+    def self.flag_words(data)
+      keys = (PokeAccess.const_at("PokeAccess::DBKMoveInfo::FLAG_KEYS") || {})
+      words = ((data.flags rescue nil) || []).uniq.map do |flag|
+        f = flag.to_s
+        f = "ZMove" if f.include?("ZMove_")
+        f = "DynamaxMove" if f.include?("DynamaxMove_") || f == "GmaxMove"
+        f = "HighCriticalHitRate" if f.include?("HighCriticalHitRate_")
+        keys[f] && PokeAccess::I18n.t(keys[f])
+      end
+      words.compact[0, FLAG_ICONS]
+    end
+
+    # The hub's panel or button: its title and what it shows, each value marked where the copy changed it, and the
+    # points spent when they are all of them, which turns the bars orange.
     def self.section_text(scene, section)
       work = scene.working
       orig = scene.original
@@ -68,6 +88,8 @@ module PokeAccess
                                                 :n => ev)
           changed(row, ev != orig.ev[s].to_i)
         end
+        spent = STATS.inject(0) { |sum, s| sum + work.ev[s].to_i }
+        rows.push(points(work.ev)[0]) if spent >= WFEstadisticas::MAX_TOTAL_POINTS
         PokeAccess.sentences([_INTL("Estadísticas")] + rows)
       when :moves
         rows = (0...4).map do |i|
@@ -91,9 +113,35 @@ module PokeAccess
       end
     end
 
+    PANELS = [:stats, :moves, :nature, :ability]
+
+    # The hub taking the keys, after a question or a notice since which it said nothing: its focus again.
+    def self.again(scene)
+      hub(scene) if PokeAccess::Cursor.again(scene, :wf_editor)
+    end
+
+    # The copy was changed whole (a ready-made set, the changes undone): the next repaint shows it in the four panels,
+    # under the question of a set.
+    def self.set_loaded
+      @loaded = true
+    end
+
+    # Says the four panels of a copy just changed whole, kept whole on the info key; true when there was one.
+    def self.say_set(scene)
+      return false unless @loaded
+      @loaded = false
+      text = PokeAccess.sentences(PANELS.map { |s| section_text(scene, s) })
+      PokeAccess::Info.set_info(:text, PokeAccess.clean(text))
+      PokeAccess::Cursor.store(scene, :wf_editor, [scene.current_section, section_text(scene, scene.current_section)])
+      PokeAccess.speak_clean(text, true)
+      PokeAccess::Cursor.said(scene, :wf_editor)
+      true
+    end
+
     # After each repaint of the hub: its title as it opens, then the focused panel or button when it moves or what it
     # shows changes, and the sets key after the first; the info key holds the focused one.
     def self.hub(scene)
+      return if say_set(scene)
       section = scene.current_section
       text = section_text(scene, section)
       return unless text
@@ -102,7 +150,9 @@ module PokeAccess
       said = PokeAccess::Cursor.announce(scene, :wf_editor, [section, text], true, false) do
         opening ? PokeAccess.sentences([_INTL("EDITAR A {1}", scene.working.name.upcase), text]) : text
       end
-      PokeAccess::WfHint.say(_INTL("[{1}]: Sets", key(:ACTION))) if said && opening
+      return unless said && opening
+      PokeAccess::WfHint.say(_INTL("[{1}]: Sets", key(:ACTION)))
+      PokeAccess::Cursor.said(scene, :wf_editor)
     end
 
     # The stat editor's focused row as painted: the stat, its value with the points, what the points add to it, and
@@ -184,6 +234,13 @@ module PokeAccess
       n ? "#{n.name}, #{effect(n)}" : nil
     end
 
+    # The focused cell, kept for the info key.
+    def self.nature_focus(st)
+      cell = nature_cell(st)
+      PokeAccess::Info.set_info(:text, PokeAccess.clean(cell)) if cell
+      cell
+    end
+
     # The nature picker (the block), its frame on the cell of the current nature: said with the title and keys.
     def self.nature(current)
       st = guard do
@@ -194,7 +251,7 @@ module PokeAccess
       return yield unless st
       within(:nature, st) do
         guard do
-          PokeAccess.speak_clean(PokeAccess.sentences([_INTL("EDITOR DE NATURALEZA"), nature_cell(st)]), false)
+          PokeAccess.speak_clean(PokeAccess.sentences([_INTL("EDITOR DE NATURALEZA"), nature_focus(st)]), false)
           PokeAccess::WfHint.say(_INTL("[{1}]: Elegir    [{2}]: Atrás", key(:USE), key(:BACK)))
         end
         yield
@@ -210,15 +267,32 @@ module PokeAccess
       elsif Input.repeat?(Input::RIGHT) then st[:col] = (st[:col] + 1) % n
       else return
       end
-      cell = nature_cell(st)
+      cell = nature_focus(st)
       PokeAccess.speak_clean(cell, true) if cell
     end
 
-    # The ability picker (the block), its frame holding the options the game lists.
+    # The ability picker (the block), its frame holding the options the game lists and its cursor on the current one.
     def self.ability(pkmn)
       options = guard { WFEstadisticas._build_ability_options(pkmn) }
       return yield unless options.is_a?(Array) && !options.empty?
-      within(:ability, { :options => options }) { yield }
+      cursor = options.index { |o| o[1] == pkmn.ability_index.to_i } || 0
+      within(:ability, { :options => options, :cursor => cursor }) { yield }
+    end
+
+    # The ability list's cursor moved: the option the keys the game read lead to, said once its description is drawn.
+    def self.ability_step(st)
+      n = st[:options].length
+      if Input.repeat?(Input::UP) then st[:cursor] = (st[:cursor] - 1) % n
+      elsif Input.repeat?(Input::DOWN) then st[:cursor] = (st[:cursor] + 1) % n
+      end
+    end
+
+    # The option whose description was drawn: the one under the keys where several share it, as Plus and Minus do.
+    def self.option_drawn(st, text)
+      same = (0...st[:options].length).select do |i|
+        (GameData::Ability.get(st[:options][i][2]).description rescue nil).to_s == text.to_s
+      end
+      same.include?(st[:cursor]) ? st[:cursor] : same.first
     end
 
     # The ability panel drew a description: its option is the focused one, said with its place, and the description
@@ -227,7 +301,7 @@ module PokeAccess
       kind, st = top
       return unless kind == :ability
       opts = st[:options]
-      i = opts.index { |o| (GameData::Ability.get(o[2]).description rescue nil).to_s == text.to_s }
+      i = option_drawn(st, text)
       return unless i
       line = PokeAccess::Verbosity.list_entry(opts[i][0], i + 1, opts.length)
       PokeAccess::Info.set_info(:text, PokeAccess.clean(PokeAccess.sentences([opts[i][0], text])))
@@ -284,7 +358,7 @@ module PokeAccess
     end
 
     # Each frame of the move editor: the focused slot when the cursor moves or its moves change, the first with the
-    # title, the Pokemon and the keys.
+    # title, the Pokemon, what [P] means where a move wears it and the keys.
     def self.moves_poll(st)
       pk = st[:pkmn]
       i = st[:cursor]
@@ -297,6 +371,8 @@ module PokeAccess
         first ? PokeAccess.sentences([_INTL("EDITOR DE MOVIMIENTOS"), pk.name, line]) : line
       end
       return unless said && first
+      kept = pk.moves.compact.any? { |m| (WFEstadisticas.move_is_protected?(pk, m.id) rescue false) }
+      PokeAccess.speak_clean(_INTL("[P]: Movimiento protegido (no se puede cambiar ni olvidar)"), false) if kept
       keys = _INTL("[{1}]: Cambiar        [{2}]: Posición        [{3}]: Eliminar        [{4}]: Salir",
                    key(:USE), key(:SPECIAL), key(:ACTION), key(:BACK))
       PokeAccess::WfHint.say(keys)
@@ -316,21 +392,31 @@ module PokeAccess
       PokeAccess::PaintCapture.arm(:wf_learn)
     end
 
-    # The frame after a learnable move was drawn: the move with its place from the painted counter, the first with
-    # the title and keys.
+    # The list's title among the texts it painted, with the category it is filtered by, or nil.
+    def self.learn_title(painted)
+      plain = _INTL("APRENDER MOVIMIENTO")
+      painted.find { |t| t[0, plain.length] == plain }
+    end
+
+    # The frame after a learnable move was drawn: the move with its place from the painted counter, after the title
+    # when it changes (as it opens, on another filter), the first with the keys; queued behind the letter typed in the
+    # search.
     def self.learn_poll(st)
       data = st[:move]
       return unless data
       st[:move] = nil
-      count = (PokeAccess::PaintCapture.take(:wf_learn) || []).map { |t| t.to_s }.find { |t| t =~ /\A\d+ \/ \d+\z/ }
+      painted = (PokeAccess::PaintCapture.take(:wf_learn) || []).map { |t| t.to_s }
+      count = painted.find { |t| t =~ /\A\d+ \/ \d+\z/ }
       n, tot = count ? count.split(" / ").map { |x| x.to_i } : [nil, nil]
       name = n ? PokeAccess::Verbosity.list_entry(data.name, n, tot) : data.name
       PokeAccess::Info.set_info(:text, PokeAccess.clean(detail(data, st[:pk], data.name, nil)))
       first = !st[:opened]
       st[:opened] = true
       line = detail(data, st[:pk], name, :learn_move)
-      line = PokeAccess.sentences([_INTL("APRENDER MOVIMIENTO"), line]) if first
-      said = PokeAccess::Cursor.announce(st, :wf_pick, [data.id, n], true, false) { line }
+      title = learn_title(painted) || _INTL("APRENDER MOVIMIENTO")
+      line = PokeAccess.sentences([title, line]) if title != st[:title]
+      st[:title] = title
+      said = PokeAccess::Cursor.announce(st, :wf_pick, [data.id, n, title], !PokeAccess::Keys.typing?, false) { line }
       return unless said && first
       PokeAccess::WfHint.say(_INTL("[{1}]: Elegir   [{2}]: Atrás   [{3}]: Buscar   [{4}]: Filtro",
                                    key(:USE), key(:BACK), key(:SPECIAL), key(:ACTION)))
@@ -340,6 +426,7 @@ module PokeAccess
     def self.cursor_moved
       kind, st = top
       nature_step(st) if kind == :nature
+      ability_step(st) if kind == :ability
       moves_step(st) if kind == :moves
     end
 
@@ -362,7 +449,14 @@ PokeAccess::Game.define("worldfrontier") do
   after("PokemonEditor_Scene", :pbRefresh) { |scene, _r, _a| PokeAccess::WfEditor.hub(scene) }
   # Back from a sub-screen the hub repaints: its focus is said again, queued.
   before("PokemonEditor_Scene", :pbShow) { |scene, _a| PokeAccess::Cursor.reset(scene, :wf_editor) }
+  before("PokemonEditor_Scene", :pbResetWorking) { |_scene, _a| PokeAccess::WfEditor.set_loaded }
+  before("PokemonEditor_Scene", :pbMainLoop) { |scene, _a| PokeAccess::WfEditor.again(scene) }
   after("PokemonStatEditor_Scene", :pbRefresh) { |scene, _r, _a| PokeAccess::WfEditor.stat_editor(scene) }
+  override("WFEstadisticas", :apply_frontier_set) do |_mod, original, _args|
+    ret = original.call
+    PokeAccess::WfEditor.set_loaded
+    ret
+  end
   override("WFEstadisticas", :pbChooseNature) do |_mod, original, args|
     PokeAccess::WfEditor.nature(args[0]) { original.call }
   end

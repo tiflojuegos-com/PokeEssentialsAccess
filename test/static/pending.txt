@@ -1,0 +1,5 @@
+# Names a reader takes from a game whose script dump the author of the change does not have, for the checks that read the
+# censuses to take meanwhile. One to a line, with the game and the script file it was seen in:
+#   ivar @sprites = mygame/PokemonBag.rb
+#   hook PokemonBag_Scene#pbUpdate = mygame/PokemonBag.rb
+# Whoever has the dumps rebuilds the censuses (ruby test/static/build_census.rb) and takes the lines out.

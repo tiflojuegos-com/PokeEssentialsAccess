@@ -16,7 +16,7 @@ class DoorwaySpritesTest < PokeAccessTest
     "the trainer who teleports the player by common event" =>
       [["trainer_TELEPORTER_Honchkrow", 0, :ask, nil], [:people]],
     "a soldier the editor named Exit, who only talks" => [["trainer_INFANTRY_M", 0, :ask, "Exit"], [:people]],
-    "a painted floor arrow with no commands" => [["flecha", 0, :none, nil], [:objects]],
+    "a painted floor arrow with no commands" => [["flechas", 0, :none, nil], [:objects]],
     "a person the player walks into who talks and takes the player somewhere" => [["trchar036", 1, :warp, nil], [:people]],
     "a person an event's touch starts, who talks and takes the player somewhere" =>
       [["trchar036", 2, :warp, nil], [:people]],
@@ -68,13 +68,13 @@ class DoorwaySpritesTest < PokeAccessTest
   end
 
   test "gives a painted floor arrow with no commands no sonar cue" do
-    assert_nil Sonar.family_of(doorway_case(1, "flecha", 0, :none))
+    assert_nil Sonar.family_of(doorway_case(1, "flechas", 0, :none))
   end
 
   test "names an unnamed event with no commands after its sprite, or an object when the sprite tells nothing" do
     object = PokeAccess::I18n.t(:loc_object)
-    { "flecha" => "flecha", "025" => PokeAccess::Data.species_name(25), "" => object, "1234" => object,
-      "objeto_roca" => object }.each do |sprite, name|
+    { "flechas" => "flechas", "025" => PokeAccess::Data.species_name(25), "" => object, "0234" => object,
+      "1234" => PokeAccess::Data.species_name(1234), "objeto_roca" => object }.each do |sprite, name|
       assert_equal name, Loc.target_name(doorway_case(1, sprite, 0, :none)), "drawn as #{sprite.inspect}"
     end
   end

@@ -1,7 +1,8 @@
 # Skyflyer's rotation battles (Combates rotatorios): a triple battle where only the centre Pokemon fight. In the
 # command menu D, or the rotation button the menu shows, turns the player's three, and the menu's question is painted
 # anew for the one now in the centre: that question is said as it changes, and the key once as the menu opens while
-# hints are said. The rotation's reset of the hidden fight menu is kept quiet.
+# hints are said. The rotation's reset of the hidden fight menu is kept quiet. Six boxes show at once and only the place
+# tells who fights, so each side's centre is marked as such, and a side about to turn reads as its boxes still do.
 module PokeAccess
   module RotationBattle
     @before = nil
@@ -32,6 +33,23 @@ module PokeAccess
       say_key(scene) if @hint_due
     end
 
+    # A rotation battle's battlers as their boxes show them: the copy a box holds until its side turns, else the battler.
+    def self.boxed(battle, battlers)
+      scene = PokeAccess.ivar(battle, :@scene)
+      battlers.map do |b|
+        box = b ? PokeAccess.sprite(scene, "dataBox_#{b.index}") : nil
+        (box.rotbat_visual_hold rescue nil) || b
+      end
+    end
+
+    # Whether a battler stands in its side's centre.
+    def self.centre?(b)
+      battle = b.battle
+      battle.rotation_battle? && battle.rotation_center_index(b.index & 1) == b.index
+    rescue NoMethodError
+      false
+    end
+
     # Says the rotation key while hints are said, when the player's side can rotate.
     def self.say_key(scene)
       @hint_due = false
@@ -53,4 +71,15 @@ PokeAccess::Hooks.before_hook("Battle::Scene", :pbCheckRotationInput, :optional 
 end
 PokeAccess::Hooks.after_hook("Battle::Scene", :pbCheckRotationInput, :optional => true) do |scene, _r, args|
   PokeAccess::RotationBattle.checked(scene, args[0])
+end
+
+PokeAccess::Hooks.override(PokeAccess::Battle, :battlers_of, :tag => "rotation_battle") do |_m, original, args|
+  battlers = original.call
+  turns = battlers && (args[0].rotation_battle? rescue false)
+  turns ? PokeAccess::RotationBattle.boxed(args[0], battlers) : battlers
+end
+
+PokeAccess::Hooks.override(PokeAccess::Battle, :shown_marks, :tag => "rotation_battle") do |_m, original, args|
+  marks = original.call
+  PokeAccess::RotationBattle.centre?(args[0]) ? [PokeAccess::I18n.t(:rot_centre)].concat(marks) : marks
 end

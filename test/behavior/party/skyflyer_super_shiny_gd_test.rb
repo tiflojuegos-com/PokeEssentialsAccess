@@ -23,6 +23,14 @@ class SkyflyerSuperShinyGdTest < PokeAccessTest
     assert_equal [T.t(:pk_super_shiny)], PokeAccess::Battle.shown_marks(foe)
   end
 
+  test "Royal, whose box paints the purple star over the plain one, says only the purple" do
+    names = %w[Graphics/UI/shiny Graphics/UI/shiny_ur]
+    with_files("games/royal_common/super_shiny.rb") do
+      assert_equal [T.t(:pk_super_shiny)], PokeAccess::Battle.marks_of(names)
+      assert_equal [T.t(:pk_shiny)], PokeAccess::Battle.marks_of(names[0, 1])
+    end
+  end
+
   private
 
   # A shiny Pikachu, super shiny or not.

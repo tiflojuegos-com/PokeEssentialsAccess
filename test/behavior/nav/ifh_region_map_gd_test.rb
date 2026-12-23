@@ -3,7 +3,10 @@
 # painted over town_map.dat's; and the quest map says its title, its own line and its side panel of quests, once each.
 # The stand-ins paint as the Hoenn copy does and come before the plugin is loaded again (the harness booted with no
 # BetterRegionMap for its hooks to bind to) and then the profile, as the game loads them; the quest log's reader, whose
-# quest kinds the side panel shares, is loaded here only when no other test has.
+# quest kinds the side panel shares, is loaded here only when no other test has, and so is what says the HUD writer's lines,
+# before the writer's stand-in, which it so leaves unwrapped.
+ifh_hud = File.join(Harness::ROOT, "games", "infinitefusion_common", "hud_text.rb")
+eval(Harness.source(ifh_hud), TOPLEVEL_BINDING, ifh_hud)
 unless Kernel.respond_to?(:pbDisplayText)
   def Kernel.pbDisplayText(_message, _x, _y, _z = nil, _base = nil, _shadow = nil, _align = 2); nil; end
 end
@@ -78,10 +81,8 @@ begin
 ensure
   $VERBOSE = verbose
 end
-unless defined?(PokeAccess::IFQuests)
-  ifh_quests = File.join(Harness::ROOT, "games", "infinitefusion_common", "quests.rb")
-  eval(Harness.source(ifh_quests), TOPLEVEL_BINDING, ifh_quests)
-end
+ifh_quests = File.join(Harness::ROOT, "games", "infinitefusion_common", "quests.rb")
+eval(Harness.source(ifh_quests), TOPLEVEL_BINDING, ifh_quests)
 ifh_rmap = File.join(Harness::ROOT, "games", "infinitefusion_common", "region_map.rb")
 eval(Harness.source(ifh_rmap), TOPLEVEL_BINDING, ifh_rmap)
 

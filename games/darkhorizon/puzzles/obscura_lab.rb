@@ -4,13 +4,20 @@
 # The entrance room's door has no power until the dusty lever (map 83, event 39) is operated (switch 119), and the door at the
 # east end (map 84, event 48) is a tile puzzle the game calls a code; the core's tile puzzle reader voices it (the game's win is
 # piece n on cell n, turned 0).
+module PokeAccess
+  module DHCitadark
+    ROOMS = [[:west, 23, [0, 38], { 5 => :cave }], [:east, 23, [40, 70], { 6 => :cave }],
+             [:cave, 82, [0, 30], { 3 => :west, 4 => :east }]]
+    GOALS = { :wall => [:east, 11, :dh_pz_tyranitar_hint] }
+  end
+end
+
 PokeAccess::Game.define("darkhorizon") do
+  isle = PokeAccess::DHCitadark
+  PokeAccess::DHWays.new(isle::ROOMS, isle::GOALS) { |_room| $game_switches[117] ? nil : :wall }.declare(self, [23])
+
   mechanic(:state, 23) do
     name 11, lambda { |_ev| $game_switches[117] ? nil : :dh_pz_tyranitar_wall }, :when => lambda { |_ev| !$game_switches[117] }
-    shut = lambda { PokeAccess::Puzzles.assist? && !$game_switches[117] }
-    east = at(42, 58, 20, 39)
-    phase lambda { shut.call && east.call }, :quiet => true, :hint => :dh_pz_tyranitar_hint_near
-    phase shut, :quiet => true, :hint => :dh_pz_tyranitar_hint
   end
 
   mechanic(:state, 83) do

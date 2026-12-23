@@ -7,6 +7,7 @@
   :modules => %w[
     constants
     words
+    speakers
     passability
     field_moves
     lens
@@ -14,6 +15,7 @@
     summary
     storage
     party
+    pokedex_entry
     bag
     books
     mystery_gift
@@ -27,10 +29,15 @@
     tutorials
     pokegear
     type_choice
+    starter
     gacha
     notices
+    pictures
     claw
+    slot_machine
     ghost_gym
+    naming
+    map_names
     crossings
     title
     puzzles/libra_gym
@@ -44,7 +51,7 @@
     puzzles/tower_ruins
     puzzles/regi_chambers
   ],
-  :plugins => %w[advanced_pokedex_v16 battle_lives bes_region_map boon_side_stairs encounter_pages fancy_badges
-                 fl_roulette incubator item_crafting logros magic_gachapon menu2_pausemenu quest_marker quest_ui
-                 slide_banners spin_tiles starter_selection text_log]
+  :plugins => %w[advanced_pokedex_v16 battle_lives bes_region_map bezier_follower boon_side_stairs encounter_pages
+                 fancy_badges fl_roulette incubator item_crafting kyu_backups logros magic_gachapon menu2_pausemenu
+                 quest_marker quest_ui slide_banners speech_bubbles spin_tiles starter_selection text_log]
 }

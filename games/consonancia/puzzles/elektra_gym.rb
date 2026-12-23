@@ -4,11 +4,14 @@
 # crossed while its gear leaves it in line. Lectro waits past the third room; his badge is switch 9. The assist follows
 # POLICY: per room and level, boxes of the tiles walkable together and the best move from there, worked out by a search
 # over tile and level from each room's entrance (:evN steps on button N, :again_evN steps off it and back, :exit goes on).
+# Its tiles are all those a button can be got to from; from the rest, the ground by the way in of a room come back to with
+# its gears turned (a defeat, a teleport), the assist sends out by that door, which sets the room's gears back.
 module PokeAccess
   module CNElektra
     LEVELS = { 278 => [138, 139, 140], 279 => [141, 142, 143], 280 => [144, 145, 146] }
     BUTTONS = { 278 => [2, 3], 279 => [1, 2, 3], 280 => [1, 2, 3, 4] }
     EXITS = { 278 => 32, 279 => 60, 280 => 127 }
+    WAYS_IN = { 278 => 1, 279 => 12, 280 => 21 }
     BADGE = 9
     POLICY = {
       278 => {
@@ -111,7 +114,7 @@ module PokeAccess
           [[10, 20, 26, 27], :ev4],
           [[21, 21, 26, 26], :ev4],
           [[21, 21, 27, 27], :exit],
-          [[23, 27, 4, 32], [13, 22, 7, 10], [15, 21, 11, 12], [21, 21, 13, 15], [14, 22, 28, 33], :exit]
+          [[23, 27, 4, 32], [13, 22, 7, 10], [14, 16, 6, 6], [15, 21, 11, 12], [21, 21, 13, 15], [14, 22, 28, 33], :exit]
         ],
         2 => [
           [[21, 21, 17, 17], :again_ev2],
@@ -154,7 +157,7 @@ module PokeAccess
       out
     end
 
-    # The best move from the player's tile at the room's level, as POLICY names it; nil off every box.
+    # The best move from the player's tile at the room's level, as POLICY names it; "reset" off every box.
     def self.move(map)
       x = $game_player.x
       y = $game_player.y
@@ -162,7 +165,7 @@ module PokeAccess
         boxes = entry[0..-2]
         return entry[-1].to_s if boxes.any? { |b| x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] }
       end
-      nil
+      "reset"
     end
 
     # True while the assist is on, Lectro is not beaten and the best move from here is move.
@@ -184,16 +187,19 @@ PokeAccess::Game.define("consonancia") do
   gear::LEVELS.each_key do |map|
     mechanic(:state, map) do
       name gear::BUTTONS[map], :cons_gear_button
+      avoid gear::BUTTONS[map]
       on_use gear::BUTTONS[map], :cons_gears_turn
       gear::BUTTONS[map].each do |id|
+        step_on = [{ :event => id, :label => :puzzle_right_way, :onto => true, :assist => true }]
         phase lambda { gear.now?(map, "ev#{id}") }, :quiet => true, :hint => lambda { gear.press_hint(id) },
-                                                    :hidden => right_way(id)
-        phase lambda { gear.now?(map, "again_ev#{id}") }, :quiet => true, :hint => :cons_gear_again,
-                                                          :hidden => right_way(id)
+                                                    :spots => step_on
+        phase lambda { gear.now?(map, "again_ev#{id}") }, :quiet => true, :hint => :cons_gear_again
       end
       exit_hint = map == 280 ? :cons_gear_leader : :cons_gear_exit
       phase lambda { gear.now?(map, "exit") }, :quiet => true, :hint => exit_hint,
                                                 :hidden => right_way(gear::EXITS[map])
+      phase lambda { gear.now?(map, "reset") }, :quiet => true, :hint => :cons_gear_reset,
+                                                 :hidden => right_way(gear::WAYS_IN[map])
       arrival_hint :cons_gears_rule, :once => true
       solved(nil, :quiet => true) { $game_switches[gear::BADGE] }
     end

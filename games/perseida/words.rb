@@ -1,8 +1,7 @@
 # Core's lines said in Perseida's own words: what the orange gem clears is thorns (0108_PField_HiddenMoves), the turquoise
 # gem sails rather than surfs (0317_Pokemon_Followpoke_Bezier), the bike is a Zaldyelm to ride (PBS/items.txt), the lens is
 # the dark gem's power, and its money is shown in Crowns, a hundredth of what it counts (0055_Messages), which is also what
-# its messages' \PM says and what \MP and \mp write the unit of; \MG opens the savings window (core's money_window) and writes
-# nothing.
+# its messages' \PM says and what \MP and \mp write the unit of.
 module PokeAccess
   module PerseidaWords
     WORDS = { :loc_cut_tree => :perseida_thorns, :surf_ahead => :perseida_sail_ahead,
@@ -17,9 +16,9 @@ module PokeAccess
     end
 
     # A message with the codes core's cleaning does not know as pbMessageDisplay takes them: the unit written out, spoken as
-    # any other word, and the window's code gone, which the cleaning would take with the start of the next word.
+    # any other word.
     def self.money_codes(text)
-      text.gsub(/\\MP/) { pbGoldUnit(true) }.gsub(/\\mp/) { pbGoldUnit }.gsub(/\\[Mm][Gg]/, "")
+      text.gsub(/\\MP/) { pbGoldUnit(true) }.gsub(/\\mp/) { pbGoldUnit }
     end
   end
 end
@@ -27,7 +26,9 @@ end
 PokeAccess::Game.define("perseida") do
   override(PokeAccess, :money_text) { |_mod, _original, _args| "#{pbGoldCountDisplay}#{pbGoldUnit}" }
   override(PokeAccess, :clean) do |_mod, original, args|
-    args[0] = PokeAccess::PerseidaWords.money_codes(args[0]) if args[0].is_a?(String) && args[0].index("\\")
+    if args[0].is_a?(String) && args[0].index("\\")
+      args[0] = PokeAccess::PerseidaSpeakers.boxed(PokeAccess::PerseidaWords.money_codes(args[0]))
+    end
     original.call
   end
   override("PokeAccess::I18n", :t) do |_mod, original, args|

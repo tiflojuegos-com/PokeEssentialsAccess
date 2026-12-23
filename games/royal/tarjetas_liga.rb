@@ -1,22 +1,36 @@
 # Royal's League Cards list (TarjetasLiga_Scene), a sprite grid: @tarjeta_elegida indexes TarjetasLiga.tarjetas,
 # each card [id, name, ?, description].
 PokeAccess::Game.define("royal") do
+  # The list's title as it opens, over its first card, and that card's key after it while hints are said. Containers:
+  # the opening paints the grid, whose own hook says the card.
+  before("TarjetasLiga_Scene", :pbStartScene, :optional => true, :hook_container => true) do |scn, _args|
+    scn.instance_variable_set(:@access_opening, true)
+    PokeAccess.speak_clean(_INTL("LISTA DE TARJETAS"), true)
+  end
+  after("TarjetasLiga_Scene", :pbStartScene, :optional => true, :hook_container => true) do |scn, _ret, _args|
+    scn.instance_variable_set(:@access_opening, nil)
+    next unless PokeAccess::Verbosity.hints? && tarjeta_desbloqueada?(PokeAccess.ivar(scn, :@tarjeta_elegida))
+    key = _INTL("[{1}]: Ver tarjeta", ::KeybindingReader.key_name(:USE))
+    PokeAccess.speak(PokeAccess::KeyHints.localize(PokeAccess.clean(key)), false)
+  end
+
   # The focused card by name and place, its lore on the info key; a locked card is said as locked (the screen
   # draws "???"), with no lore. The grid repaints every frame, so the card is said again on the way back from it.
   after("TarjetasLiga_Scene", :actualizarTarjetasPantalla) do |scn, _ret, _args|
     i = PokeAccess.ivar(scn, :@tarjeta_elegida)
     back = PokeAccess::RoyalTarjetaInfo.back!
+    cut = !PokeAccess.ivar(scn, :@access_opening)
     next unless PokeAccess::Cursor.changed?(scn, :tl, i) || back
     total = (TarjetasLiga.tarjetas.length rescue 0)
     unless (tarjeta_desbloqueada?(i) rescue true)
       PokeAccess::Info.clear_text
-      next PokeAccess.speak(PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:rl_card_locked), i + 1, total), true)
+      next PokeAccess.speak(PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:rl_card_locked), i + 1, total), cut)
     end
     card = (TarjetasLiga.tarjetas[i] rescue nil)
     next unless card.is_a?(Array)
     name = card[1].to_s
     next if name.empty?
-    PokeAccess.speak_clean(PokeAccess::Verbosity.list_entry(name, i + 1, total), true)
+    PokeAccess.speak_clean(PokeAccess::Verbosity.list_entry(name, i + 1, total), cut)
     PokeAccess::Info.set_info(:text, card[3].to_s)
   end
 

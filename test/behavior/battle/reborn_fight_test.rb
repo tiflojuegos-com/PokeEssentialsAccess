@@ -40,35 +40,18 @@ class RebornFightTest < PokeAccessTest
   FLYING_PRESS = Move.new(:FLYINGPRESS, "Flying Press", :FIGHTING, nil, [:FLYING])
   ROCK_SLIDE = Move.new(:ROCKSLIDE, "Rock Slide", :ROCK, nil, [:GROUND])
   BLITZ = Move.new(:BREAKNECKBLITZ, "Breakneck Blitz", :NORMAL)
+  CRUSH = Move.new(:CONTINENTALCRUSH, "Continental Crush", :ROCK)
 
   # Reborn's check behind a move button's highlight: 1 when the field boosts the move, 2 when it weakens it, else 0; it
   # fails on Struggle, which has no notes.
   FIELD_NOTES = {
     :pbFieldNotesBattle => lambda do |move|
       raise ArgumentError, "no field notes for Struggle" if move.move == :STRUGGLE
-      { :HYPERVOICE => 1, :ROCKSLIDE => 2 }[move.move].to_i
+      { :HYPERVOICE => 1, :ROCKSLIDE => 2, :CONTINENTALCRUSH => 1 }[move.move].to_i
     end
   }
 
-  class << self
-    # The profile's read_fight_move, kept aside by load_profile.
-    attr_reader :reader
-  end
-
-  # Evaluates the profile file once, as boot does. Its read_fight_move is kept aside and core's put back, so the other
-  # tests of the process keep core's; with_profile_reader puts the profile's in for a test.
-  def self.load_profile
-    meta = PokeAccess::Battle.singleton_class
-    core = meta.instance_method(:read_fight_move)
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "reborn", "fight_menu.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @reader = meta.instance_method(:read_fight_move)
-  ensure
-    meta.send(:define_method, :read_fight_move, core)
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_profile
+  Harness.evaluate("games/reborn/fight_menu.rb")
 
   test "the core fight read says Reborn's line: the move's real type and the field's boost, cutting in" do
     assert_equal [[line("MovHYPERVOICE", "TipoFAIRY", nil, t(:reb_move_boosted)), true]],
@@ -163,8 +146,20 @@ class RebornFightTest < PokeAccessTest
     d = z_ready(0)
     toggle(d, 2)
     assert_equal [[t(:bt_special_on, :name => t(:bt_m_zmove)), true],
-                  [line("MovBREAKNECKBLITZ", "TipoNORMAL", nil, t(:reb_move_boosted), false), false]],
+                  [line("Breakneck Blitz", "TipoNORMAL", nil, nil, false), false]],
                  SpeakCapture.log
+  end
+
+  test "a status move's Z-move, which keeps the move's id, is said with the name it is painted with" do
+    d = z_ready(0, Battler.new([HYPER_VOICE], [Move.new(:HYPERVOICE, "Z-Hyper Voice", :NORMAL)], :CAVE))
+    toggle(d, 2)
+    assert_match(/\AZ-Hyper Voice\./, SpeakCapture.last)
+  end
+
+  test "with Z-Move on, the field's mark is the one painted on the Z-move, not on its move" do
+    d = z_ready(0, Battler.new([ROCK_SLIDE], [CRUSH], :CAVE))
+    toggle(d, 2)
+    assert_equal line("Continental Crush", "TipoROCK", nil, t(:reb_move_boosted), false), SpeakCapture.last
   end
 
   test "while Z-Move is on, the info key tells of the Z-move" do
@@ -244,13 +239,6 @@ class RebornFightTest < PokeAccessTest
     d
   end
 
-  # The block's value with the profile's read_fight_move in core's place and Reborn's field notes in place.
-  def with_profile_reader
-    meta = PokeAccess::Battle.singleton_class
-    core = meta.instance_method(:read_fight_move)
-    meta.send(:define_method, :read_fight_move, self.class.reader)
-    GameFunctions.with(FIELD_NOTES) { yield }
-  ensure
-    meta.send(:define_method, :read_fight_move, core)
-  end
+  # The block's value with Reborn's field notes in place.
+  def with_profile_reader(&blk); GameFunctions.with(FIELD_NOTES, &blk); end
 end

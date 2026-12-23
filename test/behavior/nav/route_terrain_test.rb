@@ -11,12 +11,6 @@ class RouteTerrainTest < PokeAccessTest
   FLAGS = [:slide_up, :slide_right, :slide_down, :slide_left, :waterCurrent, :rockclimb, :rock_climb_tag, :acroBike, :can_surf]
   # A modern terrain tag stand-in: its number and its flags.
   Tag = Struct.new(:id_number, *FLAGS)
-  # The lists of Routes::Moves a profile registers its rules into.
-  RULE_LISTS = [:@arrival_rules, :@held_rules, :@leave_rules, :@assist_sources]
-  # What each profile file registered, by file, from its one evaluation in this process (see with_profile).
-  LOADED = {}
-  # The module methods Awakening's trap overrides, put back after each test that loads it.
-  TRAP_OVERRIDES = { PokeAccess::Control => :sliding? }
   # The Spin Tiles script's arrow terrains, by their PBTerrain names.
   SPIN_ARROWS = { "SpinTileUp" => 31, "SpinTileDown" => 32, "SpinTileLeft" => 33, "SpinTileRight" => 34 }
   # A pool of water seven tiles across and six down, walled round.
@@ -40,6 +34,15 @@ class RouteTerrainTest < PokeAccessTest
       before = Moves.uniform?
       Moves.arrival_rule { |_x, _y, _d| nil }
       assert_equal [true, false], [before, Moves.uniform?]
+    end
+  end
+
+  test "a rule that fails says nothing of the tile, and what failed is noted" do
+    grid(["######", "#@...#", "######"])
+    without_terrain_rules do
+      Moves.arrival_rule { |_x, _y, _d| raise "rule down" }
+      assert_equal [[2, 1, 0]], spots(traced(1, 1, 0, [6]))
+      assert PokeAccess.swallowed_sites.any? { |_site, _n, first| first.include?("rule down") }
     end
   end
 
@@ -133,7 +136,7 @@ class RouteTerrainTest < PokeAccessTest
 
   test "Realidea's copy stops the spin on plain floor in its map 323 alone" do
     with_spin_arrows do
-      with_profile("realidea/spin_stop", PokeAccess::SpinTiles => :extra_stop?) do
+      with_profile("realidea/spin_stop") do
         grid(["#######",
               "#@....#",
               "#######"], { [2, 1] => 34 })
@@ -304,7 +307,7 @@ class RouteTerrainTest < PokeAccessTest
 
   test "on Awakening's trap the player slides only while it carries them down, whatever the game's flag says" do
     was = $PokemonGlobal.sliding
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(trap_room, { [2, 2] => 17 })
       $PokemonGlobal.sliding = true
       got = [[2, 2, false, 2], [2, 2, true, 6], [2, 2, true, 8], [2, 2, true, 2], [1, 1, false, 2]].map do |x, y, go, d|
@@ -319,7 +322,7 @@ class RouteTerrainTest < PokeAccessTest
   end
 
   test "the free camera names each tile of Awakening's trap, a drawn fall that drags the player down" do
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(trap_room, { [2, 2] => 17 })
       cam = PokeAccess::Camera
       assert_equal [[T.t(:awk_drag_fall)], []], [cam.tile_lines(2, 2), cam.tile_lines(1, 2)]
@@ -327,7 +330,7 @@ class RouteTerrainTest < PokeAccessTest
   end
 
   test "Awakening's trap carries a step down onto it to its end, and leaves any other step where it lands" do
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(trap_room, { [2, 2] => 17, [2, 3] => 17 })
       got = [[2, 1, 2], [1, 2, 6], [3, 2, 4], [2, 3, 8]].map { |x, y, d| [d, spots(traced(x, y, 0, [d]))] }
       assert_equal [[2, [[2, 4, 0]]], [6, [[2, 2, 0]]], [4, [[2, 2, 0]]], [8, [[2, 2, 0]]]], got
@@ -335,21 +338,21 @@ class RouteTerrainTest < PokeAccessTest
   end
 
   test "an Awakening trap that runs into a wall leaves the player on its last tile" do
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(trap_room, { [2, 3] => 17, [2, 4] => 17 })
       assert_equal [[2, 4, 0]], spots(traced(2, 2, 0, [2]))
     end
   end
 
   test "Awakening's trap is ground to hold the key on, and plain floor is not" do
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(trap_room, { [2, 2] => 17 })
       assert_equal [true, false], [Moves.held?(2, 2), Moves.held?(1, 1)]
     end
   end
 
   test "the step guide says to hold the key along a leg across Awakening's trap" do
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(["#######",
             "#@....#",
             "#######"], { [2, 1] => 17, [3, 1] => 17 })
@@ -358,7 +361,7 @@ class RouteTerrainTest < PokeAccessTest
   end
 
   test "the step guide says a step down onto Awakening's trap as the slide it is, not held, as the route key says it" do
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       grid(["###",
             "#@#",
             "#.#",
@@ -937,96 +940,14 @@ class RouteTerrainTest < PokeAccessTest
     fm.define_singleton_method(:knows?, knows)
   end
 
-  # Runs the block with what the profile file games/<file>.rb registers in force, taken out again afterwards. The file
-  # is evaluated once per process, as the loader evaluates it, and what it registered is kept for the next test.
-  # param overridden { module => method name } for each module method the file overrides
-  def with_profile(file, overridden = {})
-    added = (LOADED[file] ||= loaded(file, overridden))
-    saved = registries(overridden)
-    install(added)
-    yield
+  # Runs the block with games/<file>.rb evaluated.
+  def with_profile(file)
+    with_files("games/#{file}.rb") do
+      Moves.forget_map
+      yield
+    end
   ensure
-    restore(saved) if saved
-  end
-
-  # Evaluates games/<file>.rb and answers what it registered (additions), everything it registered taken out again.
-  def loaded(file, overridden)
-    before = registries(overridden)
-    path = File.join(Harness::ROOT, "games", "#{file}.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    added = additions(before, registries(overridden))
-    restore(before)
-    added
-  end
-
-  # The registries a profile adds to, as they stand: Routes::Moves' rule lists, the surface labels, the free camera's
-  # tile readers, the field-move items, the profile names, the overrides listed and the wrappers Hooks.rebind would put
-  # back, the toolkit's constants and, for each overridden method, the method with the singleton's own method names.
-  def registries(overridden)
-    game = PokeAccess::Game
-    { :rules => RULE_LISTS.map { |iv| Moves.instance_variable_get(iv).dup },
-      :labels => PokeAccess::World::Terrain.instance_variable_get(:@label_rules).dup,
-      :readers => PokeAccess::Camera.instance_variable_get(:@readers).dup,
-      :items => Hash[PokeAccess::FieldMoves.instance_variable_get(:@items).map { |move, list| [move, list.dup] }],
-      :profiles => [game.profiles.dup, game.instance_variable_get(:@profile_name)],
-      :overrides => PokeAccess::Hooks.overrides.dup,
-      :bound => PokeAccess::Hooks.instance_variable_get(:@bound).dup,
-      :consts => PokeAccess.constants,
-      :methods => overridden.map do |mod, m|
-        meta = mod.singleton_class
-        [meta, m, meta.instance_method(m), meta.instance_methods(false)]
-      end }
-  end
-
-  # What a profile registered between two registries: the new rules, labels, tile readers, items, profile names,
-  # overrides and constants, and each overriding method with the aliases it calls.
-  def additions(before, now)
-    fresh = lambda { |was, list| list.reject { |r| was.any? { |w| w.equal?(r) } } }
-    { :rules => RULE_LISTS.each_index.map { |i| fresh.call(before[:rules][i], now[:rules][i]) },
-      :labels => fresh.call(before[:labels], now[:labels]),
-      :readers => fresh.call(before[:readers], now[:readers]),
-      :items => now[:items].map { |move, list| [move, list - (before[:items][move] || [])] },
-      :profiles => now[:profiles][0] - before[:profiles][0],
-      :overrides => now[:overrides] - before[:overrides],
-      :consts => (now[:consts] - before[:consts]).map { |c| [c, PokeAccess.const_get(c)] },
-      :methods => now[:methods].each_with_index.map do |(meta, m, um, own), i|
-        [meta, m, um, (own - before[:methods][i][3]).map { |a| [a, meta.instance_method(a)] }]
-      end }
-  end
-
-  # Puts what a profile registered (additions) in force.
-  def install(added)
-    RULE_LISTS.each_with_index { |iv, i| Moves.instance_variable_get(iv).concat(added[:rules][i]) }
     Moves.forget_map
-    PokeAccess::World::Terrain.instance_variable_get(:@label_rules).concat(added[:labels])
-    PokeAccess::Camera.instance_variable_get(:@readers).concat(added[:readers])
-    added[:items].each { |move, list| list.each { |it| PokeAccess::FieldMoves.register_item(move, it) } }
-    PokeAccess::Game.profiles.concat(added[:profiles])
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-    PokeAccess::Hooks.overrides.concat(added[:overrides])
-    added[:consts].each { |c, v| PokeAccess.const_set(c, v) }
-    added[:methods].each do |meta, m, um, aliases|
-      aliases.each { |a, aum| meta.send(:define_method, a, aum) }
-      meta.send(:define_method, m, um)
-    end
-  end
-
-  # Puts the registries back as registries took them.
-  def restore(saved)
-    RULE_LISTS.each_with_index { |iv, i| Moves.instance_variable_set(iv, saved[:rules][i]) }
-    Moves.forget_map
-    PokeAccess::World::Terrain.instance_variable_set(:@label_rules, saved[:labels])
-    PokeAccess::Camera.instance_variable_set(:@readers, saved[:readers])
-    PokeAccess::FieldMoves.instance_variable_set(:@items, saved[:items])
-    PokeAccess::Game.profiles.replace(saved[:profiles][0])
-    PokeAccess::Game.instance_variable_set(:@profile_name, saved[:profiles][1])
-    PokeAccess::Hooks.overrides.replace(saved[:overrides])
-    PokeAccess::Hooks.instance_variable_set(:@bound, saved[:bound])
-    (PokeAccess.constants - saved[:consts]).each { |c| PokeAccess.send(:remove_const, c) }
-    saved[:methods].each do |meta, m, um, own|
-      meta.send(:define_method, m, um)
-      (meta.instance_methods(false) - own).each { |a| meta.send(:remove_method, a) }
-    end
   end
 
   # Runs the block with the Spin Tiles script's arrow terrains defined as the plugin reads them, taken away after.
@@ -1078,7 +999,7 @@ class RouteTerrainTest < PokeAccessTest
     snd.define_singleton_method(:release) { |_id| tones.push(nil); true }
     Audio.define_singleton_method(:se_play) { |*a| chimes.push(a); nil }
     PokeAccess.define_singleton_method(:clock) { 1000.0 }
-    with_profile("awakening/floor_trap", TRAP_OVERRIDES) do
+    with_profile("awakening/floor_trap") do
       with_guide_state { |loc| yield loc, tones, chimes }
     end
   ensure

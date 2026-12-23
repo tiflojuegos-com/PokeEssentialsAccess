@@ -13,6 +13,8 @@
     pause
     summary
     party
+    trainer_card
+    storage
     bag
     quests
     region_map
@@ -20,6 +22,7 @@
     berry_pots
     teleport
     title
+    pictures
     text_entry
     controls
     hall_of_fame
@@ -39,7 +42,12 @@
     selectors
     creature_mart
     pokedex_menu
+    slot_machine
+    pokedex_entry
+    tip_cards
     tarot
+    naming
+    quest_markers
     wild_map
     map_objects
     puzzles/rock_holes
@@ -54,10 +62,14 @@
     puzzles/hidden_tower
     puzzles/sinjoh_ruins
     puzzles/ilex_forest
+    puzzles/rocket_hideout
+    puzzles/store_basement
+    puzzles/origin_island
     credits
     bug_contest
   ],
   :plugins => %w[advanced_pokedex_v16 alt_mystery_gift bes_bag bes_battle bes_battle_info bes_move_info bes_summary
-                 better_region_map bloc_unown boon_side_stairs bw_gender_selector easy_unown_text fancy_badges incubator
-                 item_find luka_title menu2_pausemenu quest_marker quest_ui slide_banners text_log tip_cards]
+                 bezier_follower better_region_map bloc_unown boon_side_stairs bw_gender_selector easy_unown_text
+                 fancy_badges incubator item_find kyu_backups luka_title menu2_pausemenu quest_marker quest_ui
+                 slide_banners text_log tip_cards]
 }

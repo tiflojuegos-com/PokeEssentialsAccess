@@ -11,8 +11,11 @@
 # that solve it, the ways between areas and the tiles of the areas the player may stand in (every other tile is the
 # first area's). A way opens with its block melted, or with no flame held (:hands: the water, which cannot be crossed
 # carrying one). B3's candle at the crossing (RELAY) is used from either side of the water, so a flame is left there
-# and taken from the other side. B4's sewage grates turn with its block 3: a flame walks to EV52's side only while it
-# is melted. Fake walls count as opened: the assist names them.
+# and taken from the other side, the only one the routes then lead to. B4's sewage grates turn with its block 3: a flame
+# walks to EV52's side only while it is melted. The search takes B4's fake walls as opened, so the assist leads to them first (WALLS): EV15 stands behind
+# one, and the other joins the corridor below the water to the south, the only way out of it with a flame while block 3
+# stands. No other floor's plan needs a fake wall. A flame cannot be taken from inside the block it melts, so the routes
+# to a candle keep off that side.
 module PokeAccess
   module TecCatacombs
     FLOORS = {
@@ -52,6 +55,13 @@ module PokeAccess
       }
     }
     RELAY = { 362 => 7 }
+    WALLS = { 27 => [[54, 55], [17, 16]] }
+    # B4's corridor below the water with the candle at its foot, the block that turns the grates, and where the south
+    # begins.
+    CORRIDOR = [16, 17, 26, 31]
+    FOOT = 56
+    GRATES = 3
+    SOUTH = [14, 37]
     @plans = {}
     @candles = {}
 
@@ -89,17 +99,61 @@ module PokeAccess
       mask
     end
 
-    # The area the player stands in: the first whose tiles hold them, else the floor's first.
-    def self.area_at(map)
+    # The area of a tile, the player's own by default: the first whose tiles hold it, else the floor's first.
+    def self.area_at(map, x = $game_player.x, y = $game_player.y)
       f = FLOORS[map]
-      x = $game_player.x
-      y = $game_player.y
       hit = f[:tiles].find { |_a, rects| rects.any? { |x0, x1, y0, y1| x >= x0 && x <= x1 && y >= y0 && y <= y1 } }
       hit ? hit[0] : f[:from][0][0]
     end
 
-    # The moves that solve the floor from things as they stand, each [:take or :give, candle id]; [] once its last
-    # blocks melt, nil when no moves can melt them.
+    # True while B4's corridor is shut on a player with a flame in hand: it has to go back to the candle there.
+    def self.shut_in?(map)
+      return false unless WALLS[map] && held? && !$game_self_switches[[map, GRATES, "A"]]
+      return false if $game_self_switches[[map, WALLS[map][0][1], "A"]]
+      x0, x1, y0, y1 = CORRIDOR
+      $game_player.x >= x0 && $game_player.x <= x1 && $game_player.y >= y0 && $game_player.y <= y1
+    end
+
+    # The unseen trigger of the floor's next fake wall to open, or nil: none left, or out of reach with a flame in hand,
+    # from the east while the grates are down and from anywhere but the south while they are up.
+    def self.wall_next(map)
+      wall = (WALLS[map] || []).find { |_trigger, w| !$game_self_switches[[map, w, "A"]] }
+      return nil unless wall
+      south = $game_player.x >= SOUTH[0] && $game_player.y >= SOUTH[1]
+      barred = $game_self_switches[[map, GRATES, "A"]] ? !south : area_at(map) == :east
+      held? && barred ? nil : wall[0]
+    end
+
+    # The facings the candle at the crossing is worked from for the plan's next move, or nil for any other candle or move.
+    def self.relay_sides(ev)
+      map = $game_map.map_id
+      return nil unless RELAY[map] == ev.id && !solved?(map)
+      _act, id, side = next_move(map)
+      return nil unless id == ev.id
+      [2, 4, 6, 8].select do |d|
+        dd = PokeAccess::DIR_DELTA[d]
+        area_at(map, ev.x - dd[0], ev.y - dd[1]) == side
+      end
+    end
+
+    # The facings a lit candle is worked from, or nil for all: at the crossing, from the side the plan needs; not from
+    # inside the block taking its flame would shut.
+    def self.sides_of(ev)
+      return nil unless ev.name.to_s =~ /DRAGONCANDLE/
+      relay = PokeAccess::Puzzles.assist? ? relay_sides(ev) : nil
+      return relay if relay
+      list = PokeAccess.ivar(ev, :@list) || []
+      id = list.map { |c| c.parameters.join(" ")[/takeDragonFlame\((\d+)/, 1] }.compact[0]
+      block = id && $game_map.events[id.to_i]
+      return nil unless block && block.through
+      [2, 4, 6, 8].reject do |d|
+        dd = PokeAccess::DIR_DELTA[d]
+        block.at_coordinate?(ev.x - dd[0], ev.y - dd[1])
+      end
+    end
+
+    # The moves that solve the floor from things as they stand, each [:take or :give, candle id, the area it is done
+    # from]; [] once its last blocks melt, nil when no moves can melt them.
     def self.plan(map)
       key = [map, lit_mask(map), held?, area_at(map)]
       @plans[key] = search(*key) unless @plans.key?(key)
@@ -129,7 +183,7 @@ module PokeAccess
           sides(map, id).select { |a| near.include?(a) }.each do |side|
             step = [now[0] ^ (1 << i), !now[1], side]
             next if came.key?(step)
-            came[step] = [now, [lit ? :take : :give, id]]
+            came[step] = [now, [lit ? :take : :give, id, side]]
             queue.push(step)
           end
         end
@@ -186,16 +240,25 @@ module PokeAccess
       need == :hands ? !held : melted?(map, mask, need)
     end
 
-    # The hint for a move: a take, a give, or the flame left at the crossing to fetch from the other side.
+    # True when the plan's next move is an act on a candle.
+    def self.next?(map, act, id)
+      move = next_move(map)
+      !move.nil? && move[0, 2] == [act, id]
+    end
+
+    # The hint for the plan's next move: a take, a give, or at the crossing the flame left there and then fetched from
+    # the other side of the water.
     def self.hint_for(map, act, id)
-      return :tec_cat_take if act == :take
-      RELAY[map] == id ? :tec_cat_relay : :tec_cat_give
+      return act == :take ? :tec_cat_take : :tec_cat_give unless RELAY[map] == id
+      return :tec_cat_relay if act == :give
+      next_move(map)[2] == area_at(map) ? :tec_cat_take : :tec_cat_relay_take
     end
   end
 end
 
 PokeAccess::Game.define("tectonic") do
   cat = PokeAccess::TecCatacombs
+  act_sides { |ev| cat.sides_of(ev) }
   cat::FLOORS.each_key do |map|
     mechanic(:state, map, :part => :flame) do
       auto
@@ -209,10 +272,16 @@ PokeAccess::Game.define("tectonic") do
     end
     mechanic(:state, map, :part => :plan) do
       auto
+      (cat::WALLS[map] || []).each do |trigger, _wall|
+        phase lambda { PokeAccess::Puzzles.assist? && !cat.solved?(map) && cat.shut_in?(map) }, :quiet => true,
+              :hint => :tec_cat_give, :hidden => right_way(cat::FOOT)
+        phase lambda { PokeAccess::Puzzles.assist? && !cat.solved?(map) && cat.wall_next(map) == trigger },
+              :quiet => true, :hint => :tec_cat_wall_hint, :hidden => right_way(trigger)
+      end
       cat.candles(map).each do |id|
         [:take, :give].each do |act|
-          phase lambda { PokeAccess::Puzzles.assist? && !cat.solved?(map) && cat.next_move(map) == [act, id] },
-                :quiet => true, :hint => cat.hint_for(map, act, id), :hidden => right_way(id)
+          phase lambda { PokeAccess::Puzzles.assist? && !cat.solved?(map) && cat.next?(map, act, id) },
+                :quiet => true, :hint => lambda { cat.hint_for(map, act, id) }, :hidden => right_way(id)
         end
       end
       phase lambda { PokeAccess::Puzzles.assist? && !cat.solved?(map) && cat.plan(map).nil? }, :quiet => true,

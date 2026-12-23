@@ -17,7 +17,6 @@ class RealideaSeafloorTest < PokeAccessTest
     super
     Harness.load_puzzles("realidea")
     @was_selfs = $game_self_switches
-    @was_map = $game_map.map_id
     $game_self_switches = {}
     $game_map.map_id = sea::MAP
     PokeAccess::Caches.reset_all
@@ -25,12 +24,7 @@ class RealideaSeafloorTest < PokeAccessTest
   end
 
   def teardown
-    PokeAccess::Config.set(:puzzle_assist, false)
-    World.clear_events
-    $game_map.clear_grid
-    PokeAccess::World::Mechanics.forget
     $game_self_switches = @was_selfs
-    $game_map.map_id = @was_map
     super
   end
 

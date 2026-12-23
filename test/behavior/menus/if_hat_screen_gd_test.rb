@@ -1,5 +1,6 @@
 # Infinite Fusion's hat screen for a Pokemon (games/infinitefusion_common/hat_screen.rb), gamedata pass: picking the hat
-# says it by name as it changes, placing it says where it sits, step by step, and when an arrow moves it no further.
+# says it by name as it changes, placing it says where it sits, step by step, and when an arrow moves it no further, and
+# a flip on either says how it left the hat.
 
 # The presenter and its view are reduced to their loops' frames, each one a view update, as the game runs them; they
 # are defined before the profile file binds to them.
@@ -21,6 +22,21 @@ class PokemonHatPresenter
     @view.update
     ids.each { |i| @hat_id = i; @view.update }
     true
+  end
+
+  def flipHatHorizontally; @hat_mirrored_horizontal = !@hat_mirrored_horizontal; end
+
+  # Upside down, the hat also moves, as the game keeps it on the head.
+  def flipHatVertically
+    @hat_mirrored_vertical = !@hat_mirrored_vertical
+    @y_pos += @hat_mirrored_vertical ? -40 : 40
+  end
+
+  # The placement's frames, a flip upside down among them.
+  def place_and_flip
+    @view.update
+    flipHatVertically
+    @view.update
   end
 
   # The placement's frames: the one it opens on, then one per move of [dx, dy] pixels (0, 0 for a blocked press).
@@ -76,6 +92,24 @@ class IfHatScreenGdTest < PokeAccessTest
     raising = lambda { |*_a| raise ArgumentError, "no input" }
     with_trigger(raising) { PokemonHatPresenter.new("cap", 8, 8).position_hat([[0, 0]]) }
     assert_equal [place(from_corner(2, 2))] * 2, SpeakCapture.lines
+  end
+
+  test "a flip says how it left the hat, on either axis" do
+    pres = PokemonHatPresenter.new("cap", 0, 0)
+    2.times { pres.flipHatHorizontally }
+    2.times { pres.flipHatVertically }
+    assert_equal [:if_hat_mirrored, :if_hat_unmirrored, :if_hat_upside_down, :if_hat_upright].map { |k| [t(k), true] },
+                 SpeakCapture.log
+  end
+
+  test "a flip upside down while placing says where it left the hat, once" do
+    pres = PokemonHatPresenter.new("cap", 0, 40)
+    PokeAccess::IFHatScreen.enter(pres, :place)
+    pres.place_and_flip
+    assert_equal [[place(from_corner(0, 10)), true], [t(:if_hat_upside_down), true], [t(:if_hat_corner), false]],
+                 SpeakCapture.log
+  ensure
+    PokeAccess::IFHatScreen.leave(pres)
   end
 
   test "says nothing for the view's frames outside both steps" do

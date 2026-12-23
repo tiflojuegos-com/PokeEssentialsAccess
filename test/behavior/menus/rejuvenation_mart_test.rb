@@ -7,24 +7,7 @@ class RejuvenationMartTest < PokeAccessTest
   LIGHT = { :ShardRed => "<c3=BA3654,E8B6B1>", :ShardBlue => "<c3=6849CD,BDC1EA>", :ShardGreen => "<c3=36BA54,B1E8B6>",
             :ShardYellow => "<c3=BAAA36,E8E0B1>" }
 
-  class << self
-    # The profile's raw_text, kept aside by load_profile.
-    attr_reader :raw_text
-  end
-
-  # Evaluates the profile file once, as boot does; its raw_text is kept aside and core's put back.
-  def self.load_profile
-    meta = PokeAccess::InfoWindow.singleton_class
-    core = meta.instance_method(:raw_text)
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "mart.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @raw_text = meta.instance_method(:raw_text)
-  ensure
-    meta.send(:define_method, :raw_text, core)
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_profile
+  Harness.evaluate("games/rejuvenation/mart.rb")
 
   test "each shard's count is said after the shard's name, with either window skin" do
     names = [:REDSHARD, :BLUESHARD, :GREENSHARD, :YELLOWSHARD].map { |s| PokeAccess::Data.item_name(s) }
@@ -42,11 +25,8 @@ class RejuvenationMartTest < PokeAccessTest
 
   private
 
-  # What the shop's money window says with this text, under the game's colour tags and the profile's raw_text.
+  # What the shop's money window says with this text, under the game's colour tags.
   def said(text)
-    meta = PokeAccess::InfoWindow.singleton_class
-    core = meta.instance_method(:raw_text)
-    meta.send(:define_method, :raw_text, self.class.raw_text)
     Object.const_set(:ColorTags, DARK)
     Object.const_set(:LightColorTags, LIGHT)
     SpeakCapture.clear
@@ -54,7 +34,6 @@ class RejuvenationMartTest < PokeAccessTest
     PokeAccess::InfoWindow.say(scene, "moneywindow", :mart_money, false)
     SpeakCapture.log.dup
   ensure
-    meta.send(:define_method, :raw_text, core)
     [:ColorTags, :LightColorTags].each { |c| Object.send(:remove_const, c) if Object.const_defined?(c) }
   end
 end

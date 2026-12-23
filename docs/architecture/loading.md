@@ -21,7 +21,9 @@ The launcher copies the mod into an `accessibility/` folder inside the game's fo
 The launcher also adds `accessibility/preload_access.rb` to the `preloadScript` list in the game's `mkxp.json`. The
 game's scripts stay as they are. `PokeAccess::Paths` holds this layout for the mod's code. Its `DATA`, the
 [data folder](../reference/glossary.md), falls back to an `accessibility` folder in mkxp-z's per-game data directory
-(`System.data_directory`) when `accessibility/data` cannot be written.
+(`System.data_directory`) when `accessibility/data` cannot be written. Up to 0.11.0, a game on Ruby 1.8 whose
+directory has an accent used a folder of a garbled name instead: `Paths.bring_over` copies its files once, over none
+that is there, and notes it in `brought_over.txt`.
 
 ## Profile selection
 
@@ -49,7 +51,10 @@ binds by class name when it registers ([Hooks](hooks.md)), so the mod cannot loa
 `AccessPreload.ready?`, which is true when both hold:
 
 - No thread of the game is still evaluating its scripts, as Rejuvenation's `ThreadLoader` does.
-- `$scene` is set, or 120 frames (`READY_FRAME`) have passed and `Main`, the last script, has defined `pbCallTitle`.
+- `$scene` is set, or `Main`, the last script, has defined `pbCallTitle` and either 120 frames (`READY_FRAME`) have
+  passed or the first-boot language picker (`pbChooseLanguage`) is up. From Essentials 19 on, a game with several
+  languages and no save data shows that picker from `Main`, after its plugins load, and the mod reads it from its first
+  frame.
 
 On the first ready frame the preload evaluates `accessibility/boot.rb` at the top level, once. An exception that
 escapes the boot goes to `accessibility/data/loader_error.txt`, and the game goes on.
@@ -58,9 +63,11 @@ The preload writes `accessibility/data/preload_started.txt` as it starts, so the
 from a boot that failed. After 1800 frames (`STALL_FRAME`) without becoming ready, the preload adds one `stalled`
 line to it ([Files of the loader](diagnostics.md#files-of-the-loader)).
 
-The mod does not read a screen that the script list shows before `Main` runs, because it has not loaded yet. In
-Africanus and Reminiscencia, `pbSetUpSystem` runs at the top level of `PSystem_System`. On a first run, with no save
-data, it asks for the language with `pbChooseLanguage`.
+The mod does not read a screen that the script list shows before `Main` runs, because it has not loaded yet. The
+language picker of the gen-6 games is the exception: `pbSetUpSystem` runs at the top level of `PSystem_System` and, on a
+first run of Africanus, Perseida, Reminiscencia, Vitro or Xenoverse, asks for the language there.
+`AccessPreload::EarlyLanguage` finds the picker's command window by the names in `LANGUAGES` and hands the highlighted
+one to the screen reader bridge each time it changes.
 
 ## Load order
 
@@ -181,8 +188,8 @@ number:
    - `:camera` runs the free camera: its key, and its moves while it is open
      ([Free camera](guide-and-sound.md#free-camera)).
    - `:listener` moves the sound listener to the focus, the player's tile or the free camera's.
-   - `:feedback` plays the sounds of the player's own moves, and `:surfaces` says the ground underfoot and the water
-     ahead.
+   - `:feedback` plays the sounds of the player's own moves, `:held_carry` says the arrow to hold on a tile that only
+     carries the player on while it is held, and `:surfaces` says the ground underfoot and the water ahead.
    - `:guide` runs the two guides, `:puzzles` follows the map's puzzle and `:keys` polls the locator's keys.
    - `:regions` and `:hpa` run a slice of the route searches' background work, the region walk and the HPA* graph,
      and `:neighbours` builds a neighbouring map ahead where the option asks for it

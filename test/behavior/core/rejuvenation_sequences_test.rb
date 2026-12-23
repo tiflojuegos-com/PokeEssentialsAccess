@@ -103,6 +103,38 @@ class RejuvenationSequencesTest < ProfileProcessTest
       lines(said { %w[MotivationBar1 MotivationBar2 MotivationBar3 MotivationBar4 MotivationBar5 MotivationBar4
                       MotivationBar5 MotivationBar1 MotivationBar5].each { |n| show(n); Graphics.frame_count += 30 } })
     end
+    probe(:choice) do
+      PokeAccess::Caches.reset_all
+      lines(said { %w[V10Choice_1 V10Choice V10Choice_2 V10Choice_1 v14Choice2 v14Choice2_1 V10Choice_1 V13Choice V13Choice_1].each { |n| show(n) } })
+    end
+    probe(:paths) do
+      PokeAccess::Caches.reset_all
+      lines(said { %w[pathways_1 pathways pathways_2 pathways_6 pathways_3 pathways_5 pathways2 pathways2_2].each { |n| show(n) } })
+    end
+    probe(:written) do
+      PokeAccess::Caches.reset_all
+      lines(said { ["Difficulty_1", "Difficulty_2", "introbg_3_5", "Quest#03", "Records_6", "V13HueyReward", "RylandDecision_1",
+                    "RylandDecision_2", "CharPosterMom"].each { |n| show(n) } })
+    end
+    def timed(*steps)
+      PokeAccess::Caches.reset_all
+      said { steps.each { |name, frames, x, y| show(name, x || 0, y || 0); Graphics.frame_count += frames } }
+    end
+
+    probe(:search) do
+      lines(timed(["BlakeoryAtheneumSearch_2", 60], ["BlakeoryAtheneumWebPage_1", 60], ["BlakeoryAtheneumSearch_2", 4],
+                  ["BlakeoryAtheneumSearch_1", 4], ["BlakeoryAtheneumSearch", 60], ["BlakeoryAtheneumSearch_3", 60],
+                  ["BlakeoryAtheneumSearch_2", 60]))
+    end
+    probe(:pod) do
+      timed(["V13Monitor3", 15], ["V13Monitor4", 60], ["V13Monitor5", 5], ["V13Monitor6", 60], ["V13Monitor7", 80], ["V13Monitor6", 5],
+            ["V13Monitor5", 5], ["V13Monitor4", 20])
+    end
+    probe(:song) { timed(["PrologueSong", 135], ["PrologueSong", 62, -512, 0], ["PrologueSong", 56, -1024, 0]) }
+    probe(:late_texts) do
+      lines(timed(["RuneStory_8", 60], ["FloorPlans", 60], ["ProjectRapture_3", 60], ["v14VitusStorm", 60], ["v14VitusStorm", 60, -512, -384],
+                  ["Countdown3", 0], ["Countdown3", 30, 266, 200], ["Countdown2", 0], ["Countdown2", 30, 266, 200]))
+    end
     probe(:up_arrow) { said { show("helpUpArrowkey") } }
 
     probe(:oblitus) do
@@ -241,6 +273,57 @@ class RejuvenationSequencesTest < ProfileProcessTest
 
   test "the motivation bar says its words once a filling, as it maxes out" do
     assert_equal ["Motivation maxed!!!", "Motivation maxed!!!"], played(:motivation)
+  end
+
+  test "a choice painted side by side says its options as it opens and the one its frame is drawn round" do
+    open = lambda { |*options| t(:rj_choice_open, :list => options.join(", ")) }
+    assert_equal [open.call("Abandon Them", "Hand It Over"), "Abandon Them", "Hand It Over", open.call("Surrender", "Fight Back"),
+                  "Fight Back", open.call(t(:rj_choice_clear), t(:rj_choice_friends)), t(:rj_choice_clear)], played(:choice)
+  end
+
+  test "a path with chains drawn over it is said shut" do
+    assert_equal [t(:rj_choice_open, :list => "Path 1, Path 2, Path 3"), "Path 1", t(:rj_choice_chained, :option => "Path 3"),
+                  t(:rj_choice_open, :list => "Path 1, Path 2"), "Path 2"], played(:paths)
+  end
+
+  test "a picture there to be read is transcribed, what it only draws in the mod's language" do
+    said = played(:written)
+    assert_equal 7, said.length, "the second option of a choice and a character's portrait add nothing"
+    assert_equal "Select your difficulty mode. Story Mode. Classic Mode.", said[0]
+    assert_match(/\AStory Mode\. For those/, said[1])
+    assert_equal t(:rj_profile_5), said[2]
+    assert_includes said[3], "Rewards: #{t(:rj_icon_ball)} x5, #{t(:rj_icon_ball)} x3. Client: Henry."
+    assert_includes said[4], "First name: #{t(:pdx_unknown_short)}. Last name: #{t(:pdx_unknown_short)}. Gender: Male."
+    assert_includes said[5], "Talon A. 3.8, Xara B. 3.9"
+    assert_equal "Sacrifice Them All. Save Ryland. Wait for a Phone Call.", said[6]
+  end
+
+  test "a transcribed picture only passed by on the way back is not read again" do
+    said = played(:search)
+    assert_equal 4, said.length
+    assert_includes said[1], "Her whereabouts and goals"
+    assert_includes said[2], "Results: 1 result found (#{t(:rj_icon_mask)})."
+    assert_equal said[0], said[3], "opened again it is read again"
+  end
+
+  test "the healing pod's menu and its question are heard whole, what its cursor lands on behind them" do
+    assert_equal [["Scan Patient. Dispatch Treatment. Drain Archetype.", true], ["Scan Patient", false], ["Drain Archetype", false],
+                  ["Drain Archetype? Effect of Archetype will not be removed. Confirm. Cancel.", true], ["Scan Patient", false]],
+                 played(:pod).map { |l| l[0, 2] }
+  end
+
+  test "the prologue's song is said page by page, none cutting the one before" do
+    said = played(:song)
+    assert_equal 3, said.map { |l| l[0] }.uniq.length
+    assert_equal [false] * 3, said.map { |l| l[1] }
+  end
+
+  test "the letter to Rune, the floor plan, the file's participants and a count painted twice are said" do
+    said = played(:late_texts)
+    assert_match(/\ADear Rune\. .*cease\.\z/, said[0])
+    assert_equal t(:rjd_bs_plans_picture), said[1]
+    assert_match(/Participants: Jenner, Karrina\.\z/, said[2])
+    assert_equal ["Nim, Goddess of the Moon", "3", "2"], said[3..-1]
   end
 
   test "the up arrow of a hold-up sequence says to hold it, cutting in" do

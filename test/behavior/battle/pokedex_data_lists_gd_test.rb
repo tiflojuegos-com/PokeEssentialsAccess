@@ -39,6 +39,16 @@ class PokedexDataListsGdTest < PokeAccessTest
     assert_equal [["Species25. #{t(:pdx_type, :t => 'TypeTYPE1')}", true]], SpeakCapture.log
   end
 
+  test "the data page says the counts its box paints as it opens, once, at the full level" do
+    scene = PokemonPokedexInfo_Scene.new
+    scene.instance_variable_set(:@page_id, :page_data)
+    box = "Encounters\nNumber Defeated: 3\nNumber Captured: 1"
+    scene.instance_variable_set(:@paint, lambda { drawFormattedTextEx(nil, 34, 294, 446, box) })
+    scene.drawPage(1)
+    assert_equal [["Species25. #{t(:pdx_type, :t => 'TypeTYPE1')}. Encounters Number Defeated: 3 Number Captured: 1",
+                   true]], SpeakCapture.log
+  end
+
   test "the data page names the hidden abilities apart, leaving out one that is also regular" do
     data = DATA.new([], [:STATIC, :PLUS], [:LIGHTNINGROD, :PLUS], nil)
     assert_equal "Pikachu. #{t(:pdx_ability, :a => 'AbilitySTATIC, AbilityPLUS')}. " \
@@ -255,6 +265,45 @@ class PokedexDataListsGdTest < PokeAccessTest
     said = cell_said(scene, 0, 0, 1, FAMILY, :stats).first.first
     assert_equal "SpeciesSP1. #{t(:pdx_list_page, :n => 1, :tot => 2)}. Stats - Total: 318 (#{t(:pdx_shared)}). " \
                  "HP 45 (#{t(:pdx_shared)}), Speed 90", said
+  end
+
+  test "the stats box says which figures its colour puts over or under the official ones, the red total apart" do
+    black, red, _blue, green = PokemonPokedexInfo_Scene::DATA_TEXT_TAGS
+    box = [["#{red}Total: 318", 34, 294], ["#{black}HP\n#{black}Speed", 34, 324], ["#{green} 45\n#{red}120", 128, 324]]
+    plain = "#{t(:pdx_sec_stats)}. Total: 318. HP 45, Speed 120"
+    assert_equal [[plain, true]], notes_said(:stats, box), "with nothing to compare with"
+    SpeakCapture.clear
+    scene = PokemonPokedexInfo_Scene.new
+    scene.instance_variable_set(:@api_data, { "stats" => {} })
+    scene.instance_variable_set(:@notes_paint, box)
+    scene.pbDrawDataNotes(:stats)
+    assert_equal [["#{t(:pdx_sec_stats)}. Total: 318. HP 45 (#{t(:pdx_stat_up)}), Speed 120 (#{t(:pdx_stat_down)})", true]],
+                 SpeakCapture.log
+  end
+
+  test "the total is marked too where the game colours it by the same rule" do
+    dex = PokeAccess::PokedexInfoV21
+    held = dex.method(:total_compared?)
+    black, red, _blue, green = PokemonPokedexInfo_Scene::DATA_TEXT_TAGS
+    marks = { green => :pdx_stat_up, red => :pdx_stat_down }
+    row = "#{green}Total BST: 600\n#{black}HP"
+    plain = dex.mark_spans(row, marks)
+    dex.define_singleton_method(:total_compared?) { true }
+    assert_equal ["Total BST: 600\n#{black}HP", "Total BST: 600 (#{t(:pdx_stat_up)})\n#{black}HP"], [plain, dex.mark_spans(row, marks)]
+  ensure
+    dex.define_singleton_method(:total_compared?, held)
+  end
+
+  test "a species drawn as a black silhouette is said as not caught, and one in its colours is not" do
+    scene = opened_list
+    tones = [0, -255].map { |v| Struct.new(:tone).new(Struct.new(:red, :green, :blue).new(v, v, v)) }
+    grid = Object.new
+    grid.define_singleton_method(:getPokemon) { |i| tones[i] }
+    scene.instance_variable_set(:@sprites, { "pokelist" => grid })
+    assert_equal ["SpeciesSP1. Evolution Method Level 16",
+                  "SpeciesSP2. #{t(:pdx_not_caught)}. Evolution Method Level 16"],
+                 [0, 1].map { |i| cell_said(scene, i, 0, 0).first.first }
+    assert_equal "SpeciesSP2. #{t(:pdx_not_caught)}. Evolution Method Level 16", PokeAccess::Info.info_text
   end
 
   test "the egg list marks the shared group and leaves the other unmarked" do

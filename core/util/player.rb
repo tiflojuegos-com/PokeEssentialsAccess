@@ -21,15 +21,18 @@ module PokeAccess
       nil
     end
 
-    # Seconds of play time: $stats.play_time, else Graphics.frame_count over the frame rate (gen-6 keeps no
-    # counter); nil when neither answers.
+    # Seconds of play time as the game's trainer card works them out: $stats.play_time, else the frames played over the
+    # frame rate; nil when neither answers. A profile whose card counts otherwise overrides it.
     def self.playtime_seconds
       s = ($stats.play_time rescue nil)
-      return s.to_i if s
-      fr = (Graphics.frame_rate rescue 0).to_i
+      s ? s.to_i : frame_seconds((Graphics.frame_rate rescue 0))
+    end
+
+    # The frames played, in seconds at a rate; nil with no count or no rate.
+    def self.frame_seconds(rate)
       fc = (Graphics.frame_count rescue nil)
-      return nil unless fc && fr > 0
-      fc.to_i / fr
+      return nil unless fc && rate.to_i > 0
+      fc.to_i / rate.to_i
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil

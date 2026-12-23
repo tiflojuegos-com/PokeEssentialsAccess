@@ -23,9 +23,11 @@ module PokeAccess
 end
 
 # Menu opening on v22 (set_index_and_commands, set_battler_and_index): the first option, queued, with the
-# update_input dedup ivar primed so the next frame does not read it again. The fight menu is one object for the whole
-# battle, so its opening also forgets the Mega button's last state: the state pbFightMenu sets next is said as new.
+# update_input dedup ivar primed so the next frame does not read it again; before a command, whose orders it asks for.
+# The fight menu is one object for the whole battle, so its opening also forgets the Mega button's last state: the state
+# pbFightMenu sets next is said as new.
 PokeAccess::BattleV22.bind("CommandMenu", :set_index_and_commands) do |menu, _ret, _args|
+  PokeAccess::Battle.say_commanded
   menu.instance_variable_set(:@access_cmd_idx, (menu.index rescue nil))
   PokeAccess::BattleScene.read_menu(menu, false)
 end

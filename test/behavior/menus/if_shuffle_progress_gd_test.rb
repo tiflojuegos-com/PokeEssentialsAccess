@@ -22,10 +22,7 @@ class IfShuffleProgressGdTest < PokeAccessTest
 
   # Evaluates the profile file once, as boot does, its hook bound to the stand-in above.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 

@@ -119,6 +119,7 @@ PokeAccess::Game.define("soulstones1") do
         auto
         tiles plan.first..plan.last, :self => "A", :label => :ss1_carleton_tile, :count => :ss1_carleton_tiles,
                                      :words => { true => :ss1_carleton_stepped, false => :ss1_carleton_free }
+        hide plan, :when => lambda { |ev| lab.stepped?(ev.id) }
         hint lambda { lab.hint(plan) }
         solved(nil, :quiet => true) { $game_variables[var].to_i >= plan.length }
       end
@@ -128,7 +129,7 @@ PokeAccess::Game.define("soulstones1") do
           spot(:event => id, :label => :puzzle_right_way, :assist => true, :onto => true,
                :when => lambda { lab.next_tile(plan) == id })
         end
-        arrival_hint :ss1_carleton_rule, :once => true
+        arrival_hint lambda { PokeAccess::Puzzles.assist? ? :ss1_carleton_rule : nil }, :once => true
         solved(nil, :quiet => true) { $game_variables[var].to_i >= plan.length }
       end
     end

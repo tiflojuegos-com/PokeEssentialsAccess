@@ -34,6 +34,12 @@ module PokeAccess
     # The rescue's step, variable 149.
     def self.step; $game_variables[149].to_i; end
 
+    # Who waits in the western cells: Anna or Charlotte by the switch their page asks for, else Laura.
+    def self.captive
+      return "Anna" if $game_switches[257]
+      $game_switches[258] ? "Charlotte" : "Laura"
+    end
+
     # With the assist, the next thing to do on map id.
     def self.hint(map)
       if map == 246
@@ -41,13 +47,13 @@ module PokeAccess
         return :rba_tz_hint_gate_b unless $game_switches[268]
         return step < 7 ? :rba_tz_hint_north : nil
       end
-      return :rba_tz_hint_cells if step < 7
+      return [:rba_tz_hint_cells, { :name => captive }] if step < 7
       return :rba_tz_hint_atrium if step == 7
       step < 10 ? :rba_tz_hint_locks : nil
     end
 
-    # True while map id's part of the base waits for something: on map 246, its gates or, past them, Laura still in
-    # her cell.
+    # True while map id's part of the base waits for something: on map 246, its gates or, past them, someone still in
+    # the cells.
     def self.open?(map)
       return !($game_switches[267] && $game_switches[268]) || step < 7 if map == 246
       step < 10

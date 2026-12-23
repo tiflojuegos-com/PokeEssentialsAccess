@@ -3,6 +3,8 @@
 # Center's Electrode, Cresselia's quest and Hydreigon's crystals and altar. Without the assist, what the screen shows;
 # with it, the way.
 class RebornPuzzlesJTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [479, 570, 571, 738, 740, 798, 1791, 1792, 1793, 2226]
   VARS = [159, 186, 332, 562, 658]
 
@@ -10,23 +12,13 @@ class RebornPuzzlesJTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @bag = $PokemonBag
   end
 
   def teardown
     $PokemonBag = @bag
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -37,8 +29,13 @@ class RebornPuzzlesJTest < PokeAccessTest
     $game_switches[479] = true
     wall = place(6, 30, 20, "Kecle1")
     assert_equal "{rbj_ur_unseen}", PokeAccess::Puzzles.piece_name(wall)
+    refute_includes listed, [30, 20, "{rbj_ur_unseen}"], "nobody has run into it yet"
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes listed, [30, 20, "{rbj_ur_unseen_kecleon}"]
+    PokeAccess::Config.puzzle_assist = false
     hidden = place(115, 63, 53, "EV115")
     $game_variables[332] = 1
+    assert_includes listed, [30, 20, "{rbj_ur_unseen}"]
     assert PokeAccess::World::Mechanics.piece_of(hidden).assist, "with the assist alone"
     PokeAccess::Config.puzzle_assist = true
     assert_equal "{rbj_ur_unseen_kecleon}", PokeAccess::Puzzles.piece_name(wall)
@@ -218,29 +215,6 @@ class RebornPuzzlesJTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbj_kept_t)
     i18n.send(:remove_method, :rbj_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def frame

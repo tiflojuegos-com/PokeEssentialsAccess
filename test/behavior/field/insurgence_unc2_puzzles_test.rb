@@ -19,8 +19,6 @@ class InsurgenceUnc2PuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     PokeAccess::Puzzles.instance_variable_set(:@told, nil)
     table = PokeAccess::I18n.table(PokeAccess::I18n.lang)
@@ -28,14 +26,7 @@ class InsurgenceUnc2PuzzlesTest < PokeAccessTest
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -44,7 +35,8 @@ class InsurgenceUnc2PuzzlesTest < PokeAccessTest
     assert_equal [], listed
     refute_includes info_key.to_s, t(:ins_u2_jungle_hint)
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[39, 31, t(:ins_u2_jungle_plate)]], listed
+    silent(65, 20, 16, "boulder")
+    assert_equal [[20, 15, t(:ins_push_spot)], [39, 31, t(:ins_u2_jungle_plate)]], listed.sort
     assert_match(/#{t(:ins_u2_jungle_hint)}\z/, info_key)
     $game_switches[529] = true
     assert_equal [], listed
@@ -76,7 +68,13 @@ class InsurgenceUnc2PuzzlesTest < PokeAccessTest
     refute_includes info_key.to_s, t(:ins_u2_fiery_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[40, 24, t(:ins_u2_fiery_plate)]], listed
-    assert_match(/#{t(:ins_u2_fiery_hint)}\z/, info_key)
+    assert_match(/#{t(:ins_u2_fiery_above)}\z/, info_key, "the north cave is shut until the floor above drops its boulder")
+    $game_switches[149] = true
+    silent(1, 42, 10, "boulder")
+    assert_equal [[40, 24, t(:ins_u2_fiery_plate)], [42, 9, t(:ins_push_spot)]], listed.sort
+    assert_match(/#{t(:ins_u2_fiery_first)}\. #{t(:ins_u2_fiery_hint)}\z/, info_key)
+    silent(1, 42, 13, "boulder")
+    refute_includes info_key, t(:ins_u2_fiery_first)
     $game_switches[148] = true
     assert_equal [], listed
     assert_nil PokeAccess::Puzzles.info_line
@@ -92,9 +90,13 @@ class InsurgenceUnc2PuzzlesTest < PokeAccessTest
 
   test "Slither Forest says how to cross the boulders only with the assist" do
     on_map(765)
+    silent(37, 26, 47, "HeartSwap_S")
+    $game_player.x, $game_player.y = 27, 61
     refute_includes info_key.to_s, t(:ins_u2_slither_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_equal t(:ins_u2_slither_hint), info_key
+    silent(37, 26, 53, "HeartSwap_S")
+    assert_equal t(:ins_u2_slither_again), info_key, "the statue already swapped with, and the player back in the south"
     $game_self_switches[[765, 2, "A"]] = true
     assert_nil PokeAccess::Puzzles.info_line
   end

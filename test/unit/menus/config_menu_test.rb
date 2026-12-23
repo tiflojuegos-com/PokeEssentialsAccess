@@ -327,6 +327,21 @@ class ConfigMenuTest < PokeAccessTest
     end
   end
 
+  test "Ctrl+M says after the new value that it could not be saved" do
+    on_screen(:top) do
+      Cfg.hide_unreachable = :off
+      put_back(nil)
+      Dir.mkdir(PokeAccess::Settings::FILE)
+      begin
+        PokeAccess::Locator.toggle_hide_unreachable
+      ensure
+        Dir.rmdir(PokeAccess::Settings::FILE)
+      end
+      said = PokeAccess::Config.value_name(Cfg.setting(:hide_unreachable), Cfg.hide_unreachable)
+      assert_equal [["#{T.t(:lbl_hide_unreachable)}, #{said}. #{T.t(:cfg_not_saved)}", true]], SpeakCapture.log
+    end
+  end
+
   test "a key capture takes no Alt that begins Alt+Tab, Alt+F4 or Alt+Enter, nor the key pressed with it" do
     [0x09, 0x73, 0x0D].each do |chord|
       assert_equal [[], nil], capture(:c, [[[0x12], true], [[0x12, chord], true], [[], true]]), "Alt with #{chord}"
@@ -452,6 +467,17 @@ class ConfigMenuTest < PokeAccessTest
     end
   end
 
+  test "an F12 reset raised out of a frame of it goes on to the game, and the menu opens again after it" do
+    reset = Class.new(Exception)
+    on_screen(:top) do
+      assert_raises(reset) { replacing(Graphics, :update, lambda { raise reset }) { Menu.open } }
+      refute Menu.active?
+      SpeakCapture.clear
+      open_holding(Input::B)
+      assert_equal "#{T.t(:cfg)}. #{T.t(:cat_general)}", SpeakCapture.lines.first
+    end
+  end
+
   test "does nothing when opened again while it runs" do
     on_screen(:pathfinder) do
       Menu.instance_variable_set(:@active, true)
@@ -553,6 +579,38 @@ class ConfigMenuTest < PokeAccessTest
       press(Input::DOWN)
       assert_equal [native_entry(:btn_left)], SpeakCapture.lines
     end
+  end
+
+  test "on the key screen up goes to the entry before, wrapping to the reset, whose row confirm asks about" do
+    on_screen(:remap, 0, [[:top, 5]]) do
+      Menu.instance_variable_set(:@ri, 0)
+      press(Input::UP)
+      press(Input::C)
+      assert_equal ["#{T.t(:rmp_reset)}. #{T.t(:rmp_reset_hint)}", T.t(:rmp_reset_confirm)], SpeakCapture.lines
+    end
+  end
+
+  test "on the key screen confirm asks for the focused entry's key and cancel gives it up, leaving the entry as it was" do
+    on_entry(:next) do
+      press(Input::C)
+      press(Input::B)
+      asked = T.t(:rmp_press_alt, :action => T.t(:rmk_next))
+      assert_equal [[asked, T.t(:cancelled)], false, Cfg::KEY_DEFAULTS[:next]],
+                   [SpeakCapture.lines, Menu.instance_variable_get(:@capturing), Cfg.keys[:next]]
+    end
+  end
+
+  test "on the key screen left puts the focused entry back on its own key" do
+    on_entry(:c) do
+      Cfg.rebinds = { :c => 0x4B }
+      press(Input::LEFT)
+      assert_equal [nil, T.t(:rmp_native_back, :action => T.t(:btn_accept))], [Cfg.rebinds[:c], SpeakCapture.last]
+    end
+  end
+
+  test "a key capture on one of the mod's keys binds that key" do
+    said = T.t(:rmp_assigned, :action => T.t(:rmk_next), :key => T.t(:key_letter_y))
+    assert_equal [[said], 0x59], capture(:next, [[[0x59], true]])
   end
 
   test "says a game button without a key of its own as on the game's keys, and a bound one by its key" do

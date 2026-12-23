@@ -4,6 +4,10 @@
     constants
     quest_markers
     system_scene
+    load_screen
+    battle
+    summary_keys
+    art_gallery
     album
     minigames
     puzzles/shipwreck
@@ -18,6 +22,7 @@
     puzzles/metis_labs
     puzzles/decidueye_hideout
     puzzles/abandoned_mansion
+    puzzles/gastly_photos
     puzzles/route17_lab
     puzzles/power_plant
     puzzles/electruby_cave
@@ -36,6 +41,8 @@
     puzzles/desert_island
     puzzles/daruma_rooms
     puzzles/seafloor
+    puzzles/volcano_lava
+    puzzles/faemie_fight
     scenes
     hall_of_fame
     pause_overlay
@@ -46,7 +53,9 @@
     slides
     field_moves
     levers
+    naming
     party
   ],
-  :plugins => %w[easy_questing encounter_pages gender_selection text_log book_scene hatcher simple_encounter_list luka_title marin_side_stairs spin_tiles hall_of_fame_bw_gen6 quest_marker fancy_badges]
+  :plugins => %w[easy_questing encounter_pages gender_selection text_log book_scene hatcher simple_encounter_list
+                 luka_title marin_side_stairs spin_tiles hall_of_fame_bw_gen6 quest_marker fancy_badges]
 }

@@ -102,6 +102,12 @@ class StarterTeamSelector_Scene
   def move(index); @index = index; pbRefresh; end
 end
 
+# The starter teams' screen, whose question the test answers.
+class StarterTeamSelectorScreen
+  def initialize(scene, answer); @scene = scene; @answer = answer; end
+  def pbConfirmTeam(_index = 0); @answer; end
+end
+
 # The Pokemon shop's prices.
 module PokemonShop
   def self.get_price(_species); 30; end
@@ -115,6 +121,7 @@ class PokemonShop_Scene
   def pbRefresh; :grid; end
   def pbSearch(text, list); @search_text = text; @filtered_pokemon = list; @cursor_index = 0; pbRefresh; :searched; end
   def move(index); @cursor_index = index; pbRefresh; end
+  def pbBuyPokemon(spent); $player.battle_points -= spent; :asked; end
   def toggle_sort(list)
     current = @filtered_pokemon[@cursor_index]
     @sort_mode = @sort_mode == :pokedex ? :alphabetical : :pokedex
@@ -124,9 +131,17 @@ class PokemonShop_Scene
   end
 end
 
-# World Frontier's grid of the Battle Point shop, over the stub's scene.
+# World Frontier's grid of the Battle Point shop, over the stub's scene: each choice of an item starts on a repaint.
 class BattlePointShop_Scene
   def pbRefresh; :bpgrid; end
+  def pbChooseItem; pbRefresh; :chosen; end
+
+  # What comes between two choices: a message or a question of the shop's, over which it repaints, and the stock left.
+  def told(text, sold = nil)
+    @stock.delete(sold)
+    PokeAccess.speak(text, true)
+    pbRefresh
+  end
 end
 
 # The Battle Point shop's adapter, as far as the row goes.
@@ -143,6 +158,13 @@ class RentalChooseScene
   def initialize(rentals); @rentals = rentals; @index = 0; @chosen = []; end
   def refresh_top_slots; :slots; end
   def pick(index, chosen); @index = index; @chosen = chosen; refresh_top_slots; end
+
+  # A ball's menu: choosing it repaints the slots, turning the menu down repaints nothing, and the third asks to end.
+  def pbHandleBallAction(answer)
+    PokeAccess.speak("Menu", true)
+    pick(@index, @chosen.dup.push(@index)) unless answer == :cancel
+    answer == :third ? :confirm : nil
+  end
 end
 
 # The swap screen: the phase, the player's balls and the rival's, a cursor on each.
@@ -153,6 +175,13 @@ class SwapChooseScene
   def reset_blink; :blink; end
   def set_phase(phase); @phase = phase; refresh_help_text; update_cursor_position; :phased; end
   def mine_at(i); @idx_mine = i; update_cursor_position; end
+
+  # The menus of a rival's ball and of a Pokemon of the player's, and the question to leave: each turned down (nil or
+  # false), or answered with the value given.
+  def pbHandleRivalAction(answer = nil); ask(answer); end
+  def pbHandleMineAction(answer = nil); ask(answer); end
+  def pbConfirmCancel(answer = false); ask(answer); end
+  def ask(answer); PokeAccess.speak("Menu", true); update_cursor_position; refresh_help_text; answer; end
 end
 
 # The battle roulette's overlay over the rule it lands on.
@@ -344,6 +373,28 @@ class WorldfrontierScreensGdTest < PokeAccessTest
     assert_equal [[first, false], ["#{vb_entry('Equipo Llama', 2, 2)}: Species#{:CHARMANDER}", true]], SpeakCapture.log
   end
 
+  test "the team turned down in the question is said again, queued, and the one taken is not" do
+    teams = StarterTeamSelector_Scene.new
+    teams.move(1)
+    SpeakCapture.clear
+    StarterTeamSelectorScreen.new(teams, true).pbConfirmTeam(1)
+    assert_equal [], SpeakCapture.log
+    StarterTeamSelectorScreen.new(teams, false).pbConfirmTeam(1)
+    assert_equal [["#{vb_entry('Equipo Llama', 2, 2)}: Species#{:CHARMANDER}", false]], SpeakCapture.log
+  end
+
+  test "back from buying, the Pokemon shop says the points left when they changed and the focused Pokemon" do
+    with_player(Player.new(45)) do
+      shop = PokemonShop_Scene.new([:PIKACHU, :EEVEE])
+      shop.pbRefresh
+      SpeakCapture.clear
+      shop.pbBuyPokemon(30)
+      shop.pbBuyPokemon(0)
+    end
+    pikachu = vb_entry("Nombre PIKACHU, PB: 30", 1, 2)
+    assert_equal [["PB: 15. #{pikachu}", false], [pikachu, false]], SpeakCapture.log
+  end
+
   test "the Pokemon shop opens on its header, says each Pokemon with its price, and the search it ends on" do
     with_player(Player.new(45)) do
       shop = PokemonShop_Scene.new([:PIKACHU, :EEVEE])
@@ -379,7 +430,58 @@ class WorldfrontierScreensGdTest < PokeAccessTest
       shop.instance_variable_set(:@grid_cursor_index, i)
       shop.pbRefresh
     end
-    assert_equal [vb_entry("Objeto PROTEIN, 7 PB", 1, 3), vb_entry(I18n.t(:pc_cancel), 3, 3)], SpeakCapture.lines
+    assert_equal [vb_entry("Objeto PROTEIN, 7 PB", 1, 3), vb_entry("Dejar de comprar", 3, 3)], SpeakCapture.lines
+  end
+
+  test "back on the grid from a purchase or from turning it down, the Battle Point shop says its cell again, queued" do
+    shop = BattlePointShop_Scene.new
+    { :@stock => [:NORMALIUMZ, :WATERIUMZ], :@grid_cursor_index => 0, :@adapter => WfBpAdapter.new }.
+      each { |iv, v| shop.instance_variable_set(iv, v) }
+    2.times { shop.pbChooseItem }
+    shop.told("No")
+    shop.pbChooseItem
+    shop.told("Aquí tienes", :NORMALIUMZ)
+    shop.pbChooseItem
+    shop.told("Aquí tienes", :WATERIUMZ)
+    shop.pbChooseItem
+    normal = [vb_entry("Objeto NORMALIUMZ, 10 PB", 1, 3), false]
+    sold = ["Aquí tienes", true]
+    assert_equal [normal, ["No", true], normal, sold, [vb_entry("Objeto WATERIUMZ, 9 PB", 1, 2), false], sold,
+                  [vb_entry("Dejar de comprar", 1, 1), false]], SpeakCapture.log
+  end
+
+  test "a ball's menu turned down says the ball again, queued, one chosen from it once, and the last choice nothing" do
+    scene = RentalChooseScene.new([RentalMon.new("Pikachu", :PIKACHU), RentalMon.new("Onix", :ONIX)])
+    scene.refresh_top_slots
+    SpeakCapture.clear
+    scene.pbHandleBallAction(:cancel)
+    scene.pbHandleBallAction(:take)
+    ball = vb_entry("Pikachu", 1, 2)
+    taken = vb_entry("Pikachu, #{I18n.t(:swap_chosen)}", 1, 2)
+    assert_equal [["Menu", true], [ball, false], ["Menu", true], ["Elige 2 Pokémon para combatir.", true], [taken, false]],
+                 SpeakCapture.log
+    SpeakCapture.clear
+    scene.pick(1, [0, 0])
+    SpeakCapture.clear
+    scene.pbHandleBallAction(:third)
+    assert_equal [["Menu", true], [vb_entry("Onix, #{I18n.t(:swap_chosen)}", 2, 2), true]], SpeakCapture.log
+  end
+
+  test "a swap's menus and its question turned down say the Pokemon again, queued, and answered nothing" do
+    scene = SwapChooseScene.new([RentalMon.new("Pikachu", :PIKACHU)], [RentalMon.new("Onix", :ONIX)])
+    scene.set_phase(:pick_mine)
+    SpeakCapture.clear
+    scene.pbHandleMineAction
+    scene.pbHandleMineAction([0, 0])
+    mine = [vb_entry("Pikachu", 1, 1), false]
+    assert_equal [["Menu", true], mine, ["Menu", true]], SpeakCapture.log
+    scene.set_phase(:pick_rival)
+    SpeakCapture.clear
+    scene.pbHandleRivalAction
+    scene.pbConfirmCancel
+    scene.pbConfirmCancel(true)
+    rival = [vb_entry("Onix", 1, 1), false]
+    assert_equal [["Menu", true], rival, ["Menu", true], rival, ["Menu", true]], SpeakCapture.log
   end
 
   test "the rental screen says how many Pokemon are left to choose and the focused ball, chosen or not" do

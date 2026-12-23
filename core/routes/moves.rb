@@ -182,6 +182,7 @@ module PokeAccess
         idx = Effects.touch_index
         here = idx[Routes.pkey(cx, cy)]
         there = idx[Routes.pkey(cx + dir[0], cy + dir[1])]
+        return nil if there.nil? && wades?(cx, cy, cx + dir[0], cy + dir[1])
         if (here && here[2] == :ride) || (there && there[2] == :ride)
           return Rides.grounded(here, there) { foot_step(cx, cy, lvl, dir, mode, here) }
         end
@@ -342,6 +343,15 @@ module PokeAccess
         steps[0]
       end
 
+      # True for a step afloat from ground the surfer has come ashore on back onto water the game lets one walk on. There
+      # they are on foot, with no way on to the deep water past it but surfing again, as a push-off from that ground says.
+      # A door or a carry laid on such water (touch_index) is taken from the ground all the same. Never where such a step
+      # starts the surf (steps_surf!).
+      def self.wades?(x, y, nx, ny)
+        return false if @steps_surf || !($PokemonGlobal.surfing rescue false)
+        PokeAccess::World::Probe.dry?(x, y) && surf_water?(nx, ny)
+      end
+
       # A move with SURF_PLAN: afloat only a water move (water_step); ashore the move on foot and, failing it, pushing
       # off.
       def self.surf_step(cx, cy, lvl, dir, mode)
@@ -381,19 +391,51 @@ module PokeAccess
         return false if hops > CARRY_HOPS
         (e[4] || []).each do |dx, dy, face|
           nxt = face ? Effects.touch_at(x + dx, y + dy, face, true) : nil
-          next if nxt.nil? || nxt[0] == :ramp || nxt[0] == :floor || IN_PLACE.include?(nxt[0])
-          out.push([x + dx, y + dy]) if out && nxt[0] == :exit
-          return false if nxt[0] == :exit || nxt[0] == :barrier
-          return carry_landing(x + dx, y + dy, nxt, hops + 1, via, out) unless nxt[0] == :warp
-          via.push(true) if via
-          return PokeAccess::World::Probe.landing(nxt[1], nxt[2])
+          return taken_over(x + dx, y + dy, nxt, hops, via, out) if takes_over?(nxt)
         end
         lx = x + e[1]
         ly = y + e[2]
         return Rides.landing(lx, ly) if e[6]
+        d = slide_way(lx, ly, e)
+        return slid_on(lx, ly, d, e, hops, via, out) if d
         land = PokeAccess::World::Probe.landing(lx, ly)
         return land if land || !hop_on?(lx, ly)
         e[3] && !e[7] && !PokeAccess::World::Probe.lands?(x, y, jump_facing(e), lx, ly) ? nil : [lx, ly]
+      end
+
+      # Whether touch effect nxt on a carry's way moves the player elsewhere.
+      def self.takes_over?(nxt)
+        !nxt.nil? && nxt[0] != :ramp && nxt[0] != :floor && !IN_PLACE.include?(nxt[0])
+      end
+
+      # Where touch effect nxt at (x,y) leaves the player a carry brings there, as carry_landing tells it.
+      def self.taken_over(x, y, nxt, hops, via, out)
+        out.push([x, y]) if out && nxt[0] == :exit
+        return false if nxt[0] == :exit || nxt[0] == :barrier
+        return carry_landing(x, y, nxt, hops + 1, via, out) unless nxt[0] == :warp
+        via.push(true) if via
+        PokeAccess::World::Probe.landing(nxt[1], nxt[2])
+      end
+
+      # The way the player slides on once carry e has walked them onto the ice of (lx,ly), its last step's: nil off the
+      # ice, after a jump, or when that step's facing is not known.
+      def self.slide_way(lx, ly, e)
+        return nil if e[3] || !PokeAccess::World::Terrain.ice?(lx, ly)
+        last = (e[4] || []).last
+        return last[2] if last
+        e[1] == 0 || e[2] == 0 ? jump_facing(e) : nil
+      end
+
+      # Where the slide toward d from the ice of (lx,ly), on which carry e left the player, ends: a touch event where it
+      # stops takes over too, unless e's page waits for the move and so still runs.
+      def self.slid_on(lx, ly, d, e, hops, via, out)
+        dx, dy = PokeAccess::DIR_DELTA[d]
+        s = ice_slide(lx, ly, dx, dy, d)
+        return s unless s
+        via.push(true) if via && s[5]
+        x, y = s
+        nxt = e[4] && !s[3] && [x, y] != [lx, ly] ? Effects.touch_at(x, y, d, true) : nil
+        takes_over?(nxt) ? taken_over(x, y, nxt, hops, via, out) : [x, y]
       end
 
       # The facing a carry's jump turns the player to: along its longer axis, as the engine's jump does.
@@ -591,12 +633,6 @@ module PokeAccess
         return false unless ($PokemonGlobal.surfing rescue false) && pf.height(from[2]) == 0 && pf.height(s.level) == 0
         probe = PokeAccess::World::Probe
         !probe.dry?(from[0], from[1]) && probe.dry?(s.x, s.y)
-      end
-
-      # True if a route step from (x,y) in direction d can be taken now with the moves of mode, from the player's
-      # bridge level: the first press of a run counts as its start.
-      def self.ok?(x, y, d, mode)
-        !try(x, y, PokeAccess::Pathfinder.bridge_level, d, mode).nil?
       end
 
       # The move a press from (x,y) at bridge level lvl in direction d makes now with the moves of mode, as a Step, or

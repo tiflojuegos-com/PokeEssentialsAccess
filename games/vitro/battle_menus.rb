@@ -50,14 +50,6 @@ module PokeAccess
       parts[0, 3] + [[PokeAccess::I18n.t(:mv_power, :p => power), :full]] + parts[3, parts.length]
     end
 
-    # The battler whose orders the menu asks for, in a double battle: the box that bobs says it and the title no longer.
-    def self.chooser(scene, index)
-      battle = PokeAccess.ivar(scene, :@battle)
-      return unless battle && PokeAccess::Battle.doubles?(battle)
-      name = PokeAccess.clean((battle.battlers[index].name rescue "").to_s)
-      PokeAccess.speak(name, false) unless name.empty?
-    end
-
     # The list of Balls closed with no throw: says the focused command again, whose cursor did not move.
     def self.ball_closed(battle, thrown)
       return if thrown
@@ -80,7 +72,6 @@ PokeAccess::Hooks.wrap_kernel("pbUseBallInBattle", "vitro_ball_closed", :after) 
 end
 
 PokeAccess::Game.define("vitro") do
-  before("PokeBattle_Scene", :pbCommandMenu) { |scene, args| PokeAccess::VitroBattle.chooser(scene, args[0]) }
   before("PokeBattle_Scene", :pbCommandMenuEx) { |_scene, args| PokeAccess::VitroBattle.opening(args[2]) }
   before("PokeBattle_Scene", :tkShowFloatingText) { |_scene, args| PokeAccess::VitroBattle.floating(args[0], args[1], args[2]) }
   after("FightMenuDisplay", :megaButton=) { |disp, _r, args| PokeAccess::VitroBattle.fight_hint(disp, args[0]) }

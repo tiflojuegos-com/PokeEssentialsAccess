@@ -460,7 +460,7 @@ class RandomizerRvTest < PokeAccessTest
 
   # What the mod said after the opening line.
   def said
-    SpeakCapture.lines[1..-1]
+    SpeakCapture.lines[1..-1] || []
   end
 
   # The scene run on keys, each pressed in a frame of its own and released in the next.

@@ -10,6 +10,8 @@
     climbing
     fonts
     passability
+    puzzles/timed_cue
+    puzzles/rooms
     puzzles/murcia_gym
     puzzles/sevilla_gym
     puzzles/valencia_gym

@@ -56,6 +56,18 @@ class BerrydexTest < PokeAccessTest
     end
   end
 
+  test "a page says its berry once, with the number it paints before the name, or the name alone where it paints none" do
+    { [["01  ORANBERRY", :dtex, 40, 20], ["Size", :dtex, 40, 60], ["2 cm", :dtex, 90, 60]] => "01 ORANBERRY",
+      [["ORANBERRY", :dtex, 40, 20], ["Size", :dtex, 40, 60], ["2 cm", :dtex, 90, 60]] => "ORANBERRY" }.each do |pairs, title|
+      SpeakCapture.clear
+      scene = screen({})
+      scene.instance_variable_set(:@berry, :ORANBERRY)
+      PokeAccess::BerryDex.page(scene, 2, pairs)
+      section = PokeAccess::I18n.t(:bdx_section, :name => plant)
+      assert_equal ["#{title}. #{section}. Size 2 cm"], SpeakCapture.lines
+    end
+  end
+
   private
 
   def info; PokeAccess::I18n.t(:bdx_page_info); end

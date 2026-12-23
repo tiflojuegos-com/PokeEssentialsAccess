@@ -55,12 +55,15 @@ class PerseidaProfileTest < ProfileProcessTest
       end
     end
 
-    # An event: its name, and the page the engine left it with.
+    # An event: its name, the sheet of a tree and the page the engine left it with.
+    class Window_PokemonItemStorage < Window_DrawableCommand; end unless defined?(Window_PokemonItemStorage)
+
     class FieldEvent
-      attr_reader :name
+      attr_reader :name, :character_name
 
       def initialize(name, page = :a_page)
         @name = name
+        @character_name = "Object tree 1"
         @page = page
         @event = Struct.new(:pages).new([:a_page])
       end
@@ -279,7 +282,7 @@ class PerseidaProfileTest < ProfileProcessTest
         end
       end
       probe(:clearers) { [fm.clearer(:move => :CUT), fm.clearer(:move => :SURF), fm.name(:ROCKSMASH), fm.name(:STRENGTH)] }
-      probe(:stock_name) { PokeAccess::Data.move_name(PokeAccess::Data.move_id(:STRENGTH)) }
+      probe(:stock_name) { PokeAccess::Data.move_called(:STRENGTH) }
       probe(:bracelet_name) { fm.item_name(:BRAZALFUERZA) }
       probe(:gate_line) do
         ev = FieldEvent.new("Arbol")
@@ -535,6 +538,26 @@ class PerseidaProfileTest < ProfileProcessTest
       bag.define_singleton_method(:registeredItem) { [nil, 7, nil] }
       probe(:bag_key) { [PokeAccess::Menus.bag_marks(bag, 7), PokeAccess::Menus.bag_marks(bag, 8)] }
       probe(:bag_plain) { PokeAccess::Menus.bag_registered?(bag, 7) }
+      adapter = Object.new
+      adapter.define_singleton_method(:getDisplayName) { |id| id == 384 ? "Vuelo" : "Poción" }
+      adapter.define_singleton_method(:getDisplayNameBag) { |id| id == 384 ? "Tomo 97 Vuelo" : "Poción" }
+      Object.send(:define_method, :pbIsImportantItem?) { |id| id == 384 }
+      probe(:machine_rows) do
+        store = Window_PokemonItemStorage.new([1, 2, 3])
+        store.instance_variable_set(:@adapter, adapter)
+        store.instance_variable_set(:@bag, [[384, 1], [12, 3]])
+        rows = (0..2).map do |i|
+          store.index = i
+          PokeAccess::Menus.focused_text(store)
+        end
+        [PokeAccess::Menus.bag_decorated_name(adapter, 384, "Vuelo")] + rows
+      end
+    end
+
+    def pokedex_play
+      probe(:seen_types) do
+        PokeAccess::DexEntry.gen6_types(Struct.new(:type1, :type2).new(10, 2), 6, false)
+      end
     end
 
     def books_play
@@ -624,6 +647,7 @@ class PerseidaProfileTest < ProfileProcessTest
     summary_play
     party_play
     bag_play
+    pokedex_play
     books_play
     gift_play
     quests_play
@@ -850,6 +874,15 @@ class PerseidaProfileTest < ProfileProcessTest
 
   test "a Pokemon with its star power on says so among the row's marks" do
     assert_equal [true, false], played(:blessed)
+  end
+
+  test "the bag and the PC's storage name a machine by its number and its move" do
+    named, machine, potion, close = played(:machine_rows)
+    assert_equal ["Tomo 97 Vuelo", "Tomo 97 Vuelo", "Poción: 3", t(:pc_cancel)], [named, machine, potion, close]
+  end
+
+  test "the Pokedex entry says the types of a species only seen, as its page draws them" do
+    assert_equal %w[Tipo10 Tipo2], played(:seen_types)
   end
 
   test "a bag row marks the key its item is registered to, for the core's plain mark" do

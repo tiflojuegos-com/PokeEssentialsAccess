@@ -42,7 +42,7 @@ page that explains it.
   ([Guide and sound](../architecture/guide-and-sound.md#the-flat-channel)).
 - **emitter**: a source the sonar pings, such as an event, a marker or a map's edge exit
   ([Guide and sound](../architecture/guide-and-sound.md#sonar)).
-- **engine era**: a family of Essentials versions the mod treats alike: gen-6 (v16 and v17), GameData (v18 to v21.1)
+- **engine era**: a family of Essentials versions the mod treats alike: gen-6 (v16 to v18), GameData (v19 to v21.1)
   and GameData with the v22 interface; `Engine.kind` tells only gen-6 from GameData
   ([Engine eras](../architecture/engine-eras.md#eras)).
 - **extra**: a raw key that a game reads, added to the remap screen by its profile with `remap_extra`
@@ -180,9 +180,8 @@ page that explains it.
   `games/rv_common/` ([Loading](../architecture/loading.md#manifests)).
 - **silence watch**: `PokeAccess::Silence`, which lists the screens that came up and said nothing
   ([Diagnostics](../architecture/diagnostics.md#the-silence-watch)).
-- **Sky fork**: the Essentials fork that puts the v22 interface on a v21.1 base, as Añil, Royal and World Frontier
-  run it;
-  `Engine.fork` answers `:sky` there ([Engine eras](../architecture/engine-eras.md#eras)).
+- **Sky fork**: the Essentials fork that puts part of the v22 interface on a v21.1 base, as Añil, Royal and World
+  Frontier run it; `Engine.fork` answers `:sky` there ([Engine eras](../architecture/engine-eras.md#eras)).
 - **slot**: a symbol that names a reader's change-detection record on its holder, so readers that share a holder keep
   their records apart ([Readers](../architecture/readers.md#change-detection)).
 - **sonar**: the positional pings of the emitters near the focus, played in full sound navigation

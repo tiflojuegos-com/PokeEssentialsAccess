@@ -2,6 +2,7 @@
 # (the last 16, each the caller's own), doorways, the searches the regions spare, and the walkers it goes through.
 class PlannerTest < PokeAccessTest
   Planner = PokeAccess::Routes::Planner
+  Regions = PokeAccess::Routes::Regions
   Pathfinder = PokeAccess::Pathfinder
   Config = PokeAccess::Config
   # A walled room two rows high with the player at its top left.
@@ -200,6 +201,34 @@ class PlannerTest < PokeAccessTest
     assert_equal 0, assisted, "no assisted route looked for"
   end
 
+  test "a target beyond reach is walked to once the regions on foot are all walked, however far" do
+    corridor
+    Config.route_reach = 2
+    before = Planner.plan(5, 1)
+    PokeAccess::Routes::Regions.foot.status([[5, 1]])
+    after, searches = counting(PokeAccess::Routes::Search, :run) { Planner.plan(5, 1) }
+    assert_equal [:far, :walk, [6, 6, 6]], [before.kind, after.kind, after.route], "the plan told out of range is not kept"
+    assert_equal [:regions, 0], [after.stats[:algo], searches], "by the way the regions know, with no search"
+  end
+
+  test "a target beyond reach the walked regions get to by no way is out of range still" do
+    $game_map.load_grid(["#########",
+                         "#@..#...#",
+                         "#########"])
+    Pathfinder.invalidate_cache(true)
+    Config.route_reach = 2
+    PokeAccess::Routes::Regions.foot.status([[0, 0]])
+    assert_equal :far, Planner.plan(6, 1).kind
+  end
+
+  test "with another algorithm than the regions' a target beyond reach stays out of range" do
+    corridor
+    Config.route_reach = 2
+    PokeAccess::Routes::Regions.foot.status([[5, 1]])
+    Config.path_algorithm = :astar
+    assert_equal :far, Planner.plan(5, 1).kind
+  end
+
   test "a target just within reach is walked to" do
     corridor
     Config.route_reach = 3
@@ -233,6 +262,50 @@ class PlannerTest < PokeAccessTest
       2.times { Planner.plan(5, 1) }
       assert_equal 1, n[0]
     end
+  end
+
+  test "one who fills the only passage is walked through once the regions are whole, however large the ground on this side" do
+    Config.astar_max = 100
+    two_rooms(30)
+    walker(32, 1)
+    Regions.foot.slice(100_000)
+    ran, floods = counting(PokeAccess::Routes::Flood, :for) { counting(PokeAccess::Routes::Search, :run) { Planner.plan(50, 20, true) } }
+    plan, searches = ran
+    assert_equal [:walk, 49 + 29 + 19, 0, 0], [plan.kind, plan.route.length, searches, floods], "with no search over the map"
+    Config.route_reach = 20
+    Planner.forget
+    assert_equal :walk, Planner.plan(50, 20, true).kind, "beyond reach too"
+  end
+
+  test "a plan with no way is not kept while some regions are walked halfway" do
+    corridor
+    Regions.foot.slice(5000)
+    counting_walks do |n|
+      set = Regions.for(:water, false)
+      set.root
+      set.advance(1, nil)
+      swapping(Planner, :make, proc { |*_a| n[0] += 1; PokeAccess::Routes::Plan.new(:none) }) do
+        2.times { Planner.plan(5, 1) }
+        assert_equal 2, n[0], "the one by water"
+        set.slice(5000)
+        2.times { Planner.plan(5, 1) }
+        assert_equal 3, n[0]
+        Regions.for(:over, false).root
+        2.times { Planner.plan(1, 1) }
+        assert_equal 5, n[0], "the one with both, asked and not walked yet"
+      end
+    end
+  end
+
+  test "a way from the free camera's tile is walked through no one the player's own would not be" do
+    hpa_fresh_grid(["#########", "#@......#", "#########"])
+    patrol(4, 1, [3, 2])
+    Regions.foot.slice(5000)
+    assert_equal [:none, :none], [Planner.plan(7, 1, true).kind, Planner.plan_from(2, 1, 0, 7, 1, true).kind]
+    $game_map.events.clear
+    walker(4, 1)
+    Regions.foot.slice(5000)
+    assert_equal [:walk, :walk], [Planner.plan(7, 1, true).kind, Planner.plan_from(2, 1, 0, 7, 1, true).kind]
   end
 
   test "a target beside the player needs no steps" do
@@ -398,6 +471,89 @@ class PlannerTest < PokeAccessTest
       assert_equal [:found, 14], [w.status, w.route && w.route.length], "#{algo}: the route goes through the walker"
       assert_nil walker.through, "#{algo}: the walker is as solid as before"
     end
+  end
+
+  test "a walker whose round never leaves the only way is no way through, and one that steps aside is" do
+    { "along the way" => [5, [2, 2, 3, 3], :exhausted],
+      "in and out of a niche" => [3, [1, 4], :found] }.each do |what, (x, round, want)|
+      hpa_fresh_grid(["#########",
+                      "#@......#",
+                      "###.###.#",
+                      "#######.#",
+                      "#########"])
+      patrol(x, 1, round)
+      assert_equal want, Planner.walk(7, 3, true).status, what
+    end
+  end
+
+  test "a walker who may skip a step, or whose round does more than step, is walked through in doubt" do
+    { "skips" => [[2, 2, 3, 3], true], "gone through at times" => [[37, 2, 38, 3], false],
+      "turned to a script" => [[2, 45, 3], false], "facing anywhere" => [[2, 23, 3], false] }.each do |what, (round, skips)|
+      hpa_fresh_grid(["#########",
+                      "#@......#",
+                      "#######.#",
+                      "#########"])
+      patrol(5, 1, round, 0, skips)
+      assert_equal :found, Planner.walk(7, 2, true).status, what
+    end
+  end
+
+  test "a walker along the row of a strait, met in it, is walked through: there is room on either side of it" do
+    hpa_fresh_grid(["###########",
+                    "#....#....#",
+                    "#....#....#",
+                    "#@........#",
+                    "###########"])
+    patrol(5, 3, [3, 3, 2, 2, 2, 2, 3, 3])
+    w = Planner.walk(9, 3, true)
+    assert_equal [:found, 8], [w.status, w.route.length]
+  end
+
+  test "a walker who shuts the way at every place of the round is passed all the same where the player can let it by" do
+    hpa_fresh_grid(["#########",
+                    "#@......#",
+                    "####.####",
+                    "#########"])
+    patrol(3, 1, [3, 3, 2, 2])
+    assert_equal :found, Planner.walk(7, 1, true).status, "from the niche, once it goes back"
+  end
+
+  test "one a profile counts among those who step aside, though it never moves, is walked through" do
+    hpa_fresh_grid(["#########",
+                    "#@......#",
+                    "#########"])
+    jet = patrol(4, 1, [18, 16, 17, 19])
+    real = PokeAccess::World::Events.method(:walkers)
+    PokeAccess::World::Events.define_singleton_method(:walkers) { real.call.dup.push(jet) }
+    begin
+      Pathfinder.invalidate_cache(true)
+      assert_equal :found, Planner.walk(7, 1, true).status
+    ensure
+      PokeAccess::World::Events.define_singleton_method(:walkers, real)
+    end
+  end
+
+  test "a round that never leaves the only way is walked through all the same when touch starts its page" do
+    hpa_fresh_grid(["#########",
+                    "#@......#",
+                    "#######.#",
+                    "#########"])
+    patrol(5, 1, [2, 3], 2)
+    assert_equal :found, Planner.walk(7, 2, true).status, "a wild Pokemon fought on the way"
+  end
+
+  test "of two walkers on the ways round it goes by the one that steps aside" do
+    hpa_fresh_grid(["#########",
+                    "#@#.....#",
+                    "#.#.###.#",
+                    "#.......#",
+                    "#.#####.#",
+                    "#.......#",
+                    "#########"])
+    patrol(3, 3, [2, 3])
+    w = Planner.walk(7, 3, true)
+    assert_equal :found, w.status
+    assert_equal 12, w.route.length, "round by the south, not past the patrol"
   end
 
   test "a walker's route reports the states of the search without it and the one through it" do
@@ -610,6 +766,35 @@ class PlannerTest < PokeAccessTest
   ensure
     flood.send(:remove_const, :NODES)
     flood.const_set(:NODES, was)
+  end
+
+  # A solid walker at (x,y) that repeats the steps of codes (1 down, 2 left, 3 right, 4 up), its page of trigger.
+  def patrol(x, y, codes, trigger = 0, skips = false)
+    route = TestMoveRoute.new((codes + [0]).map { |c| TestMoveCmd.new(c) })
+    def route.repeat; true; end
+    route.define_singleton_method(:skippable) { skips }
+    page = TestPage.new(:move_type => 3, :move_route => route, :sprite => "npc", :trigger => trigger)
+    ev = TestGameEvent.new(:id => 40, :x => x, :y => y, :pages => [page])
+    ev.blocking = true
+    $game_map.events[40] = ev
+    World.next_frame
+    ev
+  end
+
+  # Runs the block with mod.name answering by body, the method put back afterwards.
+  def swapping(mod, name, body)
+    real = mod.method(name)
+    mod.define_singleton_method(name, &body)
+    yield
+  ensure
+    mod.define_singleton_method(name, real)
+  end
+
+  # Two rooms of side by side tiles joined by a passage of one tile at (side + 2, row 1), the caches fresh.
+  def two_rooms(side)
+    rows = [1, *2..side].map { |y| "#" + "." * side + (y == 1 ? "..." : "###") + "." * side + "#" }
+    rows[-1][1] = "@"
+    hpa_fresh_grid(["#" * (2 * side + 5)] + rows + ["#" * (2 * side + 5)])
   end
 
   # Loads ROOM, the caches fresh.

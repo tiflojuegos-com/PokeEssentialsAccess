@@ -7,7 +7,7 @@ module PokeAccess
   module XenoRhythmGym
     DANCE = 222
     ROCK = 277
-    PADS = [10] + (13..29).to_a
+    PADS = [10].concat((13..29).to_a)
     FIRST = 394
     DONE = 411
     STEPS = [[394, :dir_down], [395, :dir_right], [396, :dir_right], [397, :dir_up], [398, :dir_right],

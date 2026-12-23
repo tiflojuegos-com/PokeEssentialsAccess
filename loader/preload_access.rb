@@ -42,12 +42,13 @@ module AccessPreload
     false
   end
 
-  # Whether the toolkit can load this frame: no script thread is still running, and $scene is set or, for a build
-  # that never sets it, READY_FRAME frames have passed and the script list is done.
+  # Whether the toolkit can load this frame: no script thread is still running, and $scene is set or, before a game
+  # sets it, the script list is done and READY_FRAME frames have passed or the first-boot language picker is up, which
+  # Essentials 19 on shows once its plugins are in.
   def self.ready?
     return false if scripts_loading?
     return true if defined?($scene) && $scene
-    @frames >= READY_FRAME && scripts_done?
+    scripts_done? && (@frames >= READY_FRAME || EarlyLanguage.prompt?)
   end
 
   # Notes once in the start marker that STALL_FRAME frames passed without becoming ready, with scripts_done
@@ -210,9 +211,9 @@ module Kernel
 end
 
 module AccessPreload
-  # The first-boot language picker (pbChooseLanguage over the LANGUAGES list) a game can show before the toolkit loads,
-  # with most of the game's classes still undefined: its highlighted language is said through the screen-reader
-  # bridge each time it changes, without booting the toolkit early.
+  # The first-boot language picker (pbChooseLanguage over the LANGUAGES list) a gen-6 game can show from the middle of
+  # its script list, with most of its classes still undefined: its highlighted language is said through the
+  # screen-reader bridge each time it changes, without booting the toolkit early (see ready? for a later picker).
   module EarlyLanguage
     # Says the picker's highlighted language when it changed since the last frame; forgets it outside the picker.
     # A failure is noted once in the loader log and the game goes on.

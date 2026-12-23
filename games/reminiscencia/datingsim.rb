@@ -51,10 +51,27 @@ module PokeAccess
       PokeAccess::I18n.t(forward == false ? :rem_day_back : :rem_day, :n => day)
     end
 
-    # The build screen's recipe table, row by row as painted, each have/need count with its own material and the
-    # arrow before the build key said as a colon.
-    def self.build_text(pairs)
-      PokeAccess::PaintCapture.lines(pairs).map { |l| l.gsub(/\s*->\s*/, ": ") }.join(". ")
+    # The build screen's recipe table as painted, the recipe's name first and then a row per line, each have/need count
+    # with its own material and the arrow before the build key said as a colon.
+    def self.build_rows(pairs)
+      PokeAccess::PaintCapture.lines(pairs).map { |l| l.gsub(/\s*->\s*/, ": ") }
+    end
+
+    # Says the build screen's focused recipe and its table when either changes or the tab does. The list has already
+    # said the row its cursor moved to ("Collar Elemental: 1"), so the table follows it, queued; otherwise (the screen
+    # opening, another tab, a recipe built) the tab, the row and the table are one line.
+    # param pairs the rows drawDataWindow painted (PaintCapture.take_pairs)
+    def self.build_table(scene, pairs)
+      rows = build_rows(pairs)
+      tab = PokeAccess.ivar(scene, :@access_build_tab_word)
+      scene.instance_variable_set(:@access_build_tab_word, nil)
+      win = PokeAccess.ivar(scene, :@cmdwindow)
+      opening = PokeAccess::Cursor.pending?(scene, :rem_build_row)
+      walked = PokeAccess::Cursor.changed?(scene, :rem_build_row, win.index) && !opening && tab.nil?
+      return if rows.empty? || !(PokeAccess::Cursor.changed?(scene, :rem_build, rows) || tab)
+      return PokeAccess.speak(PokeAccess.sentences(rows.drop(1)), false) if walked
+      PokeAccess.speak(PokeAccess.sentences([tab, PokeAccess::Menus.focused_text(win)].concat(rows.drop(1))), true)
+      PokeAccess::Menus.mark_read(win)
     end
 
     # The build screen's two tabs (@indexTask): every recipe, or only the current objective's.
@@ -157,12 +174,7 @@ PokeAccess::Game.define("reminiscencia") do
     begin
       nxt.call
     ensure
-      t = PokeAccess::ReminDatingSim.build_text(PokeAccess::PaintCapture.take_pairs(:rem_build))
-      tab = PokeAccess.ivar(scene, :@access_build_tab_word)
-      scene.instance_variable_set(:@access_build_tab_word, nil)
-      if !t.empty? && (PokeAccess::Cursor.changed?(scene, :rem_build, t) || tab)
-        PokeAccess.speak(PokeAccess.sentences([tab, t]), true)
-      end
+      PokeAccess::ReminDatingSim.build_table(scene, PokeAccess::PaintCapture.take_pairs(:rem_build))
     end
   end
 end

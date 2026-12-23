@@ -87,6 +87,7 @@ PokeAccess::Game.define("reborn") do
         opts[:hidden] = right_way(*entry[1]) unless entry[1].empty?
         phase(lambda { PokeAccess::Puzzles.assist? && hole.step(map).equal?(entry) }, opts)
       end
+      solved(nil, :quiet => true) { PokeAccess::RebornBeyond.done?(:ruin) }
     end
   end
 end

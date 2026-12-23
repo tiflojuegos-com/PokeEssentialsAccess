@@ -1,7 +1,37 @@
 module PokeAccess
   # Multi Save ("Auto Multi Save" and "Multi Save"): the detail box beside the slot list (empty, or the save's date,
-  # map and play time), rebuilt every frame and said queued after the slot label.
+  # map and play time), rebuilt every frame and said queued after the slot label; and the load screen's Continue row.
   module MultiSave
+    # The Continue row as most copies write it, the file between two arrows: " <- File A -> ".
+    FILE_ROW = /\A\s*<-\s*(.+?)\s*->\s*\z/
+
+    # The Continue row in words, the arrows, written in it or drawn beside it (beside?), as the keys that change the file;
+    # any other row untouched.
+    def self.file_row(text, win = nil)
+      row = text.to_s.strip
+      return text if row.empty?
+      file = row[FILE_ROW, 1] || (beside?(win) ? row : nil)
+      file ? PokeAccess::I18n.t(:ams_file_row, :file => file) : text
+    end
+
+    # Hands the load menu's window its scene, where there is a save to continue, for beside? to look for the arrows.
+    def self.menu_built(scene, continue)
+      win = PokeAccess.sprite(scene, "cmdwindow")
+      win.instance_variable_set(:@access_load_scene, scene) if win && continue
+    end
+
+    # Whether the window's cursor is on the Continue row, its first, with the arrows drawn beside it as sprites. They are
+    # looked for as the first row is said: Infinite Fusion hides them on the other rows, and shows them only after.
+    def self.beside?(win)
+      scene = win ? PokeAccess.ivar(win, :@access_load_scene) : nil
+      return false unless scene
+      if PokeAccess.ivar(win, :@access_arrows).nil?
+        arrow = PokeAccess.sprite(scene, "leftarrow")
+        win.instance_variable_set(:@access_arrows, arrow && arrow.visible ? true : false)
+      end
+      PokeAccess.ivar(win, :@access_arrows) && win.index == 0
+    end
+
     # Says the slot's detail box, its markup-separated fields turned into pauses (clean_fields).
     def self.slot_info(scene, text)
       t = PokeAccess.clean_fields(text)
@@ -66,4 +96,12 @@ end
 
 PokeAccess::Hooks.before_hook("PokemonSave_Scene", :pbUpdateSlotInfo, :optional => true) do |scene, args|
   PokeAccess::MultiSave.slot_info(scene, args[0])
+end
+
+# A container, as core's own hook on it: the panels painted inside are read from their paint.
+PokeAccess::Hooks.after_hook("PokemonLoad_Scene", :pbStartScene, :optional => true, :hook_container => true) do |scene, _r, args|
+  PokeAccess::MultiSave.menu_built(scene, args[1])
+end
+PokeAccess::Hooks.override(PokeAccess::Menus, :focused_text, :tag => "multi_save") do |_m, original, args|
+  PokeAccess::MultiSave.file_row(original.call, args[0])
 end

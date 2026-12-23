@@ -61,6 +61,7 @@ PokeAccess::Game.define("reborn") do
       not_control upper::EDGES[map]
       arrival_hint :rbk_tk34_current_rule, :once => true
       hint lambda { upper.river_hint(crystals) }
+      solved(nil, :quiet => true) { PokeAccess::RebornBeyond.done?(:teknite) }
     end
   end
 end

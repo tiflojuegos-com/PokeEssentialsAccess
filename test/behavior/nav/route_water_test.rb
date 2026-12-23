@@ -117,9 +117,9 @@ class RouteWaterTest < PokeAccessTest
     end
   end
 
-  test "a game whose own Surf refuses anyone walking along plans no way by water with a dependent event following" do
+  test "a game with dependent events plans no way by water with one following, as its Surf refuses, with nothing declared" do
     with_tile_world(TWO_PONDS) do
-      with_surf_company(:dependents) do
+      with_surf_company(nil) do
         company(true)
         dependents(true)
         plan = PokeAccess::Routes::Planner.plan(10, 1)
@@ -152,12 +152,9 @@ class RouteWaterTest < PokeAccessTest
     end
   end
 
-  test "a game with no check of its own and no v20 one lets the player surf with anyone along" do
+  test "a game with neither check lets the player surf with anyone along" do
     with_tile_world(TWO_PONDS) do
-      with_surf_company(nil) do
-        dependents(true)
-        assert_equal :surf, PokeAccess::Routes::Planner.plan(10, 1).kind
-      end
+      with_surf_company(nil) { assert_equal :surf, PokeAccess::Routes::Planner.plan(10, 1).kind }
     end
   end
 

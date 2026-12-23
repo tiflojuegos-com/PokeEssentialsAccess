@@ -9,21 +9,11 @@ class AshenFrostPuzzlesBGdTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("ashenfrost")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -70,6 +60,19 @@ class AshenFrostPuzzlesBGdTest < PokeAccessTest
     assert_includes frame, "{afb_tunnels_next action={afb_action_lower} switch={afb_switch_red n=1}}"
     assert_equal({ :switch => 142, :to => true }, PokeAccess::AshenSmugglingTunnels.choice(3))
     assert_nil PokeAccess::AshenSmugglingTunnels.choice(5), "not the switch to press now"
+  end
+
+  test "a black switch of the tunnels tells its right option too, by the self switch its script turns" do
+    tunnels = PokeAccess::AshenSmugglingTunnels
+    was = tunnels.method(:next_press)
+    tunnels.define_singleton_method(:next_press) { [22, :lower] }
+    takes = tunnels.choice(22)
+    script = lambda { |value| [TestCmd.new(355, ["pbSetSelfSwitch(23,\"A\",#{value})"])] }
+    answers = PokeAccess::Puzzles::Answers
+    assert_equal({ :self => "A", :event => 23, :to => true }, takes)
+    assert_equal [true, false], %w[true false].map { |v| answers.right?({ :takes => takes }, script.call(v)) }
+  ensure
+    tunnels.define_singleton_method(:next_press, was) if was
   end
 
   test "past Francis the tunnels lead to the exit, and nothing once it is taken" do
@@ -134,6 +137,21 @@ class AshenFrostPuzzlesBGdTest < PokeAccessTest
     assert_includes frame, "{afb_cell_next_sewer}", "and again on coming back"
     $game_self_switches[[454, 1, "A"]] = true
     refute_includes PokeAccess::Info.map_text.to_s, "afb_cell_next", "out in the courthouse"
+  end
+
+  test "the cell's sink is worth reaching into with the assist only once the chain is in the bag" do
+    on_map(453, 8, 5)
+    PokeAccess::Config.puzzle_assist = true
+    list = [TestCmd.new(102, [%w[Yes No], 0], 0), TestCmd.new(402, [0, "Yes"], 0), TestCmd.new(123, ["A", 0], 1),
+            TestCmd.new(402, [1, "No"], 0), TestCmd.new(404, [], 0)]
+    page = TestPage.new(:trigger => 0, :sprite => "", :list => list)
+    $game_map.events[6] = TestGameEvent.new(:id => 6, :x => 6, :y => 3, :pages => [page], :active_page => page)
+    World.next_frame
+    int = Interpreter.new
+    int.instance_variable_set(:@event_id, 6)
+    assert_nil PokeAccess::Puzzles::Answers.right_option(int, list, 0)
+    [[5, "B"], [8, "A"], [17, "B"], [11, "A"]].each { |ev, letter| $game_self_switches[[453, ev, letter]] = true }
+    assert_equal "Yes", PokeAccess::Puzzles::Answers.right_option(int, list, 0)
   end
 
   test "Priya's condo takes the vent and the hanger in either order before the closet, the rope and the mannequin" do

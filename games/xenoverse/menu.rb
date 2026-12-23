@@ -4,8 +4,20 @@ module PokeAccess
   module XenoverseMenu
     # Starts reading a menu that opens.
     def self.open(scene)
-      @scene = scene
+      @scene, @opened = scene, true
       PokeAccess::Cursor.reset(scene, :xenoverse_menu)
+    end
+
+    # Whether the menu shows the Mystery Gift's key and the key works: the picture stands there before the gifts open.
+    def self.gift?(scene)
+      sprites = PokeAccess.ivar(scene, :@sprites)
+      sprites.is_a?(Hash) && sprites["mg"] && $game_switches[UNLOCKMGSWITCH] ? true : false
+    end
+
+    # The key pictured beside the gift.
+    def self.gift_hint
+      key = PokeAccess::KeyHints.key(:y, "S")
+      PokeAccess::I18n.t(:xenoverse_named, :name => key, :text => PokeAccess::I18n.t(:xenoverse_gift))
     end
 
     # Says the selected item's label while the menu loops.
@@ -19,7 +31,11 @@ module PokeAccess
       label = item.displayedName
       return unless label.is_a?(String) && !label.empty?
       PokeAccess::Info.set_info(:trainer, nil)
-      PokeAccess::Cursor.announce(scene, :xenoverse_menu, [index, label], true, false) { label }
+      first = @opened
+      spoken = PokeAccess::Cursor.announce(scene, :xenoverse_menu, [index, label], true, false) do
+        first && gift?(scene) ? PokeAccess::Verbosity.with_hint(label, gift_hint) : label
+      end
+      @opened = false if spoken
     end
 
     # Reads the selected item again when its screen returns to the menu.
@@ -27,7 +43,12 @@ module PokeAccess
       return unless @scene
       items = PokeAccess.ivar(@scene, :@items)
       index = PokeAccess.ivar(@scene, :@index)
-      return unless items.is_a?(Array) && index.is_a?(Integer) && index >= 0 && items[index].equal?(item)
+      again if items.is_a?(Array) && index.is_a?(Integer) && index >= 0 && items[index].equal?(item)
+    end
+
+    # Reads the selected item again, as what was opened over the menu closes.
+    def self.again
+      return unless @scene
       PokeAccess::Cursor.reset(@scene, :xenoverse_menu)
       poll(@scene)
     end
@@ -51,5 +72,6 @@ PokeAccess::Game.define("xenoverse") do
   before("NewMenu", :update) { |scene, _args| PokeAccess::XenoverseMenu.poll(scene) }
   after("NewMenu", :handleInput, :hook_container => true) { |scene, _result, _args| PokeAccess::XenoverseMenu.poll(scene) }
   after("NewMenu_Item", :select, :hook_container => true) { |item, _result, _args| PokeAccess::XenoverseMenu.returned(item) }
+  kernel("pbMGH", :after) { |_args, _result| PokeAccess::XenoverseMenu.again }
   before("NewMenu", :close) { |scene, _args| PokeAccess::XenoverseMenu.close(scene) }
 end

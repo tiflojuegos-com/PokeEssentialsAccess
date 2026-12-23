@@ -1,5 +1,5 @@
-# The in-battle half of Soulstones 2's edited DBK Raid Battles: the boss's barrier, the turn and knock out counters
-# its databox paints (also on the boss's HP key line), and the cheer menu, whose polled 2x2 buttons are read with their
+# The in-battle half of Soulstones 2's edited DBK Raid Battles: the boss's barrier and the turn and knock out counters
+# its databox paints (all three also on the boss's HP key line), and the cheer menu, whose polled 2x2 buttons are read with their
 # description at the cheer level said as it opens.
 module PokeAccess
   module SS2Cheer
@@ -36,12 +36,12 @@ module PokeAccess
       PokeAccess::Verbosity.info_line(:descriptions, [[nm, :brief], [desc, :full]])
     end
 
-    # The bars left on the boss's barrier, or nil. Zero is the kit's own "barrier disappeared" message.
-    def self.shield_text(scene, battler)
+    # The bars left on a foe's barrier, or nil. Zero is the kit's own "barrier disappeared" message.
+    def self.shield_text(battler)
       return nil unless (battler.opposes? rescue false)
       hp = (battler.shieldHP rescue nil).to_i
       return nil unless hp > 0
-      max = (PokeAccess.ivar(scene, :@battle).raidRules[:shield_hp] rescue nil).to_i
+      max = (battler.battle.raidRules[:shield_hp] rescue nil).to_i
       max > 0 ? PokeAccess::I18n.t(:ss2_raid_shield, :n => hp, :max => max) : nil
     end
 
@@ -57,16 +57,16 @@ module PokeAccess
       end.compact
     end
 
-    # The counters as the HP key adds them to a raid boss's line, or nil.
-    def self.counters_text(battler)
-      lines = counters(battler).map { |c| c[2] }
+    # What the box paints as the HP key adds it to a foe's line, the counters and then its barrier, or nil.
+    def self.painted_text(battler)
+      lines = counters(battler).map { |c| c[2] }.push(shield_text(battler)).compact
       lines.empty? ? nil : lines.join(", ")
     end
 
-    # A battler's HP line with the counters its raid box paints, ahead of the stat changes that close the line; any
-    # other battler's line as it is.
+    # A battler's HP line with the counters and the barrier its raid box paints, ahead of the stat changes that close
+    # the line; any other battler's line as it is.
     def self.state(battler, line)
-      raid = counters_text(battler)
+      raid = painted_text(battler)
       return line if line.nil? || raid.nil?
       changes = PokeAccess::Battle.stat_changes(battler)
       cut = (!changes.empty? && line.end_with?(changes)) ? line.length - changes.length : line.length
@@ -87,8 +87,8 @@ end
 
 PokeAccess::Game.define("soulstones2") do
   # Before: the original is the bar animation and blocks. The kit calls it only when a bar changed.
-  before("Battle::Scene", :pbAnimateRaidShield, :optional => true) do |scene, args|
-    PokeAccess.speak(PokeAccess::SS2Cheer.shield_text(scene, args[0]), false)
+  before("Battle::Scene", :pbAnimateRaidShield, :optional => true) do |_scene, args|
+    PokeAccess.speak(PokeAccess::SS2Cheer.shield_text(args[0]), false)
   end
 
   # Before and queued: pbChooseCheer blocks in its own loop, and the level is what the buttons mean.
@@ -101,7 +101,7 @@ PokeAccess::Game.define("soulstones2") do
     PokeAccess::SS2Cheer.box_painted(box)
   end
 
-  # The HP key keeps the counters at every level, as counts.
+  # The HP key keeps the counters and the barrier at every level, as counts.
   override("PokeAccess::Battle", :battler_state) do |_mod, original, args|
     PokeAccess::SS2Cheer.state(args[0], original.call)
   end

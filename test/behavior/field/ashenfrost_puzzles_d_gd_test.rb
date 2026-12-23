@@ -3,6 +3,8 @@
 # Place, Abandoned Pokémon Center and Dugtrio Den).
 # Without the assist, what the screen shows; with it, the way.
 class AshenFrostPuzzlesDGdTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [71, 288]
   VARS = [257, 260, 262, 345, 346, 347, 348, 349, 351]
 
@@ -10,26 +12,16 @@ class AshenFrostPuzzlesDGdTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("ashenfrost")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
 
-  test "Morove's inscriptions are listed on their day until read, and the assist says the key, then how many are left" do
+  test "Morove's inscriptions are listed on their day, read or not, and the assist says the key, then those left" do
     on_map(686, 30, 30)
     $game_variables[257] = 2
     plaque = place(65, 33, 28, "Tablet Size(3,1)")
@@ -46,6 +38,9 @@ class AshenFrostPuzzlesDGdTest < PokeAccessTest
     assert_includes info_key, "{afd_plaques_left n=3 "
     assert_equal 2, PokeAccess::AshenPlaques.translated
     refute(targets.any? { |r| r[2] == "{afd_plaque}" }, "a read inscription leaves the list")
+    PokeAccess::Config.puzzle_assist = false
+    assert_includes targets, [33, 28, "{afd_plaque}"]
+    PokeAccess::Config.puzzle_assist = true
     $game_variables[260] = 7
     assert_equal 5, PokeAccess::AshenPlaques.translated
     refute_includes info_key, "afd_plaques"
@@ -152,7 +147,13 @@ class AshenFrostPuzzlesDGdTest < PokeAccessTest
     refute_includes info_key, "afd_nice"
     refute_includes listed, [44, 34, "{afd_nice_truffles_spot}"]
     PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, "{afd_nice_box}"
+    refute_includes info_key, "afd_nice_left"
+    $game_player.x, $game_player.y = 41, 35
+    assert_includes info_key, "{afd_nice_truffles}"
+    $game_player.x, $game_player.y = 12, 15
     assert_includes info_key, "{afd_nice_left list={afd_nice_item_box}; {afd_nice_item_truffles}}"
+    $game_player.x, $game_player.y = 30, 35
     assert_includes listed, [44, 34, "{afd_nice_truffles_spot}"]
     $game_self_switches[[773, 14, "A"]] = true
     $game_variables[347] = 1
@@ -291,29 +292,6 @@ class AshenFrostPuzzlesDGdTest < PokeAccessTest
     World.next_frame
     int.instance_variable_set(:@event_id, id)
     PokeAccess::Puzzles::Answers.right_option(int, list, 0)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def frame

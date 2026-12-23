@@ -9,6 +9,8 @@ PokeAccess::Game.define("zetaomicron") do
   # (Game_Event#switchIsOn?).
   raw_branch_switches
 
+  early_minigames
+
   # O is the mod's configuration key; the map asks whether to remove the player's followers on the game's Input::O
   # (0021_Scene_Map.rb), which reads the key its Controls screen binds to "Remove Follower", O by default
   # (0138_RebindControls.rb). Whatever the game reads on the raw O moves to Alt+O; a binding moved off O stays the game's.

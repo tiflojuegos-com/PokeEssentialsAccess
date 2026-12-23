@@ -14,7 +14,7 @@ module PokeAccess
         pairs.push(b ? PokeAccess::I18n.t(:xenoverse_versus, :a => a, :b => b) : a)
       end
       out = first.reject { |e| pool.any? { |p| p.equal?(e) } }.map { |e| name(e) }
-      parts = [PokeAccess::I18n.t(:xenoverse_bracket)] + pairs
+      parts = [PokeAccess::I18n.t(:xenoverse_bracket)].concat(pairs)
       unless out.empty?
         parts.push(PokeAccess::I18n.t(:xenoverse_bracket_out, :list => PokeAccess::Routes::Text.and_list(out)))
       end

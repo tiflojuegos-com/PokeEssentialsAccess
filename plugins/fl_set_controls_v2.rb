@@ -43,6 +43,7 @@ module PokeAccess
       others = (0...now.length).select { |j| j != win.index && now[j] != before[j] }
       t = PokeAccess.sentences(([win.index] + others).map { |j| row(win, j) })
       PokeAccess.speak(t, true, :menu)
+      PokeAccess::Cursor.store(win, :cmd_seq, PokeAccess.spoken_seq)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -57,6 +58,13 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Back on the list from the game's own menu or question: its row again, unless a key is now waited for or the row was
+    # said with its new keys.
+    def self.again(scene)
+      win = PokeAccess.sprite(scene, "controlwindow")
+      PokeAccess::Menus.list_again(win) if win && !win.reading_input?
     end
 
     # The scene's text box as a watcher pair: the focused row's description keyed on itself, so each change is said once
@@ -126,6 +134,11 @@ PokeAccess::Hooks.around_hook("SetControls::Window_Controls", :update, :optional
   r
 end
 
+# The scene's title window, painted once as it opens: said ahead of the first row, as the Options screen's is.
+PokeAccess::Hooks.before_hook("SetControls::Scene", :update, :optional => true) do |scene, _a|
+  PokeAccess::ScreenTitle.say(scene, "title")
+end
+
 # The text box, polled each frame of main rather than hooked on the message window class it is built from: the key prompt
 # is written right before the game blocks waiting for the key, whose loop still runs the frame pollers. Queued, as each
 # line comes a frame after the row the window or a new key has just said.
@@ -136,4 +149,9 @@ end
 # Only "Keep changes?" answered yes asks for the list to save.
 PokeAccess::Hooks.after_hook("SetControls::Window_Controls", :controls, :optional => true) do |_win, _r, _a|
   PokeAccess::FlSetControlsV2.save_tried
+end
+
+# The list's own menu and questions repaint no row.
+PokeAccess::Hooks.around_hook("SetControls::Scene", :main, :optional => true) do |scene, nxt, _a|
+  PokeAccess::MenuReturn.over(lambda { PokeAccess::FlSetControlsV2.again(scene) }) { nxt.call }
 end

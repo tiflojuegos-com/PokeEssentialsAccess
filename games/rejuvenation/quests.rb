@@ -1,7 +1,7 @@
 module PokeAccess
   # Rejuvenation's edited copy of the Modern Quest System (read by plugins/quest_ui.rb): the overview takes the
   # stage, the "new" badge is the quest's notify flag, and the second page paints the expiration point and the
-  # reward, shown even while the quest runs, but no date.
+  # reward, shown even while the quest runs, but no date. The list tells the quests apart by the colour of their names.
   module RejuvQuests
     # Page two as painted: progress, giver, where it was found, when it expires and the reward.
     # param ui the plugin's reader, whose shown words a blank field
@@ -32,6 +32,11 @@ PokeAccess::Game.define("rejuvenation") do
 
   override("PokeAccess::QuestUI", :new_badge?) do |_mod, _original, args|
     (args[0].notify rescue false) ? true : false
+  end
+
+  # The story's yellow marks nothing, as its quests' names carry their chapter.
+  override("PokeAccess::QuestUI", :color_mark) do |_mod, original, args|
+    args[0].color == colorQuest("yellow") ? nil : original.call
   end
 
   override("PokeAccess::QuestUI", :other_lines) do |mod, _original, args|

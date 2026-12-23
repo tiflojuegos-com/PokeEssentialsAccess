@@ -20,6 +20,12 @@ class DocsTest < PokeAccessTest
     assert_equal [], pages.flat_map { |page| spans(page).map { |s| unknown_name(s) }.compact.map { |n| "#{rel(page)}: #{n}" } }
   end
 
+  test "no page nor language file keeps the marks of a merge left halfway" do
+    files = pages + Dir[File.join(Harness::ROOT, "lang", "*.txt")] + Dir[File.join(Harness::ROOT, "*.md")]
+    marked = files.select { |f| File.open(f, "rb") { |io| io.read } =~ /^(?:<{7} |={7}\r?$|>{7} )/n }
+    assert_equal [], marked.map { |f| rel(f) }
+  end
+
   test "every verb of the profile DSL is in its reference" do
     reference = prose(File.join(DOCS, "reference", "profile-dsl.md"))
     verbs = PokeAccess::Game::Definition.public_instance_methods(false).map { |m| m.to_s }.sort

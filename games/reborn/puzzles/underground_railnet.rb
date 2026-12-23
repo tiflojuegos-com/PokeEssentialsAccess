@@ -60,6 +60,7 @@ PokeAccess::Game.define("reborn") do
   mechanic(:state, rail::MAP, :part => :train) do
     auto
     not_control rail::LEVERS.map { |lv| lv[0] }
+    rail::LEVERS.each_with_index { |lv, k| name lv[0], [:rbf_rail_lever, { :n => k + 1 }] }
     phase lambda { !$game_switches[971] }, :title => :rbf_rail_title, :quiet => true, :values => rail.values,
           :hint => lambda { rail.plan }
     count :rbf_rail_right, :value => lambda { rail.right }, :of => 10, :assist => true, :reset => false

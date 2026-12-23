@@ -31,14 +31,14 @@ class UraniumPostgameTest < PokeAccessTest
     xeno = place(26, 38, 41, "Mission Xenomite", "PU-Xenomite")
     frame
     assert_equal t(:ura_r2_xenomite), PokeAccess::Puzzles.piece_name(xeno)
-    rangers = PokeAccess::UraniumRangers
-    assert_equal :ura_r2_xeno_above_or_left, rangers.xenomite_hint
-    $game_variables[134] = 3
-    assert_equal :ura_r2_xeno_not_right, rangers.xenomite_hint
-    $game_variables[134] = 5
-    assert_equal :ura_r2_xeno_left, rangers.xenomite_hint
+    PokeAccess::Config.puzzle_assist = true
+    { 0 => :ura_r2_xeno_above_or_left, 3 => :ura_r2_xeno_not_right, 5 => :ura_r2_xeno_left }.each do |spot, side|
+      $game_variables[134] = spot
+      assert_includes PokeAccess::Info.map_text, t(side)
+      assert_includes PokeAccess::Info.map_text, t(:ura_r2_xeno_away)
+    end
     $game_variables[134] = 99
-    assert_equal "", rangers.xenomite_hint
+    refute_includes PokeAccess::Info.map_text, t(:ura_r2_xeno_away)
   end
 
   test "the Hazma mission names its Pokémon and the ball and gives each push in turn" do
@@ -57,6 +57,17 @@ class UraniumPostgameTest < PokeAccessTest
     refute_includes arrival(112) { $game_variables[133] = 7 }, t(:ura_r2_hazma_rule)
   end
 
+  test "the third Hazma goes round the tile of the ranger who is no longer drawn, where it would stop" do
+    on_map(112)
+    way = PokeAccess::UraniumRangers.plans[112].find { |id, _way| id == 43 }[1]
+    crossed = way.each_cons(2).map do |(x, y, _d), (nx, ny, _nd)|
+      assert_operator (nx - x).abs + (ny - y).abs, :<=, 2, "from #{x},#{y}"
+      [[(x + nx) / 2, (y + ny) / 2], [nx, ny]]
+    end
+    refute_includes crossed.flatten(1), [41, 47]
+    assert_equal [35, 51, 2], way.last
+  end
+
   test "the Floatzel mission gives the slides toward the Ranger" do
     lines = arrival(225) { $game_variables[133] = 5 }
     assert_includes lines, t(:ura_r2_floatzel_rule)
@@ -71,12 +82,14 @@ class UraniumPostgameTest < PokeAccessTest
     assert_equal "", rangers.push_hint(225)
   end
 
-  test "the professor's test tells the last answer, the one that moves the memory on" do
+  test "the professor's test tells the answer of each question, the one that does not jump to the wrong ones' label" do
     on_map(265)
     list = quiz_page
     place(1, 8, 5, "Professor", "HGSS_040", list)
     int = $game_system.map_interpreter
     int.instance_variable_set(:@event_id, 1)
+    assert_equal "Two or three inches of lead", PokeAccess::Puzzles::Answers.right_option(int, list, 0)
+    list.delete_if { |cmd| cmd.code == 201 }
     assert_equal "Two or three inches of lead", PokeAccess::Puzzles::Answers.right_option(int, list, 0)
   end
 

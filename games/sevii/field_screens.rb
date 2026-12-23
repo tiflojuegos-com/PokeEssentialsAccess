@@ -42,18 +42,17 @@ module PokeAccess
                               :quit => PokeAccess::KeyHints.key(:b, PokeAccess::I18n.t(:key_escape)))
     end
 
-    # One prize as the wheel holds it: an item, a Pokemon, or an amount of coins or money.
-    def self.prize(scene, p)
+    # One prize as the wheel draws it: an item, a Pokemon, or a coin, whose amount no picture tells.
+    def self.prize(p)
       item = getID(PBItems, p)
       return PokeAccess.clean(PBItems.getName(item)) if item > 0
       species = getID(PBSpecies, p)
-      return PokeAccess.clean(PBSpecies.getName(species)) if species > 0
-      PokeAccess::I18n.t(PokeAccess.ivar(scene, :@prizecoins) ? :sv_wheel_coins : :tr_money, :n => p.to_i)
+      species > 0 ? PokeAccess.clean(PBSpecies.getName(species)) : PokeAccess::I18n.t(:sv_wheel_coins)
     end
 
     # The wheel's ten prizes in its order, said as it opens, queued, then its keys while key hints are said.
     def self.wheel_opened(scene)
-      list = (PokeAccess.ivar(scene, :@prizes) || []).map { |p| prize(scene, p) }
+      list = (PokeAccess.ivar(scene, :@prizes) || []).map { |p| prize(p) }
       return if list.empty?
       text = PokeAccess::I18n.t(:sv_wheel_prizes, :list => list.join(", "))
       PokeAccess.speak(PokeAccess::Verbosity.with_hint(text, keys(:sv_wheel_keys, :spin)), false)

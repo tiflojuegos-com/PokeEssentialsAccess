@@ -1,6 +1,6 @@
 # The stock gen-6 fight menu's Mega Evolution and Ultra Burst buttons (megaButton=, ultraButton=, set every turn: 0
 # hidden, 1 available, 2 pressed): a button coming up is said queued, behind the move; pressing and releasing it is
-# said at once. The gen-6 battle hooks are evaluated again over a FightMenuDisplay made here, as this file loads.
+# said at once. The gen-6 battle hooks are evaluated again over a FightMenuDisplay made here.
 class MegaReadyTest < PokeAccessTest
   T = PokeAccess::I18n
 
@@ -70,82 +70,10 @@ class MegaReadyTest < PokeAccessTest
     assert_equal [T.t(:bt_mega_ready), T.t(:bt_ultra_ready), T.t(:bt_mega_on), T.t(:bt_ultra_on)], SpeakCapture.lines
   end
 
-  test "the display holds the game's class name only while the hooks bind, not while a test runs" do
-    held = with_fight_menu { |_menu| Object.const_defined?(:FightMenuDisplay) ? Object.const_get(:FightMenuDisplay) : nil }
-    refute_same Display, held
-  end
-
   private
 
-  # Yields a new display with the gen-6 battle hooks bound to it attached.
+  # Yields a new display with the gen-6 battle hooks bound to it.
   def with_fight_menu
-    attached(BOUND) { yield Display.new }
+    with_files("core/battle/gen6/battle_g6.rb", :named => { :FightMenuDisplay => Display }) { yield Display.new }
   end
-
-  # Runs the block with the hook chains bound to the stand-ins at load attached, then takes them away, putting back
-  # whatever chains held those keys before. The stand-ins hold the game's names only while bind evaluates the hooks.
-  def attached(bound)
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = bound.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    chains.update(bound)
-    yield
-  ensure
-    bound.each_key { |k| chains.delete(k) }
-    (held || []).each { |k, v| chains[k] = v }
-  end
-
-  class << self
-    private
-
-    # Evaluates the mod files at rels, read as the harness reads them, over the stand-ins set for the moment under
-    # their game names (top-level name => class), and answers the hook chains bound to them, to attach per test; all
-    # else the evaluation changed (the names, other chains, function bodies, overrides, the missing list, the battle
-    # marks and singletons) is put back as it was.
-    def bind(stand_ins, rels)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      overrides = hooks.overrides.length
-      missing = hooks.missing.dup
-      marks = PokeAccess::Battle::ICON_MARKS.dup
-      singletons = [:shown_sex, :shown_level].map { |n| [n, PokeAccess::Battle.method(n)] }
-      ours = lambda { |key| stand_ins.keys.any? { |n| key.start_with?("#{n}#", "#{n}::") } }
-      chains.delete_if { |k, _v| ours.call(k) }
-      priors = stand_ins.keys.map { |n| [n, Object.const_defined?(n) ? Object.send(:remove_const, n) : nil] }
-      stand_ins.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      rels.each do |rel|
-        path = File.join(Harness::ROOT, rel)
-        eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      end
-      chains.select { |k, _v| ours.call(k) }
-    ensure
-      $VERBOSE = verbose
-      stand_ins.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-      (priors || []).each { |n, k| Object.const_set(n, k) if k }
-      (chains.keys - chains_was.keys).each do |key|
-        cname, meth = key.split("#", 2)
-        k = PokeAccess.const_at(cname)
-        orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-        unwrap = !ours.call(key) && k.is_a?(Module) && (k.method_defined?(orig) || k.private_method_defined?(orig))
-        k.send(:alias_method, meth, orig) if unwrap
-        chains.delete(key)
-      end
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.overrides.slice!(overrides..-1)
-      hooks.missing.replace(missing)
-      PokeAccess::Battle::ICON_MARKS.replace(marks)
-      singletons.each { |n, m| PokeAccess::Battle.define_singleton_method(n, m) }
-    end
-  end
-
-  # The gen-6 battle hooks' chains on Display, bound once as this file loads: evaluating a file again starts its
-  # coverage afresh, so binding before any test lets every test's reading count.
-  BOUND = bind({ :FightMenuDisplay => Display }, ["core/battle/gen6/battle_g6.rb"])
 end

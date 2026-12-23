@@ -53,15 +53,17 @@ module PokeAccess
       nil
     end
 
-    # Reads the focused slot when the cursor moves or an egg goes into or out of it (hence the egg in the key); the
-    # first read of a screen is queued and carries the header, moves interrupt.
+    # Reads the focused slot when the cursor moves, an egg goes into or out of it (hence the egg in the key), or the screen
+    # repaints it after a question; the first read of a screen is queued and carries the header, moves interrupt.
     def self.announce(scene)
       painted = (PokeAccess::PaintCapture.take(:hatch_state, :formatted) || []).join(" ")
       idx = PokeAccess.ivar(scene, :@index)
       return if idx.nil?
       egg = ($PokemonGlobal.eggs[idx] rescue nil)
       first = PokeAccess::Cursor.pending?(scene, :hatch)
-      PokeAccess::Cursor.announce(scene, :hatch, [idx, egg ? egg.object_id : nil], true, false) do
+      key = [idx, egg ? egg.object_id : nil]
+      PokeAccess::Cursor.again(scene, :hatch) if PokeAccess::Cursor.current(scene, :hatch) == key
+      PokeAccess::Cursor.announce(scene, :hatch, key, true, false) do
         t = text(scene, painted)
         head = first ? header(scene) : nil
         head && t ? "#{head}. #{t}" : t

@@ -5,6 +5,7 @@ PokeAccess::Game.define("ashenfrost") do
     PokeAccess.dedicate(PokeAccess.sprite(scene, "commands"))
   end
   after("MoveRemember_Scene", :pbDrawMoveList) { |scene, _ret, _args| PokeAccess::MoveList.detail(scene) }
+  before("MoveRemember_Scene", :pbChooseMove) { |scene, _args| PokeAccess::MoveList.choosing(scene) }
   [:pbDisplay, :pbConfirm].each do |meth|
     before("MoveRemember_Scene", meth) { |_scene, args| PokeAccess.say_screen_message(args) }
   end

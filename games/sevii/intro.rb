@@ -28,10 +28,13 @@ module PokeAccess
       [idx, taken?(scene, idx)]
     end
 
-    # The grid's cell at idx: its Pokemon, whether it is taken, its row and column. The first read leads with the
-    # grid's size and how to use it; a read after taking or putting back one ends with how many are taken.
+    # The grid's cell at idx: its Pokemon, shiny where its icon is, whether it is taken, its row and column. The first
+    # read leads with the grid's size and how to use it; a read after taking or putting back one ends with how many are
+    # taken.
     def self.pool_cell(scene, idx)
-      name = PokeAccess.clean(PokeAccess.sprite(scene, "pokemon#{idx}").pokemon.name)
+      pk = PokeAccess.sprite(scene, "pokemon#{idx}").pokemon
+      name = PokeAccess.clean(pk.name)
+      name = "#{name}, #{PokeAccess::Party.shiny_word(pk)}" if PokeAccess::Party.shiny?(pk)
       taken = taken?(scene, idx)
       cell = PokeAccess::I18n.t(taken ? :sv_pool_taken : :sv_slot, :name => name,
                                 :row => idx / POOL_COLUMNS + 1, :col => idx % POOL_COLUMNS + 1)

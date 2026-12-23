@@ -1,5 +1,6 @@
-# Awakening's in-battle stats screen (G; CheckStatsInBattle::Show, edited for BES): a picker of the battlers, then the
-# sheet of one. draw_information repaints both every frame; one repaint is read when the focus or the sheet changes.
+# Awakening's in-battle stats screen (G; CheckStatsInBattle::Show, edited for BES): a picker of the battlers over the
+# teams' balls, then the sheet of one. draw_information repaints both every frame; one repaint is read when the focus or
+# the sheet changes, and kept for the info key.
 module PokeAccess
   module AwakeningBattleInfo
     # The stats whose stage icons the sheet paints, in the order of its rows; the eighth row, critical hits, comes
@@ -14,7 +15,7 @@ module PokeAccess
       pkmn = (PokeAccess.ivar(scene, :@pkmn)[pos] rescue nil)
       unless chose
         r = yield
-        PokeAccess.speak(pick(pkmn, pos), true)
+        PokeAccess.speak(picked(scene, pick(pkmn, pos)), true)
         return r
       end
       PokeAccess::PaintCapture.arm(:awk_binfo)
@@ -22,8 +23,48 @@ module PokeAccess
         yield
       ensure
         rows = PokeAccess::PaintCapture.take(:awk_binfo, :positions) || []
-        PokeAccess.speak(sheet(scene, pkmn, pos, rows), true)
+        text = sheet(scene, pkmn, pos, rows)
+        PokeAccess::Info.set_info(:text, text) if text
+        PokeAccess.speak(text, true)
       end
+    end
+
+    # The focused battler's line, with the teams' balls after it as the screen opens, and always for the info key.
+    def self.picked(scene, line)
+      whole = PokeAccess.sentences([line, teams(scene)])
+      PokeAccess::Info.set_info(:text, whole, line) unless whole.empty?
+      return line if PokeAccess.ivar(scene, :@access_teams)
+      scene.instance_variable_set(:@access_teams, true)
+      whole
+    end
+
+    # The balls painted under the picker, one line a team: the player's side and, against a trainer, the foe's.
+    def self.teams(scene)
+      battle = PokeAccess.ivar(scene, :@battleStats)
+      return nil unless battle
+      sides = PokeAccess.ivar(scene, :@rivalTrainer) ? [0, 1] : [0]
+      PokeAccess.sentences(sides.map { |side| side_teams(battle, side) }.flatten)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # A side's teams as lines: one, or two where two trainers share the side, each under its trainer's name but the
+    # player's own.
+    def self.side_teams(battle, side)
+      party = battle.pbParty(side)
+      trainers = side == 0 ? battle.player : battle.opponent
+      label = PokeAccess::I18n.t(PokeAccess::BattleLineup::LABELS[side])
+      return [team(label, party)] unless trainers.is_a?(Array)
+      cut = battle.pbSecondPartyBegin(side)
+      [team(side == 0 ? label : trainers[0].name, party[0, cut]), team(trainers[1].name, party[cut..-1])]
+    end
+
+    # One team as its balls show it; an egg's is painted empty.
+    def self.team(label, party)
+      kinds = (party || []).map { |pk| pk.nil? || PokeAccess::Summary.egg?(pk) ? nil : PokeAccess::BattleLineup.kind_of(pk) }
+      counts = PokeAccess::BattleLineup::KINDS.map { |kind| kinds.select { |k| k == kind }.length }
+      PokeAccess::BattleLineup.text(label, counts)
     end
 
     # The picker's focused battler: its name, a foe's (odd places, the top row) said as the rival's.
@@ -125,5 +166,8 @@ end
 PokeAccess::Game.define("awakening") do
   around("CheckStatsInBattle::Show", :draw_information) do |s, nxt, _a|
     PokeAccess::AwakeningBattleInfo.redraw(s) { nxt.call }
+  end
+  after("PokeBattle_Scene", :pbShowBattleInfo, :hook_container => true) do |scene, _r, _a|
+    PokeAccess::Battle.back_to_menu(scene)
   end
 end

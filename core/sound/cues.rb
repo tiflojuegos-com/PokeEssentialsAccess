@@ -20,12 +20,13 @@ module PokeAccess
 
     # Plays a one-shot sound toward a direction (opts :dir, :vol, its family's volume if none) through the engine where
     # its place allows, sound navigation is on and it starts, else the catalog's flat stand-in: :engine or :flat for
-    # what played, else false. With opts :at [x, y], it plays from that tile in place of the player's (the camera's).
+    # what played, else false, as with the mod off. With opts :at [x, y], it plays from that tile in place of the player's
+    # (the camera's).
     def self.cue(id, opts = {})
       e = Catalog.entry(id)
       d = opts[:dir]
       vol = opts[:vol] || Mixer.volume(id)
-      return false if e.nil? || vol.nil? || vol <= 0
+      return false if e.nil? || vol.nil? || vol <= 0 || !(PokeAccess::Keys.enabled rescue true)
       at = Scheduler.nav_off? ? nil : engine_tile(e, d, opts[:at])
       if at && Pa3d.channel(id)
         Pa3d.tone(id, (100 * Mixer.flat_factor(id)).round) if e.place == :side

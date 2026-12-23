@@ -1,6 +1,17 @@
-# Pokemon Uranium's puzzles after the story (games/uranium/puzzles): the Temple of Aotius, the Temple of Mutios, the cracked
-# ice of the Forgotten Span and the Lava Vent; what each says with no help and what the assist adds.
+# Pokemon Uranium's puzzles after the story (games/uranium/puzzles): the Temple of Aotius, the Temple of Mutios,
+# the Lava Vent and the Palace of Dreams; what each says with no help and what the assist adds.
 class UraniumPostPuzzlesTest < PokeAccessTest
+  def setup
+    super
+    @map_was = $PokemonMap
+    $PokemonMap = Struct.new(:strengthUsed).new(true)
+  end
+
+  def teardown
+    $PokemonMap = @map_was
+    super
+  end
+
   test "the Temple of Aotius names its levers and says its rule only while the flames stand" do
     lines = arrival(262)
     assert_includes lines, t(:ura_pp_aotius_rule)
@@ -10,24 +21,12 @@ class UraniumPostPuzzlesTest < PokeAccessTest
     refute_includes arrival(262) { $game_switches[233] = true }, t(:ura_pp_aotius_rule)
   end
 
-  test "the cracked ice of the Forgotten Span is named but not listed, and its rule is said once" do
-    [246, 245].each do |map|
-      PokeAccess::Puzzles.instance_variable_set(:@told, nil)
-      refute_includes arrival(map) { $game_variables[131] = 11 }, t(:ura_pp_ice_rule) if map == 245
-      PokeAccess::Puzzles.instance_variable_set(:@told, nil)
-      assert_includes arrival(map) { $game_variables[131] = 12 }, t(:ura_pp_ice_rule)
-      tile = place(9, 52, 35, "Cracked Ice")
-      frame
-      assert_equal t(:ura_pp_ice_name), PokeAccess::Puzzles.piece_name(tile)
-      assert_empty listed
-    end
-  end
-
   test "the Temple of Mutios counts the correct tiles and, with the assist alone, lists them" do
-    refute_includes arrival(257), picross_rule
+    refute_includes arrival(257).join(" "), picross_rule
+    refute_includes info_key.to_s, picross_rule
     lines = frame { $game_player.x = 65; $game_player.y = 14 }
-    assert_includes lines, picross_rule
-    refute_includes frame, picross_rule
+    assert_includes lines.join(" "), picross_rule
+    refute_includes frame.join(" "), picross_rule
     place(73, 68, 16, "Correct")
     place(126, 66, 16, "inCorrect")
     frame
@@ -37,9 +36,13 @@ class UraniumPostPuzzlesTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = false
     $game_variables[42] = 3
     assert_includes info_key, t(:ura_pp_picross_done)
+    order = [:ura_pp_picross_title, :ura_pp_picross_done].map { |key| info_key.index(t(key)) }.push(info_key.index(picross_rule))
+    assert_equal 0, order[0]
+    assert_equal order.sort, order, "the clues and the count go before the rule"
     PokeAccess::UraniumMutios.forget
     done = arrival(257) { $game_self_switches[[257, 74, "A"]] = true; $game_player.x = 65; $game_player.y = 14 }
-    refute_includes done, picross_rule
+    refute_includes done.join(" "), picross_rule
+    refute_includes info_key.to_s, t(:ura_pp_picross_title)
   end
 
   test "the free camera gives each Mutios tile's row and column, flagged or gone, and the clues go by their digit" do
@@ -109,6 +112,9 @@ class UraniumPostPuzzlesTest < PokeAccessTest
     assert_includes lines[0], t(:ura_pp_picross_row, :n => 2, :clues => "5, 1")
     assert_includes lines[1], t(:ura_pp_picross_col, :n => 3, :clues => "6, 2")
     assert_includes lines[1], t(:ura_pp_picross_col, :n => 2, :clues => "")
+    [[:ura_pp_picross_row, 2, "5, 1"], [:ura_pp_picross_col, 3, "6, 2"]].each do |key, n, clues|
+      assert_includes info_key, t(key, :n => n, :clues => clues), "the info key, with the grid's phase live"
+    end
     assert_equal t(:ura_pp_picross_place, :row => 2, :col => 2), mutios.place
     $game_player.x = 60
     assert_nil mutios.place
@@ -129,7 +135,9 @@ class UraniumPostPuzzlesTest < PokeAccessTest
   end
 
   test "the Sunken Ship lists the door that goes on for the room the player stands in, with the assist alone" do
-    assert_includes arrival(249), t(:ura_pp_ship_rule)
+    coral_break = PokeAccess::Data.move_called(:CORALBREAK)
+    line = arrival(249).find { |text| text == t(:ura_pp_ship_rule) }
+    assert_includes line, coral_break
     door(10, 14, 39)
     door(12, 25, 61)
     $game_player.x = 12
@@ -157,8 +165,37 @@ class UraniumPostPuzzlesTest < PokeAccessTest
     assert_equal t(:ura_pp_tide), PokeAccess::Puzzles.piece_name(tide)
   end
 
+  test "the Shattered Seas tell the currents the player is by, once Krakanao is over and with the assist alone" do
+    on_map(218)
+    bell = { :item => PokeAccess::Data.item_name(:TIDALBELL) }
+    west, east = t(:ura_pp_tide_west, bell), t(:ura_pp_tide_east, bell)
+    stand = lambda { |x, y| $game_player.x = x; $game_player.y = y; frame; info_key.to_s }
+    $game_switches[159] = true
+    refute_includes stand[73, 42], west
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes stand[73, 42], west
+    assert_includes stand[89, 79], east
+    refute_includes stand[89, 79], west
+    [west, east].each { |line| refute_includes stand[20, 20], line }
+    $game_switches[159] = false
+    refute_includes stand[73, 42], west
+  end
+
+  test "past the northern flames, before Aotius, there is nothing left to tell" do
+    on_map(262)
+    aotius = PokeAccess::UraniumAotius
+    $game_switches[232] = $game_switches[233] = false
+    aotius.levers.each_with_index { |id, i| place(id, 10 + i, 20, "Lever") }
+    $game_player.x = 14
+    $game_player.y = 20
+    refute_equal "", aotius.hint
+    $game_player.y = 5
+    assert_equal "", aotius.hint
+  end
+
   test "the Palace of Dreams says its rule once and walks the stages of its doors with the assist" do
     assert_includes arrival(212), t(:ura_pp_palace_rule)
+    place(8, 39, 12, "Boulder")
     palace = PokeAccess::UraniumPalace
     steps = [[0, 1, :ura_pp_palace_go_north], [1, 2, :ura_pp_palace_go_south], [1, 3, :ura_pp_palace_redraw],
              [3, 0, :ura_pp_palace_go_south], [4, 0, :ura_pp_palace_go_north], [5, 0, :ura_pp_palace_go_south],
@@ -167,19 +204,26 @@ class UraniumPostPuzzlesTest < PokeAccessTest
     steps.each do |stage, door, key|
       $game_variables[35] = stage
       $game_variables[91] = door
-      assert_equal t(key), palace.hint, "stage #{stage}, door #{door}"
+      marked = stage < 2 && door < 3 ? [t(:ura_pp_palace_antarki), t(key)] : [t(key)]
+      assert_equal PokeAccess.sentences(marked), palace.hint, "stage #{stage}, door #{door}"
     end
     $game_variables[35] = 2
     assert_includes palace.hint, t(:ura_pp_palace_simon)
     $game_variables[30] = 22
     $game_variables[35] = 0
     $game_variables[91] = 2
-    assert_equal t(:ura_pp_palace_boulder), palace.hint
+    assert_equal boulder_line, palace.hint
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, boulder_line
+    $game_switches[139] = true
+    refute_includes info_key.to_s, boulder_line
+    $game_switches[139] = false
     $game_variables[30] = 21
   end
 
   test "following the Palace hint through the pages of its doors always ends in the room of the boulder" do
     arrival(212)
+    place(8, 39, 12, "Boulder")
     palace = PokeAccess::UraniumPalace
     doors = { t(:ura_pp_palace_go_south) => :south, t(:ura_pp_palace_go_north) => :center,
               t(:ura_pp_palace_go_left) => :left, t(:ura_pp_palace_go_center) => :center,
@@ -193,29 +237,68 @@ class UraniumPostPuzzlesTest < PokeAccessTest
       steps = 0
       until $game_variables[30] >= 22 || steps > 40
         text = palace.hint
-        text = text.split(". ").last if text.include?(t(:ura_pp_palace_simon))
+        text = text.split(". ").last if [:ura_pp_palace_simon, :ura_pp_palace_antarki].any? { |key| text.include?(t(key)) }
         door = doors[text]
         assert door, "no door for #{text.inspect}"
         palace_page(door, rng)
         steps += 1
       end
       assert_operator $game_variables[30], :>=, 22, "seed #{seed}"
-      assert_equal t(:ura_pp_palace_boulder), palace.hint
+      assert_equal boulder_line, palace.hint
     end
     $game_variables[30] = 21
   end
 
-  test "the Palace of Dreams says the lit doors as the last rounds start and keeps Antarki's line for the early stages" do
+  test "the Palace of Dreams says at each of the last rounds how each door's crest is drawn, and only with help which to take" do
     arrival(212)
-    $game_variables[35] = 0
-    assert_equal t(:ura_pp_palace_north), PokeAccess::UraniumPalace.north_line
-    assert_equal "", PokeAccess::UraniumPalace.triple_line
-    $game_variables[35] = 6
-    assert_equal "", PokeAccess::UraniumPalace.north_line
-    assert_equal t(:ura_pp_palace_triple), PokeAccess::UraniumPalace.triple_line
+    { 7 => 10, 4 => 12, 5 => 14 }.each { |id, x| palace_door(id, x, "") }
+    palace_set(5)
+    frame
+    assert_equal [[], []], [frame { palace_set(6, 1) }, frame], "not before the game has drawn them"
+    assert_equal [crests(:down, :up, :none)], frame { palace_crests(7 => 4, 4 => 2, 5 => 6) }
+    assert_equal [], frame
+    assert_equal crests(:down, :up, :none), info_key.sub(". #{t(:ura_pp_palace_rule)}", "")
+    assert_equal crests(:down, :up, :none).split(". "), listed.map { |_x, _y, name| name }
+    palace_set(6, 2)
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, t(:ura_pp_palace_go_center)
+    PokeAccess::Config.puzzle_assist = false
+    frame { palace_crests(4 => nil) }
+    assert_equal [crests(:up, :down, :none)], frame { palace_set(7, 1); palace_crests(7 => 2, 4 => 4, 5 => 6) }
+    assert_equal [], frame { palace_set(8); palace_crests(7 => nil, 4 => nil, 5 => nil) }
+  end
+
+  test "the Palace of Dreams says Antarki at a door as it shows, not the door drawn with a crest" do
+    arrival(212)
+    { 4 => 12, 3 => 13 }.each { |id, x| palace_door(id, x, "") }
+    frame
+    assert_equal [t(:ura_pp_palace_north)], frame { palace_door(4, 12, "antarki") }
+    assert_equal [], frame { palace_door(4, 12, "") }
+    assert_equal [t(:ura_pp_palace_south)], frame { palace_door(3, 13, "antarki") }
+    assert_equal [], frame { palace_door(4, 12, "Cave") }
   end
 
   private
+
+  # A door of the Palace as the game draws it: nothing, Antarki or, with a crest, the facing of its sheet.
+  def palace_door(id, x, sheet, facing = 2)
+    ev = place(id, x, 44, "north")
+    ev.character_name = sheet
+    ev.direction = facing
+    World.next_frame
+  end
+
+  # The three doors of the last rounds with the facing each is drawn with, nil for one put out.
+  def palace_crests(facings)
+    x = { 7 => 10, 4 => 12, 5 => 14 }
+    facings.each { |id, facing| palace_door(id, x[id], facing ? "Cave" : "", facing || 2) }
+  end
+
+  def crests(left, center, right)
+    [[:left, left], [:center, center], [:right, right]].map do |side, crest|
+      t(:"ura_pp_palace_door_#{side}", :crest => t(:"ura_pp_crest_#{crest}"))
+    end.join(". ")
+  end
 
   def palace_var(id); $game_variables[id].to_i; end
 
@@ -350,6 +433,11 @@ class UraniumPostPuzzlesTest < PokeAccessTest
     yield if block_given?
     PokeAccess::Puzzles.tick
     SpeakCapture.lines
+  end
+
+  # The hint for the Palace's boulder where it starts.
+  def boulder_line
+    t(:ura_pp_palace_boulder, :x => 39, :y => 12, :way => PokeAccess::Routes::Text.toward(4))
   end
 
   def info_key

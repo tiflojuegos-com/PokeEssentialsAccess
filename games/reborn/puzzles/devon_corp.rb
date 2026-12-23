@@ -1,6 +1,8 @@
 # Devon Corp: the shock floors ("Buzzy" events) of the old building (maps 623, 624, 626) and the sub-puzzles (629 to
 # 631), each with three pages by variable 342, the pattern the radio cycles; a page calling pbFieldDamage shocks (an
-# eighth of the party's HP). Switches 1562 to 1564 power the new floors down; spinners (629 to 631) turn variable 343.
+# eighth of the party's HP). Switches 1562 to 1564 power the new floors' panels down, by the computer at each one's end or
+# by the shard at its way in for whoever has done them before; the belts and spinners (629 to 631, which turn variable
+# 343) go on as they were.
 module PokeAccess
   module RebornDevon
     PANEL_MAPS = [623, 624, 626, 629, 630, 631]
@@ -8,10 +10,11 @@ module PokeAccess
     STEP = { 1 => [0, 1], 2 => [-1, 0], 3 => [1, 0], 4 => [0, -1], 5 => [-1, 1], 6 => [1, 1], 7 => [-1, -1], 8 => [1, -1] }
     SPINNERS = { 630 => [[4, 6], [8, 6], [12, 6]], 629 => [[4, 16], [16, 20], [22, 25], [22, 11]], 631 => [[22, 24]] }
     POWER = { 629 => 1563, 630 => 1562, 631 => 1564 }
-    SPIN_BACK = [:rbb_devon630_d, :rbb_devon629_a, :rbb_devon629_b, :rbb_devon629_c]
     STEPS631 = { :rbb_devon631_a => :a, :rbb_devon631_b => :b, :rb1_devon631_off => :off, :rbb_devon631_c => :c,
                  :rbb_devon631_d => :d, :rbb_devon631_e => :e, :rbb_devon631_f => :f, :rbb_devon631_g => :g }
     SET_SWITCHES631 = [761] + (769..775).to_a
+    # The computers' and spinners' switches of each sub-puzzle.
+    SWITCHES = { 629 => 753..760, 630 => 746..752, 631 => 761..775 }
     DIRS = { 8 => :dir_n, 2 => :dir_s, 4 => :dir_o, 6 => :dir_e }
     DELTA = { 8 => [0, -1], 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0] }
     # The walkable areas of map 631, tiles as x * 100 + y.
@@ -155,29 +158,43 @@ module PokeAccess
       tiles
     end
 
-    # Map631's next move from the player's tile, [from x, from y, :walk or :act, direction, lands x, lands y], or nil
-    # when the state is not one the plan's computers allow; kept per step, switches and tile.
+    # A sub-puzzle's next move from the player's tile, [from x, from y, :walk or :act, direction, lands x, lands y], or
+    # nil off its table; kept per map, switches and tile.
     def self.recovery_move
-      step = STEPS631[step_key]
-      return nil unless step
-      set = SET_SWITCHES631.select { |s| $game_switches[s] }
+      switches = SWITCHES[map_id]
+      return nil unless switches
+      on = switches.select { |s| $game_switches[s] }
       tile = $game_player.x * 100 + $game_player.y
-      key = [step, set, tile]
+      key = [map_id, on, tile]
       return @move[1] if @move && @move[0] == key
-      row = RECOVERY631.find do |steps, sets, area, _m|
-        steps.include?(step) && (sets == :any || sets.include?(set)) && AREAS631[area].include?(tile)
-      end
-      @move = [key, row && row[3]]
+      @move = [key, map_id == 631 ? move631(on, tile) : listed_move(on, tile)]
       @move[1]
     end
 
-    # The tile Map631's next move starts from, or nil.
+    # Map631's, by the step of the plan; nil when the state is not one the plan's computers allow.
+    def self.move631(on, tile)
+      step = STEPS631[step_key]
+      set = SET_SWITCHES631 & on
+      row = RECOVERY631.find do |steps, sets, area, _m|
+        steps.include?(step) && (sets == :any || sets.include?(set)) && AREAS631[area].include?(tile)
+      end
+      row && row[3]
+    end
+
+    # Maps 629's and 630's, by the switches on.
+    def self.listed_move(on, tile)
+      area = RebornDevonMoves::AREAS[map_id].find { |row| row[0].include?(tile) }
+      rule = area && area[1..-1].find { |needs, _m| needs.all? { |s| on.include?(s.abs) == (s > 0) } }
+      rule && rule[1]
+    end
+
+    # The tile the next move starts from, or nil.
     def self.recovery_from
-      m = map_id == 631 && recovery_move
+      m = recovery_move
       m ? m[0, 2] : nil
     end
 
-    # Map631's next move told: a computer to use, a step that rides to where it says, or the step out; nil off the table.
+    # The next move told: a computer to use, a step that rides to where it says, or the step out; nil off the table.
     def self.recovery_hint
       m = recovery_move
       return nil unless m
@@ -191,43 +208,37 @@ module PokeAccess
       [:rbrj_devon_ride, { :x => fx, :y => fy, :dir => dir, :lx => lx, :ly => ly }]
     end
 
-    # The assisted step of a sub-puzzle; one that enters spinners each entry turns round says how to undo a wrong turn.
-    # In 631, the next move from where the player stands, or the step's whole way when the state is off the table.
+    # The assist's hint: a sub-puzzle's next move from where the player stands; off its table, the step's whole way in
+    # 631, and elsewhere how the routes keep off the shocks.
     def self.hint
-      key = step_key
-      return(recovery_hint || key) if map_id == 631
-      return key unless SPIN_BACK.include?(key)
-      PokeAccess.sentences([PokeAccess::I18n.t(key), PokeAccess::I18n.t(:rb1_devon_spin_back)])
+      recovery_hint || step_key
     end
 
-    # The step of a sub-puzzle, read from its belt switches; a computer left on that the next belt needs off comes first.
+    # Whether the panels of the floor no longer shock.
+    def self.powered_down?
+      POWER[map_id] && $game_switches[POWER[map_id]] ? true : false
+    end
+
+    # Whether a sub-puzzle has nothing more to tell: its panels are off and only the way out is left, or no move is known
+    # nor, in 631, a computer still to be used.
+    def self.crossed?
+      return false unless powered_down?
+      m = recovery_move
+      m ? m[2] == :walk && m[0, 2] == m[4, 2] : [:rbb_devon_panels_assist, :rbb_devon631_g].include?(step_key)
+    end
+
+    # Map631's step, read from its belt switches; a computer left on that the next belt needs off comes first.
     def self.step_key
+      return :rbb_devon_panels_assist unless map_id == 631
       sw = lambda { |id| $game_switches[id] }
-      case map_id
-      when 630
-        return :rbb_devon630_a unless sw.call(747)
-        return :rb1_devon630_off if sw.call(746) && !sw.call(749)
-        return :rbb_devon630_b unless sw.call(749)
-        return :rbb_devon630_c unless sw.call(748)
-        :rbb_devon630_d
-      when 629
-        return :rbb_devon629_a unless sw.call(753)
-        return :rbb_devon629_b unless sw.call(755)
-        return :rbb_devon629_c unless sw.call(754)
-        return :rbb_devon629_d unless sw.call(756)
-        :rbb_devon629_e
-      when 631
-        return :rbb_devon631_a unless sw.call(764)
-        return :rbb_devon631_b unless sw.call(762)
-        return :rb1_devon631_off if sw.call(761)
-        return :rbb_devon631_c unless sw.call(763)
-        return :rbb_devon631_d unless sw.call(765)
-        return :rbb_devon631_e unless sw.call(766)
-        return :rbb_devon631_f unless sw.call(767)
-        :rbb_devon631_g
-      else
-        :rbb_devon_panels_assist
-      end
+      return :rbb_devon631_a unless sw.call(764)
+      return :rbb_devon631_b unless sw.call(762)
+      return :rb1_devon631_off if sw.call(761)
+      return :rbb_devon631_c unless sw.call(763)
+      return :rbb_devon631_d unless sw.call(765)
+      return :rbb_devon631_e unless sw.call(766)
+      return :rbb_devon631_f unless sw.call(767)
+      :rbb_devon631_g
     end
   end
 end
@@ -242,16 +253,21 @@ PokeAccess::Game.define("reborn") do
       auto
       name(/\ABuzzy\z/, lambda { |ev| devon.shocks?(ev) ? :rbb_devon_panel_on : :rbb_devon_panel_off }, :grouped => true)
       watch :var => 342, :label => :rbb_devon_pattern, :number => true
-      (devon::SPINNERS[map] || []).each_with_index do |xy, i|
+      arrival_hint :rbb_devon_panels_rule, :once => true
+      hint lambda { devon.hint } unless devon::SPIN_MAPS.include?(map)
+      solved(nil, :quiet => true) { devon.powered_down? }
+    end
+  end
+  devon::SPIN_MAPS.each do |map|
+    mechanic(:state, map, :part => :devon_maze) do
+      auto
+      devon::SPINNERS[map].each_with_index do |xy, i|
         spot :at => xy, :label => [:rbb_devon_spinner, { :n => i + 1 }]
       end
-      if map == 631
-        spot :at => lambda { devon.recovery_from }, :label => :rbrj_devon_from, :assist => true, :onto => true,
-             :when => lambda { !devon.recovery_from.nil? }
-      end
-      arrival_hint :rbb_devon_panels_rule, :once => true
+      spot :at => lambda { devon.recovery_from }, :label => :rbrj_devon_from, :assist => true, :onto => true,
+           :when => lambda { !devon.recovery_from.nil? }
       hint lambda { devon.hint }
-      solved(nil, :quiet => true) { devon::POWER[map] && $game_switches[devon::POWER[map]] }
+      solved(nil, :quiet => true) { devon.crossed? }
     end
   end
 end

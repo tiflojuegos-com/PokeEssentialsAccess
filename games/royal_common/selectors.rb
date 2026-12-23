@@ -1,6 +1,7 @@
 # Royal's new-game "BW selector" screens (KleinStudio/Skyflyer), image-only: the highlighted option by what its
-# picture shows (from lang/), on each select* method; the random-mode checklist has none and is polled. World Frontier
-# opens the avatar and skin-tone ones, whose pictures show the same choices.
+# picture shows (from lang/), on each select* method, and again as a «No» to its confirmation gives the choice back; the
+# random-mode checklist has none and is polled. World Frontier opens the avatar and skin-tone ones, whose pictures show
+# the same choices.
 module PokeAccess
   module RoyalSelectors
     # Each selector's options by the method that lights them: [the words its picture shows, the sentence under them
@@ -19,12 +20,18 @@ module PokeAccess
     # Speaks a lit option: its words, its place among the portraits while positions are said and, in full, the
     # sentence under it, which the info key keeps with the words.
     def self.say(option)
+      @lit = option
       key, desc_key, n = option
       name = PokeAccess::I18n.t(key)
       head = n ? PokeAccess::Verbosity.list_entry(name, n, SKIN_TONES) : name
       desc = desc_key ? PokeAccess::I18n.t(desc_key) : nil
       PokeAccess::Info.set_info(:text, PokeAccess.sentences([name, desc])) if desc
       PokeAccess.speak(PokeAccess::Verbosity.descriptions? ? PokeAccess.sentences([head, desc]) : head, true)
+    end
+
+    # Says the lit option again unless its choice was confirmed.
+    def self.back_to(scene)
+      say(@lit) if @lit && !PokeAccess.ivar(scene, :@finished)
     end
   end
 
@@ -44,10 +51,14 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("royal_common") do
-  PokeAccess::RoyalSelectors::OPTIONS.each do |cls, methods|
+  selectors = PokeAccess::RoyalSelectors
+  selectors::OPTIONS.each do |cls, methods|
     methods.each do |meth, option|
-      after(cls, meth.to_sym) { |_s, _r, _a| PokeAccess::RoyalSelectors.say(option) }
+      after(cls, meth.to_sym) { |_s, _r, _a| selectors.say(option) }
     end
   end
+  after("MenuSelector2OpcionesScene", :selection, :hook_container => true) { |s, _r, _a| selectors.back_to(s) }
+  after("GenderSelectorScene", :selection, :hook_container => true) { |s, _r, _a| selectors.back_to(s) }
+  after("TonoPielSelectorScene", :selection, :hook_container => true) { |s, _r, _a| selectors.back_to(s) }
   after("MenuSelector2OpcionesScene", :pbEndScene, :optional => true) { |_s, _r, _a| PokeAccess::Info.clear_text }
 end

@@ -4,7 +4,6 @@ Harness.load_common("rv_common")
 
 # The report's list, as Rejuvenation names its window.
 class Window_AdvancedCommandPokemon_NoPageScroll < Window_AdvancedCommandPokemon; end
-
 # The game's team preview, which hands its own reader the team; here it answers whether it ran as a relayed screen.
 def ttsPartyPreview(_pkmnindex)
   PokeAccess::OwnVoiceRV.relaying?
@@ -19,27 +18,7 @@ class RejuvenationInspectTest < PokeAccessTest
   ROWS = ["Typing: <icon=typeFIRE> <icon=typeFLYING>", "Next <img=Graphics/Pictures/Party/statusPOISON> Dmg: 6.3%",
           "<img=Graphics/Pictures/Party/statusSLEEP> Turns: 2", "Speed:  40  +1"]
 
-  class << self
-    # The profile's report_text, kept aside by load_profile.
-    attr_reader :report
-  end
-
-  # Evaluates the profile file once, as boot does. Its report_text and button_hints are kept aside and core's put back,
-  # so the other tests of the process keep core's; with_profile_report puts the profile's report_text in for a test.
-  def self.load_profile
-    meta = PokeAccess::InspectRV.singleton_class
-    core = meta.instance_method(:report_text)
-    hints = meta.instance_method(:button_hints)
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "inspect.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @report = meta.instance_method(:report_text)
-  ensure
-    meta.send(:define_method, :report_text, core)
-    meta.send(:define_method, :button_hints, hints)
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_profile
+  Harness.evaluate("games/rejuvenation/inspect.rb")
 
   test "a run of type icons is said as the types' names, as a list" do
     assert_equal "Typing: Fire, Flying", focused_row(0)
@@ -98,15 +77,8 @@ class RejuvenationInspectTest < PokeAccessTest
     GameFunctions.with(names) { PokeAccess::Menus.focused_text(win) }
   end
 
-  # The block's value with the profile's report_text in core's place and the game's type names in place.
-  def with_profile_report
-    meta = PokeAccess::InspectRV.singleton_class
-    core = meta.instance_method(:report_text)
-    meta.send(:define_method, :report_text, self.class.report)
-    GameFunctions.with(TYPE_NAMES) { yield }
-  ensure
-    meta.send(:define_method, :report_text, core)
-  end
+  # The block's value with the game's type names in place.
+  def with_profile_report(&blk); GameFunctions.with(TYPE_NAMES, &blk); end
 
   # The block's value with the game's reader relay installed (a profile's own_voice installs it) or not.
   def with_relay(installed)

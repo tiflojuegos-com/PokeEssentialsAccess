@@ -1,6 +1,6 @@
 # Tectonic's move and species screens: the move tutors' list (MoveLearner_Scene), the MoveDex (its list, search grid
 # and entry pages), the MasterDex's search grid, entry pages (the types of every species, the area map's places) and
-# move lists, and the DexNav's grid of the map's species.
+# move lists, and the DexNav's grid of the map's species and the search it leaves over the map.
 module PokeAccess
   module Tectonic
     # A move's spoken line from its id, at a reading's level, with the sheet whole on the info key: name (with the
@@ -100,21 +100,26 @@ module PokeAccess
     end
   end
 
-  # The MoveDex (MoveDex_Scene): the list redrawn by pbRefresh, its title and count said when the list changes; the
-  # search grid by updateSearchCursor; the entry's pages (MoveDex_Entry_Scene#drawPage) as painted.
+  # The MoveDex (MoveDex_Scene): the list at each redraw (pbRefresh), its title and count said when the list changes;
+  # the search grid by updateSearchCursor; the entry's pages (MoveDex_Entry_Scene#drawPage) as painted.
   module TecMoveDex
     SEARCH = %w[Name Type Category Text Filters Sorts]
     DEX_SEARCH = %w[Name Types Abilities Moves Evolution Tribe Available Matchups Stats] + ["Stat Sort", "Filters", "Sorts"]
+    # The search key as the headers of the MoveDex and the MasterDex paint it, over the whole list and over results.
+    SEARCH_HINTS = ["ACTION/Z to search.", "ACTION/Z to search further."]
 
+    # The focused move, on every redraw: the list only redraws as it opens, as the cursor moves, and back on it from an
+    # entry, a search or a sort. The title, count and search key lead when the list is another one. The redraw that
+    # closes the screen, its cursor at -1, says nothing.
     def self.refreshed(scene)
       list = PokeAccess.ivar(scene, :@moveList)
       return unless list.is_a?(Array)
       off = PokeAccess.ivar_i(scene, :@scroll)
       return if off < 0
-      first = PokeAccess::Cursor.pending?(scene, :tec_mdx)
-      return unless PokeAccess::Cursor.changed?(scene, :tec_mdx, [off, list.length])
+      first = PokeAccess::Cursor.changed?(scene, :tec_mdx, true)
       t = PokeAccess::Tectonic
-      head = PokeAccess::Cursor.changed?(scene, :tec_mdx_head, list.length) ? "#{t.intl('MoveDex')} (#{list.length})" : nil
+      shown = [list.length, PokeAccess.ivar(scene, :@searchResults) ? true : false]
+      head = PokeAccess::Cursor.changed?(scene, :tec_mdx_head, shown) ? "#{t.intl('MoveDex')} (#{list.length})" : nil
       entry = list[off]
       line = entry.is_a?(Hash) ? t.move_line(entry[:move], :learn_move, t.move_marks(entry[:move])) : t.intl("None")
       hint = head && PokeAccess::Verbosity.hints? ? search_hint(scene) : nil
@@ -126,8 +131,12 @@ module PokeAccess
 
     # The search key the list's header paints, further searching once results are shown.
     def self.search_hint(scene)
-      further = PokeAccess.ivar(scene, :@searchResults)
-      PokeAccess::Tectonic.intl(further ? "ACTION/Z to search further." : "ACTION/Z to search.")
+      PokeAccess::Tectonic.intl(SEARCH_HINTS[PokeAccess.ivar(scene, :@searchResults) ? 1 : 0])
+    end
+
+    # Whether a painted text is the search key.
+    def self.search_hint?(text)
+      SEARCH_HINTS.any? { |hint| PokeAccess::Tectonic.intl(hint) == text.to_s }
     end
 
     # A search grid's focused button, the grid's title queued ahead of the first.
@@ -177,21 +186,69 @@ module PokeAccess
       PokeAccess::Verbosity.list_entry(parts.join(", "), row + 1, list.length)
     end
 
-    # An entry page as painted (the matchup page with its type lists, TecMatchups), again when the move or the page
-    # changes; the info key keeps it. While its learners are scrolled, the species under the cursor instead.
+    # An entry page as painted (the matchup page with its type lists, TecMatchups), said when the move or the page
+    # changes; the info key keeps what each redraw paints, scrolled or not.
     def self.entry_page(scene, rows)
-      if PokeAccess.ivar(scene, :@tec_scrolling)
-        key = [PokeAccess.ivar(scene, :@columnSelected), PokeAccess.ivar(scene, :@scroll)]
-        PokeAccess::Cursor.announce(scene, :tec_mdx_learner, key) { learner(scene) }
-        return
-      end
-      key = [PokeAccess.ivar(scene, :@index), PokeAccess.ivar(scene, :@page)]
-      first = PokeAccess::Cursor.pending?(scene, :tec_mdx_entry)
-      return unless PokeAccess::Cursor.changed?(scene, :tec_mdx_entry, key)
       lines = PokeAccess::PaintCapture.lines(rows)
       line = PokeAccess::TecMatchups.move_page(scene, lines) || PokeAccess.sentences(PokeAccess::KeyHints.gate(lines))
       PokeAccess::Info.set_info(:text, line)
+      key = [PokeAccess.ivar(scene, :@index), PokeAccess.ivar(scene, :@page)]
+      first = PokeAccess::Cursor.pending?(scene, :tec_mdx_entry)
+      return unless PokeAccess::Cursor.changed?(scene, :tec_mdx_entry, key)
       PokeAccess.speak(line, !first)
+    end
+  end
+
+  # The cursor over a MoveDex entry's learners while its loop runs (pbScrollSpeciesList): the species it starts on and
+  # each it moves to. Leaving, which takes it back to the top as the loop ends, says nothing.
+  module TecMoveDexLearners
+    SLOT = :tec_mdx_learner
+    @scene = nil
+
+    def self.watch(scene)
+      @scene = scene
+      PokeAccess::Cursor.reset(self, SLOT)
+    end
+
+    def self.unwatch
+      @scene = nil
+      PokeAccess::Cursor.reset(self, SLOT)
+    end
+
+    def self.poll
+      s = @scene
+      return unless s
+      key = [PokeAccess.ivar(s, :@columnSelected), PokeAccess.ivar(s, :@scroll)]
+      PokeAccess::Cursor.announce(self, SLOT, key) { TecMoveDex.learner(s) }
+    end
+  end
+
+  # A MoveDex entry's details while they are scrolled (pbScrollDetailsList), from the top the page was said at: the
+  # lines each step brings into view.
+  module TecMoveDexDetails
+    @scene = nil
+
+    def self.watch(scene)
+      @scene = scene
+      @top = 0
+    end
+
+    def self.unwatch; @scene = nil; end
+
+    def self.poll
+      s = @scene
+      return unless s
+      top = PokeAccess.ivar_i(s, :@scroll)
+      return if top == @top
+      fresh = brought(PokeAccess.ivar(s, :@moveDetailsText), PokeAccess.ivar_i(s, :@detailLinesToShow), @top, top)
+      @top = top
+      PokeAccess.speak(PokeAccess.sentences(fresh), true)
+    end
+
+    # The lines on screen from top that were not on it from was; the page paints one more than its count.
+    def self.brought(lines, count, was, top)
+      shown = (top..(top + count)).reject { |i| i >= was && i <= was + count }
+      shown.map { |i| lines[i] }.compact.map { |l| PokeAccess.clean(l) }
     end
   end
 
@@ -291,11 +348,13 @@ module PokeAccess
 
   # The DexNav (NewDexNav#openMainDexNavScreen): the map's encounter groups, six species to a row, the cursor at
   # @navigationRow and @navigationColumn; a species is said by name once seen, with its caught and starred marks
-  # and, on entering a group, the group's name and whether it is complete.
+  # and, on entering a group, the group's name and whether it is complete. The search it starts leaves a window over
+  # the map (DexNav_SearchOverlay) with what it found, until that Pokemon is met or the map changes.
   module TecDexNav
     SLOT = :tec_dexnav
     @scene = nil
     @opening = false
+    @back = false
 
     # The rows as the loop flattens them: [group index, the group's slice of species icons].
     def self.rows(scene)
@@ -318,7 +377,7 @@ module PokeAccess
       dex = $Trainer.pokedex
       parts = []
       if dex.seen?(sp)
-        parts.push(PokeAccess::Data.species_name(sp).to_s)
+        parts.push(species_label(sprite, all))
         parts.push(PokeAccess::I18n.t(:dex_caught)) if dex.owned?(sp)
         parts.push(PokeAccess::I18n.t(:tec_starred)) if ($PokemonGlobal.speciesStarred?(sp) rescue false)
       else
@@ -332,9 +391,19 @@ module PokeAccess
       PokeAccess.sentences([group, line])
     end
 
+    # A species as its icon shows it, by its form too where the grid holds the species in several.
+    def self.species_label(sprite, all)
+      several = all.any? { |_gi, icons| icons.any? { |i| i.species == sprite.species && i.form != sprite.form } }
+      data = GameData::Species.get_species_form(sprite.species, sprite.form)
+      PokeAccess::EncounterList.species_label(data.id, several)
+    end
+
+    # The pause menu opens the DexNav inside a fade, so its own messages count as returns from its loop.
     def self.watch(scene)
       @scene = scene
       @opening = true
+      @back = false
+      PokeAccess::MenuReturn.reset_nesting
       PokeAccess::Cursor.reset(self, SLOT)
       PokeAccess::Cursor.reset(scene, :tec_dexnav_group)
     end
@@ -342,6 +411,29 @@ module PokeAccess
     def self.unwatch
       @scene = nil
       PokeAccess::Cursor.reset(self, SLOT)
+    end
+
+    # The species' command menu has closed: its species is said again once the grid's own loop goes on (looped), as the
+    # MasterDex may open first, or a search close the grid.
+    def self.returned
+      @back = true if @scene
+    end
+
+    # A turn of the grid's loop, back on it from its command menu or what that opened: the focused species again.
+    def self.looped
+      return unless @back
+      @back = false
+      PokeAccess::Cursor.reset(self, SLOT)
+      poll
+    end
+
+    # What the search's window shows while one runs: the Pokemon, by its form where that is not the first, its ability,
+    # the item it holds or that it has none, and its egg move; nil with no search.
+    def self.search_line(overlay)
+      return nil unless overlay && searchActive?
+      rows = PokeAccess.sprite(overlay, "search").text.to_s.split("\n")
+      rows[0] = PokeAccess::EncounterList.species_label($PokemonTemp.currentDexSearch[0].id)
+      PokeAccess.sentences(rows.map { |r| PokeAccess.clean(r) })
     end
 
     # One frame: the focused species when it moves, the screen's title queued ahead of the first.
@@ -546,6 +638,13 @@ end
 
 PokeAccess::SceneWatcher.wire("NewDexNav", :openMainDexNavScreen, PokeAccess::TecDexNav)
 PokeAccess::SceneWatcher.wire("PokemonPokedexInfo_Scene", :pbScroll, PokeAccess::TecDexMoves)
+PokeAccess::SceneWatcher.wire("MoveDex_Entry_Scene", :pbScrollSpeciesList, PokeAccess::TecMoveDexLearners)
+PokeAccess::SceneWatcher.wire("MoveDex_Entry_Scene", :pbScrollDetailsList, PokeAccess::TecMoveDexDetails)
+PokeAccess::MenuReturn.on_return { PokeAccess::TecDexNav.returned }
+PokeAccess::Info.map_owner(:tec_dexnav) do
+  line = PokeAccess::TecDexNav.search_line($search_overlay)
+  line ? [line] : nil
+end
 
 PokeAccess::Game.define("tectonic") do
   after("MoveLearner_Scene", :pbDrawMoveList) { |scene, _r, _a| PokeAccess::TecLearner.drawn(scene) }
@@ -557,18 +656,23 @@ PokeAccess::Game.define("tectonic") do
   after("MoveDex_Scene", :updateSearchCursor) do |scene, _r, args|
     PokeAccess::TecMoveDex.search_cursor(scene, PokeAccess::TecMoveDex::SEARCH, args[0])
   end
-  around("MoveDex_Entry_Scene", :pbScrollSpeciesList) do |scene, nxt, _a|
-    scene.instance_variable_set(:@tec_scrolling, true)
-    PokeAccess::Cursor.reset(scene, :tec_mdx_learner)
-    begin
-      nxt.call
-    ensure
-      scene.instance_variable_set(:@tec_scrolling, nil)
-    end
+  around("MoveDex_Scene", :acceptSearchResults2) do |scene, nxt, _a|
+    changed = nxt.call
+    PokeAccess::TecMoveDex.search_back(scene, PokeAccess::TecMoveDex::SEARCH) unless changed
+    changed
   end
   on_paint("MoveDex_Entry_Scene", :drawPage) { |scene, rows, _a| PokeAccess::TecMoveDex.entry_page(scene, rows) }
   clear_info_on("MoveDex_Entry_Scene")
 
+  after("NewDexNav", :updateNavArrow) { |_scene, _r, _a| PokeAccess::TecDexNav.looped }
+  after("DexNav_SearchOverlay", :drawSearchOverlay) do |overlay, _r, _a|
+    line = PokeAccess::TecDexNav.search_line(overlay)
+    PokeAccess.speak(line, false) if line
+  end
+
+  override("PokeAccess::InfoWindow", :dex_hint?) do |_mod, original, args|
+    original.call || PokeAccess::TecMoveDex.search_hint?(args[0])
+  end
   before("PokemonPokedex_Scene", :pbDexSearch) { |scene, _a| PokeAccess::Cursor.reset(scene, :tec_dex_search) }
   after("PokemonPokedex_Scene", :updateSearch2Cursor) do |scene, _r, args|
     PokeAccess::TecMoveDex.search_cursor(scene, PokeAccess::TecMoveDex::DEX_SEARCH, args[0])

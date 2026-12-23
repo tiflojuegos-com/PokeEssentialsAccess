@@ -120,6 +120,14 @@ class RevivalHackGdTest < PokeAccessTest
     assert_equal [], held_walk(16, 20, 8, 2)
   end
 
+  test "a marcianito is listed by its name with the people, not as a way out for sending the player back" do
+    loc = PokeAccess::Locator
+    ev = marcianito(17, 18, 19)
+    World.next_frame
+    assert_equal [t(:rv_hack_marcianito), false, true],
+                 [loc.target_name(ev), loc.in_category?(ev, :exits), loc.in_category?(ev, :people)]
+  end
+
   test "a tight crossing says so once a session, from its waiting spot or the tile before it" do
     $game_map.map_id = 251
     World.next_frame
@@ -143,6 +151,23 @@ class RevivalHackGdTest < PokeAccessTest
     refute_includes names, t(:rv_hack_wait_spot, :n => 1)
     PokeAccess::Config.puzzle_assist = true
     assert_includes names, t(:rv_hack_wait_spot, :n => 1)
+  end
+
+  test "the Tauros circuit's stations run from its start to the TM, and a crossing goes once a Tauros has turned back" do
+    list = hack::STATIONS[70]
+    assert_equal [[19, 24], [61, 6]], [list[0][0, 2], steps(list.last)]
+    list.each_cons(2) { |a, b| assert_equal b[0, 2], steps(a), "breaks at #{a[0, 2].inspect}" }
+    $game_map.map_id = 70
+    World.next_frame
+    crossing = list[1]
+    tauros(20, 21, 3)
+    stand(crossing)
+    assert_includes tick, [t(:rv_hack_wait), false]
+    settle
+    tauros(21, 21, 4)
+    assert_equal [[t(:rv_hack_go, :way => way(crossing)), true]], tick
+    stand(list.last)
+    assert_equal [[t(:rv_tauros_lead, :way => way(list.last)), false]], tick
   end
 
   test "every level's stations run from its start to its breach, each way ending on the next station" do
@@ -199,6 +224,11 @@ class RevivalHackGdTest < PokeAccessTest
     PokeAccess.define_singleton_method(:speaking?, real)
   end
 
+  # A Tauros of the circuit on its line: four tiles right and four back.
+  def tauros(x, y, index)
+    marcianito(x, y, index, :round => [3] * 4 + [2] * 4, :timer => 0.0, :sprite => "TAUROS_2", :pace => 0.125)
+  end
+
   # Puts the player on Tuniatruco 11's start, a way of five legs, behind a marcianito standing on its first step.
   def long_wait
     $game_map.map_id = 250
@@ -246,13 +276,13 @@ class RevivalHackGdTest < PokeAccessTest
   # A marcianito at (x, y), its round (Tuniatruco 1's unless opts[:round]) on at command index, stepping
   # (opts[:timer]) or between steps.
   def marcianito(x, y, index, opts = {})
-    page = TestPage.new(:trigger => 2, :sprite => "minijuegotuniamarcianito", :list => [TestCmd.new(201, [])])
+    page = TestPage.new(:trigger => 2, :sprite => opts[:sprite] || "minijuegotuniamarcianito", :list => [TestCmd.new(201, [0, 15, 16, 22, 0, 0])])
     ev = TestGameEvent.new(:id => 2, :x => x, :y => y, :pages => [page], :active_page => page)
     round = opts[:round] || ROUND
     list = round.map { |c| c.is_a?(Array) ? Move.new(c[0], [c[1]]) : Move.new(c, []) } + [Move.new(0, [])]
     ev.instance_variable_set(:@move_route, Route.new(list, true))
     ev.instance_variable_set(:@move_route_index, index)
-    ev.instance_variable_set(:@move_time, 0.1)
+    ev.instance_variable_set(:@move_time, opts[:pace] || 0.1)
     ev.instance_variable_set(:@move_timer, opts[:timer])
     ev.instance_variable_set(:@wait_count, 0.0)
     $game_map.events[2] = ev

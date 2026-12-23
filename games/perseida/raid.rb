@@ -47,7 +47,7 @@ module PokeAccess
       PokeAccess.speak(line, false)
     end
 
-    WATCH = PokeAccess::SceneWatcher.reader("RaidBattles", :show, TAG) { |scene| PokeAccess::PerseidaRaid.entry(scene) }
+    PokeAccess::SceneWatcher.reader("RaidBattles", :show, TAG, :again => true) { |scene| PokeAccess::PerseidaRaid.entry(scene) }
   end
 end
 
@@ -59,7 +59,5 @@ end
 
 PokeAccess::Hooks.before_hook("RaidRewards", :show) { |scene, _a| PokeAccess::PerseidaRaid.rewards(scene) }
 
-# The entry's second option opens the PC over it; back from there, its cursor is said again.
-PokeAccess::Hooks.wrap_kernel("pbPokeCenterPC", "perseida_raid_pc", :after) do |_args, _r|
-  PokeAccess::Cursor.reset(PokeAccess::PerseidaRaid::WATCH, PokeAccess::PerseidaRaid::TAG)
-end
+# The PC opens with no fade over the entry and the Pokegear, whose cursor is said again once it closes.
+PokeAccess::MenuReturn.bare_fn("pbPokeCenterPC")

@@ -51,9 +51,8 @@ listed below. Each method forwards to one registration call of the toolkit, name
   is written to the marker file under `game_<name>_<function>`.
 - `test/static/profile_names_test.rb` requires the first define in a profile's load order to name the profile's
   folder, and every define in a shared profile to name the shared profile.
-- Two core helpers call `Game.define` with the name they receive: `PokeAccess::SpriteButtonMenu.define(game, bare = [])`
-  binds the reader of a sprite-button pause menu, and `PokeAccess::LocationBanner.define(game)` the reader of the
-  JessLetreros zone banners.
+- A core helper calls `Game.define` with the name it receives: `PokeAccess::SpriteButtonMenu.define(game, bare = [])`
+  binds the reader of a sprite-button pause menu.
 
 ```ruby
 # games/opalo/constants.rb
@@ -72,7 +71,7 @@ end
 | `settings_menu(id, label, parent = :top)` | group id, i18n key, parent group | Adds a menu for the game's own settings |
 | `button_labels(map)` | button => i18n key | Names the game's buttons on the remap screen |
 | `key_hints(map)` | painted letter => action | Says each letter of the game's hints as the action's key now |
-| `names(table, map)` | table name; id => i18n key or literal | Adds the game's ids to a core name table |
+| `names(table, map)` | table name; id => i18n key or literal | Adds the game's own names to a core name table |
 | `trainer_part(key)` | part name; block | Defines or replaces a part of the trainer line |
 | `trainer_order(keys)` | part names | Sets the parts of the trainer line and their order |
 | `remap_extra(sym, key, label, opts = {})` | action, the raw key the game reads, i18n key; `:button`, `:control` | A raw-key action on the remap screen |
@@ -94,8 +93,10 @@ end
 - `key_hints` fills `Config.key_hint_letters`. An action is a button such as `:a` or `:z`, or an action a profile
   registers with `remap_extra`. `PokeAccess::KeyHints::RGSS_LETTERS` holds RPG Maker XP's default letters. Only
   letters checked against the code that reads the key belong in the map; only the key token of a hint changes.
-- `names` takes `:status_names`, `:weather_names` or `:field_weather_names`. A literal string serves a game in
-  Spanish only.
+- `names` takes `:status_names`, `:weather_names`, `:field_weather_names` or `:command_names`. A literal string serves
+  a game in Spanish only. `:command_names` holds the words of the battle commands a game cuts from a picture: by the
+  text its menu gives the command in gen 6 (`"Mochila" => :rem_menu_bag`), by the key of core's word in later ones
+  (`:bt_cmd_bag => :rem_menu_bag`).
 - `trainer_part` takes a block given the player object, answering a fragment or nil. A new name joins the end of the
   order. Core's parts are `:name`, `:money`, `:badges`, `:pokedex` and `:playtime`; the info key on the map and the
   trainer card say them joined, each part that answers.
@@ -131,6 +132,8 @@ The options, timings and failure behavior of each registrar are in the [hooks AP
 - `clear_info_on` forgets the line a screen published for the info key when that method closes it.
 - `read_on_open` says the text queued; nil or an empty text says nothing.
 - `override` through the DSL takes no options, so a target that does not resolve goes to `Hooks.missing`.
+- An option no verb reads, or a word out of its list, does nothing: `PokeAccess::Declared.unknown` keeps it with its line,
+  the diagnostic dump shows it (`declared:`) and `profile_load_test.rb` fails on it.
 - `kernel` takes `:before`, `:after` or `:around`. A function found nowhere goes to `Hooks.fn_absent`.
 
 ## Readers
@@ -142,7 +145,7 @@ The options, timings and failure behavior of each registrar are in the [hooks AP
 | `info_window(cname, key, slot, opts = {})` | `InfoWindow.watch` | no block |
 | `hall_of_fame(*cnames)` | `HallOfFame.bind` | no block |
 | `poll_each_frame` | `Frame.each_pulse` | nothing |
-| `message_speaker` | `PokeAccess.message_speakers` | nothing; answers the name its box shows, or nil |
+| `message_speaker` | `PokeAccess.message_speakers` | the message about to be shown; answers the name its box shows, or nil |
 | `painted_move_power(name)` | `SummaryGameData.painted_power` | no block |
 | `diag_section(name, group = :scene)` | `Keys.register_diag_section` | the array of output lines |
 
@@ -189,7 +192,9 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
 |---|---|---|
 | `event_name` | block given the event; answers a name or nil | Names events before core does |
 | `name_event(label, opts)` | i18n key, string or lambda; `:map` and `:event`, or `:sprite` alone; `:sprite`, `:editor`, `:when`, `:category` | Names events by place or sheet, with no block |
-| `sheet_names(map)` | sheet file name => words | The words an event wearing the sheet is said by when nothing better names it |
+| `stock_crowd(opts)` | `:set`, which set of sheets: Essentials' own unless told, `:redrawn` or `:hgss`; `:except`, the numbers of the sheets the game drew anew | The game carries a set of townsfolk's sheets many games have, whose wearers are said by what the sheet draws: `NPC 01` to `NPC 28`; with `:redrawn`, the fourth-generation set under the same names, up to `NPC 88`; with `:hgss`, `HGSS_000` on |
+| `sheet_names(map)` | sheet file name => words or `lang/` key | The words an event wearing the sheet is said by when nothing better names it; a key is said in the player's language |
+| `own_named_sheets(re)` | regexp on the sheet's file name | Sheets whose events go by their own names: no species is read from the file's |
 | `trainer_names(re)` | regexp on the event's own name | A name that only marks the event for its sight |
 | `battle_call(re, kind)` | regexp on a script call; `:trainer` or `:wild` | A call of the game's own that starts a battle of that kind |
 | `event_category(cat)` | category; block given the event | Files the events the block accepts under `cat` |
@@ -206,16 +211,21 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
   place, so an update that moves the event leaves it alone; `:when` and a lambda label get the event if they take an
   argument. The first entry whose guards hold names the event, and one that names nothing leaves it to the rules; the
   category comes from the first that gives one. An entry with neither `:map` and `:event` nor `:sprite` is refused. `name_mark` words come in registration order, none twice.
-- `sheet_names` serves an event with no name of its own: the speaker its live page's first message names still comes
-  first, and the words come before the plain person or object. A key is the sheet's file name without its folder,
+- `sheet_names` serves an event with no name of its own. For a person, the speaker its live page's first message names
+  still comes first; for an object the words do, as whoever speaks beside it is someone else. Both come before the plain
+  person or object. A key is the sheet's file name without its folder,
   case aside, a trailing number or a copy mark left out.
+- `own_named_sheets` is for a sheet that draws another Pokémon than its file name tells, and for one the game calls by
+  another species' name (Ashen Frost's Zapdos, Fearow). Without it, the species the sheet is named after replaces a name
+  that is another species' or the start of its own.
 - `trainer_names` takes names such as Insurgence's `Angry(3)`, which only give the event's sight, as the stock
   `Trainer` alone is taken: the locator says the event by what it does, a trainer by its battle.
 - `battle_call` is read before the stock wild and trainer calls, both by the locator's roles and by the sight of the
   watchers that fight.
 - `PokeAccess::Locator.teleport_cause(name) { |from, to| ... }`, called from a profile, says why a teleport within the
   map happened in place of the teleport line. The block gets the places left and reached, each `[x, y, map id]`, and
-  answers the line, or nil for a teleport not its own.
+  answers the line, or nil for a teleport not its own. While the game still drives the player with a move route, only a
+  teleport with a line of its own is said.
 - An `event_category` rule decides between `:people` and `:objects`, for an event with a sprite that does not
   transfer the player. The locator files exits, signs and extras by what the event does (`Locator.in_category?`).
 - `PokeAccess::World::Lens` answers for Drimer's Eye/Lens of Truth in any of its copies (Z, Vitro, Edas, Perseida), for a
@@ -227,8 +237,8 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
   The routes and the locator's `:lens` category read it too ([World and routes](../architecture/world-and-routes.md)).
 - `transfer_script` serves doors that transfer the player by a script call instead of the Transfer Player command. The
   block reads the destination from the game's own constants or tables, and never runs the game's script. Without a
-  block, a first group of digits is the map id. A call that names no map, as a way out that returns where the player
-  came from, is still a door: it is said as an exit, and a route ends on it.
+  block, a first group of digits is the map id, and a second and a third the tile. A call that names no map, as a way
+  out that returns where the player came from, is still a door: it is said as an exit, and a route ends on it.
 - `script_edges` serves maps whose borders move the player with no connection and no event, as a step taken onto the
   border toward the outside (Reminiscencia's dungeon rooms). The block answers, for the map, the sides that lead on
   now. Each open side is one exit, on the tile just inside the border nearest its middle, named by its way ("exit to
@@ -243,13 +253,18 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
 | `field_move_tool(move, items, only = false)` | move, item or list, `only` | The items, all in the bag, stand in |
 | `field_moves_unnamed` | none | Obstacles are said without what clears them |
 | `surf_company(kind)` | `:anyone` or `:dependents`; optional block | The check the game's own Surf makes for company |
-| `field_gate(pattern, label, item)` | regexp on a script, label key, item | An obstacle the game's own item clears |
+| `field_gate(pattern, label, item)` | regexp on a script, label key, item or key | An obstacle the game's own item clears |
+| `clearing_means(key, name, assist = false)` | `field_gate`'s key, lambda, boolean; block | What clears it where no item does |
 | `script_condition(pattern)` | regexp; block given the match, context | A script call the event conditions test |
 
 - `field_move_tool` still asks for the move's badge. With `only`, the tools are the one way to use the move.
 - `field_moves_unnamed` is the generic profile's one rule: nobody checked how an unknown game clears its obstacles.
-- `surf_company(:anyone)` declares a Surf that asks nothing of who walks along. `:dependents` declares one that refuses
-  while a dependent event follows the player, unless the block answers true.
+- `surf_company` is for a Surf that differs from its version's, which refuses with someone along: while a dependent event
+  follows the player up to Essentials 19, and by `can_ride_vehicle_with_follower?` from 20. `:anyone` declares one that
+  asks nothing of who walks along; `:dependents`, the version's own, unless the block answers true.
+- `clearing_means`: the block tells whether the player has it now (true, false, or nil where that cannot be read), and the
+  lambda names it, for a party's move of a type or a move with a tool of its own. With `assist`, only the puzzle assist
+  names it, as the game never does; without it the routes say the obstacle alone.
 - `script_condition` blocks answer the value the call returns, or `:unknown`.
 
 ## Terrain and passability
@@ -263,7 +278,8 @@ the build's language (`GameLang`), never the player's ([Speech and languages](..
   and answers the `[x, y]` the press lands on, `[x, y, presses]` for a move walked rather than hopped (a side stair),
   false when it fails, or nil off its terrain.
 - `assisted_step(owner = nil)`: an action that gets the player past what stops a walk, for the assisted route. The
-  block gets x, y, the direction and the bridge level and answers a `Routes::Moves::Step` with its gate, or nil.
+  block gets x, y, the direction and the bridge level and answers a `Routes::Moves::Step` with its gate, or nil. For walls
+  scaled by an event of their own that asks for an item, `Routes::ClimbWalls` keeps the map's walls and makes the step.
 - `tile_cost(owner = nil)`: tiles a route goes round while the way round costs fewer presses. The block gets x and y
   and answers the presses of more that stepping on the tile counts as, 0 or nil for none. A hop or a slide pays each
   tile it crosses, and a carry or a warp the tile it lands on. With no other way the route still crosses them.
@@ -295,9 +311,12 @@ watchers(42, :events => [3, 4], :through => false)
   [passability probe](glossary.md) then outlive an event's end.
 - `raw_branch_switches`: the game's Conditional Branch reads a switch named `s:<script>` as stored, its script left
   unrun, though its pages' conditions run it, as Essentials 16 does (Insurgence, Uranium).
+- `early_minigames`: the game's Mining and Slot Machine are the copies before Essentials 16, where a hammer blow takes 3
+  of the wall's 49 hits and sevens of both colors pay in two orders alone (Insurgence, Uranium, Zeta and Omicron).
 - `loose_pushes`: the game pushes its pushables after the plain `passable?` check, not the strict one.
-- `pull_script(pattern)`: a script the game moves its pushables with that also lets the player pull them, the action
-  button facing one.
+- `pull_script(pattern, tap = false)`: a script the game moves its pushables with that also lets the player pull them,
+  the action button facing one. With `tap`, a short press of a direction turns the player in place, so a pushable that a
+  longer press would push can be faced and pulled too; the route then asks for the short press.
 - `push_script(pattern, move = nil)`: a script the game moves its pushables with, tried before the stock ones, and the
   field move it needs. A block, when given, is the condition the game moves them under, asked as a route is searched
   with the tile the move would leave the pushable on.
@@ -369,28 +388,34 @@ that declares a mechanic speaks for itself, unless it asks otherwise with `auto`
 stays quiet there
 ([Puzzles with no declaration](../architecture/world-and-routes.md#puzzles-with-no-declaration)).
 
-Where a verb takes events, `what` is an id, a range or list of ids, or a pattern on the event's name or graphic. The
-block declares the puzzle with these verbs:
+Where a verb takes events, `what` is an id, a range or list of ids, a pattern on the event's name or graphic, or a lambda
+that tests the event as things stand. The block declares the puzzle with these verbs:
 
 - `watch(opts)`: a watched flag, `:switch`, `:var`, `:self => [event, letter, map]` (a self switch of an event, of this map if it names none) or
   `:event => id` (on while that event is drawn), with its `:label` and its `:on` and `:off` words. A variable reads on
   from 1, or from `:from`; with `:words => {value => word}` or `:number => true` it is said by its value. With `:say => line`, that line is
-  all that is said, each time the flag changes to something other than off or 0. With `:quiet => true`, nothing is said and
-  it stays out of the info key: for what only the assisted routes read.
+  all that is said, each time the flag changes to something other than off or 0; a variable is off below its `:from`, and
+  from it on each new value says the line. With `:quiet => true`, nothing is said and
+  it stays out of the info key: for what only the assisted routes read. With `:assist => true`, it is said with the
+  puzzle assist alone: for what the screen does not show. With `:set_by => {event => value}`, those events are controls
+  that leave the flag at that value, for `controls` whose page sets it by a script of the game's or through another event.
 - `controls`: the controls are the events whose page, fired by the player, writes a watched flag. The assisted plan reads a
   written variable by its value, so walls waiting for a count (`V >= 3`) and the levers that add to it are planned too.
 - `auto`: keeps what the core says and lists by itself on a map with no declaration. A map keeps it only if all its
   mechanics ask for it, and what they name is listed only once.
 - `obstacle(pattern, opts = {})`: the events whose graphic matches block the way, a wall while its page is not walked
   through; or `{:tile => id}`, `{:events => what}` or `{:named => pattern}` for those drawn with a tile, picked by id or by
-  their own name. With `:moving => true` the obstacle moves, sounds as a trap and stays out of the list. `:label` names
-  the walls the entry takes.
+  their own name. With `:moving => true` the obstacle moves, sounds as a trap, stays out of the list and,
+  if its touch sends the player elsewhere, is no exit either. `:label` names what the entry takes, said with its side as the
+  player comes beside it; with none, what moves is a moving trap and a wall an obstacle.
 - `name(what, label, opts = {})`: names events in every list, and lists them in the puzzles category while they are drawn
   or their page can run, with no graphic too. `:numbered => true` adds `:n`, their place in reading order, to the label's
   interpolations; a lambda with one parameter gives the label of each, asked each time it is read, so it can follow the flags
   and the assist, and one that answers nil leaves the event its own name meanwhile; `:grouped => true` lists touching
-  events of one name as one target, on the middle one (rows of force fields, not a row of cans each to be checked); `:assist => true`, with the puzzle assist alone; `:when`, a test given the event for while it is listed
-  (`false`: never, a name for the other lists alone).
+  events of one name as one target, on the middle one, controls too (rows of force fields, not a row of cans each to be
+  checked); `:assist => true`, with the puzzle assist alone, a control going by its flag's label without it and an obstacle
+  untold beside the player; `:when`, a test given the event for while it is listed, a wall too (`false`: never, a name for
+  the other lists alone).
 - `not_control(what)`: events the core should not take for silent controls, with `auto`: what only starts a scene.
 - `hide(what, opts = {})`: leaves events out of the lists and the sonar; `:assist => true`, with the puzzle assist alone;
   `:when`, a test given the event for while they stay out (`false`: never).
@@ -400,7 +425,8 @@ block declares the puzzle with these verbs:
   `:assist => true`, with the puzzle assist alone.
 - `count(label, opts = {})`: a count said as "label: n of total" as it grows and in the info key's line: of `:value` (a lambda), `:var` (less
   `:from`), `:flags`, `:switches => ids` or `:selfs => [ids, letter, map]`, out of `:of` (by default, how many flags). As it
-  falls, `:reset` is said with it (a line, or the core's; `false`, nothing). `:announce => false` leaves it to the info
+  falls, `:reset` is said with it: a line, or the core's, that the puzzle starts over; `""`, the count alone, where a piece
+  can leave its place without the rest; `false`, nothing. `:announce => false` leaves it to the info
   key, `:hide_zero` leaves out a count of 0, `:assist` asks for the assist.
 - `sent_back(label, opts = {})`: says why the game moved the player, for a move that lands in `:to` and leaves from
   `:from` (each `[x, y]` or `[x0, x1, y0, y1]`) while the event last used is among `:events`; what is left out does not
@@ -413,12 +439,18 @@ block declares the puzzle with these verbs:
   place among the page's Show Texts, from 0, or a pattern on its words), right after it is read. Takes what `on_use` takes.
 - `answer(what, text)`: the answer an event asks for, said with the assist alone as it is used. For what its page does
   not compare: a page that compares an entry with a fixed value says it by itself.
+- `entry_answer(what, *texts)`: the answers to the text entries an event opens, in the order its page asks them (one alone
+  serves them all), said with the assist alone as each opens. For an entry its page compares with several texts, or takes in
+  more than one way; one compared with a single text is answered by the core. A lambda is asked as the entry opens.
 - `right_choice(what, opts)`: the right option of the menus an event asks, a Show Command or a `\ch[...]` in its message, said
   with the assist alone as each opens, in the game's own words: the one whose branch does what `:takes` says and not what
   `:avoids` says, each `{:var => id}`, `{:switch => id}` (`{:switch => id, :to => true}` for the branch that turns it on,
-  `false` off), `{:self => letter}`, `:transfer`, `:battle` or `:item` (`:takes`
-  may be a lambda answering one of them as things stand, or nil when no branch is right); or sets a
-  variable to a value, `{:var => id, :value => number or lambda}`, or to the one another event's page takes as right,
+  `false` off), `{:self => letter}`, `{:jumps => label}` for the branch that jumps to a label of the page (a quiz whose wrong
+  answers all go to one), `:transfer`, `:battle` or `:item` (`:takes`
+  may be a lambda answering one of them as things stand, or nil when no branch is right); or turns another event's self
+  switch on or off by a script, `{:self => letter, :event => id, :to => true or false}`; or sets a
+  variable to a value, `{:var => id, :value => number or lambda}`, adds to it, `{:var => id, :adds => true}` (a quiz whose
+  wrong answers take points away), or sets it to the one another event's page takes as right,
   `{:var => id, :compared_by => event}`: the first it compares it with or, with `:moving => var`, the first whose branch writes
   that variable. What a branch does takes in the menus nested in it and what its jumps to a label run there, up to an
   exit of the event or the next menu. Nothing is said unless just one is left.
@@ -426,24 +458,42 @@ block declares the puzzle with these verbs:
   `:quiet => true` leaves the win to the info key. While it holds the room's rule says no more and the info key is silent. A
   phase goes on telling what opens as it opens, for the rooms the game keeps working: its test takes the end in if it should
   stop. A puzzle the game can start over only holds while it stands solved: a wrong answer after the end brings it back.
-- `hint(label)`: the hint the puzzle assist says.
-- `arrival_hint(label, opts = {})`: a rule said queued on arriving at the map, when descriptions are on and the puzzle is not
-  solved; a lambda is asked each time. With `:once => true`, just the first time this session it says something, for a
-  room that reloads with each try: a rule that comes out empty does not spend it.
+- `hint(label)`: the hint the info key says with the puzzle assist, after the flags' line where there is one. With phases, it
+  stands in for the hint of a phase with none of its own and, while no phase is live, follows how the puzzle stands where
+  there is a `solved` to wait for.
+- `arrival_hint(label, opts = {})`: the room's rule, for as long as the puzzle is not solved; a lambda is asked each time. It is
+  said queued on arriving at the map, when descriptions are on. With `:once => true`, just the first time it says something
+  since the game was started or loaded, for a room that reloads with each try: a rule that comes out empty does not spend
+  it. The info key says it at every level, with the assist off and whatever `active` and the phases say, after the lines the
+  map's puzzles have of their own; said alone, or after lines with no `solved`, `active` or phase to end them, the map's
+  usual line follows. It gives nothing away: an answer goes in `hint`.
 - `spot(opts)`: a named point for the locator, `:at => [x, y]` (or a lambda answering one as things stand) or `:event => id`, with its `:label`. `:assist => true`,
   with the puzzle assist alone; `:when`, a test for while it is listed; `:onto => true`, stood on rather than faced.
-- `info`: the block answers the info key's line.
-- `active`: the block answers whether the puzzle answers the info key.
+- `info`: the block answers how the puzzle stands, for the info key's line in place of the watched flags. With phases, it goes
+  after the title of the live one.
+- `active`: the block answers whether the puzzle has a line of its own for the info key now; its rule (`arrival_hint`) does not
+  ask it.
 - `way`: with the puzzle assist alone, the route to a target that the puzzle plans itself. The block gets the target
   and whether it is stood on. It answers a `Routes::Plan`, or nil to leave the target to the routes. An error in it is
   logged once, and the routes take over.
-- `phase(test, opts = {})`: a phase, live while `test` holds; the first live phase is current. Its title is said as it
-  opens, unless `:quiet`, and its hint with the puzzle assist; on arriving at the map, the hint of the phase open then is
-  said queued, with the assist, and of the rest only its title with `:entry_title`. It takes `:title`, `:quiet`,
-  `:entry_title`, `:hint`, `:progress` (as `count` takes it, saying nothing unless it has `:announce` as it grows or a `:reset` as it falls), `:values`,
-  `:sum`, `:spots`, `:hidden` and `:track`. `:values` is a list of
-  `{:var, :label, :event, :words}`: what a variable holds, listed at its event and said as it changes, by its word in
-  `:words` where the puzzle shows a picture rather than a number.
+- `phase(test, opts = {})`: a phase, live while `test` holds; the first live phase is current. As it opens its title is said
+  and, with the puzzle assist, its hint; with `:quiet`, neither. On arriving at the map, the hint of the phase open then is
+  said queued, with the assist, and of the rest only its title with `:entry_title`. The info key says its title, how the
+  puzzle stands (`info`, or the watched flags), its numbers and, with the assist, its hint; while none is live, how the puzzle
+  stands if it has a `solved` to wait for. It takes `:title`, `:quiet`, `:entry_title`, `:hint` and:
+  - `:again`: a lambda asked every frame; the title and the hint are said once more each time its answer changes, unless to
+    nil. For a hint that turns within the phase, as when a boulder closes the way on.
+  - `:progress`: a count, as `count` takes it, saying nothing unless it has `:announce` as it grows or a `:reset` as it falls.
+  - `:values`: a list of `{:var, :label, :event, :words}`: what a variable holds, listed at its event and said as it
+    changes, by its word in `:words` where the puzzle shows a picture rather than a number. With `:sum => true`, the info key
+    adds what they come to.
+  - `:spots`: a list of points while it is live, each as `spot` takes it.
+  - `:hidden`: `{:events, :label, :assist}`, events listed by a label though nothing shows them; `right_way` makes one.
+  - `:track`: `{:event, :label, :goal => [x0, y0, x1, y1], :goal_label, :with => {event => box}}`, a piece the player moves:
+    listed, and after each move said by where it lies from the player or, with the assist, by how far it still is from the
+    `:goal` box, which is listed too and has a route that pushes it in. `:with` gives the boxes of the events that move
+    along with it. It is listed and said without the assist too: where several pieces look alike, the phase asks
+    for the assist and a `name` lists them all without it.
 - `at(x0, x1, y0, y1)`: a test for a phase, true while the player stands in that box of tiles. It also works outside
   the block, to share a box between phases.
 - `right_way(*events)`: a `:hidden` for a phase, listing the events that go on, under the name the right way, with the
@@ -459,6 +509,27 @@ block declares the puzzle with these verbs:
   its event.
 - `goals(map)`: the facing checked for each statue, as `{[x, y] => direction}`, or a lambda answering one as things
   stand, for a room the game takes more than one answer in.
+
+A room of boulders pushed a tile at a time asks `PokeAccess::Puzzles::Boulders` what to say
+([Rooms of boulders](../architecture/world-and-routes.md#rooms-of-boulders)). It is made with what the room is, `:goal` and
+`:out` (the tiles to walk to), and as needed `:box`, `:entry`, `:starts`, `:rocks`, `:shut`, `:lets` and `:breaks`. Where the goal is
+to leave boulders on some tiles, `:under` takes its place: a lambda answering those tiles and the ids of the boulders that
+count, `[[[x, y], ...], [id, ...]]`. `:way`, for a room too big to search from its start, is a list of pushes known to solve
+it, `[[id, x, y, direction], ...]`; its states answer at once and a search ends as it meets one. `answer` tells
+`:goal`, `:out`, `:lost` or `:unsure`, with the next push and the obstacle to break before it, and `fatal` the pushes at hand
+that would shut both, each `sure` or only as far as the search went. Both take `false` for what is asked every frame, as
+`:again` is, and are nil then until worked out, a little each time; a phase's test asks `ready?`, true once the floor is read.
+The words are the profile's, or those of `PokeAccess::RockRoom`, which Insurgence,
+Uranium and Beyond DX import from `games/rocks_common/`: made with the room, what is said once its goal is open and how the
+room starts again, it gives the phase, the hint and the place to push from, and asks for Strength first where the boulder
+moves by it (`RockRoom.strength(tile)`, for a line of the profile's own, as Emerald's Seafoam has).
+
+```ruby
+# games/insurgence/puzzles/no_mans_land.rb (what RockRoom makes of it)
+room = PokeAccess::Puzzles::Boulders.new(:box => [37, 54, 38, 40], :goal => [[37, 39]], :out => [[46, 40]], :breaks => true)
+phase lambda { room.ready? }, :hint => lambda { words_for(room.answer, room.fatal) }
+spot :at => lambda { (a = room.answer) && a.push && a.push.from }, :label => :ins_push_spot, :assist => true, :onto => true
+```
 
 ```ruby
 # games/opalo/puzzles/psychic_gym.rb

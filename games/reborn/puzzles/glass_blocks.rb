@@ -1,6 +1,7 @@
 # Glass Workstation's psychic glass blocks (map 732): fourteen blocks (variables 408 to 421), a core and pieces drawn
 # with a glass tile. With Espeon following (switch 947) a piece waits for a key and the block's page moves it one to
 # four tiles that way, never towards the player. They gate the glass floor EV53 (48,27) and the reader EV174 (40,8).
+# The way through them is RebornGlassPlan's, worked out from the live state.
 module PokeAccess
   module RebornGlassBlocks
     MAP = 732
@@ -12,7 +13,6 @@ module PokeAccess
     ATRIUM = 958
     STORY = 391
     VARS = (408..421).to_a
-    CHANNELS = [397, 402, 403]
     OPPOSITE = { 2 => 8, 8 => 2, 4 => 6, 6 => 4 }
     DIR_WORD = { 2 => :dir_down, 4 => :dir_left, 6 => :dir_right, 8 => :dir_up }
     NAME = /\AGB(\d+)(Core|B)/
@@ -23,75 +23,12 @@ module PokeAccess
     GOALS = { :glass => [[48, 28], :rbri_goal_glass, :rbri_spot_glass],
               :reader => [[40, 9], :rbri_goal_reader, :rbri_spot_reader],
               :doors => [[39, 9], :rbri_goal_doors, :rbri_spot_doors] }
-    WEST = [6, 20, 20, 38]
-    WEST_SPOT = [16, 30]
-    DEAD_ENDS = [[6, 10, 24, 33], [15, 17, 32, 33]]
-    NORTH_POCKET = [23, 39, 20, 29]
-    POCKET = [[41, 41, 22, 23], [42, 45, 13, 26]]
-    SIDES = { :nook => [[41, 41, 22, 23], [42, 45, 23, 26]],
-              :north => [[40, 45, 9, 12], [42, 45, 13, 17], [45, 45, 18, 21], [44, 45, 22, 22]] }
-    NOOK = [41, 22]
-    NEEDED = { :reader => 403, :doors => 402 }
-    CLEAR = { :reader => [43, 15], :doors => [36, 15] }
-
-    # Either partner can be told to wait (common events 55 and 56), so each move names the partner it needs. Phase =>
-    # "blocks|frozen channels" ("|p" with the player in POCKET) => [moves left, :e, block, tile to stand on, facing,
-    # key] or [moves left, :g, channel, tile, facing], or [0] where the goal is reached.
-    PLAN = {
-      :glass => {
-        "00000000010000|397" => [0], "00000000110000|397" => [0],
-        "00000100010000|397" => [0], "00000000000000|397" => [1, :e, 10, [47, 30], 8, 4],
-        "00000000100000|397" => [1, :e, 10, [47, 30], 8, 4], "00000001010000|397" => [1, :e, 8, [58, 37], 2, 2],
-        "00000100000000|397" => [1, :e, 10, [47, 30], 8, 4], "10000000010000|397" => [1, :e, 1, [20, 31], 6, 8],
-        "00000000000000|" => [2, :g, 397, [48, 36], 8], "00000001000000|397" => [2, :e, 8, [58, 37], 2, 2],
-        "10000000000000|397" => [2, :e, 1, [20, 31], 6, 8], "00000001000000|" => [3, :e, 8, [58, 37], 2, 2],
-        "00000100000000|" => [3, :e, 6, [30, 38], 4, 2], "10000000000000|" => [3, :e, 1, [20, 31], 6, 8]
-      },
-      :reader => {
-        "10000000121011|397,402,403" => [0], "10000000121011|397,402,403|p" => [0],
-        "10000000121011|397,403" => [0], "10000000121011|397,403|p" => [0],
-        "10000000121211|397,403" => [0], "10000000121211|397,403|p" => [0],
-        "10000000120011|397,403|p" => [1, :e, 11, [43, 23], 6, 2], "10000000121001|397,402,403" => [1, :e, 13, [42, 9], 4, 4],
-        "10000000121001|397,402,403|p" => [1, :e, 13, [42, 9], 4, 4], "10000000121001|397,403" => [1, :e, 13, [42, 9], 4, 4],
-        "10000000121001|397,403|p" => [1, :e, 13, [42, 9], 4, 4], "10000000121201|397,403" => [1, :e, 13, [42, 9], 4, 4],
-        "10000000121201|397,403|p" => [1, :e, 13, [42, 9], 4, 4], "10000000120001|397,403|p" => [2, :e, 11, [43, 23], 6, 2],
-        "10000000121000|397,402,403" => [2, :e, 14, [43, 11], 8, 6], "10000000121000|397,402,403|p" => [2, :e, 14, [43, 11], 8, 6],
-        "10000000121000|397,403" => [2, :e, 14, [43, 11], 8, 6], "10000000121000|397,403|p" => [2, :e, 14, [43, 11], 8, 6],
-        "10000000121200|397,403" => [2, :e, 14, [43, 11], 8, 6], "10000000121200|397,403|p" => [2, :e, 14, [43, 11], 8, 6],
-        "10000000120000|397,403|p" => [3, :e, 11, [43, 23], 6, 2], "10000000121000|397,402|p" => [3, :g, 403, [42, 15], 8],
-        "10000000121000|397|p" => [3, :g, 403, [42, 15], 8], "10000000121200|397|p" => [3, :g, 403, [42, 15], 8],
-        "10000000120000|397,402|p" => [4, :e, 11, [43, 23], 6, 2], "10000000120000|397|p" => [4, :e, 11, [43, 23], 6, 2],
-        "10000000120100|397" => [5, :e, 12, [42, 23], 2, 4], "10000000120100|397,402" => [5, :e, 12, [42, 23], 2, 4],
-        "10000000120100|397,402|p" => [5, :e, 12, [42, 23], 2, 4], "10000000120100|397|p" => [5, :e, 12, [42, 23], 2, 4],
-        "00000000120100|397" => [6, :e, 1, [20, 30], 6, 2], "10000000120000|397" => [6, :e, 12, [41, 26], 8, 6],
-        "00000000120000|397" => [7, :e, 1, [20, 30], 6, 2], "10000000100000|397" => [7, :e, 10, [39, 28], 6, 6],
-        "10000000110000|397" => [7, :e, 10, [37, 28], 6, 6], "00000000100000|397" => [8, :e, 1, [20, 30], 6, 2],
-        "00000000110000|397" => [8, :e, 1, [20, 30], 6, 2], "00000000000000|397" => [9, :e, 9, [48, 31], 6, 2],
-        "00000000010000|397" => [9, :e, 9, [48, 31], 6, 2], "00000001110000|397" => [9, :e, 8, [58, 37], 2, 2],
-        "00000100110000|397" => [9, :e, 6, [30, 38], 4, 2], "00000001010000|397" => [10, :e, 8, [58, 37], 2, 2],
-        "00000100010000|397" => [10, :e, 6, [30, 38], 4, 2], "10000000000000|397" => [10, :e, 1, [20, 31], 6, 8],
-        "10000000010000|397" => [10, :e, 1, [20, 31], 6, 8]
-      },
-      :doors => {
-        "10000000120121|397,402,403" => [0], "10000000120121|397,402,403|p" => [0],
-        "00000000120121|397,402,403" => [1, :e, 1, [20, 30], 6, 2], "10000000120021|397,402,403|p" => [1, :e, 12, [41, 23], 2, 6],
-        "10000000120111|397,402,403" => [1, :e, 13, [35, 10], 6, 6], "10000000120111|397,402,403|p" => [1, :e, 13, [35, 10], 6, 6],
-        "00000000120111|397,402,403" => [2, :e, 1, [20, 30], 6, 2], "10000000120011|397,402,403|p" => [2, :e, 12, [41, 23], 2, 6],
-        "10000000120111|397,403" => [2, :g, 402, [35, 15], 8], "10000000120111|397,403|p" => [2, :g, 402, [35, 15], 8],
-        "00000000120111|397,403" => [3, :e, 1, [20, 30], 6, 2], "10000000120011|397,403|p" => [3, :e, 12, [41, 23], 2, 6],
-        "10000000121011|397,402,403" => [3, :e, 11, [43, 25], 6, 8], "10000000121011|397,402,403|p" => [3, :e, 11, [43, 25], 6, 8],
-        "10000000121011|397,403" => [4, :e, 11, [43, 25], 6, 8], "10000000121011|397,403|p" => [4, :e, 11, [43, 25], 6, 8],
-        "10000000121211|397,402,403" => [4, :e, 12, [41, 23], 2, 4], "10000000121211|397,402,403|p" => [4, :e, 12, [41, 23], 2, 4],
-        "10000000121211|397,403" => [5, :e, 12, [41, 23], 2, 4], "10000000121211|397,403|p" => [5, :e, 12, [41, 23], 2, 4]
-      }
-    }
-
-    # The block flags as the plan writes them, "10000000120101|397,403".
-    def self.state
-      blocks = VARS.map { |v| $game_variables[v].to_i }.join
-      frozen = CHANNELS.select { |c| $game_variables[c].to_i >= 1 }.join(",")
-      "#{blocks}|#{frozen}"
-    end
+    # The lifts' tiles by the spot each stands on, and the way out of the room the blocks can shut with its door inside.
+    LIFT_TILES = { "a" => [70, 24], "b" => [6, 24] }
+    WAY_OUT = [43, 48]
+    # The waiting tile in a narrow way, where the partner is left from the south.
+    NECK = [42, 15]
+    GOAL_SPOTS = { :glass => "t", :reader => "F", :doors => "E" }
 
     # The story phase the blocks gate as things stand: the glass floor, the reader, the doors, or nil.
     def self.phase
@@ -103,21 +40,160 @@ module PokeAccess
       PokeAccess::Engine.bag_quantity(:METEORCARD).to_i > 0 ? :reader : nil
     end
 
-    # The plan's entry for the live state and the player's side of block 12, or nil off the plan or out of a phase.
-    def self.entry
+    # The live state as the plan takes it, nil with the player off its floor; a partner on the catwalks comes down by
+    # the west lift.
+    def self.plan_state
+      plan = PokeAccess::RebornGlassPlan
+      spot = plan.spot_by($game_player.x, $game_player.y)
+      return nil unless spot
+      values = plan::INDEX.sort_by { |_of, i| i }.map { |of, _i| value(of) }.join
+      [values, spot, [:e, :g].find { |who| follows?(who) }, wait_spot(:g), wait_spot(:e)]
+    end
+
+    # A block's value, or whether a channel is frozen.
+    def self.value(of)
+      return $game_variables[of].to_i >= 1 ? 1 : 0 if of > VARS.length
+      $game_variables[VARS[of - 1]].to_i
+    end
+
+    # The spot a partner waits on, marked as where it waits now, or nil while it follows or is nowhere here.
+    def self.wait_spot(who)
+      return nil if follows?(who)
+      return PokeAccess::RebornGlassPlan::LIFTS[1] if upstairs?(who)
+      at = waiting(who)
+      spot = at && PokeAccess::RebornGlassPlan.spot_by(at[0], at[1])
+      spot && "#{spot}!"
+    end
+
+    # What the plan minds of the partners waiting here: the tile, whether it parts the floor (on the player's own spot
+    # which side they are on is not told) and whether the other can be swapped for it there.
+    def self.live(state)
+      plan = PokeAccess::RebornGlassPlan
+      found = {}
+      [[:g, state[3]], [:e, state[4]]].each do |who, place|
+        next unless place && place[1, 1] == "!"
+        x, y = waiting(who)
+        found[who] = { :tile => [x, y], :spot => place[0, 1], :clear => plan.clear?(x, y),
+                       :parts => place[0, 1] != state[1] && plan::CHOKES.include?([x, y]) }
+      end
+      found
+    end
+
+    # The steps left to the phase's goal, the fewest from the live state: empty where it is in reach, nil out of a phase
+    # or with a partner still needed that waits nowhere here.
+    def self.steps
       ph = phase
-      return nil unless ph && PLAN[ph]
-      pocket = POCKET.any? { |box| inside?(box, player_at) }
-      PLAN[ph][pocket ? "#{state}|p" : state]
+      state = ph && plan_state
+      return nil unless state
+      plan = PokeAccess::RebornGlassPlan
+      lifts = $game_switches[ELEVATORS] ? true : false
+      partners = live(state)
+      key = [ph, state[0], plan.region(state[0], state[1], lifts), state[2, 3], lifts, partners]
+      goal = [GOAL_SPOTS[ph], GOALS[ph][0]]
+      @steps = [key, plan.solve(state, goal, lifts, partners)] unless @steps && @steps[0] == key
+      from = [key, state[1], player_at]
+      @told = [from, clear_way(@steps[1], state, partners)] unless @told && @told[0] == from
+      @told[1]
+    end
+
+    # The steps with what the partners in the way of the next ones ask first, or the way out with none.
+    def self.clear_way(steps, state, partners)
+      spots = PokeAccess::RebornGlassPlan.reach(state[0], state[1], false, [])
+      todo = steps || way_out(state, spots)
+      who, at = todo && between(todo, partners, state[0], spots)
+      return todo unless who
+      at = 0 unless in_way([:fetch, who], partners, state[0], spots)
+      first = at == 0 && aside(state[2], partners[who][:tile], spots)
+      todo[0, at].concat([first || [:fetch, who]]).concat(todo[at..-1])
+    end
+
+    # Before the partner in the way is fetched, the one that follows left on this side of it; nil with no room for it.
+    def self.aside(with, tile, spots)
+      plan = PokeAccess::RebornGlassPlan
+      return nil unless with
+      plan::PARK.each do |spot, tiles|
+        next unless spots[spot]
+        free = tiles.reject { |t| t == tile || t == NECK || !room_beside?(t, tile, spots) }
+        at = free.find { |t| plan.joins?(player_at, t, tile, spots) }
+        return [:leave, with, spot, at] if at
+      end
+      nil
+    end
+
+    # Out by the door of the room the blocks shut, to come back by the lifts, with the partner that waits in it; nil
+    # elsewhere.
+    def self.way_out(state, spots)
+      return nil unless $game_switches[ELEVATORS] && spots[PokeAccess::RebornGlassPlan.spot(*WAY_OUT)]
+      left = state[2] ? nil : [:e, :g].find { |who| waiting(who) && spots[wait_spot(who)[0, 1]] }
+      left ? [[:fetch, left], [:out]] : [[:out]]
+    end
+
+    # The tile a step is made at, the phase's goal with none left.
+    def self.target(step)
+      return GOALS[phase][0] unless step
+      case step[0]
+      when :fetch then waiting(step[1])
+      when :leave then step[3] || park(step[1], step[2])
+      when :out then WAY_OUT
+      else step[2]
+      end
+    end
+
+    # The waiting tile of a spot for the partner that follows, but for one the other is on.
+    def self.park(who, spot)
+      other = waiting(who == :e ? :g : :e)
+      PokeAccess::RebornGlassPlan::PARK[spot].find { |t| t != other }
+    end
+
+    # The partner in the way of a step up to the next move or the goal, unless the steps fetch it before, with that
+    # step's place among them; or nil.
+    def self.between(todo, partners, values, spots)
+      left = partners.dup
+      todo.each_with_index do |step, i|
+        who = in_way(step, left, values, spots)
+        return [who, i] if who
+        return nil unless [:fetch, :leave].include?(step[0])
+        left.delete(step[1]) if step[0] == :fetch
+      end
+      who = in_way(nil, left, values, spots)
+      who && [who, todo.length]
+    end
+
+    # The partner that stands between the player and a step's tile, with no block to blame, or on the only tile beside
+    # the one to leave the other on; or nil.
+    def self.in_way(step, partners, values, spots)
+      tile = target(step)
+      others = partners.keys.reject { |who| step == [:fetch, who] }
+      return nil if others.empty? || tile.nil?
+      legs(tile, values, spots).each do |from, to, joined|
+        shutting = others.find { |w| !PokeAccess::RebornGlassPlan.joins?(from, to, partners[w][:tile], joined) }
+        return shutting if shutting
+      end
+      step && step[0] == :leave && others.find { |w| !room_beside?(tile, partners[w][:tile], spots) } || nil
+    end
+
+    # The walk to a tile as [from, to, spots joined]: straight, or to a lift and on from the other one.
+    def self.legs(tile, values, spots)
+      plan = PokeAccess::RebornGlassPlan
+      spot = plan.spot_by(tile[0], tile[1])
+      return [[player_at, tile, spots]] if spots[spot]
+      near = $game_switches[ELEVATORS] && LIFT_TILES.keys.find { |s| spots[s] }
+      return [] unless near
+      far = LIFT_TILES.keys.find { |s| s != near }
+      beyond = plan.reach(values, far, false, [])
+      out = [[player_at, LIFT_TILES[near], spots]]
+      beyond[spot] ? out << [LIFT_TILES[far], tile, beyond] : out
+    end
+
+    # Whether a step can be taken off a tile with a partner on another.
+    def self.room_beside?(tile, taken, spots)
+      plan = PokeAccess::RebornGlassPlan
+      plan.beside(tile).any? { |t| t != taken && spots[plan.spot(t[0], t[1])] } || !spots[plan.spot(tile[0], tile[1])]
     end
 
     # True while the player walks the lower floor, where the plan is.
     def self.below?
       $game_switches[LOWER] ? true : false
-    end
-
-    def self.inside?(box, xy)
-      xy[0] >= box[0] && xy[0] <= box[1] && xy[1] >= box[2] && xy[1] <= box[3]
     end
 
     # Where a partner waits on this map, [x, y], or nil while it follows or is elsewhere.
@@ -144,204 +220,74 @@ module PokeAccess
       [$game_player.x, $game_player.y]
     end
 
-    # Before Espeon moves block 1, Glaceon must not wait on the side it cuts off: the pocket north of it going up, the
-    # south going down. A Glaceon following is left in the west first. An errand line, or nil.
-    def self.west_errand(e)
-      return nil unless phase == :glass && e[1] == :e && e[2] == 1
-      i18n = PokeAccess::I18n
-      if follows?(:g)
-        return i18n.t(inside?(WEST, player_at) ? :rbri_leave_west_here : :rbri_leave_west)
-      end
-      at = waiting(:g)
-      return nil unless at && !upstairs?(:g)
-      north = inside?(NORTH_POCKET, at)
-      cut = $game_variables[408].to_i == 1 ? north : !(north || inside?(WEST, at))
-      cut ? i18n.t(:rbri_leave_fetch, :where => where(at)) : nil
-    end
-
     def self.where(xy)
       PokeAccess::Locator.dir_phrase(xy[0] - $game_player.x, xy[1] - $game_player.y)
     end
 
-    # The partner the next move needs, when it does not follow: where it waits, upstairs, or nowhere here.
-    def self.fetch_line(e)
-      need = e[1]
-      return nil if follows?(need)
+    # Fetching a partner, as [line, tile, spot]: where it waits, or upstairs.
+    def self.fetch_advice(who)
       i18n = PokeAccess::I18n
-      name = i18n.t(who(need))
-      return i18n.t(:rbri_fetch_upper, :who => name) if upstairs?(need)
-      at = waiting(need)
-      return i18n.t(:rbri_fetch_lost, :who => name) unless at
-      i18n.t(:rbri_fetch, :who => name, :where => where(at))
+      name = i18n.t(who(who))
+      return [i18n.t(:rbri_fetch_upper, :who => name), nil, nil] if upstairs?(who)
+      at = waiting(who)
+      [i18n.t(:rbri_fetch, :who => name, :where => where(at)), at, i18n.t(:rbri_spot_partner, :who => name)]
     end
 
-    # Glaceon left in the pocket north of block 1 once it went up, with channel 397 still molten: it is cut off.
-    def self.cut_line
-      return nil unless phase == :glass && $game_variables[408].to_i == 0 && $game_variables[397].to_i < 1
-      at = waiting(:g)
-      at && inside?(NORTH_POCKET, at) ? PokeAccess::I18n.t(:rbri_glaceon_cut) : nil
-    end
-
-    # The side of blocks 12 and 11 a tile is on: the nook's pocket, the north beyond block 11, or the west.
-    def self.side(xy)
-      SIDES.each { |name, boxes| return name if boxes.any? { |box| inside?(box, xy) } }
-      :west
-    end
-
-    # Whether two sides are joined: the west and the pocket by block 12 moved right, the pocket and the north by block
-    # 11 moved down.
-    def self.joined?(a, b)
-      return true if a == b
-      pair = [a, b]
-      return $game_variables[419].to_i == 1 if pair.include?(:west) && pair.include?(:nook)
-      return $game_variables[418].to_i == 1 if pair.include?(:north) && pair.include?(:nook)
-      false
-    end
-
-    # True while the phase still has a channel for Glaceon to freeze.
-    def self.glaceon_needed?
-      ch = NEEDED[phase]
-      !ch.nil? && $game_variables[ch].to_i < 1
-    end
-
-    # The Espeon move that opens the way between the player's side and Glaceon's: [block, tile, facing, key], or nil.
-    def self.reopen(glaceon, mine)
-      gb11 = $game_variables[418].to_i
-      gb12 = $game_variables[419].to_i
-      return gb11 == 1 ? [11, [43, 25], 6, 8] : [12, [42, 23], 2, 6] if glaceon == :west
-      if glaceon == :north
-        return [12, [42, 23], 2, 4] if gb12 == 1
-        return mine == :west ? [12, [41, 26], 8, 6] : [11, [43, 23], 6, 2]
-      end
-      mine == :west && gb12 == 0 ? [12, [41, 26], 8, 6] : nil
-    end
-
-    # Glaceon, still needed, waiting on a side the blocks shut from the player's: the move that opens it again, as
-    # [line, tile, spot], or Espeon to fetch first; nil while Glaceon can come.
-    def self.pocket_cut
-      return nil unless glaceon_needed?
-      at = waiting(:g)
-      return nil unless at && !upstairs?(:g)
-      mine = side(player_at)
-      glaceon = side(at)
-      return nil if joined?(glaceon, mine)
-      mv = reopen(glaceon, mine)
-      return nil unless mv
+    # Leaving the partner that follows on a tile, as [line, tile, spot].
+    def self.leave_advice(who, tile)
       i18n = PokeAccess::I18n
-      e = [nil, :e, mv[0], mv[1], mv[2], mv[3]]
-      fetch = fetch_line(e)
-      return [fetch, waiting(:e), i18n.t(:rbri_spot_partner, :who => i18n.t(who(:e)))] if fetch
-      opts = { :n => mv[0], :dir => i18n.t(DIR_WORD[mv[3]]), :face => i18n.t(DIR_WORD[mv[2]]) }
-      here = mv[1] == player_at
-      opts[:where] = where(mv[1]) unless here
-      [i18n.t(here ? :rbri_cut_pocket_here : :rbri_cut_pocket, opts), mv[1], move_spot(e)]
-    end
-
-    # Whether the move shuts the pocket by block 11 behind the player: block 12 back to the left for the reader, and for
-    # the doors any move while block 11 is down, since the next one, block 11 up, shuts the north off.
-    def self.closer?(e)
-      return false unless e[1] == :e
-      return $game_variables[418].to_i == 1 if phase == :doors
-      phase == :reader && e[2] == 12 && e[5] == 4
-    end
-
-    # Before a move that shuts the pocket by block 11, Glaceon is left in its nook (for the reader only while channel
-    # 403 is left to freeze; for the doors always), or fetched there first. As [line, tile, spot], or nil.
-    def self.nook_errand(e)
-      return nil unless closer?(e) && (glaceon_needed? || phase == :doors)
-      return nil if waiting(:g) == NOOK || upstairs?(:g)
-      i18n = PokeAccess::I18n
-      if follows?(:g)
-        return [i18n.t(:rbri_nook_leave, :n => e[2], :where => where(NOOK)), NOOK,
-                i18n.t(:rbri_spot_leave, :who => i18n.t(who(:g)))]
-      end
-      at = waiting(:g)
-      return nil unless at
-      [i18n.t(:rbri_nook_fetch, :n => e[2], :where => where(at)), at,
-       i18n.t(:rbri_spot_partner, :who => i18n.t(who(:g)))]
-    end
-
-    # Where the one following is left before fetching the other from a dead end (the nook, the far west room by the west
-    # elevator, the pocket south of the west spot), where a swap would drop it in the only way out; nil elsewhere.
-    def self.clear_tile(at)
-      return CLEAR[phase] if at == NOOK
-      DEAD_ENDS.any? { |box| inside?(box, at) } ? WEST_SPOT : nil
-    end
-
-    # Before fetching the partner the move needs from a dead end, the one following is left out of the way. As [line,
-    # tile, spot], or nil.
-    def self.clear_errand(e)
-      other = e[1] == :e ? :g : :e
-      at = waiting(e[1])
-      tile = at && follows?(other) && clear_tile(at)
-      return nil unless tile
-      i18n = PokeAccess::I18n
-      name = i18n.t(who(other))
-      line = i18n.t(:rbri_clear_leave, :who => name, :need => i18n.t(who(e[1])), :where => where(tile))
+      name = i18n.t(who(who))
+      here = tile == player_at
+      line = here ? i18n.t(:rbri_leave_here, :who => name) : i18n.t(:rbri_leave, :who => name, :where => where(tile))
+      line = "#{line} #{i18n.t(:rbri_leave_south)}" if tile == NECK
       [line, tile, i18n.t(:rbri_spot_leave, :who => name)]
     end
 
-    # The partner the move does not need, waiting on the tile it is made from: fetched to free it, as [line, tile, spot].
-    def self.in_way(e)
-      other = e[1] == :e ? :g : :e
-      return nil unless waiting(other) == e[3]
+    # What is said with no steps: the partner still needed that waits nowhere here, or that the player is off the floor.
+    def self.no_steps
       i18n = PokeAccess::I18n
-      name = i18n.t(who(other))
-      [i18n.t(:rbri_in_way, :who => name, :where => where(e[3])), e[3], i18n.t(:rbri_spot_partner, :who => name)]
-    end
-
-    # The partner errands of block 1's west and of a partner to fetch, as [line, tile, spot], or nil.
-    def self.partner_advice(e)
-      i18n = PokeAccess::I18n
-      west = west_errand(e)
-      if west
-        return [west, WEST_SPOT, i18n.t(:rbri_spot_leave, :who => i18n.t(who(:g)))] if follows?(:g)
-        return [west, waiting(:g), i18n.t(:rbri_spot_partner, :who => i18n.t(who(:g)))]
-      end
-      line = fetch_line(e)
-      line && [line, waiting(e[1]), i18n.t(:rbri_spot_partner, :who => i18n.t(who(e[1])))]
+      gone = plan_state && [:g, :e].find { |w| !follows?(w) && wait_spot(w).nil? }
+      line = gone ? i18n.t(:rbri_fetch_lost, :who => i18n.t(who(gone))) : i18n.t(:rbri_glass_off)
+      [line, nil, nil]
     end
 
     # With the assist, what the plan asks now: [line, tile to point at, its spot], or nil out of a phase.
     def self.advice
       return nil unless PokeAccess::Puzzles.assist? && phase && below?
-      i18n = PokeAccess::I18n
-      cut = cut_line
-      return [cut, nil, nil] if cut
-      reopened = pocket_cut
-      return reopened if reopened
-      e = entry
-      return [i18n.t(:rbri_off_plan), nil, nil] unless e
-      if e[0] == 0
-        tile, _key, spot = GOALS[phase]
-        return [goal_line, tile, i18n.t(spot)]
+      todo = steps
+      return no_steps unless todo
+      step = todo[0]
+      return [goal_line, GOALS[phase][0], PokeAccess::I18n.t(GOALS[phase][2])] unless step
+      case step[0]
+      when :fetch then fetch_advice(step[1])
+      when :leave then leave_advice(step[1], target(step))
+      when :out then [PokeAccess::I18n.t(:rbri_glass_out), WAY_OUT, PokeAccess::I18n.t(:rbri_spot_out)]
+      else [move_line(step, todo.count { |t| [:e, :g].include?(t[0]) }), step[2], move_spot(step)]
       end
-      nook_errand(e) || clear_errand(e) || in_way(e) || partner_advice(e) || [move_line(e), e[3], move_spot(e)]
     end
 
-    # With the assist, the info key's plan: the errand, the move, the goal, or that the blocks are off the plan.
+    # With the assist, the info key's plan: the errand, the move, the goal, or that there is no way on.
     def self.step_line
       a = advice
       a && a[0]
     end
 
-    # The move in words: from where, facing what, and the key for a block.
-    def self.move_line(e)
+    # The move in words: from where, facing what, the key for a block, and the moves left with it.
+    def self.move_line(step, left)
       i18n = PokeAccess::I18n
-      opts = { :left => e[0], :face => i18n.t(DIR_WORD[e[4]]) }
-      opts[:n] = e[2] if e[1] == :e
-      opts[:dir] = i18n.t(DIR_WORD[e[5]]) if e[1] == :e
-      here = e[3] == player_at
-      opts[:where] = where(e[3]) unless here
-      key = e[1] == :e ? :rbrc_glass_step : :rbri_step_freeze
+      opts = { :left => left, :face => PokeAccess::Routes::Text.toward(step[3]) }
+      opts.merge!(:n => step[1], :dir => i18n.t(DIR_WORD[step[4]])) if step[0] == :e
+      here = step[2] == player_at
+      opts[:where] = where(step[2]) unless here
+      key = step[0] == :e ? :rbrc_glass_step : :rbri_step_freeze
       i18n.t(here ? "#{key}_here".to_sym : key, opts)
     end
 
     # The move's spot in words.
-    def self.move_spot(e)
+    def self.move_spot(step)
       i18n = PokeAccess::I18n
-      return i18n.t(:rbrc_glass_spot, :n => e[2], :dir => i18n.t(DIR_WORD[e[5]])) if e[1] == :e
-      i18n.t(:rbri_spot_freeze, :dir => i18n.t(DIR_WORD[e[4]]))
+      return i18n.t(:rbrc_glass_spot, :n => step[1], :dir => i18n.t(DIR_WORD[step[4]])) if step[0] == :e
+      i18n.t(:rbri_spot_freeze, :dir => PokeAccess::Routes::Text.toward(step[3]))
     end
 
     # The goal of the phase, reached: where to stand.
@@ -365,8 +311,9 @@ module PokeAccess
 
     # The channel Glaceon freezes next with the assist, for glass_channels' names, or nil.
     def self.next_channel
-      e = PokeAccess::Puzzles.assist? && below? && entry
-      e && e[1] == :g ? e[2] : nil
+      todo = PokeAccess::Puzzles.assist? && below? && steps
+      step = todo && todo.find { |s| s[0] == :g }
+      step && step[1]
     end
 
     # A block's number by its piece's event name, or nil.
@@ -385,9 +332,9 @@ module PokeAccess
     def self.use_line(ev)
       return nil unless $game_switches[ESPEON]
       i18n = PokeAccess::I18n
-      e = PokeAccess::Puzzles.assist? && phase && entry
-      if e && e[1] == :e && e[2] == block_of(ev) && $game_player.direction != OPPOSITE[e[5]]
-        return i18n.t(:rbrc_glass_wait_key, :dir => i18n.t(DIR_WORD[e[5]]))
+      step = PokeAccess::Puzzles.assist? && (steps || [])[0]
+      if step && step[0] == :e && step[1] == block_of(ev) && $game_player.direction != OPPOSITE[step[4]]
+        return i18n.t(:rbrc_glass_wait_key, :dir => i18n.t(DIR_WORD[step[4]]))
       end
       i18n.t(:rbrc_glass_wait)
     end
@@ -396,7 +343,7 @@ module PokeAccess
     def self.words(n)
       w = { 0 => :rbrc_glass_home }
       MOVED[n].each do |value, dir|
-        w[value] = lambda { PokeAccess::I18n.t(:rbri_glass_moved, :dir => PokeAccess::I18n.t(DIR_WORD[dir])) }
+        w[value] = lambda { PokeAccess::I18n.t(:rbri_glass_moved, :dir => PokeAccess::Routes::Text.toward(dir)) }
       end
       w
     end
@@ -407,7 +354,7 @@ module PokeAccess
       items = []
       VARS.each_with_index do |v, i|
         dir = MOVED[i + 1][$game_variables[v].to_i]
-        items << i18n.t(:rbri_glass_moved_item, :n => i + 1, :dir => i18n.t(DIR_WORD[dir])) if dir
+        items << i18n.t(:rbri_glass_moved_item, :n => i + 1, :dir => PokeAccess::Routes::Text.toward(dir)) if dir
       end
       return i18n.t(:rbri_glass_none_moved) if items.empty?
       i18n.t(:rbri_glass_moved_list, :list => items.join(", "))

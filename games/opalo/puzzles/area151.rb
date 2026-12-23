@@ -8,10 +8,7 @@
 # step says the next step of a shortest way to the roof that never takes that scene back, by the region and the
 # switches, also on the way back after a defeat by Apolo; it is quiet while an event runs on a map just come into, on the
 # roof once Apolo's scene there has begun (variable 251), and once he is beaten (switch 847).
-# STEPS, AREAS and RULES are generated: export.rb, in auditoria/puzzles-2026-11/_pulido/sim/opalo_3 outside the
-# repository, learns them from the simulation of the area (story_sim.rb) and writes plan_data.rb, pasted here over the
-# three constants (their headers kept); verify_profile.rb there checks this file against every state. Both read
-# graph.bin, the simulated graph, which story_sim.rb rebuilds by itself in some minutes when it is missing.
+# STEPS, AREAS and RULES are generated from a simulation of the area, not to be edited by hand.
 module PokeAccess
   module OpaloArea151
     MAPS = [441, 449, 450, 451, 452, 453, 454, 455, 456, 457]

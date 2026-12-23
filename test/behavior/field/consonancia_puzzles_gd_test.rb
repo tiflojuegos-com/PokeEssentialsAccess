@@ -8,7 +8,7 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
   MAPS = [152, 153, 154, 155, 156, 163, 175, 199, 202, 217, 231, 265, 266, 267, 278, 279, 280, 283, 383, 457, 459, 460,
           517, 518, 519]
   SWITCHES = [6, 8, 9, 126, 127, 133, 134, 135, 138, 139, 140, 147, 164]
-  VARS = [110, 111, 112, 119, 126]
+  VARS = [110, 111, 112, 115, 119, 126]
   HOLES = [[6, 18], [6, 19], [7, 14], [9, 19], [10, 14], [12, 13], [14, 19], [15, 13], [16, 13], [17, 15], [17, 16]]
 
   class << self
@@ -17,23 +17,11 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    $game_player.x, $game_player.y = @at
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -50,14 +38,31 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     assert_equal "#{t(:cons_lever_pink)}, #{t(:cons_lever_on)}", PokeAccess::Puzzles.piece_name(@events[7])
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[42, 8], [42, 17]], right_way
+    assert_equal [[42, 8]], right_way, "the pink one is pulled already"
     assert_includes info_key, t(:cons_levers_hint)
+    $game_self_switches[[152, 6, "A"]] = true
+    assert_equal [[74, 8]], right_way, "a wrong one goes back first"
+    assert_includes info_key, t(:cons_levers_wrong, :list => t(:cons_lever_green))
+    $game_self_switches[[152, 6, "A"]] = false
+    $game_self_switches[[152, 3, "A"]] = true
     $game_switches[126] = true
     $game_switches[127] = true
     assert_equal [[58, 4]], right_way
     $game_self_switches[[152, 2, "A"]] = true
     assert_empty right_way
     assert_nil PokeAccess::Puzzles.info_line
+  end
+
+  test "the hall statue's text has the colours of its two words said, without the assist too" do
+    on_map(152, 17, 12)
+    put(14, 17, 11, :sprite => "Brillitos")
+    page = [TestCmd.new(209, [0, nil]), TestCmd.new(101, ["\\c[4]Tiempo\\c[0], \\c[5]Espacio\\c[0]"]), TestCmd.new(0, [])]
+    int = Object.new
+    { :@list => page, :@index => 1, :@event_id => 14 }.each { |k, v| int.instance_variable_set(k, v) }
+    PokeAccess.take_tail
+    PokeAccess::Puzzles::Reach.forget
+    PokeAccess::Puzzles::Reach.before_text(int)
+    assert_equal t(:cons_levers_colours), PokeAccess.take_tail
   end
 
   test "the glass order steps on each of the 106 tiles once, from the tile before the entrance to the edge" do
@@ -82,21 +87,24 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     assert_equal t(:cons_glass_hole), PokeAccess::Puzzles.piece_name(@events[107])
     walk_to(11, 20)
     assert_includes frame, t(:cons_glass_rule)
-    refute_includes info_key.to_s, t(:cons_glass_next, :place => "1 #{t(:dir_left)}")
+    legs = [[6, :dir_left], [8, :dir_up], [12, :dir_right]].map { |n, dir| "#{n} #{t(dir)}" }.join(", ")
+    refute_includes info_key.to_s, t(:cons_glass_next, :place => legs)
     PokeAccess::Config.puzzle_assist = true
     walk_to(11, 21)
-    assert_includes info_key, t(:cons_glass_next, :place => "1 #{t(:dir_up)}")
+    assert_includes info_key, t(:cons_glass_enter, :place => "1 #{t(:dir_up)}")
     $game_self_switches[[153, cells.index([11, 20]) + 1, "A"]] = true
     walk_to(11, 20)
-    assert_includes info_key, t(:cons_glass_next, :place => "1 #{t(:dir_left)}")
+    assert_includes info_key, t(:cons_glass_next, :place => legs)
     $game_self_switches[[153, 1, "A"]] = true
     assert_includes info_key, t(:cons_glass_restart)
     fire(@events[1])
     assert_equal t(:cons_glass_reset), PokeAccess::Puzzles.sent_back_line([5, 12, 153], [11, 22, 153])
     cells.each_index { |i| $game_self_switches[[153, i + 1, "A"]] = true }
     $game_variables[110] = 106
+    walk_to(11, 21)
     assert_includes info_key, t(:cons_glass_door)
-    walk_to(11, 20)
+    walk_to(12, 20)
+    assert_includes info_key, t(:cons_glass_leave, :dir => t(:toward_down))
     refute_includes frame, t(:cons_glass_rule)
     $game_self_switches[[153, 118, "A"]] = true
     assert_nil PokeAccess::Puzzles.info_line
@@ -182,6 +190,9 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
       put(id, 2 + i * 5, 40, :sprite => "Palancas Mina", :list => list)
     end
     frame
+    links = PokeAccess::World::Mechanics::Links
+    watched = mechanics.instances[0].spec[:watch].map { |w| links.key(w) }
+    assert_equal((8..43).map { |id| [:self, id, "A"] }, watched, "a flag for every block, for the routes to open them all")
     assert_equal [], frame { $game_self_switches[[283, 2, "A"]] = true }
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:cons_plant_hint)
@@ -245,7 +256,7 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     assert_equal [[19, 43]], right_way
     $game_switches[133] = true
     assert_includes info_key, t(:cons_rifo_lead, :animal => mudbray)
-    assert_includes listed, [19, 45, t(:cons_rifo_pen_spot)]
+    assert_includes listed, [19, 44, t(:cons_rifo_pen_spot)]
     $game_self_switches[[231, 2, "A"]] = true
     assert_includes info_key, t(:cons_rifo_return, :animal => mudbray)
     $game_switches[133] = false
@@ -292,12 +303,14 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     assert_includes info_key, t(:cons_praula_card_hint, :item => card)
     bag = $bag
     $bag = Object.new
-    def $bag.has?(item); item == :ELECTRONICCARD; end
+    def $bag.quantity(item); item == :ELECTRONICCARD ? 1 : 0; end
     assert_includes info_key, t(:cons_praula_open_hint, :item => card)
     assert_equal [[37, 34], [38, 34], [39, 34]], right_way
-    $bag = bag
     $game_self_switches[[457, 23, "A"]] = true
+    assert_includes info_key, t(:cons_praula_on_hint)
+    $game_switches[164] = true
     assert_nil PokeAccess::Puzzles.info_line
+    $bag = bag
   end
 
   test "the Bruna Ruins' riddle doors say their word with the assist alone" do
@@ -372,15 +385,20 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     assert_equal [[25, 29]], right_way
     bag = $bag
     $bag = Object.new
-    def $bag.has?(item); item == :GOLDENRING; end
+    def $bag.quantity(item); item == :GOLDENRING ? 1 : 0; end
     assert_includes info_key, t(:cons_rokken_offer_hint, items)
     assert_empty right_way, "the portrait is on another map"
-    def $bag.has?(item); item == :GOLDENKEY; end
+    def $bag.quantity(item); item == :GOLDENKEY ? 1 : 0; end
     assert_includes info_key, t(:cons_rokken_lock_hint, items)
     assert_equal [[25, 25]], right_way
     $game_self_switches[[202, 13, "A"]] = true
     assert_includes info_key, t(:cons_rokken_chest_hint, items)
+    assert_equal [[25, 25]], right_way, "in by the door that opened"
+    walk_to(25, 12)
     assert_equal [[25, 5]], right_way
+    $game_variables[115] = 1
+    $game_self_switches[[202, 17, "A"]] = true
+    assert_nil PokeAccess::Puzzles.info_line, "nothing left behind the lock"
     $bag = bag
   end
 
@@ -391,7 +409,7 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     assert_equal t(:cons_rokken_portrait), PokeAccess::Puzzles.piece_name(@events[12])
     bag = $bag
     $bag = Object.new
-    def $bag.has?(item); item == :GOLDENRING; end
+    def $bag.quantity(item); item == :GOLDENRING ? 1 : 0; end
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[12, 29]], right_way
@@ -399,7 +417,7 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
   end
 
   test "Alik's palace counts the leaders sent back with the assist alone and leads to the rooms still held" do
-    on_map(518, 32, 35)
+    on_map(518, 16, 30)
     put(17, 14, 26)
     put(18, 18, 26)
     assert_equal [], frame { $game_variables[126] = 1 }
@@ -421,6 +439,7 @@ class ConsonanciaPuzzlesGdTest < PokeAccessTest
     put(16, 22, 8)
     PokeAccess::Config.puzzle_assist = true
     assert_empty right_way
+    PokeAccess::CNAlik::ROOMS.each { |room| $game_self_switches[[519, room[1], "A"]] = true }
     $game_variables[126] = 8
     assert_includes info_key, t(:cons_alik_door_hint)
     assert_equal [[22, 8]], right_way

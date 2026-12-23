@@ -1,8 +1,9 @@
 module PokeAccess
   # ZUD's Max Raid Den (MaxRaidScene): the entry screen once painted (its title, the boss as its silhouette, type icons,
   # stars and marks show it, the field, the party it takes in, the battle's limits and the keys), the party again after
-  # the party screen, and the rewards screen after the raid. Its labels are captured as painted on the den's overlay. The
-  # release for Essentials 20 keeps the den's data in @rules and @pkmn, paints before pbMaxRaidEntry and 11 pixels lower.
+  # the party screen, the rewards screen after the raid, and the den's name on the map. Its labels are captured as painted
+  # on the den's overlay. The release for Essentials 20 keeps the den's data in @rules and @pkmn, paints before
+  # pbMaxRaidEntry and 11 pixels lower.
   module ZudRaidDens
     # The field the header's pictures name: the battle weather and terrain by the battle reader's words, the
     # environment by the raid tag its picture shows.
@@ -38,6 +39,8 @@ module PokeAccess
     NONE_Y = 168
     BONUS = [8, 8]
     EXIT = [393, 284]
+    # The calls that open a den from the map.
+    DEN_CALL = /\bpbMaxRaid(?:Den)?\b|\bpbDynAdventureState\.pbStart\b|\bpbDynamaxAdventure\.start\b/
     # How much lower the release for 20 paints the same rows.
     SHIFT_V20 = 11
 
@@ -45,6 +48,15 @@ module PokeAccess
     @phase = nil
     @rows = []
     @said = true
+    @won = nil
+
+    # Whether an event is a den drawn by the map's tiles alone, one of a raid or of a Dynamax Adventure, that the mapper
+    # left unnamed.
+    def self.den?(ev)
+      loc = PokeAccess::Locator
+      return false unless ev.character_name.to_s.empty? && loc.placeholder_name?(loc.own_name(ev))
+      !!loc.script_call_find(ev, [PokeAccess.ivar(ev, :@list) || []]) { |s| s =~ DEN_CALL }
+    end
 
     # Holds the den while its entry screen runs (the block), collecting what it paints from the start.
     def self.entry(scene)
@@ -56,11 +68,14 @@ module PokeAccess
     end
 
     # Holds the rewards screen while it runs (the block); the den closes after it.
-    def self.rewards(scene)
+    # param pk the raid's Pokemon, handed over in the release for 19 and kept by the scene in the one for 20
+    def self.rewards(scene, pk)
       watch(scene, :rewards)
+      @won = pk || PokeAccess.ivar(scene, :@pkmn)
       yield
     ensure
       @phase = :done
+      @won = nil
     end
 
     # Starts collecting a den screen's paint, to be said once it lands.
@@ -133,13 +148,18 @@ module PokeAccess
       parts = [PokeAccess::I18n.t(:zden_boss)]
       types = boss_types(scene)
       parts.push(PokeAccess::I18n.t(:zud_raid_types, :list => types.join(", "))) unless types.empty?
-      rank = rule(scene, :@rank, :rank)
-      parts.push(PokeAccess::I18n.t(:zden_stars, :n => [rank.to_i, STARS_MAX].min)) if rank.to_i > 0
+      parts.push(stars(scene))
       gmax = PokeAccess.ivar(scene, :@gmax) || (PokeAccess.ivar(scene, :@pkmn).gmax? rescue false)
       parts.push(PokeAccess::I18n.t(:dmax_factor)) if gmax
       parts.push(PokeAccess::I18n.t(:zden_hard)) if rule(scene, :@hardmode, :hard)
       parts.push(PokeAccess::I18n.t(:zden_loot)) if rule(scene, :@loot, :loot)
       parts
+    end
+
+    # The raid's rank as the stars both screens line up, or nil for none.
+    def self.stars(scene)
+      rank = rule(scene, :@rank, :rank).to_i
+      rank > 0 ? PokeAccess::I18n.t(:zden_stars, :n => [rank, STARS_MAX].min) : nil
     end
 
     # The boss species' types, as its form's two icons show them.
@@ -192,16 +212,24 @@ module PokeAccess
       nil
     end
 
-    # The rewards screen: the result, the Pokemon's sex, level and ability ("???" said as unknown), the bonus marks or
-    # that none was earned, and the key that leaves; the rewards list is a command window the menu reader says.
+    # The rewards screen: the result, the stars, the Pokemon's G-Max Factor mark, sex, level and ability ("???" said as
+    # unknown), the bonus marks or that none was earned, and the key that leaves; the rewards list is a command window the
+    # menu reader says.
     def self.rewards_line(scene, rows)
       result = at_y(rows, RESULT_Y) || at(rows, RESULT_V20)
       info = [at(rows, GENDER), at(rows, LEVEL)].compact.join(" ")
-      parts = [result, unknown(info), unknown(at_y(rows, ABILITY_Y) || at(rows, ABILITY_V20)), at_y(rows, NONE_Y)]
+      parts = [result, stars(scene), factor_mark(@won), unknown(info),
+               unknown(at_y(rows, ABILITY_Y) || at(rows, ABILITY_V20)), at_y(rows, NONE_Y)]
       bonus = bonus_line(scene, at(rows, BONUS))
       parts.push(bonus) if bonus
       parts.concat(hints([[at(rows, EXIT), :b, :key_escape]]))
       PokeAccess.sentences(parts)
+    end
+
+    # The G-Max Factor mark beside the Pokemon's picture, asked by the name of each release, or nil.
+    def self.factor_mark(pk)
+      marked = (pk.gmaxFactor? rescue false) || (pk.gmax_factor? rescue false)
+      marked ? PokeAccess::I18n.t(:dmax_factor) : nil
     end
 
     # The bonus header and the marks under it, or nil when the screen shows none.
@@ -218,6 +246,8 @@ module PokeAccess
   end
 end
 
+PokeAccess::Locator.register_rule(:name) { |ev| PokeAccess::ZudRaidDens.den?(ev) ? PokeAccess::I18n.t(:zden_den) : nil }
+
 PokeAccess::Hooks.around_hook("MaxRaidScene", :pbMaxRaidEntry, :optional => true) do |scene, nxt, _a|
   PokeAccess::ZudRaidDens.entry(scene) { nxt.call }
 end
@@ -225,8 +255,8 @@ end
 PokeAccess::Hooks.around_hook("MaxRaidScene", :pbStartScene, :optional => true) do |scene, nxt, _a|
   scene.respond_to?(:raid_FieldHash) ? PokeAccess::ZudRaidDens.entry(scene) { nxt.call } : nxt.call
 end
-PokeAccess::Hooks.around_hook("MaxRaidScene", :pbRaidRewardsScreen, :optional => true) do |scene, nxt, _a|
-  PokeAccess::ZudRaidDens.rewards(scene) { nxt.call }
+PokeAccess::Hooks.around_hook("MaxRaidScene", :pbRaidRewardsScreen, :optional => true) do |scene, nxt, args|
+  PokeAccess::ZudRaidDens.rewards(scene, args[0]) { nxt.call }
 end
 # The den's paint, looked at only while one of its screens is open.
 PokeAccess::Hooks.wrap_kernel("pbDrawTextPositions", "plugin_zud_den_pbDrawTextPositions", :before) do |args, _r|

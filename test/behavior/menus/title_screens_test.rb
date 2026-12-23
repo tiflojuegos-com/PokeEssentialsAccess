@@ -126,43 +126,14 @@ class TitleScreensTest < PokeAccessTest
   end
 
   # Runs the block with each [name, class] pair under its game name and the reader files (repo paths) evaluated over
-  # them, their hooks bound afresh; the classes and the hook chains kept under those names are put back after.
+  # them, their hooks bound afresh.
   def with_title(classes, files)
-    names = classes.map { |n, _k| n }
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    ours = lambda { |key| names.include?(key.split("#", 2)[0]) }
-    kept_chains = chains.select { |key, _v| ours.call(key) }
-    kept = names.map { |n| [n, Object.const_defined?(n, false) ? Object.const_get(n, false) : nil] }
-    chains.delete_if { |key, _v| ours.call(key) }
-    classes.each do |n, k|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, k)
+    Isolation.within do
+      Harness.named(classes.to_h) do
+        files.each { |rel| Harness.evaluate(rel) }
+        yield
+      end
     end
-    quietly { files.each { |rel| evaluate(File.join(Harness::ROOT, rel)) } }
-    yield
-  ensure
-    if kept_chains
-      chains.delete_if { |key, _v| ours.call(key) }
-      chains.update(kept_chains)
-    end
-    (kept || []).each do |n, k|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, k) if k
-    end
-  end
-
-  # Evaluates a reader file of the mod as the harness loads it, so a mutant under test applies.
-  def evaluate(path)
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-  end
-
-  # Runs the block with Ruby's warnings off (evaluating a file again redefines its methods).
-  def quietly
-    verbose = $VERBOSE
-    $VERBOSE = nil
-    yield
-  ensure
-    $VERBOSE = verbose
   end
 
   # Runs the block with a profile's transcription registered for a splash picture, the table put back after.

@@ -8,8 +8,6 @@ class Interpreter
 end
 
 class AshenfrostPuzzlesCGdTest < PokeAccessTest
-  SWITCHES = [71, 280]
-  VARS = [142, 175, 251, 252, 253, 254]
   Route = Struct.new(:list)
   Move = Struct.new(:code, :parameters)
 
@@ -17,22 +15,12 @@ class AshenfrostPuzzlesCGdTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("ashenfrost")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     $game_self_switches = {}
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -172,6 +160,9 @@ class AshenfrostPuzzlesCGdTest < PokeAccessTest
     assert_equal "{afc_due name={afc_hall_zap letter=E}}", PokeAccess::Puzzles.piece_name(events[12])
     assert_includes(frame { zap([12]) }.join(" "), "{afc_hall_next letter=I}")
     assert_equal [14, 21, 24, nil], [[], [14], [21], [24]].map { |ids| zap(ids); hall.next_zap }
+    $game_self_switches = {}
+    zap([12, 14, 21, 22])
+    assert_equal 24, hall.next_zap, "the D before the last two opens nothing by itself"
     $game_self_switches = {}
     zap([11, 16, 26])
     assert_equal 29, hall.next_zap

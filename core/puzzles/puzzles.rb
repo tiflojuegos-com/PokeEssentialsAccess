@@ -46,12 +46,13 @@ module PokeAccess
       PokeAccess.speak(line, false) if !line.empty? && (!use[:assist] || assist?)
     end
 
-    # A room's rule on arriving, when descriptions are on; with :once just the first time this session it says something,
-    # as a room may reload with each try.
+    # A room's rule on arriving, when descriptions are on; with :once just the first time it says something since the game
+    # was started or loaded (another $game_system), as a room may reload with each try.
     def self.say_arrival(spec)
       return unless PokeAccess::Verbosity.descriptions?
       key = [$game_map.map_id, spec[:arrival_hint]]
-      @told ||= {}
+      @told = {} unless @told && @told_in.equal?($game_system)
+      @told_in = $game_system
       return if spec[:arrival_once] && @told[key]
       line = label_of(spec[:arrival_hint])
       return if line.empty?
@@ -59,12 +60,12 @@ module PokeAccess
       PokeAccess.speak(line, false)
     end
 
-    # True while a puzzle of the current map answers the info key.
+    # True while a puzzle of the current map answers the info key, with a line of its own or its room's rule.
     def self.active?
-      PokeAccess::World::Mechanics.instances.any? { |inst| answers?(inst) }
+      PokeAccess::World::Mechanics.instances.any? { |inst| answers?(inst) || !rule_of(inst.spec).empty? }
     end
 
-    # True while a mechanic answers the info key.
+    # True while a mechanic may answer the info key with a line of its own (line_of).
     def self.answers?(inst)
       spec = inst.spec
       case inst.kind
@@ -75,23 +76,71 @@ module PokeAccess
     end
 
     # True while a :state puzzle answers the info key: its own test; else, with phases, while one is live; else, with
-    # watched flags or an info line, until solved.
+    # watched flags, an info line or, with the assist, a hint, until solved.
     def self.state_active?(spec)
       return PokeAccess::World::Mechanics.truth(spec[:active]) if spec[:active]
       return phases_active?(spec) if spec[:phases]
-      return false if (spec[:watch] || []).reject { |w| w[:quiet] }.empty? && !spec[:info] && !spec[:counts]
+      told = !(spec[:watch] || []).reject { |w| w[:quiet] }.empty? || spec[:info] || spec[:counts]
+      return false unless told || (spec[:hint] && assist?)
       !PokeAccess::World::Mechanics.truth(spec[:solved])
     end
 
-    # The info key's line on the map while a puzzle answers it, else nil: only with the map in control and the locator
-    # keys free, since a puzzle with no solved state stays active all session.
+    # The info key's line on the map while a puzzle answers it, else nil, only with the map in control and the locator
+    # keys free: each mechanic's own line, then the rooms' rules (rule_of), each once.
     def self.info_line
       return nil unless PokeAccess::Control.keys? && PokeAccess::Control.scene_map?
-      lines = PokeAccess::World::Mechanics.instances.select { |inst| answers?(inst) }.map { |inst| line_of(inst) }.compact
-      lines.length > 1 ? PokeAccess.sentences(lines) : lines[0]
+      said = own_said
+      PokeAccess::World::Mechanics.instances.each do |inst|
+        rule = rule_of(inst.spec)
+        said.push(rule) unless said.any? { |line| line.include?(rule) }
+      end
+      line = PokeAccess.sentences(said)
+      line.empty? ? nil : line
     end
 
-    # A mechanic's line for the info key.
+    # What the mechanics say of their own (own_lines), a hint several of them share said by the first alone.
+    def self.own_said
+      told = []
+      lines = own_lines.map do |inst, line|
+        hint = inst.kind == :state ? due_hint(inst.spec).to_s : ""
+        next line if hint.empty? || line[-hint.length, hint.length] != hint
+        next line[0, line.length - hint.length].rstrip if told.include?(hint)
+        told.push(hint)
+        line
+      end
+      lines.reject { |line| line.empty? }
+    end
+
+    # The hint a :state puzzle's line ends with now: its live phase's, else its own; nil with the assist off.
+    def self.due_hint(spec)
+      return nil unless assist?
+      phase = spec[:phases] ? PokeAccess::World::Mechanics::State.current_phase(spec) : nil
+      phase && phase[:hint] ? phase_hint(phase) : label_of(spec[:hint])
+    end
+
+    # The mechanics with something of their own to say to the info key now, each with it (line_of).
+    def self.own_lines
+      rows = PokeAccess::World::Mechanics.instances.map { |inst| [inst, answers?(inst) ? line_of(inst).to_s : ""] }
+      rows.reject { |_inst, line| line.empty? }
+    end
+
+    # The room's rule (arrival_hint) as the info key says it at every level until the puzzle is solved, on arrival said only
+    # in full; "" with none.
+    def self.rule_of(spec)
+      PokeAccess::World::Mechanics.truth(spec[:solved]) ? "" : label_of(spec[:arrival_hint])
+    end
+
+    # True when the map's usual line goes after the info key's puzzle line (info_line): it says a room's rule, and no
+    # mechanic with a line of its own has an end, a win, a test or a phase, which would give the key back.
+    def self.usual_too?
+      return false if PokeAccess::World::Mechanics.instances.all? { |inst| rule_of(inst.spec).empty? }
+      own_lines.all? do |inst, _line|
+        spec = inst.spec
+        inst.kind == :state && !(spec[:solved] || spec[:active] || spec[:phases])
+      end
+    end
+
+    # What a mechanic says of itself for the info key.
     def self.line_of(inst)
       case inst.kind
       when :grid then grid_line(inst.spec)
@@ -100,18 +149,20 @@ module PokeAccess
       end
     end
 
-    # A :state puzzle's line, its phase's or its flags', closed by the room's rule (arrival_hint), which is said on
-    # arrival only in full.
+    # A :state puzzle's line: its flags', or its phase's, how it stands before it while none is live.
     def self.state_line(spec)
-      line = spec[:phases] ? phases_line(spec) : flags_line(spec)
-      rule = spec[:arrival_hint]
-      line && rule ? PokeAccess.sentences([line, label_of(rule)]) : line
+      spec[:phases] ? PokeAccess.sentences(idle_phrases(spec).push(phases_line(spec))) : flags_line(spec)
     end
 
-    # A :state puzzle without phases: its info line, or every watched flag's label and state, its counts, and with assist
-    # the hint and what each control would do to the walls after it.
+    # What a :state puzzle says of how it stands: its info line, or every watched flag's label and state.
+    def self.standing_phrases(spec)
+      spec[:info] ? [label_of(spec[:info])] : flag_phrases(spec)
+    end
+
+    # A :state puzzle without phases: how it stands, its counts, and with assist the hint and what each control would do to
+    # the walls after it.
     def self.flags_line(spec)
-      parts = (spec[:info] ? [label_of(spec[:info])] : flag_phrases(spec)).concat(count_phrases(spec))
+      parts = standing_phrases(spec).concat(count_phrases(spec))
       if assist?
         parts.push(label_of(spec[:hint])) if spec[:hint]
         parts.concat(control_hints(spec))
@@ -167,7 +218,8 @@ module PokeAccess
       insts = PokeAccess::World::Mechanics.instances
       own = insts.map { |inst| targets_of(inst) }.flatten
       refs = own.map { |t| t.is_a?(PokeAccess::Locator::SurfaceTarget) ? t.ref : t.id }
-      refs.concat(insts.map { |inst| shown_names(inst).select { |p, _t| p.grouped }.map { |p, _t| p.ev.id } }.flatten)
+      rows = insts.map { |inst| shown_names(inst).concat(shown_names(inst, :control)) }
+      rows.each { |list| list.each { |p, _t| refs.push(p.ev.id) if p.grouped } }
       own + Auto.targets.reject { |t| refs.include?(t.ref) }
     end
 
@@ -180,13 +232,12 @@ module PokeAccess
             when :facing then statue_targets(inst)
             else spot_targets(spec[:spots]) + (spec[:phases] ? phase_targets(spec) : []) + control_targets(inst)
             end
-      own + named_targets(inst)
+      own + row_targets(shown_names(inst))
     end
 
-    # The events a mechanic's names list and no other role does, by that name: those of a grouped name that touch (eight
-    # ways) and read the same, as one target on the middle one.
-    def self.named_targets(inst)
-      named = shown_names(inst)
+    # Pieces with their names (shown_names) as targets: those of a grouped name that touch (eight ways) and read the same, as
+    # one on the middle one.
+    def self.row_targets(named)
       loose = named.reject { |p, _t| p.grouped }
       rows = named.select { |p, _t| p.grouped }
       groups = PokeAccess::Util.union_groups(rows.length) do |a, b|
@@ -203,12 +254,23 @@ module PokeAccess
       end
     end
 
-    # A mechanic's named pieces listed now, each with its name: none whose assist is off, whose :when fails or whose label
-    # answers nothing.
-    def self.shown_names(inst)
+    # A mechanic's named events that no other role takes, or its controls (role), listed now, each with its name: none whose
+    # :when fails or whose label answers nothing. A name whose assist is off leaves the event out, but a control goes by its
+    # flag's label then.
+    def self.shown_names(inst, role = :named)
       mech = PokeAccess::World::Mechanics
-      shown = mech.pieces_in(inst, :named).reject { |p| (p.assist && !assist?) || (!p.listed.nil? && !mech.truth(p.listed, p.ev)) }
-      shown.map { |p| [p, label_of(p.label)] }.reject { |_p, text| text.empty? }
+      rows = mech.pieces_in(inst, role).map do |p|
+        off = p.assist && !assist?
+        next nil if off ? role == :named : unlisted?(p)
+        text = label_of(off ? inst.controls[p.ev.id][:label] : p.label)
+        text.empty? ? nil : [p, text]
+      end
+      rows.compact
+    end
+
+    # True while a name's :when leaves its piece out of the list.
+    def self.unlisted?(p)
+      !p.listed.nil? && !PokeAccess::World::Mechanics.truth(p.listed, p.ev)
     end
 
     # True when a mechanic of the map leaves an event out of the lists (hide), while its :when holds if it has one.
@@ -345,8 +407,10 @@ module PokeAccess
       end
     end
 
-    # A grid of events' cells not done yet, by their name and place: stood on when stepping on them works them.
+    # A grid of events' cells not done yet, by their name and place, while it is live: stood on when stepping on them works
+    # them.
     def self.tile_targets(spec)
+      return [] unless PokeAccess::World::Mechanics::Grid.live?(spec)
       states = PokeAccess::World::Mechanics::Grid.states(spec)
       out = []
       spec[:cells].each_with_index do |c, i|
@@ -374,15 +438,17 @@ module PokeAccess
       label_of(value ? w[:on] : w[:off])
     end
 
-    # Every watched flag's label and state, but those that only say a line as they change.
+    # Every watched flag's label and state, but those that only say a line as they change and, without the assist, the
+    # :assist ones.
     def self.flag_phrases(spec)
-      (spec[:watch] || []).reject { |w| w[:say] || w[:quiet] }.map do |w|
+      (spec[:watch] || []).reject { |w| w[:say] || w[:quiet] || (w[:assist] && !assist?) }.map do |w|
         flag_phrase(w, PokeAccess::World::Mechanics::State.value(w))
       end
     end
 
-    # Says a watched flag that changed, if it has something to say now.
+    # Says a watched flag that changed, if it has something to say now; an :assist one needs the assist.
     def self.say_watch(spec, i, value)
+      return if spec[:watch][i][:assist] && !assist?
       line = watch_phrase(spec, spec[:watch][i], value)
       PokeAccess.speak(line, false) unless line.empty?
     end
@@ -394,16 +460,17 @@ module PokeAccess
     end
 
     # What each control of the map would do to the walls if flipped now, in watch order, one line a control that
-    # changes any.
+    # changes any; none of a flag declared without a name, which only the assisted routes read.
     def self.control_hints(spec)
       inst = PokeAccess::World::Mechanics.instance_of(spec)
       return [] unless inst && spec[:obstacles]
       ctrls = inst.controls.values
       (spec[:watch] || []).map do |w|
-        next nil unless ctrls.any? { |c| c.equal?(w) }
+        name = label_of(w[:label])
+        next nil if name.empty? || ctrls.none? { |c| c.equal?(w) }
         lines = wall_phrases(inst, w)
         next nil if lines.empty?
-        PokeAccess::I18n.t(:ctrl_hint, :what => label_of(w[:label]), :changes => lines.join(". "))
+        PokeAccess::I18n.t(:ctrl_hint, :what => name, :changes => lines.join(". "))
       end.compact
     end
 
@@ -431,15 +498,17 @@ module PokeAccess
     end
 
     # The obstacles that came beside the player (pieces), a group at a time in the order the declaration names them:
-    # its name (group_name) and the sides it is on.
+    # its name (group_name) and the sides it is on; nothing of one named for the assist alone with it off.
     def self.near_phrase(spec, pieces)
+      pieces = pieces.reject { |p| p.assist && !assist? }
       px = $game_player.x
       py = $game_player.y
       mech = PokeAccess::World::Mechanics
       groups = (spec[:obstacles].map { |o| [o[:label], o[:kind] == :mover] } + pieces.map { |p| mech.group_of(p) }).uniq
       lines = groups.map do |label, moving|
         mine = pieces.select { |p| mech.group_of(p) == [label, moving] }
-        sides = SIDES.select { |dx, dy, _key| mine.any? { |p| p.ev.x == px + dx && p.ev.y == py + dy } }
+        tiles = mine.map { |p| PokeAccess::World::Events.tiles_of(p.ev) }.inject([]) { |all, t| all | t }
+        sides = SIDES.select { |dx, dy, _key| tiles.include?([px + dx, py + dy]) }
         next nil if sides.empty?
         words = sides.map { |s| PokeAccess::I18n.t(s[2]) }
         "#{group_name(label, moving)}, #{PokeAccess::Routes::Text.and_list(words)}"
@@ -447,10 +516,10 @@ module PokeAccess
       PokeAccess.sentences(lines.compact)
     end
 
-    # A group of obstacles by name: what moves, a moving trap; a wall, its label, else the obstacle word.
+    # A group of obstacles by name: its label, else a moving trap for what moves and the obstacle word for a wall.
     def self.group_name(label, moving)
-      return PokeAccess::I18n.t(:obstacle_trap) if moving
-      label ? label_of(label) : PokeAccess::I18n.t(:obstacle_near)
+      text = label_of(label)
+      text.empty? ? PokeAccess::I18n.t(moving ? :obstacle_trap : :obstacle_near) : text
     end
 
     # The name a mechanic's declaration gives an event, a wall or one it names, or nil: also nil while a label lambda
@@ -463,14 +532,13 @@ module PokeAccess
       text.empty? ? nil : text
     end
 
-    # A mechanic's controls as targets, by their watch label or name, then its walls clustered.
+    # A mechanic's controls as targets, by their watch label or name, then its walls clustered: none a mechanic hides or a
+    # name's :when leaves out, and those named for the assist alone with it on.
     def self.control_targets(inst)
-      mech = PokeAccess::World::Mechanics
-      listed = mech.pieces_in(inst, :control).select { |p| p.listed.nil? || mech.truth(p.listed, p.ev) }
-      ctrls = listed.map { |p| [p, label_of(p.label)] }.reject { |_p, text| text.empty? }.map do |p, text|
-        PokeAccess::Locator::SurfaceTarget.new(p.ev.x, p.ev.y, text, :puzzle_control, p.ev.id)
+      walls = PokeAccess::World::Mechanics.pieces_in(inst, :obstacle).reject do |p|
+        p.moving || (p.assist && !assist?) || unlisted?(p) || hidden_event?(p.ev)
       end
-      ctrls + cluster_walls(mech.pieces_in(inst, :obstacle).reject { |p| p.moving }.map { |p| p.ev })
+      row_targets(shown_names(inst, :control)) + cluster_walls(walls.map { |p| p.ev })
     end
 
     # Merges touching same-graphic walls into one target each (Sound::Scene.cluster), else the list as it is.
@@ -500,8 +568,8 @@ module PokeAccess
       dir == tgt ? PokeAccess::I18n.t(:statue_ok) : PokeAccess::I18n.t(:statue_goal, :dir => face_name(tgt))
     end
 
-    # The statue in front, else every one, nearest first with where it stands from the player: its facing and, with
-    # assist, its goal; nil with none.
+    # The statue in front, else, until solved, every one, nearest first with where it stands from the player: its facing
+    # and, with assist, its goal; nil with none.
     def self.facing_line(inst)
       spec = inst.spec
       sts = PokeAccess::World::Mechanics.pieces_in(inst, :statue).map { |p| p.ev }
@@ -509,6 +577,7 @@ module PokeAccess
       fx, fy = PokeAccess::Control.front_tile
       front = sts.find { |ev| ev.x == fx && ev.y == fy }
       return statue_phrase(spec, front, "") if front
+      return nil if PokeAccess::World::Mechanics.truth(spec[:solved])
       px = $game_player.x
       py = $game_player.y
       sts.sort_by { |ev| (ev.x - px).abs + (ev.y - py).abs }.map do |ev|
@@ -572,5 +641,11 @@ module PokeAccess
 end
 
 # The puzzles answer the info key on the map first, save while the player stands where a forced move left them: that
-# move's line (ForcedMove.line, then the ways on terrain that moves the player: Info.map_text) wins then.
-PokeAccess::Info.map_owner(:puzzles) { PokeAccess::ForcedMove.line ? nil : PokeAccess::Puzzles.info_line }
+# move's line (ForcedMove.line, then the ways on terrain that moves the player: Info.map_text) wins then. A room's rule
+# goes before the usual line where nothing else would give it back (usual_too?), and so does any of its lines on ground
+# that carries the player, for the ways on from there.
+PokeAccess::Info.map_owner(:puzzles) do
+  line = PokeAccess::ForcedMove.line ? nil : PokeAccess::Puzzles.info_line
+  PokeAccess::Puzzles.settle_asked(line) if line
+  line && (PokeAccess::Puzzles.usual_too? || PokeAccess::Info.forced_ways) ? [line] : line
+end

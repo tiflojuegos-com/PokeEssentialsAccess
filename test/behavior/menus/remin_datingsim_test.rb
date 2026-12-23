@@ -24,13 +24,57 @@ class SlideDay
   def initialize(_loop = nil, _forward = true); end
 end
 
+# A list of the dating sim's, whose update runs the row reader the mod hooks on Window_DrawableCommand's.
+class DatingSimList
+  attr_accessor :index, :commands
+
+  def initialize(cmds)
+    @commands = cmds
+    @index = 0
+  end
+
+  def active; true; end
+  def update; PokeAccess::Menus.read_focus(self); end
+end
+
+class Window_CommandPokemonDatingSim < DatingSimList; end
+
+class Window_CommandPokemonCraftSim < DatingSimList
+  def initialize(cmds, keys = nil)
+    super(cmds)
+    @translation_list = keys
+  end
+end
+
+# The task screen: walk is up or down on its list, which updates it, and next_tab the S key, which brings the next
+# gender's characters from the first, each followed by the panel, as inputs runs them.
 class DatingSimTaskScreen
-  Row = Struct.new(:index)
+  TABS = [%w[Kyle Mahina], %w[Mahina]]
   PANEL = [["Playa -> Ánimo-1", 160, 182], ["Material", 58, 220], ["Objetivo", 258, 220], ["COMENZAR -> C", 96, 430],
            ["Arena", 24, 246], ["Concha", 24, 272], ["---------", 24, 298]]
   FLAGS = [["Graphics/Pictures/DatingSimStuff/flag_objective", 280, 250, 0, 0, -1, -1]]
 
-  def initialize(index = 3, row = 0); @index = index; @cmdwindow = Row.new(row); end
+  def initialize(index = 3)
+    @index = index
+    @indexGender = 0
+    @cmdwindow = Window_CommandPokemonDatingSim.new(TABS[0])
+  end
+
+  def walk
+    @cmdwindow.index += 1
+    @cmdwindow.update
+    drawDataWindow
+    inputs
+  end
+
+  def next_tab
+    @indexGender += 1
+    @cmdwindow.commands = TABS[@indexGender]
+    setGenderPage
+    @cmdwindow.index = 0
+    drawDataWindow
+    inputs
+  end
 
   def drawDataWindow
     pbDrawTextPositions(nil, PANEL)
@@ -60,24 +104,40 @@ class DatingSimSupportScreen
   def getTotalPoints(_name, _partner); @total; end
 end
 
+# The build screen: its list of recipes, or only the objective's on the second tab, beside the focused one's table (its
+# name first), one recipe's materials here with what the bag holds of the first (stock). walk is down on the list,
+# which updates it, and build the recipe built, each painting the table as inputs does.
 class DatingSimBuildScreen
-  BUILD = [["Collar Elemental", 480, 142], ["Material", 352, 178], ["Obtenido / Necesario", 442, 178],
-           ["CONSTRUIR -> C", 480, 388], ["Roca de Rockruff", 352, 204], ["0/1", 618, 204],
-           ["Tela de Shuppet", 352, 230], ["0/1", 618, 230], ["Perla de Shellder", 352, 256], ["0/1", 618, 256]]
+  RECIPES = ["Collar Elemental", "Poción"]
 
-  def initialize(tab = 0); @indexTask = tab; end
+  attr_accessor :stock
+
+  def initialize(tab = 0)
+    @indexTask = tab
+    @stock = 0
+    @cmdwindow = Window_CommandPokemonCraftSim.new(RECIPES, [:COLLAR, :POTION])
+  end
+
   def setWindowSelect; :moved; end
-  def drawDataWindow; pbDrawTextPositions(nil, BUILD); :drawn; end
-end
 
-class Window_CommandPokemonDatingSim
-  attr_accessor :index
-  def initialize(cmds); @commands = cmds; @index = 0; end
-end
+  def drawDataWindow
+    pbDrawTextPositions(nil, [[@cmdwindow.commands[@cmdwindow.index], 480, 142], ["Material", 352, 178],
+                              ["Obtenido / Necesario", 442, 178], ["CONSTRUIR -> C", 480, 388],
+                              ["Roca de Rockruff", 352, 204], ["#{@stock}/1", 618, 204], ["Tela de Shuppet", 352, 230],
+                              ["0/1", 618, 230], ["Perla de Shellder", 352, 256], ["0/1", 618, 256]])
+    :drawn
+  end
 
-class Window_CommandPokemonCraftSim
-  attr_accessor :index
-  def initialize(cmds, keys = nil); @commands = cmds; @translation_list = keys; @index = 0; end
+  def walk
+    @cmdwindow.index += 1
+    @cmdwindow.update
+    drawDataWindow
+  end
+
+  def build
+    @stock -= 1
+    drawDataWindow
+  end
 end
 
 %w[datingsim datingsim_place].each do |f|
@@ -91,8 +151,11 @@ class ReminDatingsimTest < PokeAccessTest
             "Mahina" => { "worklevel" => 2, "cleanlevel" => 1, "status" => 3, "fpPoints" => 5 } }
   # The player's dating-sim counters: the day, the island's cleanliness, the current objective.
   Player = Struct.new(:dateDays, :dateSimClean, :nextObjective)
-  TABLE = "Collar Elemental. Material Obtenido / Necesario. Roca de Rockruff 0/1. Tela de Shuppet 0/1. " \
-          "Perla de Shellder 0/1. CONSTRUIR: C"
+  MATERIALS = "Material Obtenido / Necesario. Roca de Rockruff 0/1. Tela de Shuppet 0/1. Perla de Shellder 0/1. " \
+              "CONSTRUIR: C"
+  # A bag with one of every recipe built.
+  ONE_EACH = { :datingBagQuantity => lambda { |_key| 1 } }
+  TABLE = "Collar Elemental: 1. #{MATERIALS}"
   MALE = "♂"
   FEMALE = "♀"
 
@@ -161,7 +224,7 @@ class ReminDatingsimTest < PokeAccessTest
       panel.drawDataWindow
       panel.inputs
       assert_equal [t.t(:rem_day_back, :n => 5), t.t(:rem_day, :n => 5), "Results. #{t.t(:rem_clean_pct, :n => 40)}",
-                    task_panel], SpeakCapture.lines
+                    "Kyle", task_panel], SpeakCapture.lines
     end
   end
 
@@ -187,7 +250,7 @@ class ReminDatingsimTest < PokeAccessTest
     scene.instance_variable_set(:@indexGender, 1)
     scene.instance_variable_set(:@gender_pressed, true)
     scene.inputs
-    assert_equal [[FEMALE, true]], SpeakCapture.log
+    assert_equal [FEMALE, true], SpeakCapture.log.first
   end
 
   test "the task panel is read as painted: the place and its mood, each material, the flagged one marked, the key" do
@@ -195,7 +258,44 @@ class ReminDatingsimTest < PokeAccessTest
       scene = DatingSimTaskScreen.new
       assert_equal :painted, scene.drawDataWindow, "the panel paints as the game's"
       assert_equal :inputs, scene.inputs, "the screen's own input runs"
-      assert_equal [[task_panel, false]], SpeakCapture.log
+      assert_equal [task_panel, false], SpeakCapture.log.last
+    end
+  end
+
+  test "the task screen opens on its first character, said before the panel, and each once" do
+    with_player(5, 40) do
+      with_dating_data do
+        scene = DatingSimTaskScreen.new
+        scene.drawDataWindow
+        2.times { scene.inputs }
+        assert_equal [[row("Kyle"), false], [task_panel, false]], SpeakCapture.log
+      end
+    end
+  end
+
+  test "another tab of the task screen says its sign, its first character and the panel, only the sign cutting in" do
+    with_player(5, 40) do
+      with_dating_data do
+        scene = DatingSimTaskScreen.new
+        scene.drawDataWindow
+        scene.inputs
+        SpeakCapture.clear
+        scene.next_tab
+        assert_equal [[FEMALE, true], [row("Mahina"), false], [task_panel, false]], SpeakCapture.log
+      end
+    end
+  end
+
+  test "a character the cursor moves to is said once, cutting in, then the panel" do
+    with_player(5, 40) do
+      with_dating_data do
+        scene = DatingSimTaskScreen.new
+        scene.drawDataWindow
+        scene.inputs
+        SpeakCapture.clear
+        scene.walk
+        assert_equal [[row("Mahina"), true], [task_panel, false]], SpeakCapture.log
+      end
     end
   end
 
@@ -206,9 +306,9 @@ class ReminDatingsimTest < PokeAccessTest
       2.times { scene.inputs }
       scene.instance_variable_set(:@index, 4)
       scene.inputs
-      scene.instance_variable_get(:@cmdwindow).index = 1
-      scene.inputs
-      assert_equal [[task_panel, false], [task_panel, true], [task_panel, false]], SpeakCapture.log
+      scene.walk
+      assert_equal [[task_panel, false], [task_panel, true], [task_panel, false]],
+                   SpeakCapture.log.select { |text, _interrupt| text == task_panel }
     end
   end
 
@@ -223,13 +323,13 @@ class ReminDatingsimTest < PokeAccessTest
       empty.instance_variable_set(:@access_task_panel, "")
       empty.inputs
     end
-    assert_equal ["Playa", "forest", "cave", "Playa"], SpeakCapture.lines
+    assert_equal ["Playa", "forest", "cave", "Playa"], SpeakCapture.lines - ["Kyle"]
   end
 
   test "a place off either end of the strip, or with no places known, is not said" do
     with_places(:beach => [0, 0, "Playa"]) { [1, -1].each { |idx| DatingSimTaskScreen.new(idx).inputs } }
     DatingSimTaskScreen.new(0).inputs
-    assert_nothing_spoken
+    assert_equal ["Kyle"], SpeakCapture.lines.uniq, "the character alone"
   end
 
   test "the panel leaves out dash rows and unplaced text, and marks only a material its flag sits beside" do
@@ -334,9 +434,31 @@ class ReminDatingsimTest < PokeAccessTest
     end
   end
 
-  test "the build table keeps each count beside its own material, the key's arrow as a colon" do
-    scene = DatingSimBuildScreen.new
-    assert_equal :drawn, scene.drawDataWindow, "the table paints as the game's"
+  test "the build screen opens on its row, then the table, each count beside its own material, the arrow a colon" do
+    GameFunctions.with(ONE_EACH) do
+      assert_equal :drawn, DatingSimBuildScreen.new.drawDataWindow, "the table paints as the game's"
+    end
+    assert_equal [[TABLE, true]], SpeakCapture.log
+  end
+
+  test "a recipe the cursor moves to is said by its row, and its materials queued behind it" do
+    GameFunctions.with(ONE_EACH) do
+      scene = DatingSimBuildScreen.new
+      scene.drawDataWindow
+      SpeakCapture.clear
+      scene.walk
+    end
+    assert_equal [["Poción: 1", true], [MATERIALS, false]], SpeakCapture.log
+  end
+
+  test "a recipe built says the row and the table again" do
+    GameFunctions.with(ONE_EACH) do
+      scene = DatingSimBuildScreen.new
+      scene.stock = 1
+      scene.drawDataWindow
+      SpeakCapture.clear
+      scene.build
+    end
     assert_equal [[TABLE, true]], SpeakCapture.log
   end
 
@@ -350,11 +472,13 @@ class ReminDatingsimTest < PokeAccessTest
 
   test "a switched build tab is named before its table, even an unchanged one, and the first tab is not" do
     t = PokeAccess::I18n
-    scene = DatingSimBuildScreen.new
-    [0, 1, 0].each do |tab|
-      scene.instance_variable_set(:@indexTask, tab)
-      assert_equal :moved, scene.setWindowSelect, "the screen's own setWindowSelect runs"
-      scene.drawDataWindow
+    GameFunctions.with(ONE_EACH) do
+      scene = DatingSimBuildScreen.new
+      [0, 1, 0].each do |tab|
+        scene.instance_variable_set(:@indexTask, tab)
+        assert_equal :moved, scene.setWindowSelect, "the screen's own setWindowSelect runs"
+        scene.drawDataWindow
+      end
     end
     assert_equal [TABLE, "#{t.t(:rem_build_tab_goal)}. #{TABLE}", "#{t.t(:rem_build_tab_all)}. #{TABLE}"],
                  SpeakCapture.lines
@@ -386,6 +510,12 @@ class ReminDatingsimTest < PokeAccessTest
   end
 
   private
+
+  # A character's row as the task list says it.
+  def row(name)
+    PokeAccess::I18n.t(:rem_dating_row, :name => name, :work => CHARS[name]["worklevel"],
+                       :clean => CHARS[name]["cleanlevel"], :mood => CHARS[name]["status"])
+  end
 
   # The task panel the stand-in paints, as said with a cleanliness of 40.
   def task_panel

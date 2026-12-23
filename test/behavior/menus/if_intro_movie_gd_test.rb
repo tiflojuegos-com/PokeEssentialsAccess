@@ -42,13 +42,9 @@ class Movie < IfIntroMovieStage
 end
 
 class IfIntroMovieGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "infinitefusion_common", "intro_movie.rb")
-  WAIT = Graphics.frame_rate / 20
+  Harness.evaluate("games/infinitefusion_common/intro_movie.rb")
 
-  def setup
-    super
-    self.class.bind
-  end
+  WAIT = Graphics.frame_rate / 20
 
   test "the opening animation is named once as it starts, queued, with the key that skips it" do
     movie = Movie.new("INTRO-%03d", "intro", 4, true)
@@ -106,15 +102,5 @@ class IfIntroMovieGdTest < PokeAccessTest
 
   def t(key, args = {})
     PokeAccess::I18n.t(key, args)
-  end
-
-  # Evaluates intro_movie.rb once, the profile list put back as it was.
-  def self.bind
-    return if @bound
-    @bound = true
-    profiles = PokeAccess::Game.profiles.dup
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
   end
 end

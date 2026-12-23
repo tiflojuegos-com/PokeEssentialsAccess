@@ -27,12 +27,50 @@ module PokeAccess
     end
 
     # Collects the panels the menu paints around the carousel in one refresh: the map's name and whichever of
-    # its components are showing (the Safari's balls and steps, the date and time, the count of new quests...).
-    def self.capture_panels
+    # its components are showing (the Safari's balls and steps, the date and time, the count of new quests...); a refresh
+    # that paints leaves them, with the party's, to the info key.
+    def self.capture_panels(scene = nil)
       PokeAccess::PaintCapture.arm(:voltseon_panels)
       yield
     ensure
       @panels = PokeAccess::PaintCapture.text(PokeAccess::PaintCapture.take(:voltseon_panels))
+      keep_panels(scene) unless @panels.to_s.empty?
+    end
+
+    # Leaves the panels just painted, and the party's after them, to the info key.
+    def self.keep_panels(scene)
+      whole = PokeAccess.sentences([@panels, party_panel(scene)])
+      PokeAccess::Info.set_info(:text, whole, whole)
+    end
+
+    # The party panel, which the menu draws with no words, member by member: the species its icon shows and what its
+    # tint tells, the shares of its HP and Exp bars, its state icon, and its shiny and held item marks; "" where the menu
+    # shows none.
+    def self.party_panel(scene)
+      shown = Array(PokeAccess.ivar(scene, :@components)).any? { |c| c.class.name.to_s =~ /PokemonPartyHud\z/ }
+      who = PokeAccess::Engine.player
+      return "" unless shown && who
+      PokeAccess.sentences(who.party.compact.map { |pk| member(pk) })
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      ""
+    end
+
+    # The state icon a member's panel draws; none for one asleep in the later versions (their classes named VPM_), which
+    # skip the first icon of the strip.
+    def self.state(pk)
+      return nil if Object.const_defined?(:VPM_PokemonPartyHud) && (pk.status rescue nil) == :SLEEP && (pk.hp rescue 1).to_i > 0
+      PokeAccess::Party.menu_state(pk)
+    end
+
+    # One member of the party panel.
+    def self.member(pk)
+      party = PokeAccess::Party
+      return party.egg_word(pk) if PokeAccess::Summary.egg?(pk)
+      parts = [PokeAccess::Data.species_name(pk.species), party.icon_tint(pk), party.hp_share(pk),
+               PokeAccess::Battle.exp_share(pk), state(pk), party.held_icon(pk)]
+      parts.push(party.shiny_word(pk)) if party.shiny?(pk)
+      parts.compact.map { |t| t.to_s }.reject { |t| t.empty? }.join(", ")
     end
 
     # Says the panels of the menu just opened, once, queued behind the focused entry it reads first.
@@ -65,8 +103,8 @@ end
 end
 
 # Around: the panels are painted inside, and the capture has to bracket exactly that paint.
-PokeAccess::Hooks.around_hook("VoltseonsPauseMenu_Scene", :pbRefresh, :optional => true) do |_s, nxt, _a|
-  PokeAccess::VoltseonMenu.capture_panels { nxt.call }
+PokeAccess::Hooks.around_hook("VoltseonsPauseMenu_Scene", :pbRefresh, :optional => true) do |scene, nxt, _a|
+  PokeAccess::VoltseonMenu.capture_panels(scene) { nxt.call }
 end
 
 # Opening refreshes the panels, then settles the carousel (which says the entry); the panels follow it.
@@ -83,4 +121,5 @@ PokeAccess::Hooks.around_hook("VoltseonsPauseMenu_Scene", :update, :optional => 
   begin; nxt.call; ensure; PokeAccess::VoltseonMenu.unwatch; end
 end
 
+PokeAccess::Hooks.clear_info_on("VoltseonsPauseMenu_Scene", :pbEndScene)
 PokeAccess::MenuReturn.on_return { PokeAccess::VoltseonMenu.returned }

@@ -7,6 +7,7 @@ module PokeAccess
     @rows = []
     @icons = []
     @species = nil
+    @pokemon = []
 
     # The move buttons' strip picture: each type is one 46-pixel band of it.
     MOVE_BUTTONS = /battleFightButtonsSummary/
@@ -19,6 +20,7 @@ module PokeAccess
       @rows = []
       @icons = []
       @species = nil
+      @pokemon = []
       yield
     ensure
       @active = false
@@ -26,6 +28,7 @@ module PokeAccess
       @rows = []
       @icons = []
       @species = nil
+      @pokemon = []
     end
 
     # True while the picker runs.
@@ -55,11 +58,19 @@ module PokeAccess
       @species = [args[0], args[2]] if @active
     end
 
-    # The type names the panel's icons show for the species on the sprite, or none: only the base form's, which the
-    # species data holds, are said.
+    # Keeps a Pokemon the picker makes for its list, for the types of a form.
+    def self.note_pokemon(pokemon)
+      @pokemon.push(pokemon) if @active
+    end
+
+    # The type names the panel's icons show for the Pokemon on the sprite: the base form's from the species data,
+    # another form's from the Pokemon the picker made; none for a form it did not.
     def self.types
-      return [] unless @species && (@species[1] || 0).to_i == 0
-      (PokeAccess::Data.species_types(@species[0]) rescue nil) || []
+      return [] unless @species
+      form = (@species[1] || 0).to_i
+      return (PokeAccess::Data.species_types(@species[0]) rescue nil) || [] if form == 0
+      pk = @pokemon.find { |p| p.species == @species[0] && p.form == form }
+      pk ? (PokeAccess::Data.pokemon_types(pk) rescue []) : []
     end
 
     # Once per frame: says the panel's burst,
@@ -139,6 +150,10 @@ end
 
 PokeAccess::Hooks.before_hook("PokemonSprite", :setSpeciesBitmap, :optional => true) do |_sprite, args|
   PokeAccess::ReminPicker.note_species(args) if PokeAccess::ReminPicker.active?
+end
+
+PokeAccess::Hooks.wrap_kernel("getNewMovesTrainer", "hook_remi_picker_pokemon", :before) do |args, _r|
+  PokeAccess::ReminPicker.note_pokemon(args[0])
 end
 
 PokeAccess::Frame.each_pulse { PokeAccess::ReminPicker.flush }

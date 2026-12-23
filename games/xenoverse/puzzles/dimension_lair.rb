@@ -10,11 +10,10 @@ module PokeAccess
     MAGNEMITE = [1, 2, 3, 5, 6, 7, 12]
     SIGHT_RE = /Trainer\((\d+)\)/
     STEP = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
-    FACING = { 2 => :dir_down, 4 => :dir_left, 6 => :dir_right, 8 => :dir_up }
 
     # A Magnemite's name with the way it faces.
     def self.label(ev)
-      [:xv_lair_magnemite, { :pokemon => species, :dir => PokeAccess::I18n.t(FACING[ev.direction] || :dir_down) }]
+      [:xv_lair_magnemite, { :pokemon => species, :dir => PokeAccess::Routes::Text.toward(ev.direction) }]
     end
 
     # Magnemite's name as the game's data gives it.

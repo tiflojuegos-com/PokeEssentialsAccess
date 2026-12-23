@@ -22,6 +22,19 @@ module PokeAccess
         PokeAccess.speak(t, false) if t
       end
     end
+
+    # Says, once per Scene_Intro and while its title is not up, the splash images an animated title fades in before it
+    # (IntroEventScene::SPLASH_IMAGES): the toolkit loads on the first frame of those, so no hook on them would run then.
+    # Called each frame by a profile that transcribes them.
+    def self.intro_splash(scene)
+      return unless defined?(::Scene_Intro) && scene.is_a?(::Scene_Intro)
+      return if PokeAccess.ivar(scene, :@access_splash) || PokeAccess.ivar(scene, :@screen)
+      scene.instance_variable_set(:@access_splash, true)
+      splash(PokeAccess.const_at("IntroEventScene::SPLASH_IMAGES"))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
   end
 end
 

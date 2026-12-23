@@ -85,7 +85,7 @@ class NamingCaptionTest < PokeAccessTest
 
   test "a move of the cursor says the character under it, interrupting, and a space by its name" do
     scene = opened
-    { 1 => "B", 10 => t(:key_space), 12 => "." }.each do |pos, said|
+    { 1 => "B", 10 => t(:te_space), 12 => t(:key_period) }.each do |pos, said|
       SpeakCapture.clear
       scene.move_to(pos)
       scene.pbUpdate
@@ -121,7 +121,7 @@ class NamingCaptionTest < PokeAccessTest
       scene = opened
       scene.switch_to(1)
       scene.pbUpdate
-      assert_equal [["!", true]], SpeakCapture.log
+      assert_equal [[t(:key_exclamation), true]], SpeakCapture.log
     end
   end
 
@@ -153,9 +153,9 @@ class NamingCaptionTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "typing echoes the character, interrupting, and a space by its name" do
+  test "typing echoes the character, interrupting, a space and a sign by their names" do
     scene = opened
-    { "A" => "A", " " => t(:key_space) }.each do |typed, said|
+    { "A" => "A", " " => t(:te_space), "." => t(:key_period), "_" => t(:sgn_underscore) }.each do |typed, said|
       SpeakCapture.clear
       scene.type(typed)
       scene.pbUpdate
@@ -171,6 +171,16 @@ class NamingCaptionTest < PokeAccessTest
     scene.erase
     scene.pbUpdate
     assert_equal [[t(:te_deleted_char, :c => "B"), true]], SpeakCapture.log
+  end
+
+  test "deleting a sign says it by its name" do
+    scene = opened
+    scene.type("A,")
+    scene.pbUpdate
+    SpeakCapture.clear
+    scene.erase
+    scene.pbUpdate
+    assert_equal [[t(:te_deleted_char, :c => t(:key_comma)), true]], SpeakCapture.log
   end
 
   test "the jump to OK as the name fills is said after the letter, queued" do

@@ -34,12 +34,14 @@ module PokeAccess
 end
 
 # The selection change is pbChangeSelection in stock Essentials and updateDescription in some forks; both :optional
-# (OptionHelp.read only stores, so a scene with both is harmless). A one-game scene is bound from its profile.
+# (OptionHelp.read only stores, so a scene with both is harmless), and both write the focused option's own description,
+# which needs no proof. A one-game scene is bound from its profile.
 PokeAccess::Engine.scene_classes("PokemonOption_Scene", "PokemonOptionScene").each do |cn|
   # Opening the screen clears the info key, which has nothing here until the textbox proves to be help.
   PokeAccess::Hooks.before_hook(cn, :pbStartScene, :optional => true) { |_s, _a| PokeAccess::Info.set_info(nil, nil) }
   ["pbChangeSelection", "updateDescription"].each do |meth|
     PokeAccess::Hooks.after_hook(cn, meth.to_sym, :optional => true) do |scene, _r, _a|
+      scene.instance_variable_set(:@access_help_ok, true)
       PokeAccess::OptionHelp.read(scene)
     end
   end

@@ -1,10 +1,10 @@
 # Aquariopoli's Tide Gym, first trial (map 143): floor pads with Pokemon effigies, sixteen of them traps, touch tiles with
-# no sprite (events 13 to 20 and 23 to 75, mostly in blocks of two by two) that drop the player to the floor below (map
-# 144, 28,7) with no word. Four pillars (events 93, 94, 96 and 97) show a riddle written in the Unown alphabet, as a picture
-# alone: walk on the grass, on the fire, on the water, and that luck is part of the game; a sighted player reads the
-# letters, so each pillar says its riddle as it is read. A sighted player sees the pads but not which are traps, so they are
-# listed with the assist alone; the routes keep off them either way, as they leave the map. The fourth badge (switch 227)
-# ends it.
+# no sprite (events 13 to 20 and 23 to 74, in blocks of two by two) that drop the player to the floor below (map 144, one
+# landing for each stretch) with no word; event 75, just after them, is the stairs between both floors. Four pillars
+# (events 93, 94, 96 and 97) show a riddle written in the Unown alphabet, as a picture alone: walk on the grass, on the
+# fire, on the water, and that luck is part of the game; a sighted player reads the letters, so each pillar says its riddle
+# as it is read. A sighted player sees the pads but not which are traps, so they are listed with the assist alone; the
+# routes keep off them either way, as they leave the map. The fourth badge (switch 227) ends it.
 # Second trial (map 145): 5x5 floor blocks, each painted with an Unown letter (the A at the start to the Z, and two blank
 # ones by the way out), hold teleport pads ('teleportblue') to other blocks; going through the letters in order leads to the
 # way out. Each pad and tile is named with its block's letter, and a teleport says the letter reached; with the assist, a pad
@@ -17,10 +17,10 @@ module PokeAccess
   module XenoTideGym
     MAP = 143
     BELOW = 144
-    TRAPS = [13..20, 23..75]
+    TRAPS = [13..20, 23..74]
     RIDDLES = { 93 => :xv_tide_riddle_grass, 94 => :xv_tide_riddle_fire, 96 => :xv_tide_riddle_water,
                 97 => :xv_tide_riddle_luck }
-    LANDING = [28, 7]
+    LANDINGS = [[28, 7], [19, 14], [13, 30], [39, 25], [40, 35]]
     BADGE = 227
 
     LETTERS = 145
@@ -120,7 +120,7 @@ PokeAccess::Game.define("xenoverse") do
 
   mechanic(:state, tide::BELOW) do
     auto
-    sent_back :xv_tide_fell, :maps => [tide::MAP], :to => tide::LANDING
+    tide::LANDINGS.each { |to| sent_back :xv_tide_fell, :maps => [tide::MAP], :to => to }
   end
 
   mechanic(:state, tide::LETTERS) do

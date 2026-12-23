@@ -52,6 +52,8 @@ class OpaloPulidoTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:op_casino_hint_garage_floor)
     refute_includes info_key, t(:op_casino_hint_lever_floor)
+    $game_switches[621] = true
+    assert_nil PokeAccess::Puzzles.info_line, "the generator runs"
     on_map(342) { $game_variables[174] = 6 }
     PokeAccess::Config.puzzle_assist = true
     assert_nil PokeAccess::Puzzles.info_line
@@ -67,10 +69,32 @@ class OpaloPulidoTest < PokeAccessTest
     assert_nil PokeAccess::Puzzles.info_line
   end
 
+  test "the Gatling base names its rubble, detonators and dynamite, and with the assist says what the dynamite is for" do
+    [[157, 51, 992, 67, :op_gatling_hint_dynamite], [162, 31, 992, 41, :op_gatling_hint_rubble]].each do |map, rubble, tile, det, hint|
+      on_map(map)
+      heap = place(rubble, 10, 32, [TestCmd.new(0, [])], "", tile)
+      detonator = place(det, 23, 56, [TestCmd.new(101, ["Un detonador, si encontraras dinamita podrías volar"])])
+      assert_equal [t(:op_rubble), t(:op_detonator)], [heap, detonator].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
+      assert_nil PokeAccess::Puzzles.info_line
+      PokeAccess::Config.puzzle_assist = true
+      assert_includes info_key, t(hint)
+      $game_switches[333] = true
+      assert_includes info_key, t(:op_gatling_hint_lever)
+      refute_includes info_key, t(hint)
+      $game_switches[334] = true
+      assert_nil PokeAccess::Puzzles.info_line
+    end
+    on_map(157)
+    assert_equal t(:op_dynamite), PokeAccess::Puzzles.piece_name(place(69, 2, 35, [TestCmd.new(355, ["Kernel.pbItemBall(PBItems::DINAMITA)"])], "", 520))
+    on_map(290)
+    assert_equal t(:op_detonator), PokeAccess::Puzzles.piece_name(place(63, 18, 61, [TestCmd.new(101, ["Un detonador"])]))
+  end
+
   test "Xatu's clue spots are listed with the assist alone, each while its riddle is open" do
     on_map(310)
     $game_switches[679] = true
-    assert_equal [], listed
+    haystack = place(97, 19, 4, [TestCmd.new(231, [1, "pista1"]), TestCmd.new(235, [1])])
+    assert_equal [true, []], [PokeAccess::Locator.hidden?(haystack), listed], "its picture tells no one it is there"
     PokeAccess::Config.puzzle_assist = true
     assert_includes listed, [19, 4, t(:op_xatu_clue)]
     $game_switches[680] = true
@@ -149,7 +173,7 @@ class OpaloPulidoTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = false
     World.clear_events
     $game_map.map_id = map
-    [146, 334, 401, 402, 434, 663, 664, 665, 666, 667, 668, 669, 670, 672, 679, 680, 681, 682, 683, 684, 764, 902].each do |s|
+    [146, 333, 334, 401, 402, 434, 621, 663, 664, 665, 666, 667, 668, 669, 670, 672, 679, 680, 681, 682, 683, 684, 764, 902].each do |s|
       $game_switches[s] = false
     end
     [133, 134, 135, 174, 205, 206].each { |v| $game_variables[v] = 0 }
@@ -185,19 +209,8 @@ class OpaloPulidoTest < PokeAccessTest
     PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar(ev, :@list), ev.id)
   end
 
-  # Runs the block with the profile's picture cues evaluated, then drops the picture observers it added.
-  def with_pictures
-    handlers = PokeAccess::PictureCues::HANDLERS.length
-    path = File.join(Harness::ROOT, "games", "opalo", "painted_pictures.rb")
-    verbose = $VERBOSE
-    $VERBOSE = nil
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    $VERBOSE = verbose
-    yield
-  ensure
-    PokeAccess::PictureCues::HANDLERS.slice!(handlers..-1) if handlers
-    PokeAccess::PictureCues.reset_last
-  end
+  # Runs the block with the profile's picture cues evaluated.
+  def with_pictures(&blk); with_files("games/opalo/painted_pictures.rb", &blk); end
 
   # What the profile says as the game shows a picture, each line with whether it interrupts.
   def picture_said(name)

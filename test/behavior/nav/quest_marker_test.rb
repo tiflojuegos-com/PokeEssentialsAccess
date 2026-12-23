@@ -86,20 +86,6 @@ class QuestMarkerTest < PokeAccessTest
                       :pages => [TestPage.new(:trigger => 0, :sprite => "BW040", :list => list)])
   end
 
-  # Runs the block with game's quest_markers.rb evaluated as the loader does, the original word, the overrides listed,
-  # the profiles defined and the profile's name put back after.
-  def with_profile(game)
-    word = QuestMarker.method(:word)
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    name = PokeAccess::Game.instance_variable_get(:@profile_name)
-    path = File.join(Harness::ROOT, "games", game, "quest_markers.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    yield
-  ensure
-    QuestMarker.define_singleton_method(:word, word)
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, name)
-  end
+  # Runs the block with game's quest_markers.rb evaluated.
+  def with_profile(game, &blk); with_files("games/#{game}/quest_markers.rb", &blk); end
 end

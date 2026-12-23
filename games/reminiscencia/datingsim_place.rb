@@ -39,11 +39,14 @@ module PokeAccess
     end
 
     # Reads the focused place's panel when the strip moves (interrupting) or when a new character brings its own
-    # place (queued, behind the character's row); the place's name when no panel was painted.
+    # place (queued, behind the character's row); the place's name when no panel was painted. As the screen opens and
+    # as a tab brings its list, the row is said here too, queued behind the tab's sign.
     def self.announce(scene)
       idx = PokeAccess.ivar(scene, :@index)
-      row = (PokeAccess.ivar(scene, :@cmdwindow).index rescue nil)
-      moved = PokeAccess::Cursor.changed?(scene, :place_row, row)
+      win = PokeAccess.ivar(scene, :@cmdwindow)
+      tabbed = PokeAccess::Cursor.changed?(scene, :place_tab, PokeAccess.ivar(scene, :@indexGender))
+      first_row(win) if tabbed
+      moved = PokeAccess::Cursor.changed?(scene, :place_row, (win.index rescue nil)) || tabbed
       changed = PokeAccess::Cursor.changed?(scene, :place_idx, idx)
       return unless changed || moved
       panel = PokeAccess.ivar(scene, :@access_task_panel)
@@ -52,6 +55,12 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Says the row a list just brought is on, queued, which its own reader then leaves until the cursor moves.
+    def self.first_row(win)
+      PokeAccess.speak(PokeAccess::Menus.focused_text(win), false)
+      PokeAccess::Menus.mark_read(win)
     end
 
     # One character row as the list paints it: the name, the work and cleaning levels, and the mood face (0 to 4).

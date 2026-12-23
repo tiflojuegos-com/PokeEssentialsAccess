@@ -2,6 +2,8 @@
 # Tree's floors, the Arceus hall's statues on the way to Regigigas, the Tauros ledges of North Aventurine Woods and the
 # hops of the hall. Without the assist, what the screen shows; with it, the way.
 class RebornPuzzlesRdTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = (1729..1742).to_a + [1385, 1805]
   VARS = [588, 637, 661, 662]
 
@@ -9,22 +11,12 @@ class RebornPuzzlesRdTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
     PokeAccess::RebornNewWorldJumps.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -83,7 +75,7 @@ class RebornPuzzlesRdTest < PokeAccessTest
     inside = place(60, 93, 73, "EV060")
     west = place(73, 80, 73, "EV073")
     $game_variables[588] = 10
-    assert_equal "{rbi_gigas_statues}", PokeAccess::Puzzles.piece_name(outside)
+    assert_equal "{rbn_di_painted}", PokeAccess::Puzzles.piece_name(outside)
     PokeAccess::Config.puzzle_assist = true
     assert_equal "{rbrd_gigas_statues_next}", PokeAccess::Puzzles.piece_name(outside)
     assert_equal "{rbi_gigas_switch}", PokeAccess::Puzzles.piece_name(west)
@@ -112,10 +104,11 @@ class RebornPuzzlesRdTest < PokeAccessTest
       world.map_id = 840
       world.events[69] = jump_tile(69, 3, 3, { 4 => [-2, 0], 6 => [2, 0] })
       nw = PokeAccess::RebornNewWorldJumps
+      jumps = PokeAccess::RebornJumpTiles
       nw.forget
-      assert_equal [2, 3], nw.hop(4, 3, 4)
-      assert_equal [4, 3], nw.hop(2, 3, 6)
-      assert_nil nw.hop(3, 4, 8)
+      assert_equal [2, 3], jumps.hop(4, 3, 4, nw.table)
+      assert_equal [4, 3], jumps.hop(2, 3, 6, nw.table)
+      assert_nil jumps.hop(3, 4, 8, nw.table)
     end
   end
 
@@ -137,28 +130,6 @@ class RebornPuzzlesRdTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbrd_kept_t)
     i18n.send(:remove_method, :rbrd_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite, :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   # A hop tile: a touch page that, for each facing, jumps the player by its move route.

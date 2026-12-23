@@ -95,6 +95,13 @@ class ProfileStampTest < PokeAccessTest
     end
   end
 
+  test "reads the stamp of an import saved as UTF-8 with a byte order mark" do
+    as_game([], "generic", "Spec Game") do
+      write(Marks::IMPORT, "\xEF\xBB\xBF# game: generic:Otro juego\n1:2,2=Ajena\n")
+      assert_equal [:foreign, "generic:Otro juego"], Marks.import_status
+    end
+  end
+
   test "refuses an import stamped by another unprofiled game" do
     as_game([], "generic", "Spec Game") do
       write(Marks::IMPORT, "# game: generic:Otro juego\n1:2,2=Ajena\n")
@@ -119,7 +126,7 @@ class ProfileStampTest < PokeAccessTest
   test "stamps nothing while the running game has no name" do
     as_game([]) do
       Marks.set(1, 2, 3, "Tienda")
-      assert_equal Marks.header.map { |line| "# #{line}" } + ["1:2,3=Tienda"],
+      assert_equal Marks.header.map { |line| "# #{line}" } + ["# guardado: 1", "1:2,3=Tienda", "# fin"],
                    File.readlines(Marks::FILE).map(&:chomp)
     end
   end

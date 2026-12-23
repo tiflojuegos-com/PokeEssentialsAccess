@@ -145,6 +145,11 @@ class GruelingGoldPuzzlesTest < PokeAccessTest
     assert_equal 1, names.count(t(:gg_rocket_statue_off))
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:gg_rocket_hint)
+    (152..154).each { |sw| $game_switches[sw] = true }
+    assert_includes info_key, t(:gg_rocket_hint), "one still watches"
+    $game_switches[155] = true
+    assert_nil PokeAccess::Puzzles.info_line, "every statue's grunts beaten"
+    (152..155).each { |sw| $game_switches[sw] = false }
     $game_switches[143] = true
     assert_equal [t(:gg_rocket_statue_off)] * 5, names
     assert_nil PokeAccess::Puzzles.info_line

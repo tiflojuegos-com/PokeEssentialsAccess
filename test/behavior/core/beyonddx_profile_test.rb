@@ -14,6 +14,19 @@ class BeyonddxProfileTest < ProfileProcessTest
     # The Elite Battle System's Next Generation style (0000_Settings.rb).
     EBUISTYLE = 2
     def pbGetFSpeciesFromForm(species, _form); species; end
+
+    # The options (0150_PScreen_Options.rb): the text box opens with the first row's help and is written again only as the
+    # row changes.
+    class PokemonOption_Scene
+      Rows = Struct.new(:index) { def [](_row); 0; end }
+      def pbStartScene(_inloadscreen = false)
+        @sprites = { "textbox" => FakeTextWin.new("Adjust the volume of the background music."), "option" => Rows.new(0) }
+      end
+      def frames(count); count.times { pbUpdate }; end
+      def pbUpdate; end
+      def pbEndScene; end
+    end
+
     def pbPocketNames
       ["", "Items", "Medicine", "Poké Balls", "TMs & HMs", "Berries", "Battle Items", "Key Items"]
     end
@@ -209,6 +222,11 @@ class BeyonddxProfileTest < ProfileProcessTest
     end
 
     probe(:profile_name) { PokeAccess::Game.profile_name }
+    probe(:panel_ball) do
+      def pbBallTypeToBall(type); type; end
+      pk = Struct.new(:ballused).new(3)
+      [PokeAccess::Party.panel_marks(pk), PokeAccess::I18n.t(:sum_ball, :b => PokeAccess::Summary.ball_name(pk))]
+    end
     probe(:plain_passability) { PokeAccess::World::Probe.plain? }
     probe(:pause_box) do
       scene = PokemonPauseMenu_Scene.new(2, [["Steps: 120/600", 16, 60, 0, nil, nil], ["Balls: 30", 16, 110, 0, nil, nil]])
@@ -256,6 +274,15 @@ class BeyonddxProfileTest < ProfileProcessTest
       (0..3).map do |i|
         bag = NewBattleBag.new(i)
         said { bag.show; bag.update; bag.update }.map { |l| l[0] }
+      end
+    end
+    probe(:battle_bag_info) do
+      bag = NewBattleBag.new(0)
+      [{ :@selPocket => 2, :@pname => "Medicine", :@pages => 1, :@pocket => [[3, 2]], :@item => 0 }, { :@back => true },
+       { :@selPocket => 0 }].map do |state|
+        state.each { |k, v| bag.instance_variable_set(k, v) }
+        bag.update
+        PokeAccess::Info.info_text
       end
     end
     probe(:dex_info) do
@@ -342,11 +369,31 @@ class BeyonddxProfileTest < ProfileProcessTest
         PokeAccess::Locator.own_name(bdx_event(name, ""))
       end
     end
+    probe(:shown) do
+      told = [["Corrupt Police", "NPC 01"], ["Fake Rocket", "trchar057"], ["Fake Rocket", "NPC 01"], ["Rocket", "Object ball"],
+              ["Rocket", "trchar057"], ["Attack meteor", ""]].map { |pair| PokeAccess::Locator.own_name(bdx_event(*pair)) }
+      PokeAccess::Config.puzzle_assist = true
+      told.push(PokeAccess::Locator.own_name(bdx_event("Attack meteor", "")))
+    ensure
+      PokeAccess::Config.puzzle_assist = false
+    end
     probe(:filed) do
       loc = PokeAccess::Locator
       [loc.hidden?(bdx_event("Drone", "LE", [])), loc.hidden?(bdx_event("Wall left", "elevatorwall", [])),
        loc.hidden?(bdx_event("Drone", "LE")), loc.in_category?(bdx_event("Stocks", "Stocks", []), :objects),
        loc.in_category?(bdx_event("Stocks", "Stocks", []), :people)]
+    end
+    probe(:first_option) do
+      scene = PokemonOption_Scene.new
+      scene.pbStartScene
+      scene.frames(2)
+      PokeAccess::Info.info_text
+    end
+    probe(:shiny_unseen) do
+      def pbPokemonIconFile(pk); "Graphics/Icons/icon#{pk.species}"; end
+      pk = TestPoke.build(:name => "Onix", :shiny => true)
+      trainer = Struct.new(:party).new([pk])
+      [PokeAccess::Party.member_line(pk), PokeAccess::LoadPanel.team(trainer, true)]
     end
     probe(:databox_marks) do
       noted = []
@@ -362,6 +409,12 @@ class BeyonddxProfileTest < ProfileProcessTest
   RUBY
 
   profile "beyonddx", WORLD, PLAY
+
+  test "a party member is said with the ball it was caught in, which its panel draws" do
+    marks, ball = played(:panel_ball)
+    refute_equal t(:sum_ball, :b => ""), ball
+    assert_equal [ball], marks
+  end
 
   test "loads whole, with every plugin it declares, and binds what it declares" do
     assert_equal [[], []], [played(:load_errors), played(:missing_hooks)]
@@ -430,6 +483,12 @@ class BeyonddxProfileTest < ProfileProcessTest
                  played(:battle_bag)
   end
 
+  test "the battle bag's info key follows its cursor from an item to the way back and to the pockets" do
+    item, back, pocket = played(:battle_bag_info)
+    refute_includes [back, pocket, ""], item.to_s
+    assert_equal [t(:bb_back), t(:bdx_bag_medicine)], [back, pocket]
+  end
+
   test "the Pokedex entry's info page adds the body shape its icon shows for an owned species, on the info key too" do
     caught, info, seen = played(:dex_info)
     shape = t(:bdx_dex_shape, :shape => t(:bdx_shape_quadruped))
@@ -472,9 +531,9 @@ class BeyonddxProfileTest < ProfileProcessTest
     refute_equal t(:bdx_trapped), played(:names)[9], "the trapped people are only those of the Tree of Pain"
   end
 
-  test "a ball holding a Pokemon is said as any item ball: by what it holds with items named, else as the others" do
-    on, off, wild, gift = played(:disguises)
-    assert_equal [t(:loc_object_named, :name => t(:loc_wild, :name => wild)), t(:loc_object_named, :name => gift)], on[0, 2]
+  test "a ball that hands a Pokemon over is said by it as an item is, and one that hides a wild one as an object" do
+    on, off, _wild, gift = played(:disguises)
+    assert_equal [t(:loc_object), t(:loc_object_named, :name => gift)], on[0, 2]
     refute_equal t(:loc_object), on[2], "an item ball names its item with the option on"
     assert_equal [t(:loc_object)] * 3, off
   end
@@ -491,12 +550,24 @@ class BeyonddxProfileTest < ProfileProcessTest
     played(:fillers).each { |named, unnamed| assert_equal unnamed, named }
   end
 
+  test "a name that tells what the drawing does not is said as what is drawn, the meteors' forms with the assist alone" do
+    assert_equal ["Police", "Rocket", "Police", "Item", "Rocket", "Meteor", "Attack meteor"], played(:shown)
+  end
+
   test "a two-tile thing's side and a trailing note leave the name; a numbered NPC and a door's side stay" do
     assert_equal ["Town Map", "Cashier", "Battle Club", "NPC 1", "Dept door left"], played(:own_names)
   end
 
   test "glows and elevator walls with nothing to do are left out, and the stock board is an object" do
     assert_equal [true, true, false, true, false], played(:filed)
+  end
+
+  test "the first row of the options has its help on the info key as they open" do
+    assert_equal "Adjust the volume of the background music.", played(:first_option)
+  end
+
+  test "neither the party nor the load screen's team tells a shiny, for which the game has no icon nor star" do
+    played(:shiny_unseen).each { |line| refute_includes line, t(:pk_shiny) }
   end
 
   test "a databox notes its marks only once loaded, as its refresh paints nothing before" do

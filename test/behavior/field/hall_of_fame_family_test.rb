@@ -104,6 +104,15 @@ class HallOfFameFamilyTest < PokeAccessTest
     assert_equal [["No. 025, Otro Nv. 12, IDNo.12345", true]], SpeakCapture.log
   end
 
+  test "a record the game never numbered is still the PC viewer's, by the record the PC shows" do
+    scene = SeviiHall_Scene.new([member("Uno"), member("Dos")], 0)
+    scene.instance_variable_set(:@hallIndex, 0)
+    scene.writePokemonData(member("Uno"), -1)
+    line, interrupt = SpeakCapture.log[0]
+    assert interrupt, "browsing interrupts"
+    assert line.end_with?(place(1, 2)), line
+  end
+
   test "the banner is the one the screen painted, queued" do
     HallOfFameScene.new.writeWelcome
     assert_equal [["Bienvenido al Salon de la Fama", false]], SpeakCapture.log

@@ -1,5 +1,5 @@
 # The Pokemon Ashen Frost profile loaded whole, over doubles with the shape of its scripts: the pause box its loop sets every
-# frame, the case file and its evidence, the documents and pictures, Blackjack, Tutor.net, the remembered moves, the new-game
+# frame, the case file and its evidence, the documents and pictures, who speaks on the phone, Blackjack, Tutor.net, the remembered moves, the new-game
 # options, the region map's sheets, the bag's sorting, the Well Temple's rocks and the flying game, and the plugin readers
 # it brings along (Ocarina, Racecourse, Poke Poker, Multiple Protagonists' switch). In a process of its own, since its overrides would reach every other test here.
 class AshenFrostProfileGdTest < ProfileProcessTest
@@ -21,6 +21,22 @@ class AshenFrostProfileGdTest < ProfileProcessTest
 
     Text = Struct.new(:text)
     Shown = Struct.new(:visible)
+
+    # 006_Minigame_Mining.rb: the items buried are the node's own list, or the table's when it is "none".
+    class MiningGameScene
+      BOARD_WIDTH = 13
+      BOARD_HEIGHT = 10
+      ITEMS = [[:DOMEFOSSIL, 20, 0, 3, 5, 4, [1] * 20]]
+      def initialize(itemlist, eventid)
+        @itemlist = itemlist
+        @event_id = eventid
+        @items = [[0, 2, 1, true]]
+      end
+
+      def pbStartScene; end
+      def pbEndScene; end
+      def pbHit; end
+    end
 
     # 001_UI_PauseMenu.rb: its loop sets the box every frame.
     class PokemonPauseMenu_Scene
@@ -158,6 +174,7 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       def initialize(moves); @moves = moves; @sprites = { "commands" => Cmd.new(0) }; end
       def pbStartScene; pbDrawMoveList; end
       def pbDrawMoveList; :drawn; end
+      def pbChooseMove; @moves[@sprites["commands"].index]; end
       def pbDisplay(_msg, _brief = false); :shown; end
       def pbConfirm(_msg); true; end
       def pbEndScene; :ended; end
@@ -177,14 +194,69 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       def pbEndScene; :ended; end
     end
 
-    # 009_UI_RegionMap.rb's additions to the stock scene.
+    # 009_UI_RegionMap.rb's additions to the stock scene. The swap puts the next sheet's data up before it asks for the
+    # square under the cursor.
     class MapBottom; def initialize(name); @mapname = name; end; end
     class PokemonRegionMap_Scene
+      attr_reader :current_region
       def initialize(sprites); @sprites = sprites; end
-      def pbStartScene(_as_editor = false, _fly_map = false); :started; end
-      def swap_maps(_map_index, _starting_region, _player_x, _player_y); :swapped; end
-      def pbGetMapLocation(_x, _y); ""; end
+      def pbStartScene(_as_editor = false, _fly_map = false)
+        draw_sheet if @roamers
+        :started
+      end
+      def swap_maps(map_index, _starting_region, _player_x, _player_y)
+        return :swapped unless @map_data
+        @map = @map_data[map_index]
+        @current_region = map_index
+        draw_sheet
+      end
+      def draw_sheet; pbGetMapLocation(@map_x, @map_y); end
+      def pbGetMapLocation(x, y); (@places || {})[[x, y]] || ""; end
       def pbEndScene; :ended; end
+    end
+
+    # The sheets as the game draws them with FL's Roaming Icon (_PluginScripts/Roaming Icons in Map/Script.rb): the square
+    # under the cursor is asked for before the icons are drawn, a swap puts another map sprite up and leaves the icons of
+    # the last one behind it, and a species with no icon of its own gets the default one.
+    class RoamingMap < PokemonRegionMap_Scene
+      Bitmap = Struct.new(:width, :height)
+      Sheet = Struct.new(:bitmap)
+      Icon = Struct.new(:x, :y, :bitmap)
+      SQUARE_WIDTH = 16
+      SQUARE_HEIGHT = 16
+
+      # param roamers the loose ones, as [species, sheet, square x, square y]
+      def initialize(roamers)
+        super({})
+        @roamers = roamers
+        @map_data = [["Riverview"], ["Trebel"]]
+        @places = { [5, 3] => "Limegate", [9, 2] => "Fogdale" }
+        @current_region = 0
+        @map_x, @map_y = 5, 3
+      end
+
+      def draw_sheet
+        @sprites["map"] = Sheet.new(Bitmap.new(480, 320))
+        @sprites["mapbottom"] = MapBottom.new(@map_data[@current_region][0])
+        super
+        draw_roaming_position(@current_region)
+      end
+    end
+    class PokemonRegionMap_Scene
+      def draw_roaming_position(mapindex)
+        icon_index = 0
+        @roamers.each do |species, sheet, x, y|
+          next if mapindex != sheet
+          picture = get_roaming_icon(species)
+          @sprites["roaming#{icon_index}"] = RoamingMap::Icon.new(-8 + x * 16 + (Graphics.width - 480) / 2,
+                                                                  -8 + y * 16 + (Graphics.height - 320) / 2, picture)
+          icon_index += 1
+        end
+      end
+
+      def get_roaming_icon(species)
+        "Graphics/Pokemon/Map icons/#{species == :DURALUDON ? species : '000'}"
+      end
     end
 
     # 011_Messages.rb's bank window.
@@ -260,6 +332,11 @@ class AshenFrostProfileGdTest < ProfileProcessTest
     def $PokemonGlobal.case_num; 4; end
     def $PokemonGlobal.side_case; @side ||= []; end
 
+    probe(:detail_types) do
+      pk = TestPoke.build(:name => "Tester")
+      def pk.types; [:FIRE]; end
+      [PokeAccess::Data.pokemon_types(pk).length, PokeAccess::Summary.detail_types(pk)]
+    end
     probe(:profile_name) { PokeAccess::Game.profile_name }
     probe(:plain) { PokeAccess::World::Probe.plain? }
     probe(:letters) { PokeAccess::KeyHints.table }
@@ -408,6 +485,39 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       $game_screen = nil
       out
     end
+    # A call as an event runs it (commands 231, 101 and 235): a [slot, file] shown, a message said, a slot emptied.
+    call = lambda do |steps|
+      $game_screen = Struct.new(:pictures).new(Array.new(51) { |i| Game_Picture.new(i) })
+      out = said do
+        steps.each do |step|
+          case step
+          when Array then $game_screen.pictures[step[0]].show("Phone_#{step[1]}", 0, 4, 212, 100, 100, step[2] || 255, 0)
+          when Integer then $game_screen.pictures[step].erase
+          else pbMessageDisplay(nil, step)
+          end
+        end
+      end
+      $game_screen = nil
+      out.map { |line, _interrupt| line }
+    end
+    probe(:call_turns) do
+      call.call([[1, "Sylvester_B_Still"], [2, "Luciano_B_Animataed"], '\c[16]<i>Syl, I need you to not freak out, ok?',
+                 [1, "Sylvester_B_Animated"], [2, "Luciano_B_Still"], "Ok?", "U-uh-", 1, 2, '\xn[Sylvester](Calm. Hahaha. Right.)', "Gah!"])
+    end
+    probe(:call_still) do
+      call.call([[1, "Sylvester_B_Still"], [2, "Mordecai_C_Still"], '\c[49]Um.', [2, "Unknown_Still"], '\c[18]Hm?',
+                 [1, "Sylvester_B_Animated", 0], "Syl?"])
+    end
+    probe(:call_boxed) { call.call([[1, "Sylvester_B_Still"], [2, "Pascal_Animated"], '\bWHAT?!', '\xn[Sylvester]But-']) }
+    probe(:call_cut_in) do
+      call.call([[1, "Lucile_A_Animated"], [2, "Hart_Still"], '\c[19]What is it?', '\c[52]Donna Lucile, I came across some-',
+                 [2, "Unknown_Still"], '\c[52]On my travels.'])
+    end
+    probe(:call_other_names) do
+      call.call([[1, "Michael_Animated"], [2, "Ekat_Animated"], 'This is the \bend\nof the demo!', [1, "Michael_Still"], "Right?",
+                 [2, "Ekat_Still"], [1, "Mafioso_3_Animated"], '\bY\'ello.'])
+    end
+    probe(:call_no_screen) { said { pbMessageDisplay(nil, "Hello?") } }
     probe(:pic_series) do
       erase = Game_Picture.new
       erase.erase
@@ -459,6 +569,13 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       [unasked, asked, passed, closed, finished, map_key.call]
     end
     probe(:pic_hart) { %w[Hart_1 Hart_2 Hart_3 Hart_1].map { |n| shows.call(n) } }
+    probe(:mining) do
+      node = [[:REDSHARD, 100, 21, 22, 3, 3, [1, 1, 1, 1, 1, 0, 1, 1, 1]]]
+      [node, "none"].map do |list|
+        wall = MiningGameScene.new(list, 12)
+        [15, 17, 30, 31, 32, 43, 57].select { |pos| PokeAccess::Minigames.mining_won_at?(wall, pos) }
+      end
+    end
     probe(:bank_window) { said { pbDisplayBankWindow(nil, nil) } }
     probe(:controls_window) { said { System.show_settings } }
     probe(:bag_hint) { said { PokemonBag_Scene.new.pbStartScene(nil) } }
@@ -581,6 +698,11 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       moved = said { scene.pbDrawMoveList }
       [first, moved, said { scene.pbConfirm("Teach Tackle?") }, PokeAccess.dedicated?(scene.instance_variable_get(:@sprites)["commands"])]
     end
+    probe(:remember_again) do
+      scene = MoveRemember_Scene.new([:POUND, :TACKLE])
+      scene.pbStartScene
+      [said { scene.pbChooseMove }, said { scene.pbChooseMove }]
+    end
     probe(:remember_closed) { MoveRemember_Scene.new([:POUND]).pbEndScene; PokeAccess::Info.info_text.to_s }
 
     probe(:intro_options) do
@@ -597,17 +719,69 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       scene = PokemonRegionMap_Scene.new("mapbottom" => MapBottom.new("Riverview <c2=65467BFF>Island</c2>"))
       [said { scene.swap_maps(1, 0, 0, 0) }, PokeAccess::Cursor.current(scene, :region_map)]
     end
+    # Two sheets, the player on the first at (3, 4), with a place to go to on each, east of there.
+    town = Struct.new(:town_map_position).new([0, 3, 4])
+    sheets = lambda do |play|
+      $game_map.define_singleton_method(:metadata) { town }
+      scene = PokemonRegionMap_Scene.new("mapbottom" => MapBottom.new("Riverview"), "player" => Object.new)
+      data = [["Riverview", "map0", [[5, 4, "Dock"]]], ["Trebel", "map1", [[9, 4, "Bay"]]]]
+      { :@map_data => data, :@map => data[0], :@current_region => 0, :@map_x => 3, :@map_y => 4 }.each do |k, v|
+        scene.instance_variable_set(k, v)
+      end
+      scene.pbStartScene
+      out = play.call(scene)
+      scene.pbEndScene
+      $game_map.singleton_class.send(:remove_method, :metadata)
+      out
+    end
+    probe(:sheet_player) do
+      sheets.call(lambda do |scene|
+        scene.pbGetMapLocation(3, 4)
+        [1, 0].map { |sheet| said { scene.swap_maps(sheet, 0, 0, 0) }.map { |l| l[0] } }
+      end)
+    end
+    probe(:sheet_jump) do
+      def $PokemonGlobal.visitedMaps; { 5 => true, 9 => true }; end
+      out = sheets.call(lambda do |scene|
+        def scene.pbGetHealingSpot(x, y); @map[2].any? { |p| p[0] == x && p[1] == y } ? [x, 0, 0] : nil; end
+        jump = lambda { PokeAccess::TownMap.jump(scene, :right); PokeAccess::TownMap.cursor(scene) }
+        first = jump.call
+        scene.swap_maps(1, 0, 0, 0)
+        [first, jump.call]
+      end)
+      $PokemonGlobal.singleton_class.send(:remove_method, :visitedMaps)
+      out
+    end
     probe(:sheet_hint) do
       with = PokemonRegionMap_Scene.new("switcher" => Object.new, "mapbottom" => MapBottom.new("Riverview"))
       without = PokemonRegionMap_Scene.new("mapbottom" => MapBottom.new("Riverview"))
       [said { with.pbStartScene }.map { |l| l[0] }, said { without.pbStartScene }.map { |l| l[0] }]
     end
+    probe(:roamers) do
+      scene = RoamingMap.new([[:DURALUDON, 0, 5, 3], [:REUNICLUS, 1, 9, 2]])
+      opened = said { scene.pbStartScene }
+      here = PokeAccess::RegionMap.square_marks(scene, 5, 3)
+      swapped = said { scene.swap_maps(1, 0, 0, 0) }
+      [opened, here, swapped, [[5, 3], [9, 2]].map { |x, y| PokeAccess::RegionMap.square_marks(scene, x, y) },
+       said { scene.swap_maps(0, 0, 0, 0) }]
+    end
     probe(:bag_sorted) { said { PokemonBag.new.sort_pocket_alphabetically } }
+    probe(:bag_sorted_below) do
+      list = Window_DrawableCommand.new(["Repel", "Potion"])
+      list.index = 1
+      list.update
+      PokeAccess::AshenField.bag_opened(World.stub_scene(:@sprites => { "itemlist" => list }))
+      said do
+        PokemonBag.new.sort_pocket_alphabetically
+        list.index = 0
+        list.update
+      end
+    end
     probe(:switched) do
       was = $player
       $player = $hero
-      same = said { pbSwitchCharacter(1) }
-      other = said { pbSwitchCharacter(2) }
+      same = said { pbSwitchCharacter(1); PokeAccess::Frame.pulse }
+      other = said { pbSwitchCharacter(2); PokeAccess::Frame.pulse }
       $player = was
       [same, other]
     end
@@ -1273,8 +1447,18 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       $game_screen = nil
       out
     end
-    probe(:temple_phases) do
+    probe(:temple_unassisted) do
       on_temple do
+        PokeAccess::Puzzles.tick
+        first = [temple_targets, PokeAccess::Puzzles.info_line]
+        place_rocks(51)
+        PokeAccess::Puzzles.tick
+        [first, [temple_targets, PokeAccess::Puzzles.info_line]]
+      end
+    end
+    probe(:temple_phases) do
+      PokeAccess::Config.puzzle_assist = true
+      out = on_temple do
         PokeAccess::Puzzles.tick
         first = [PokeAccess::AshenWellTemple.next_rock[0], temple_targets, PokeAccess::Puzzles.info_line]
         place_rocks(49)
@@ -1287,6 +1471,8 @@ class AshenFrostProfileGdTest < ProfileProcessTest
         $game_self_switches[[686, 61, "B"]] = true
         [first, moved, second, last, right, PokeAccess::AshenWellTemple.next_rock, PokeAccess::AshenWellTemple.wing]
       end
+      PokeAccess::Config.puzzle_assist = false
+      out
     end
 
     # With the key hints left out.
@@ -1321,9 +1507,178 @@ class AshenFrostProfileGdTest < ProfileProcessTest
       $active_quests = []
       PokeAccess::QuestUI.other_lines(Quest.new(7, 1, "Riverview", nil), 7)
     end
+
+    probe(:field_weather) { [:FreezingRain, :SolarWinds, :Ash, :Drip].map { |w| PokeAccess::Battle.overworld_weather_name(w) } }
+
+    # 006_UI_Summary.rb and Summary.rb of the EV allocator: what each of its first three pages paints.
+    StatRow = Struct.new(:id, :name)
+    class GameData::Stat
+      def self.each_main
+        [[:HP, "HP"], [:ATTACK, "Attack"], [:DEFENSE, "Defense"], [:SPECIAL_ATTACK, "Special Attack"],
+         [:SPECIAL_DEFENSE, "Special Defense"], [:SPEED, "Speed"]].each { |id, name| yield StatRow.new(id, name) }
+      end
+    end
+    NatureOf = Struct.new(:name, :stat_changes)
+    MemoMon = Struct.new(:name, :level, :hp, :totalhp, :attack, :defense, :spatk, :spdef, :speed, :happiness, :nature, :ev, :iv,
+                         :hptype) do
+      def nature_for_stats; nature; end
+      def egg?; false; end
+      def shadowPokemon?; false; end
+      def types; []; end
+      def moves; []; end
+    end
+    mon = MemoMon.new("Truffles", 12, 30, 41, 20, 21, 22, 23, 24, 180, NatureOf.new("Brave", [[:ATTACK, 10], [:SPEED, -10]]),
+                      { :HP => 4, :ATTACK => 8, :DEFENSE => 0, :SPECIAL_ATTACK => 0, :SPECIAL_DEFENSE => 12, :SPEED => 0 },
+                      { :HP => 31, :ATTACK => 30, :DEFENSE => 29, :SPECIAL_ATTACK => 28, :SPECIAL_DEFENSE => 27, :SPEED => 26 }, :ICE)
+    summary_page = lambda do |n, memo, pairs|
+      PokeAccess::Config.language = :en
+      text = PokeAccess::SummaryGameData.legacy_page_text(mon, n, memo, [], nil, pairs)
+      PokeAccess::Config.language = :es
+      text
+    end
+    probe(:sum_first) { summary_page.call(1, ["Cascade Cove\nMet at Lv. 5.\nTakes plenty of siestas."], [["026", :positions, 56, 38], ["OT/", :positions, 238, 68]]) }
+    probe(:sum_skills) { summary_page.call(2, [], []) }
+    probe(:sum_values) { summary_page.call(3, [], []) }
+    probe(:sum_moves) { summary_page.call(4, [], []) }
+
+    # 002_MessageConfig.rb's highlighting: colours 34 to 36 up to the next colour.
+    def $PokemonGlobal.texthighlighting; @marks.to_i; end
+    marked = "\\xn[Kiddo]\\bThe \\c[34]sleepy guard \\bat the \\c[34]Ellesmere\n\\c[34]counter\\c[49], \\c[35]maybe."
+    line = lambda do |text, level|
+      was = PokeAccess::Config.verbosity
+      PokeAccess::Config.verbosity = level
+      said_line = PokeAccess.dialogue_text(text)
+      PokeAccess::Config.verbosity = was
+      said_line
+    end
+    probe(:highlights) { [line.call(marked, :full), line.call(marked, :brief), line.call("\\c[49]Nothing.", :full)] }
+    probe(:highlights_off) do
+      $PokemonGlobal.instance_variable_set(:@marks, 1)
+      out = line.call(marked, :full)
+      $PokemonGlobal.instance_variable_set(:@marks, 0)
+      out
+    end
+
+    # 009_UI_RegionMap.rb leaves two spots without their icon.
+    class PokemonRegionMap_Scene; def pbGetHealingSpot(x, _y); [x, 0, 0]; end; end
+    def $PokemonGlobal.visitedMaps; { 42 => true, 600 => true, 5 => true }; end
+    flying = lambda do
+      scene = PokemonRegionMap_Scene.new("point0" => Shown.new(true))
+      [5, 600, 42, 7].map { |x| PokeAccess::RegionMap.fly_here?(scene, x, 0) }
+    end
+    probe(:map_icons) do
+      was = $player
+      $player = $hero
+      $hero.character_ID = 1
+      plain = flying.call
+      $game_switches[231] = true
+      $hero.character_ID = 2
+      later = flying.call
+      $game_switches[231] = false
+      $hero.character_ID = 1
+      $player = was
+      [plain, later]
+    end
+
+    # Better Speed Up steps $GameSpeed inside Input.update, on any screen.
+    SPEEDUP_STAGES = [1, 2, 3, 4, 5]
+    $GameSpeed = 0
+    probe(:speed_in_battle) do
+      was = $scene
+      $scene = Object.new
+      lines = said { PokeAccess::Turbo.around_key { $GameSpeed = 2 }; PokeAccess::Turbo.around_key { :still } }
+      $GameSpeed = 0
+      $scene = was
+      [lines, PokeAccess::Hooks.missing.include?("Input.update")]
+    end
+
+    probe(:roulette) do
+      board = PokeAccess::AshenBattleRoulette
+      $game_map.map_id = 488
+      $game_self_switches ||= {}
+      $game_self_switches[[488, 20, "A"]] = true
+      step = lambda { |n| $game_variables[401] = n; said { board.tick } }
+      first_turn = (1..12).map { |n| step.call(n) }.flatten
+      second = [step.call(1), step.call(2), step.call(2)]
+      $game_self_switches[[488, 20, "A"]] = false
+      stopped = step.call(3)
+      $game_self_switches[[488, 20, "B"]] = true
+      fast = (1..24).map { |n| step.call((n + 2) % 12 + 1) }.flatten
+      $game_self_switches[[488, 20, "B"]] = false
+      tiles = [board.tile(1), board.tile(2), board.tile(4)]
+      $game_switches[421] = true
+      flipped = board.tile(1)
+      $game_switches[421] = false
+      was = PokeAccess::Config.puzzle_assist
+      boards = [false, true].map { |on| PokeAccess::Config.puzzle_assist = on; board.board }
+      PokeAccess::Config.puzzle_assist = was
+      { :first => first_turn, :second => second, :stopped => stopped, :fast => fast, :tiles => tiles, :flipped => flipped, :boards => boards }
+    end
   RUBY
 
   profile "ashenfrost", WORLD, PLAY, "gamedata"
+
+  test "an item dug out of a mining node takes the squares of the node's own list, and of the table only without one" do
+    assert_equal [[15, 17, 43], [15, 17, 30, 31, 32, 43, 57]], played(:mining)
+  end
+
+  test "the summary's move cursor says no types of the Pokemon's own, which its page leaves out" do
+    assert_equal [1, []], played(:detail_types)
+  end
+
+  test "the weathers it adds to its maps have names, never their identifiers" do
+    assert_equal [:ashen_w_freezing_rain, :ashen_w_solar_winds, :w_ash, :w_rain].map { |k| t(k) }, played(:field_weather)
+  end
+
+  test "the summary's first page says the memo it paints and its Pokedex number" do
+    text = played(:sum_first)
+    assert_includes text, "026"
+    assert_includes text, "Cascade Cove. Met at Lv. 5. Takes plenty of siestas."
+  end
+
+  test "the second page says the nature, the happiness, the stats and the Hidden Power type; the third, each stat's values" do
+    skills = played(:sum_skills)
+    ["HP 30 of 41", "Nature Brave", "raises", "Friendship: 180", "Hidden Power"].each { |part| assert_includes skills, part }
+    refute_includes skills, "memo"
+    values = played(:sum_values)
+    ["HP: 30/41, EV 4, IV 31", "Attack: 20, EV 8, IV 30", "Special Attack: 22, EV 8, IV 28", "Speed: 24, EV 0, IV 26"].each do |row|
+      assert_includes values, row
+    end
+    refute_includes played(:sum_moves), "EV"
+  end
+
+  test "the words a message highlights are said behind it, unless the game's option or the player's scheme leaves them out" do
+    full, brief, plain = played(:highlights)
+    mark = t(:ashen_highlight, :words => "sleepy guard; Ellesmere counter; maybe")
+    assert_match(/#{Regexp.escape(mark)}\z/, full)
+    refute_includes brief, mark
+    assert_equal "Nothing.", plain
+    refute_includes played(:highlights_off), mark
+  end
+
+  test "the fast travel icon is said where the map draws it" do
+    assert_equal [[true, false, true, false], [true, true, false, false]], played(:map_icons)
+  end
+
+  test "the speed key is heard off the map" do
+    lines, missing = played(:speed_in_battle)
+    assert_equal 1, lines.length
+    refute missing
+  end
+
+  test "the battle roulette numbers its light from the second turn, the first tile alone while fast, and tells its colours" do
+    r = played(:roulette)
+    assert_equal [], r[:first]
+    assert_equal ["1", "2"], r[:second].flatten.reject { |x| x == true || x == false }.map { |x| x.to_s }
+    assert_equal [], r[:stopped]
+    assert_equal 1, r[:fast].reject { |x| x == true || x == false }.length
+    assert_equal [:ashen_rou_red, :ashen_rou_blue, :ashen_rou_grey].map { |k| t(k) }, r[:tiles].map { |x| x.split(", ").last }
+    assert_match(/#{t(:ashen_rou_blue)}\z/, r[:flipped])
+    row = lambda { |words| "2, #{t(words)}, #{t(:ashen_rou_red)}; 3" }
+    assert_equal [[true, false], [false, true]],
+                 r[:boards].map { |b| [:ashen_rou_snow, :ashen_rou_effect_2].map { |words| b.include?(row.call(words)) } },
+                 "the assist lists what each tile does in place of its picture"
+  end
 
   test "loads whole and binds what it declares" do
     assert_equal [[], []], [played(:load_errors), played(:missing_hooks)]
@@ -1553,6 +1908,31 @@ class AshenFrostProfileGdTest < ProfileProcessTest
     assert_equal [], texts, "no picture of this game is a menu of pictures"
   end
 
+  test "a line on the phone is led by whose portrait is animated, each time, and by no one once the portraits are gone" do
+    assert_equal ["Luciano: Syl, I need you to not freak out, ok?", "Sylvester: Ok?", "Sylvester: U-uh-",
+                  "Sylvester: (Calm. Hahaha. Right.)", "Gah!"], played(:call_turns)
+  end
+
+  test "a line on the phone with every portrait still, or the animated one out of sight, names no one, whatever its colour" do
+    assert_equal ["Um.", "Hm?", "Syl?"], played(:call_still)
+  end
+
+  test "a line on the phone with its own name box is said by that name alone" do
+    assert_equal ["Pascal: WHAT?!", "Sylvester: But-"], played(:call_boxed)
+  end
+
+  test "a line in the colour of the other one on the phone is theirs, and no one's once their portrait is not there" do
+    assert_equal ["Lucile: What is it?", "Hart: Donna Lucile, I came across some-", "On my travels."], played(:call_cut_in)
+  end
+
+  test "a phone portrait filed under another name says the one the game's messages give, both when both talk" do
+    assert_equal ["Josie and Michael: This is the end of the demo!", "Josie: Right?", "Barb: Y'ello."], played(:call_other_names)
+  end
+
+  test "a message with no screen of pictures yet is said as it is" do
+    assert_equal [["Hello?", false]], played(:call_no_screen)
+  end
+
   test "a series of frames of one drawing is said once, until a picture is erased" do
     assert_equal [[t(:ashen_pic_lon), false], [t(:ashen_pic_static), false]], played(:pic_series)
     first, second = played(:pic_series_again)
@@ -1711,6 +2091,15 @@ class AshenFrostProfileGdTest < ProfileProcessTest
     assert_equal [["Egg", true]], other
   end
 
+  test "back in the remembering list from a declined question the focused move is said again, without the title" do
+    first, again = played(:remember_again)
+    assert_equal [], first
+    assert_equal 1, again.length
+    assert_match(/Pound/i, again[0][0])
+    refute_match(/Teach which move/, again[0][0])
+    assert_equal false, again[0][1], "queued"
+  end
+
   test "remembering a move reads the list as the relearner's, its title first, and its questions" do
     first, moved, asked, dedicated = played(:remember)
     assert first[0][0].start_with?("Teach which move?")
@@ -1732,6 +2121,27 @@ class AshenFrostProfileGdTest < ProfileProcessTest
     assert_nil cursor
   end
 
+  test "the player is on their own sheet alone, whatever square the cursor is on when the sheet swaps" do
+    away, back = played(:sheet_player)
+    refute away.any? { |line| line.include?(t(:rmap_you)) }, away.inspect
+    assert back.any? { |line| line.include?(t(:rmap_you)) }, back.inspect
+  end
+
+  test "the map's jump goes to the places of the sheet up" do
+    assert_equal [[5, 4], [9, 4]], played(:sheet_jump)
+  end
+
+  test "each roaming Pokemon is said with its place as a sheet comes up and on its square, by name only where its icon tells it" do
+    opened, here, swapped, marks, back = played(:roamers)
+    named = t(:rmap_roamers, :list => t(:rmap_roamer, :name => "SpeciesDURALUDON", :place => "Limegate"))
+    unknown = t(:rmap_roamers, :list => t(:rmap_roamer, :name => t(:pk_unknown), :place => "Fogdale"))
+    assert_equal [named, false], opened.last
+    assert_equal ["SpeciesDURALUDON"], here
+    assert_equal [["Limegate", true], ["Trebel", false], [unknown, false]], swapped
+    assert_equal [[], [t(:pk_unknown)]], marks
+    assert_equal [named, false], back.last
+  end
+
   test "the map's sheet keys are said only where there are sheets" do
     with, without = played(:sheet_hint)
     assert_includes with, t(:ashen_map_sheets, :up => "A", :down => "S")
@@ -1740,6 +2150,7 @@ class AshenFrostProfileGdTest < ProfileProcessTest
 
   test "sorting the bag says so, and its key is said as it opens" do
     assert_equal [[t(:ashen_bag_sorted), true]], played(:bag_sorted)
+    assert_equal [[t(:ashen_bag_sorted), true], ["Repel", false]], played(:bag_sorted_below), "the first row behind it"
     assert_equal [[t(:ashen_bag_sort, :key => "W"), false]], played(:bag_hint)
   end
 
@@ -2068,7 +2479,7 @@ class AshenFrostProfileGdTest < ProfileProcessTest
     assert_equal [], targets
     lines, info, targets = opened
     assert_equal [[t(:ashen_temple_rule), false]], lines
-    assert_includes info, t(:ashen_rock_orange)
+    assert_includes info, t(:ashen_temple_count, :n => 0)
     assert_includes targets, [:puzzle_spot, 26, 61]
   end
 
@@ -2093,7 +2504,16 @@ class AshenFrostProfileGdTest < ProfileProcessTest
     assert_equal [[55, :none], [59, :none]], turns.map { |id, ended, _pushes| [id, ended] }
   end
 
-  test "the temple points to each rock and its mark in turn, the left wing first, and ends with both wings" do
+  test "without the assist the temple lists every mark still waiting and how many rocks are on theirs, with no order" do
+    marks = [[13, 63], [10, 63], [10, 66], [13, 68], [10, 74], [13, 71]].sort
+    first, moved = played(:temple_unassisted)
+    [[first, marks, 0], [moved, marks - [[10, 66]], 1]].each do |(targets, info), left, placed|
+      assert_equal left, targets.map { |_key, x, y| [x, y] }.sort
+      assert info.start_with?(t(:ashen_temple_count, :n => placed)), info
+    end
+  end
+
+  test "with the assist the temple points to each rock and its mark in turn, the left wing first, and ends with both" do
     first, moved, second, last, right, none, wing = played(:temple_phases)
     assert_equal 49, first[0]
     assert_includes first[1], [:puzzle_spot, 13, 63]

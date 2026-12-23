@@ -31,6 +31,9 @@ PokeAccess::Game.define("darkhorizon") do
   # What the player has to spend, "CP: 5 CP", as the stock shop's window is read.
   info_window("BattlePointShop_Moves_Scene", "battlepointwindow", :dh_cp_moves_points)
 
+  # Back on the list after a prompt or the teaching, its row is said again.
+  before("BattlePointShop_Moves_Scene", :pbChooseItem) { |scene, _a| PokeAccess::Shops.row_again(scene) }
+
   # The shop's own prompts ("You don't have enough CP.", the price question, "All done!") on its help window.
   [:pbDisplay, :pbDisplayPaused, :pbConfirm].each do |meth|
     before("BattlePointShop_Moves_Scene", meth) { |_scene, args| PokeAccess.say_screen_message(args) }

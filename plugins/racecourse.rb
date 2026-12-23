@@ -67,7 +67,8 @@ module PokeAccess
   end
 end
 
-PokeAccess::Racecourse::READER = PokeAccess::SceneWatcher.reader("RaceGame", :pbStart, :racecourse, :optional => true) do |scene|
+PokeAccess::Racecourse::READER = PokeAccess::SceneWatcher.reader("RaceGame", :pbStart, :racecourse, :optional => true,
+                                                                       :again => true) do |scene|
   step = PokeAccess.ivar_i(scene, :@process)
   found = PokeAccess::Racecourse::STEPS[step] ? PokeAccess::Racecourse.row(scene, step) : PokeAccess::Racecourse.outcome(scene, step)
   next nil unless found

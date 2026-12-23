@@ -5,9 +5,11 @@ module PokeAccess
   #   { :kind => :field, :label, :move, :x, :y }  an obstacle at (x,y), cleared with a field move (nil: pushed, by
   #                                               walking into it, or with :act by holding the way toward it and
   #                                               pressing the action button; with :bump, bumped into for the battle
-  #                                               it starts before it erases itself); a pushed one carries its event
-  #                                               (:ev), named as the locator names it
-  #   { :kind => :pull, :label, :ev, :face, :x, :y } a pushable at (x,y), pulled with the action button facing :face
+  #                                               it starts before it erases itself; with :use, gone once used with
+  #                                               the action button, Routes::Uses); a pushed one carries its event
+  #                                               (:ev), named as the locator names it, and so does one with :use
+  #   { :kind => :pull, :label, :ev, :face, :x, :y } a pushable at (x,y), pulled with the action button facing :face,
+  #                                               with :tap faced first by a short press, as a held one would push it
   #   { :kind => :act, :face, :x, :y }            the action button, pressed at (x,y) facing :face
   #   { :kind => :dismount, :face, :x, :y }       off the bike at (x,y), then on toward :face
   #   { :kind => :control, :label, :ev, :step, :x, :y } a puzzle's control at (x,y), stepped onto (:step) or faced
@@ -21,11 +23,12 @@ module PokeAccess
 
     # True when anything could open a route walking cannot: an obstacle to clear, a boulder to push, an event to act
     # at, a registered assist that counts on this map (Routes::Moves.assist_here?: on every map but where its owner
-    # names :maps), the Lens of Truth to use, a waterfall while surfing or the bike to get off.
+    # names :maps), the Lens of Truth to use, something in the way until it is used (Routes::Uses.opening?), a waterfall
+    # while surfing or the bike to get off.
     def self.assist_possible?
       fx = Routes::Effects
       return true unless fx.gate_index.empty? && fx.boulder_index.empty? && fx.act_index.empty?
-      return true if Routes::Moves.assist_here? || PokeAccess::World::Lens.assisting?
+      return true if Routes::Moves.assist_here? || PokeAccess::World::Lens.assisting? || Routes::Uses.opening?
       (($PokemonGlobal.surfing rescue false) || ($PokemonGlobal.bicycle rescue false)) ? true : false
     end
 
@@ -51,8 +54,8 @@ module PokeAccess
     end
 
     # Runs a block as an assisted search: assisted steps allowed and each cuttable or smashable obstacle lent through
-    # (World::Probe.lend), and the Lens of Truth's events as it in use leaves them (World::Lens.lent), put back
-    # afterwards whatever happens. The action events are read first, from the
+    # (World::Probe.lend), with what goes away once used (Routes::Uses) and the Lens of Truth's events as it in use
+    # leaves them (World::Lens.lent), put back afterwards whatever happens. The action events are read first, from the
     # world as it stands, since nothing read while events are lent is kept; a plain walk's indexes read themselves
     # (Effects.read_ahead).
     def self.with_gates_open
@@ -62,8 +65,10 @@ module PokeAccess
           c.assisting = true
           fx = Routes::Effects
           fx.act_index
-          lent = fx.gate_index.values.map { |g| [g[2], true] } + PokeAccess::World::Lens.lent
-          PokeAccess::World::Probe.lend(lent) { yield }
+          Routes::Uses.set_aside do |used|
+            lent = (fx.gate_index.values.map { |g| g[2] } | used).map { |ev| [ev, true] }
+            PokeAccess::World::Probe.lend(lent.concat(PokeAccess::World::Lens.lent)) { yield }
+          end
         ensure
           c.assisting = was
         end

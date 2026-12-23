@@ -33,6 +33,7 @@ module PokeAccess
     def self.enter(moved = false, only = nil)
       @live.push(PokeAccess.message_depth)
       @only.push(only)
+      @page = nil if only == :kept
       @last_frame = nil
       @cut_first = moved
     end
@@ -43,7 +44,7 @@ module PokeAccess
     end
 
     # Whether a relayed screen's line is said: all of them; with only :interrupting, those cutting in; with only :hint,
-    # its key hints while hints are said.
+    # its key hints while hints are said; with :kept all of them, which the info key keeps too.
     def self.admits?(only, text, interrupt)
       return interrupt if only == :interrupting
       return (text =~ HINT ? true : false) && PokeAccess::Verbosity.hints? if only == :hint
@@ -106,9 +107,18 @@ module PokeAccess
       cut = interrupt || (@last_frame.nil? ? @cut_first : now != @last_frame)
       @last_frame = now
       PokeAccess.speak_clean(t, cut ? true : false)
+      keep(t, cut) if @only.last == :kept
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Keeps a page's lines for the info key, a line that cuts in starting the page over; the profile declares the close
+    # that forgets them.
+    def self.keep(text, first)
+      @page = [] if first || @page.nil?
+      @page.push(text)
+      PokeAccess::Info.set_info(:text, PokeAccess.clean(PokeAccess.sentences(@page)))
     end
 
     # A message the game shows after saying it itself (tts: false) while its screen is relayed: the line was just
@@ -124,7 +134,7 @@ module PokeAccess
 
     # Installs a profile's relay: mutes the game's reader, follows its tts and relays the profile's screens.
     # param screens [class name, method] pairs of the game's own screens with no reader of the mod's, a third :moved
-    # on a call that moves a cursor (enter), or :interrupting or :hint to say only some of its lines (admits?)
+    # on a call that moves a cursor (enter), :interrupting or :hint to say only some of its lines, or :kept (admits?)
     # param always patterns of lines said on any screen (Reborn's Blindstep coordinates)
     def self.install(screens = [], always = [])
       @active = true
@@ -133,7 +143,7 @@ module PokeAccess
       follow_tts
       screens.each do |cname, meth, how|
         moved = how == :moved
-        only = [:interrupting, :hint].include?(how) ? how : nil
+        only = [:interrupting, :hint, :kept].include?(how) ? how : nil
         PokeAccess::Hooks.around_hook(cname, meth, :optional => true) do |_s, nxt, _a|
           PokeAccess::OwnVoiceRV.relayed(moved, only) { nxt.call }
         end

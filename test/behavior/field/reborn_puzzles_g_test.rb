@@ -1,6 +1,8 @@
 # Pokemon Reborn's puzzles of part G (games/reborn/puzzles/): the plan of Victory Road's second mine with the assist, and
 # Labradorra's foes said as they come into view and reach the chest.
 class RebornPuzzlesGTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [1098, 1157, 1159, 1160, 1161, 1163, 1166]
   VARS = [478, 501, 503, 504]
 
@@ -8,22 +10,12 @@ class RebornPuzzlesGTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornLabradorraFoes.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -146,20 +138,6 @@ class RebornPuzzlesGTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbg_kept_t)
     i18n.send(:remove_method, :rbg_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, text = "text", sprite = "")

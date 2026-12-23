@@ -15,8 +15,10 @@ profile shortcuts in the [profile DSL](profile-dsl.md). Every module is under `P
   `Speech::Message` to every observer, then the line to the screen reader.
 - `PokeAccess.speak_clean(text, interrupt = true, category = nil)`: `speak` after `clean`, for game text.
 - `PokeAccess.clean(message)`: game text made speakable. Substitutes the player's name and money codes and `\V[n]`,
-  turns a name-box code into the speaker and a colon, removes other codes and tags, reads `<br>` as a space and decodes
-  the five character entities.
+  turns a name-box code into the speaker and a colon, removes the other codes and the games' format tags, reads `<br>`
+  as a space and decodes the five character entities. Other words in angle brackets stay, as the game paints them.
+- `PokeAccess.boxed_name(message)`: the name a message's code opens a box with, as `clean` says it before the line; empty
+  for a message with none.
 - `PokeAccess.clean_fields(text)`: `clean` for a panel; the separator tags `<r>`, `<br>` and `<ac>` become `", "`, and a
   digit-grouping comma stays.
 - `PokeAccess.sentences(parts)`: joins parts as sentences; a part that already ends in `.`, `!`, `?` or `:` takes no
@@ -34,6 +36,8 @@ profile shortcuts in the [profile DSL](profile-dsl.md). Every module is under `P
 
 - `PokeAccess.say_dialogue(message)`: cleans, remembers and queues a dialogue line, led by a pending head and followed
   by a pending tail. The same cleaned line within half a second is remembered and not spoken again.
+- `PokeAccess.say_shown(message) { ... }`: `say_dialogue` of a message as the scene's method that shows it starts, then
+  that method, the block; the same line handed to `pbMessageDisplay` before the block returns is not spoken again.
 - `PokeAccess.say_dialogue_skip(message, head = nil)`: remembers a line for Shift with the info key without speaking it,
   so the copy the engine routes through the message hooks next is not spoken.
 - `PokeAccess.say_screen_message(args)`: `say_dialogue` of `args[0]` when it is a non-empty String.
@@ -86,7 +90,6 @@ an empty string.
 |---|---|
 | `PokeAccess.voice_out(text, interrupt)` | Hands a ready line to the screen reader; the test harness replaces it |
 | `PokeAccess.stop_speech` | true when the reader stopped |
-| `PokeAccess.pause_speech`, `PokeAccess.resume_speech` | true when the backend obeyed; NVDA ignores both |
 | `PokeAccess.speaking?` | true, false, or nil when the backend cannot tell |
 | `PokeAccess.braille(text)` | true when the braille display took the text |
 | `PokeAccess.braille_codepoints(cps)` | `braille` of Unicode code points (BMP only) |
@@ -190,10 +193,11 @@ gives no position. One tag is armed at a time, and arming replaces the previous 
 | `drawTextEx` | Armed captures, source `:dtex` |
 | `pbDrawTextPositions` | Armed captures, source `:positions` |
 | `drawFormattedTextEx` | Armed captures, source `:formatted` |
+| `BitmapSprite#draw_themed_text` (v22) | Armed captures, source `:positions` |
 | `pbDrawShadowText` | `shadow_sample`, never an armed capture |
 | `pbDrawImagePositions` | `icons` and `icon_rows` only |
 
-Each of the four text functions also feeds `recent`.
+Each of the five text functions also feeds `recent`.
 
 ### Capturing
 
@@ -207,6 +211,8 @@ Each of the four text functions also feeds `recent`.
 - `PaintCapture.flush_pending(tag, interrupt)`: from a poller, speaks the rows of a tag armed before a blocking loop
   once some have landed, as `speak_around` does.
 - `PaintCapture.shadow_sample { ... }`: the strings the block draws with `pbDrawShadowText`.
+- `PaintCapture.unseen { ... }`: keeps nothing the block draws, in a capture or among the recent strings. A password box
+  opens inside it.
 - `PaintCapture.icons { ... }`: the image paths the block draws; an enclosing `icons` gets them too.
 - `PaintCapture.icon_rows { ... }`: the images the block draws as `[path, x, y, source x, source y]`; an enclosing
   `icon_rows` gets them too.
@@ -225,10 +231,15 @@ Each `take` call disarms the tag, so a second call finds nothing.
 
 ### Laying out
 
-- `PaintCapture.laid_out(pairs)`: the texts by `y`, then `x`; rows without a position follow in paint order.
+- `PaintCapture.laid_out(pairs)`: the texts by `y`, then `x`, one painted again on its own place once; rows without a
+  position follow in paint order.
 - `PaintCapture.lines(pairs) { |row| ... }`: one line per height, top to bottom, each joined left to right and
   cleaned; rows without a position are left out, and the optional block filters the rows.
+- `PaintCapture.tinted_column?`: whether the capture just taken painted a column of five words or more in more than one
+  colour, as the labels of a stats page that shows what the nature changes; nil when it painted no such column.
 - `PaintCapture.pair_labels(rows)`: rows trimmed, blanks dropped, and a row ending in a colon joined to the next.
+- `PaintCapture.pair_figures(rows)`: the figures of a painted table each after its column's word ("HP ATK DEF" over
+  "BASE: 045 049 049" as "BASE: HP 45, ATK 49, DEF 49").
 - `PaintCapture.text(rows, dedup = true)`: the rows as one line, joined with `", "` and cleaned; repeats dropped unless
   `dedup` is false.
 - `PaintCapture.recent`: the last `PaintCapture::RECENT_MAX` (40) distinct strings drawn, captured or not, as
@@ -247,10 +258,13 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
 - `Info.info_text`: the line of the published kind.
 - `Info.clear_text`: forgets a published ready line; other kinds stay. `clear_info_on` in a profile calls it as a method
   closes a screen.
+- `Info.kept { ... }`: runs the block and gives the key back as it was before it, for a screen opened over another that
+  says nothing anew when it comes back.
 - `Info.clear_combat`: forgets a published move, foe or ready line; runs when a battle ends.
 - `Info.map_owner(name) { ... }`: registers a block that answers the info key on the map, or nil to pass; the same name
-  replaces it. Owners are asked in registration order.
-- `Info.map_text`: the first owner's answer, else the forced-movement lines, else `trainer_info`.
+  replaces it. Owners are asked in registration order. A line in an array goes before what the rest say, not in its place.
+- `Info.map_text`: the first owner's answer that is not an array, else the forced-movement lines, else `trainer_info`; the
+  arrays answered up to then go before it.
 
 | Kind | `data` | The info key says |
 |---|---|---|
@@ -279,7 +293,8 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
 - `Info.set_trainer_part(key) { |player| ... }`: defines or replaces a part of `Info::TRAINER_PARTS`; a new key joins
   the end of the order. `trainer_part` in a profile; `trainer_order` sets the order.
 
-The default parts are `:name`, `:money`, `:badges`, `:pokedex` and `:playtime`.
+The default parts are `:name`, `:money`, `:badges`, `:pokedex` and `:playtime`. The play time is
+`Util.playtime_seconds`, worked out as the game's trainer card does; a profile whose card counts otherwise overrides it.
 
 ## PokeAccess::Verbosity
 
@@ -341,7 +356,8 @@ Plugins and profiles declare more; `rg -n "Verbosity.define_reading" plugins gam
   level, else full.
 - `Verbosity.rotation`: the built-in schemes, then the player's by name.
 - `Verbosity.next_scheme(dir)`: the scheme `dir` steps away from the active one in the rotation.
-- `Verbosity.use(scheme)`: puts a scheme in use and saves the settings.
+- `Verbosity.use(scheme)`: puts a scheme in use and saves the settings; returns the line that they could not be saved,
+  or nil.
 - `Verbosity.rotate_scheme(dir = 1)`: the verbosity key; uses the next scheme and says `vb_now`.
 - `Verbosity.name_of(scheme)`: a scheme's spoken name.
 

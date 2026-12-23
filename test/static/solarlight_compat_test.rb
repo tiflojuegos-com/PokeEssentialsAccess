@@ -1,7 +1,6 @@
 require "rbconfig"
 require "json"
 require "tmpdir"
-require "fileutils"
 
 # games/solarlight/compat.rb in a Ruby process of its own, ahead of the game's script sections as RGSS evaluates them:
 # the title screen's font install becomes a no-op, the installer's other methods stay, and a failure is noted.

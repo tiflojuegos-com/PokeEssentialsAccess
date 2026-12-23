@@ -45,7 +45,10 @@ class InputKeyHintsTest < PokeAccessTest
   test "asked to read sentences, the key a verb or 'la tecla' asks for becomes the bound one" do
     PokeAccess::Config.rebinds = { :x => J, :c => K }
     cases = [["Pulsa C para acceder", "Pulsa K para acceder", "after a verb"],
+             ["Hold down C and select Run", "Hold down K and select Run", "after one that asks to hold it"],
              ["Cambia de modo con la tecla C.", "Cambia de modo con la tecla K.", "after 'la tecla'"],
+             ["Use the A key to search!", "Use the J key to search!", "one to use, called a key"],
+             ["Use the A Mart sells.", "Use the A Mart sells.", "one to use, not called a key"],
              ["Press Cancel when ready.", "Press Cancel when ready.", "a button's name is no letter"]]
     cases.each { |painted, said, what| assert_equal said, KeyHints.localize(painted, RGSS, true), what }
   end

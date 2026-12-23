@@ -48,6 +48,40 @@ class WaterChainTest < PokeAccessTest
     end
   end
 
+  test "ashore, water shallow enough to walk is no way on to the deep past it without surfing again" do
+    with_tile_world(["############", "#@~~..s~~..#", "############"]) do
+      $game_player.x = 2
+      $PokemonGlobal.surfing = true
+      plan = Planner.plan(10, 1, true)
+      assert_equal [:surf, [6, 6, 6], 6], [plan.kind, plan.route.to_a, plan.launch]
+      $game_player.x = 7
+      PF.invalidate_cache(true)
+      assert_equal [:walk, [4, 4]], Planner.plan(5, 1, true).then { |w| [w.kind, w.route.to_a] }, "swum over from the deep"
+    end
+  end
+
+  test "where a step onto water starts the surf by itself, the way swims on from the shore" do
+    with_tile_world(["############", "#@~~..s~~..#", "############"]) do
+      $game_player.x = 2
+      $PokemonGlobal.surfing = true
+      Moves.steps_surf!
+      assert_equal [:walk, [6] * 8], Planner.plan(10, 1, true).then { |w| [w.kind, w.route.to_a] }
+    end
+  ensure
+    Moves.instance_variable_set(:@steps_surf, nil)
+  end
+
+  test "ashore, a door laid on such water is walked into" do
+    with_tile_world(["############", "#@~~..s~~..#", "############"]) do
+      $game_player.x = 2
+      $PokemonGlobal.surfing = true
+      World.touch(:id => 41, :x => 6, :y => 1, :list => [TestCmd.new(201, [0, $game_map.map_id, 9, 1])])
+      PF.invalidate_cache(true)
+      plan = Planner.plan(10, 1, true)
+      assert_equal [:walk, [6, 6, 6, 6, 6]], [plan.kind, plan.route.to_a]
+    end
+  end
+
   test "afloat on the last pond the way is a walk that comes ashore" do
     with_tile_world(CHAIN) do
       $game_player.x = 8

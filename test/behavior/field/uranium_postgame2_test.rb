@@ -112,15 +112,35 @@ class UraniumPostgame2Test < PokeAccessTest
     assert_equal t(:ura_r3_tide_left), PokeAccess::Puzzles.piece_name(story)
   end
 
-  test "the Sponaree on watch say how they see while the berry mission lasts" do
+  test "the Sponaree on watch are named alike while the berry mission lasts; with the assist, those that see over things" do
     lines = arrival(233) { $game_variables[133] = 1 }
     assert_includes lines, t(:ura_r3_sponaree_rule)
     walker = place(17, 31, 29, "Trainer(5)", "PU-Sponaree")
     counter = place(18, 34, 26, "Counter(5)", "PU-Sponaree")
     frame
-    assert_equal t(:ura_r3_sponaree), PokeAccess::Puzzles.piece_name(walker)
-    assert_equal t(:ura_r3_sponaree_over), PokeAccess::Puzzles.piece_name(counter)
+    assert_equal [t(:ura_r3_sponaree)] * 2, [walker, counter].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [t(:ura_r3_sponaree), t(:ura_r3_sponaree_over)], [walker, counter].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
+    PokeAccess::Config.puzzle_assist = false
     refute_includes arrival(233) { $game_variables[133] = 2 }, t(:ura_r3_sponaree_rule)
+  end
+
+  test "a Sponaree on watch, who sends back whoever it sees by a common event, is a moving trap and no way out" do
+    was = $data_common_events
+    caught = Struct.new(:list).new([TestCmd.new(101, ["Caught!"]), TestCmd.new(201, [0, 234, 20, 6, 4, 0]), TestCmd.new(0)])
+    $data_common_events = [nil] * 40 + [caught]
+    arrival(233) { $game_variables[133] = 1 }
+    watchers = { 17 => "Trainer(5)", 18 => "Counter(5)" }.map do |id, name|
+      place(id, 20 + id, 29, name, "PU-Sponaree", [TestCmd.new(117, [40]), TestCmd.new(0)], 2)
+    end
+    frame
+    told = watchers.map do |ev|
+      [PokeAccess::Locator.target_name(ev), [:exits, :people].map { |cat| PokeAccess::Locator.in_category?(ev, cat) },
+       PokeAccess::Sound::Scene.family_of(ev)]
+    end
+    assert_equal [[t(:ura_r3_sponaree), [false, true], :trap]] * 2, told
+  ensure
+    $data_common_events = was
   end
 
   test "the bridge trap is named once it has given way, or with the assist" do
@@ -275,8 +295,8 @@ class UraniumPostgame2Test < PokeAccessTest
     World.next_frame
   end
 
-  def place(id, x, y, name, sprite = "itemball", list = [TestCmd.new(0, [])])
-    page = TestPage.new(:trigger => 0, :sprite => sprite, :list => list)
+  def place(id, x, y, name, sprite = "itemball", list = [TestCmd.new(0, [])], trigger = 0)
+    page = TestPage.new(:trigger => trigger, :sprite => sprite, :list => list)
     ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
     $game_map.events[id] = ev
     World.next_frame

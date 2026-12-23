@@ -1,8 +1,9 @@
 # Base Ranger 01 (maps 46 and 47): five tests of type weaknesses, switches 154 to 158 in turn. Each shows a type icon
 # (a tile on map 46, a botontipo sheet frame on map 47) and two or three floor tiles painted with types; the one whose
 # type is super effective against the icon's opens the next barrier, and any other sends the player back to the
-# entrance of map 46 (16, 22). The types were read off the tileset and the sheets. On map 47 a green teleport pad
-# painted on the floor (41, 27, event 33 with no sprite), like the one the entrance lands on, sends there too.
+# entrance of map 46 (16, 22). The types were read off the tileset and the sheets. The door on asks for the map's last
+# test alone, and the rooms of map 47 open into one another behind the barriers. On that map a green teleport pad
+# painted on the floor (41, 27, event 33 with no sprite), like the one the entrance lands on, sends to the entrance too.
 module PokeAccess
   module RevivalRanger
     ENTRANCE = [16, 22]
@@ -84,7 +85,7 @@ PokeAccess::Game.define("revival") do
         name ranger::PAD[0], :rv_ranger_pad, :when => false
         avoid ranger::PAD[0]
       end
-      solved { stages.all? { |s| $game_switches[s[0]] } }
+      solved { $game_switches[stages.last[0]] }
     end
   end
 end

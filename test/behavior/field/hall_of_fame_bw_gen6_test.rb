@@ -29,6 +29,7 @@ class HallOfFameScene
       $mouse.inAreaLeft?(@positions[i][0] - 48, @positions[i][1] - 48, 96, 96)
     end
   end
+  def showLight(show = true); show; end
   def pbEndScene; nil; end
 end
 
@@ -112,6 +113,34 @@ class HallOfFameBwGen6Test < PokeAccessTest
     viewer(0).writeNormalDataPC
     assert_equal [["HALL DE LA FAMA No. 001. 1/3. #{t(:hofbw_team, :list => 'Orchynx')}. #{t(:hofbw_pc_keys)}", false]],
                  SpeakCapture.log
+  end
+
+  test "a record's team goes by species, as its pictures show it" do
+    scene = viewer(0)
+    scene.instance_variable_set(:@hallEntry, [chispa])
+    scene.writeNormalDataPC
+    assert_includes SpeakCapture.lines[0], t(:hofbw_team, :list => "Especie25")
+  end
+
+  test "with several records the first one names the arrows too" do
+    was = $PokemonGlobal
+    $PokemonGlobal = Struct.new(:hallOfFame).new([[], []])
+    viewer(0).writeNormalDataPC
+    assert_includes SpeakCapture.lines[0], t(:hofbw_pc_keys_records)
+  ensure
+    $PokemonGlobal = was
+  end
+
+  test "leaving a card says the record again, and lighting an entrant says nothing" do
+    scene = viewer(0)
+    scene.writeNormalDataPC
+    SpeakCapture.clear
+    scene.showLight
+    assert_nothing_spoken
+    scene.showLight(false)
+    assert_equal 1, SpeakCapture.log.length
+    assert_match(/\AHALL DE LA FAMA No\. 001\. 1\/3/, SpeakCapture.lines[0])
+    refute_includes SpeakCapture.lines[0], t(:hofbw_pc_keys)
   end
 
   test "the next record is read interrupting, without the keys" do

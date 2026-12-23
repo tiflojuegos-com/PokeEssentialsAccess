@@ -32,23 +32,30 @@ The player cycles the categories of `Config.categories`. `:puzzles`, `:lens`, `:
 while the map has something of their kind (`Locator.active_categories`). What each category lists:
 
 - `:all`: every event with a sprite, every PC the tiles draw and every healing zone, every transfer, every examinable
-  event and every lens tile, and the map edges the player can step off. With `everything_extras` on, also the targets
+  event and every lens tile told, and the map edges the player can step off. With `everything_extras` on, also the targets
   of `:puzzles`, `:surfaces` and `:marks`, each once, a puzzle spot on an event standing for that event
   (`Locator.with_extras`).
 - `:people` and `:objects`: events with a sprite that are not exits, split by `Locator.event_category`. A hazard, an
-  item ball, a lever or a container is an object. So is a PC the map's tiles draw (`Locator.pc_terminal?`): an event
+  item ball, a lever, a container or a sheet drawn as a wall is an object. So is a PC the map's tiles draw (`Locator.pc_terminal?`): an event
   with no sprite, used with the action key, whose page does something and one of whose pages opens the PC before
   showing text; it sounds as an object. A person who opens the PC, or the counter of one who talks first, is not one.
 - A healing zone is an object too (`core/nav/healing_floors.rb`): an invisible spot run by touch whose page heals the
   party with no transfer, battle, move of the player or anything that stays changed. One that heals from some sides
   alone has its route end on the tiles it is entered from.
-- `:exits`: transfer events, a wide doorway as one target, and the map edges that lead to a connected map.
-- `:signs`: events without a sprite that show text when examined and do not transfer.
-- `:extras`: the other examinable events without a sprite.
+- `:exits`: transfer events, a wide doorway as one target, the doors that say they are shut (`Locator.locked_door?`) and
+  the map edges that lead to a connected map.
+- `:signs`: events without a sprite that show text, or a picture to look at, when examined and do not transfer.
+- `:extras`: the other examinable events without a sprite. An event is examinable (`Locator.examinable?`) when the
+  action key gets something out of it: text, a script, goods, a question for a number or a name, a picture shown and
+  taken away, or words that a later page of its own says at once (`Locator.hands_over?`). An unseen one that only
+  changes switches or variables is a helper of the mapper's and is in no list.
 - `:surfaces`: the nearest tile of each kind of ground the player can reach (`Locator.surface_targets`), or stand on
   or surf beside it; a wall's tag beside the way is no surface.
 - `:puzzles`: the targets of the map's puzzle (`Puzzles.category_targets`), while it has any.
-- `:lens`: the Lens of Truth tiles (the events `World::Lens.kind` marks HIDE or SHOW), on a map that holds one.
+- `:lens`: the Lens of Truth tiles (the events `World::Lens.kind` marks HIDE or SHOW) the player may be told of
+  (`Locator.lens_told?`): those the lens in use reaches while they hold something, or with the puzzle assist all that hold
+  something or will on a later page, never one already emptied. One goes by the hidden area until the lens shows it, and
+  from then on by what its sheet draws or where it leads (`Locator.lens_revealed?`).
 - `:marks`: the player's own markers and the free camera's destination and trail, on a map that carries one.
 - `:scenes`: with `scene_triggers` on, the invisible events that start a scene when stepped on or touched
   (`SceneTriggers.event?`), until the scene has played.
@@ -59,13 +66,33 @@ middle.
 
 Rules come before detection. A [profile](../reference/glossary.md) files events with its `event_category` rules
 and hides them with `event_hidden` ([profile DSL](../reference/profile-dsl.md)). The category the player gives an
-event in the Ctrl+K menu (`PokeAccess::Tags`) wins over the profile's and the detected one. An event the player or
-the profile hides is left out of the locator and the sonar.
+event in the Ctrl+K menu (`PokeAccess::Tags`) wins over the profile's and the detected one, while there is something of
+the event on the map (`Locator.still_there?`): an item ball picked up leaves the lists, whatever its category. An event
+the player or the profile hides is left out of the locator and the sonar.
+
+So is, with the puzzle assist off, what the game keeps from sight (`Locator.kept_secret?`): an item nobody sees drawn
+that its editor name or a profile calls a hidden item, and a lens tile not told, but for a HIDE one that does
+something or is drawn as anything but a wall. One the player has named or filed stays. A hidden item that is drawn is named by what it shows, assist or not.
+
+An event is called by the player's own label, then by the profile's rules, then by what core finds
+(`Locator.event_name`). The mapper's name counts only where it tells something true:
+
+- On a sheet that draws a Pokémon, a name that is another species' or the start of the drawn one's is a copy's, and
+  the species drawn is said (`Locator.names_species?`), but on the sheets a profile declares with `own_named_sheets`.
+- Someone who opens the PC keeps their name and says so after it (`Locator.pc_keeper?`); the machine is the PC. Someone
+  with no name who keeps a shop is said by who speaks and as a shopkeeper (`Locator.keeper_name`).
+- A person whose line comes from "???" (`Locator.stranger?`) is said by their clothes, where the sheet is a trainer
+  class's or the profile describes it with a `lang/` key, else as an unknown one (`Locator.stranger_name`). A thing or a
+  Pokémon keeps its name.
+- A map named for the scene it stages, as a test or by its number alone ("Escena 2", "TEST MAP", "MAP574") has no name,
+  on arrival or at a door, unless the game shows its sign (`Locator.scene_map?`, `MapMeta.signed?`) or the player
+  renamed it.
 
 `hide_noninteractive` and `hide_unreachable` filter the event categories. The categories the locator makes itself
 are never hidden by reach (`Locator::SYNTHETIC`). `target_order` sorts a list by distance, by the presses to walk
 there or in a fixed order. Each target keeps an identity across rebuilds, an event's id or a synthetic target's key,
-so the selection survives a rebuilt list (`Locator.identity`).
+so the selection survives a rebuilt list (`Locator.identity`), and a list holds each identity once (`Locator.once`). A
+puzzle's target made for an event goes with it as it walks (`Locator.follow_event`).
 
 Selecting a target turns on, in silence, the guides that `auto_guide` and `auto_steps` ask for (`Guide.arm`).
 
@@ -99,6 +126,12 @@ Without a route the guides say why once (`Routes::Text.none`), unless the line t
 said it. The verdict holds while the regions stay the same and the player stays in the zone it was told in. A
 verdict from a search that ran out of budget (`:cut`), or for a target beyond `route_reach` (`:far`), is tried again
 after `CUT_TILES` tiles or `CUT_SEC`.
+
+While the background walk of a huge map is under way (`Planner.working?`), a target beyond `route_reach` is not given up:
+the route key, the target list, the free camera's destination and the guides say that the map is still being worked out,
+the guides stay on, and the list keeps the target even while it hides what cannot be reached, as the regions do not rule
+it out yet. The verdict lapses as the walk ends, and the guides plan again in that very frame, before they speak
+(`Guide.worked_out?`): they lead on, or say the answer that stands.
 
 When no presses are left, `Guide.arrive` decides what follows:
 
@@ -150,11 +183,13 @@ run past a transfer. A count that falls as the player walks stays silent.
 
 - Shift+I turns the cane on or off and Ctrl+I the step guide (`Guide.toggle`). Each says the target's name, or that
   it is off. Turned on, a guide says again what to do at an obstacle and the jump ahead.
-- With no target selected, the toggle says so and turns nothing on.
+- With no target selected, the toggle selects the first of the list, whose name it says. On a map with none it says that
+  nothing is selected and turns nothing on.
 - The cane's row among the sound switches of the configuration menu toggles the same state
   (`ConfigMenu::GUIDE_ROW`). The state is never saved.
 - A map change or a load turns both guides off in silence, and so does a category switched to an empty list.
-- A target that stops applying, such as an item ball picked up, ends both guides with "Target lost".
+- A target that stops applying, such as an item ball picked up, or an event hidden or a marker deleted from the Ctrl+K
+  menu, ends both guides with "Target lost".
 
 Most of the guides' lines wait in the speech queue. Turning a guide on or off interrupts what is being said. A new
 leg interrupts the step guide's last leg while nothing else was said after it. The line that stops the guides
@@ -402,8 +437,8 @@ Manhattan distance: events, the player's markers and the map's edge exits, one p
 `Scene.family_of` gives an event its ping kind. The first rule that matches wins:
 
 1. An event the player or a profile hid does not ping.
-2. The player's category from the Ctrl+K menu decides: exits ping as doors, people as people and objects as objects.
-   Any other category, such as signs, does not ping.
+2. The player's category from the Ctrl+K menu decides, while there is something of the event on the map: exits ping as
+   doors, people as people and objects as objects. Any other category, such as signs, does not ping.
 3. A puzzle piece pings by its role: an obstacle as a hazard, or as a trap when it moves, and a control as a control.
 4. A hazard (`:hazard`), a boulder to push (`:push`), a push tile (`:belt`), a teleporter (`:teleporter`) and a
    transfer (`:door`) each have a ping of their own.
@@ -464,7 +499,7 @@ passes under one. On foot, it also says the water right ahead, once until the ti
 surfable where the game would let the player start Surf there. It is plain water on a bike-only map, without a way to
 use Surf, or with company the game's Surf refuses.
 
-Whatever the setting, arriving on a Lens of Truth tile says "Hidden area".
+Whatever the setting, arriving on a Lens of Truth tile the player may be told of says "Hidden area".
 
 ## Silence and resets
 

@@ -404,6 +404,20 @@ class TownMapTest < PokeAccessTest
     end
   end
 
+  test "the locator keys do not jump while a message is up over the map, as the one that asks whether to fly there" do
+    temp = $game_temp
+    $game_temp = Struct.new(:message_window_showing).new(true)
+    scene = keys_scene
+    at = [true, false].map do |showing|
+      $game_temp.message_window_showing = showing
+      opened(scene) { pulse(:next) }
+      [scene.mapX, scene.mapY]
+    end
+    assert_equal [[5, 4], [8, 4]], at
+  ensure
+    $game_temp = temp
+  end
+
   test "the locator keys do not jump while no map is open" do
     scene = keys_scene
     pulse(:next)
@@ -714,34 +728,21 @@ class TownMapTest < PokeAccessTest
                      [nil, nil, [[2, 3, "Isla", "", 12, 2, 3]]])
   end
 
-  # Runs the block with Armonia's provider registered from its file, taken back out after.
+  # Runs the block with Armonia's provider registered from its file.
   def with_armonia_provider
     armonia
-    count = TM.providers.length
-    eval_armonia(/^PokeAccess::TownMap\.register\(\r?\n  :armonia,.*?^\)\r?\n/m)
-    yield
-  ensure
-    TM.providers.slice!(count..-1) if count
+    Isolation.within do
+      eval_armonia(/^PokeAccess::TownMap\.register\(\r?\n  :armonia,.*?^\)\r?\n/m)
+      yield
+    end
   end
 
-  # Runs the block with Armonia's profile block (its Game.define) in force over the stubs' PokemonRegionMapScene,
-  # what it registers taken back after: its hook on pbStartScene, its override of the player's mark, its name.
+  # Runs the block with Armonia's profile block (its Game.define) in force over the stubs' PokemonRegionMapScene.
   def with_armonia_profile
     armonia
-    chain = PokeAccess::Hooks.instance_variable_get(:@chains)["PokemonRegionMapScene#pbStartScene"]
-    kept = chain.dup
-    square = PokeAccess::RegionMap.method(:player_square?)
-    listed = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    eval_armonia(/^PokeAccess::Game\.define\("armonia"\) do\r?\n.*?^end\r?\n/m)
-    yield
-  ensure
-    if kept
-      chain.replace(kept)
-      PokeAccess::RegionMap.define_singleton_method(:player_square?, square)
-      PokeAccess::Hooks.overrides.slice!(listed..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-      PokeAccess::Game.instance_variable_set(:@profile_name, nil)
+    Isolation.within do
+      eval_armonia(/^PokeAccess::Game\.define\("armonia"\) do\r?\n.*?^end\r?\n/m)
+      yield
     end
   end
 

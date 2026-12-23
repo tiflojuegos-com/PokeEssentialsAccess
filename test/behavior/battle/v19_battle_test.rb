@@ -45,40 +45,9 @@ class V19BattleTest < PokeAccessTest
   RebornField = Struct.new(:field)
   RebornCache = Struct.new(:FEData)
 
-  class << self
-    private
-
-    # Evaluates battle_g6 (as the harness reads it) with stand_ins under their game names for the moment: the hooks it
-    # binds to them stay, while what it added to everything else (hooks on classes bound before, function bodies, the
-    # missing list) is put back. Answers the bindings it reported missing.
-    def bind_battle_g6(stand_ins)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      missing = hooks.missing.dup
-      hooks.missing.clear
-      made = stand_ins.reject { |n, _k| Object.const_defined?(n) }
-      made.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      path = File.join(Harness::ROOT, "core", "battle", "gen6", "battle_g6.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      hooks.missing.dup
-    ensure
-      $VERBOSE = verbose
-      (made || {}).each_key { |n| Object.send(:remove_const, n) }
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.missing.replace(missing)
-    end
+  Harness.named(:PokeBattle_Scene => V19SplashScene, :FightMenuDisplay => V19ZudMenu) do
+    Harness.evaluate("core/battle/gen6/battle_g6.rb")
   end
-
-  # The gen-6 battle hooks bound to the splash scene and the ZUD menu once, as this file loads.
-  bind_battle_g6(:PokeBattle_Scene => V19SplashScene, :FightMenuDisplay => V19ZudMenu)
 
   test "the splash names the battler and its ability, queued" do
     V19SplashScene.new.pbShowAbilitySplash(rival)

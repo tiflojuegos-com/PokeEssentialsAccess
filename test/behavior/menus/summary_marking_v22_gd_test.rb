@@ -1,15 +1,15 @@
-# v22's marking panel in the summary (UI::PokemonSummaryVisuals#navigate_markings, core/menus/marking.rb): its title
+# v22's marking panel in the summary and the PC (navigate_markings of their visuals, core/menus/marking.rb): its title
 # and first slot on opening, each slot the cursor reaches, and a mark's new state as a press changes it, all read off
 # the screen's own @marking_index and @markings. Its hooks are evaluated again over a stand-in of the game's panel.
 module UI
   # v22's marking panel: navigate_markings, refresh_markings_cursor and update_input_marking as the game's, with the
   # loop's input given as a list of keys (:up, :down, :left, :right, :use, :back, :action) instead of Input.
-  class PokemonSummaryVisuals
+  module MarkingPanel
     MARKING_HEIGHT = 16
     attr_accessor :marking_keys
 
     def navigate_markings
-      @markings = @pokemon.markings.clone
+      @markings = pokemon.markings.clone
       @marking_index = 0
       refresh_markings_panel
       refresh_markings_cursor
@@ -21,7 +21,7 @@ module UI
           refresh_markings_cursor
         end
       end
-      @pokemon.markings = @markings if @marking_index >= 0
+      pokemon.markings = @markings if @marking_index >= 0
       @marking_index = nil
     end
 
@@ -76,6 +76,9 @@ module UI
       false
     end
   end
+
+  class PokemonSummaryVisuals; include MarkingPanel; end
+  class PokemonStorageVisuals; include MarkingPanel; end
 end
 
 class SummaryMarkingV22GdTest < PokeAccessTest
@@ -85,7 +88,7 @@ class SummaryMarkingV22GdTest < PokeAccessTest
   # Evaluates the file's v22 registrations at their own lines, binding them to the panel as it stands.
   def self.register_hooks
     src = Harness.source(PATH)
-    found = src.match(/^if PokeAccess::Engine\.has\?\("UI::PokemonSummaryVisuals#navigate_markings"\).*?^end\r?\n/m)
+    found = src.match(/^\["UI::PokemonSummaryVisuals", .*?^end\r?\n/m)
     eval(found[0], TOPLEVEL_BINDING, PATH, src[0, found.begin(0)].count("\n") + 1)
   end
   private_class_method :register_hooks
@@ -121,6 +124,20 @@ class SummaryMarkingV22GdTest < PokeAccessTest
       lines = mark([:down, :down, :down], [0, 0, 0, 0, 0, 0])
       assert_equal ["Marcar a Pika", "Aceptar", "Cancelar"], [lines[0][0], lines[-2][0], lines[-1][0]]
     end
+  end
+
+  test "the PC's panel asks to mark, then says its marks, of the Pokemon under the cursor" do
+    pk = Poke.build(:name => "Bulba")
+    marks = [0, 1, 0, 0, 0, 0]
+    pk.define_singleton_method(:markings) { marks }
+    pk.define_singleton_method(:markings=) { |v| marks = v }
+    vis = UI::PokemonStorageVisuals.new(TestStorage.new([TestBox.new("Alpha", [pk])]))
+    vis.instance_variable_set(:@bitmaps, { :markings => Struct.new(:bitmap).new(Struct.new(:height).new(32)) })
+    vis.marking_keys = [:right, :use, :down, :down, :use]
+    vis.navigate_markings
+    assert_equal ["Mark your Pokémon.", slot(:mk_circle, :mk_off), slot(:mk_triangle, :mk_on), t(:mk_off),
+                  slot(:mk_star, :mk_off), "OK"], SpeakCapture.lines
+    assert_equal [0, 0, 0, 0, 0, 0], marks
   end
 
   test "once the panel closes, presses on the map say nothing of it" do

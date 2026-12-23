@@ -85,6 +85,29 @@ class VitroProfileTest < ProfileProcessTest
       def self.toggle; @active = !@active; end
     end
 
+    # The Tip Cards addon, its tables in a module of Vitro's own (0277_Tip Cards - Settings).
+    module TipModule
+      TIP_CARDS_CONFIGURATION = { :AUTOHEAL_1 => { :Title => "Cura rápida", :Text => "Cura a un Pokémon." },
+                                  :AUTOHEAL_2 => { :Title => "Cura rápida", :Text => "En este orden:<br>Pociones." } }
+      TIP_CARDS_GROUPS = { :AUTOHEAL => { :Title => "Curas", :Tips => [:AUTOHEAL_1, :AUTOHEAL_2] } }
+    end
+    class TipCard_Scene
+      def initialize(tips); @tips = tips; @index = 0; @pages = tips.length; end
+      def turn; @index += 1; pbDrawTip; end
+      def pbDrawTip; end
+    end
+    class TipCardGroups_Scene
+      def initialize(groups)
+        @groups = groups
+        @section = 0
+        @index = 0
+        @tips = TipModule::TIP_CARDS_GROUPS[groups[0]][:Tips]
+        @pages = @tips.length
+      end
+      def pbDrawTip; end
+      def pbScene; end
+    end
+
     # The pause menu: entries [icon, label, function]; pbUpdate is its modal loop.
     class Menu2
       def initialize(items, selected = 0)
@@ -157,10 +180,11 @@ class VitroProfileTest < ProfileProcessTest
       def drawTMInfo(_move); end
     end
 
-    # The region map: its sprites in a hash, its text repainted by update_text.
+    # The region map: its sprites in a hash, its text repainted by update_text; it has no move_cursor_to.
     class BetterRegionMap
       TileWidth = 16.0
       TileHeight = 16.0
+      attr_reader :window, :sprites
 
       def initialize(window, data)
         @window = window
@@ -168,7 +192,22 @@ class VitroProfileTest < ProfileProcessTest
         @region = 0
       end
 
-      def move_cursor_to(_x, _y); end
+      # Opened to fly over a map of 960 by 640, a step to the right under way.
+      def fly(spots)
+        @can_fly = true
+        @spots = spots
+        @sprites = { "cursor" => Spot.new(16.0, 32.0) }
+        @windowminx = -448
+        @windowminy = -256
+        @dirs = [6]
+        @mdirs = []
+        @hor_count = 2
+        @sx = 16.0
+        self
+      end
+
+      def stepping?; [@dirs, @mdirs, @hor_count, @sx] != [[], [], nil, nil]; end
+
       def update_text; end
       def pbGetHealingSpot(_x, _y); end
       def main; yield if block_given?; end
@@ -177,6 +216,7 @@ class VitroProfileTest < ProfileProcessTest
     RoamingSpecies = [[:RAIKOU, 40, 123]]
     module PBSpecies
       RAIKOU = 243
+      DIGLETT = 1
     end
     Spot = Struct.new(:x, :y)
 
@@ -189,6 +229,9 @@ class VitroProfileTest < ProfileProcessTest
         @x = x
         @y = y
       end
+
+      def x=(value); @sprites.each_value { |s| s.x += value - @x }; @x = value; end
+      def y=(value); @sprites.each_value { |s| s.y += value - @y }; @y = value; end
 
       def [](key); @sprites[key]; end
     end
@@ -243,6 +286,14 @@ class VitroProfileTest < ProfileProcessTest
       def move(index); @index = index; updateSelection; end
       def updateSelection; end
     end
+
+    # 0398_Main hands its title the one picture it fades in, of Graphics/Titles.
+    class Scene_Intro
+      def cyclePics(_pics); end
+    end
+
+    # 0000_Settings: the languages, each with its message file, which the test world does not ship.
+    LANGUAGES = [["Español", ""], ["English", "english.dat"], ["French", "french.dat"]]
 
     # The warning: its constructor paints it and waits in pbMain.
     class SplashMessage
@@ -580,6 +631,22 @@ class VitroProfileTest < ProfileProcessTest
       probe(:memo_empty) { said { PokemonSummaryScene.new(mon).drawPageData } }
       probe(:stats) { at_level(:full) { said { PokemonSummaryScene.new(mon).drawPageStats } } }
       probe(:moves_plain) { said { PokemonSummaryScene.new(mon).drawPageMoves } }
+      probe(:move_categories) do
+        move = Struct.new(:id, :pp, :totalpp)
+        pk = mon(:moves => [move.new(30, 35, 35), move.new(31, 5, 10)])
+        at_level(:full) do
+          [said { PokemonSummaryScene.new(pk).drawPageMoves }, said { PokemonSummaryScene.new(pk).pbChooseMoveToForget(32) }]
+        end
+      end
+      probe(:trainer) do
+        pk = mon
+        { :ot => "Ash", :publicID => 123, :otgender => 0 }.each { |m, v| pk.define_singleton_method(m) { v } }
+        PokeAccess::Summary.trainer_facts(pk)
+      end
+      probe(:tips) do
+        cards = TipCard_Scene.new([:AUTOHEAL_1, :AUTOHEAL_2])
+        [said { cards.pbDrawTip }, said { cards.turn }, said { TipCardGroups_Scene.new([:AUTOHEAL]).pbDrawTip }]
+      end
       probe(:moves_dynamax) do
         $dynamax_band = true
         pk = mon
@@ -629,6 +696,19 @@ class VitroProfileTest < ProfileProcessTest
 
     def party_play
       probe(:evolve_marks) { [PokeAccess::Party.panel_marks(mon(:name => "Evolver")), PokeAccess::Party.panel_marks(mon)] }
+      probe(:panel_ball) do
+        def pbBallTypeToBall(type); type == 3 ? :BALL_OF_THREE : nil; end
+        caught = mon(:name => "Evolver")
+        caught.define_singleton_method(:ballused) { 3 }
+        PokeAccess::Party.panel_marks(caught)
+      end
+      probe(:box_panel) do
+        stored = mon(:hp => 21, :totalhp => 63)
+        stored.define_singleton_method(:status) { 3 }
+        stored.define_singleton_method(:markings) { 1 }
+        fine = mon(:hp => 63, :totalhp => 63)
+        [stored, fine].map { |pk| PokeAccess::Party.pc_details(pk).map { |text, _level| text } }
+      end
       probe(:level_line) do
         $game_variables[25] = 2
         [at_level(:medium) { said { PokemonScreen_Scene.new.pbStartScene([], "") } },
@@ -670,6 +750,7 @@ class VitroProfileTest < ProfileProcessTest
       def data.getStageLocation(_id, _stage); "Pueblo Primavera"; end
       def data.getQuestGiver(_id); "nil"; end
       def data.getQuestReward(_id); "Poción"; end
+      def data.getName(id); id == :Quest1 ? "El huevo" : raise("no quest"); end
       $quest_data = data
       quest = Struct.new(:id, :stage, :location).new(:Quest1, 1, "En otro sitio")
       probe(:quest_first) { PokeAccess::QuestUI.description_lines(quest, :Quest1) }
@@ -680,7 +761,8 @@ class VitroProfileTest < ProfileProcessTest
           def _INTL(*args); ["", "nil"].include?(args[0]) ? args[0] : "T:#{args[0]}"; end
         end
         begin
-          [PokeAccess::QuestUI.description_lines(quest, :Quest1), PokeAccess::QuestUI.other_lines(quest, :Quest1)]
+          [PokeAccess::QuestUI.description_lines(quest, :Quest1), PokeAccess::QuestUI.other_lines(quest, :Quest1),
+           PokeAccess::QuestUI.quest_name(:Quest1), PokeAccess::QuestUI.quest_name(:Gone)]
         ensure
           Object.class_eval { alias_method :_INTL, :_intl_kept }
         end
@@ -699,6 +781,21 @@ class VitroProfileTest < ProfileProcessTest
       probe(:map_none) do
         said { BetterRegionMap.new({}, data).main }.select { |line, _q| line.index(PokeAccess::I18n.t(:rmap_roamers, :list => "")) }
       end
+      probe(:map_jump) do
+        far = [0, "map", [[3, 4, "Pueblo", "Lab", 1, 2, 3], [50, 30, "Isla", "", 4, 5, 6], [20, 9, "Ruta", ""]]]
+        $PokemonGlobal.regionMapSel = [3, 4]
+        scene = BetterRegionMap.new(ScrolledWindow.new({}, 0, 0), far).fly([3, 4] => [1, 2, 3], [50, 30] => [4, 5, 6])
+        jump = PokeAccess::TownMap
+        jump.opened(scene)
+        heard = said { jump.jump(scene, :right) }
+        cursor = scene.sprites["cursor"]
+        there = [$PokemonGlobal.regionMapSel, [scene.window.x, scene.window.y], [cursor.x, cursor.y], scene.stepping?]
+        back = said { jump.jump(scene, :left) }
+        home = [[scene.window.x, scene.window.y], [cursor.x, cursor.y]]
+        none = said { jump.jump(scene, :up) }
+        jump.closed(scene)
+        [heard, there, back, home, none]
+      end
     end
 
     def encounters_play
@@ -715,6 +812,7 @@ class VitroProfileTest < ProfileProcessTest
       util.define_singleton_method(:dex_seen?) { |sp| seen.include?(sp) }
       rows = [{ :species => 1 }, { :species => 2, :icon_type => :night }, { :species => 3, :icon_type => :rod }]
       probe(:enc_entries) { rows.map { |row| PokeAccess::VitroEncounters.entry(row) } }
+      probe(:enc_rock) { [{ :species => 1 }, { :species => :DIGLETT }].map { |row| PokeAccess::VitroEncounters.entry(row) } }
       probe(:enc_page) do
         scene = EncounterListUI.new
         first = at_level(:full) { said { scene.drawAllTexts("Terrestres", rows, 1) } }
@@ -784,6 +882,18 @@ class VitroProfileTest < ProfileProcessTest
         end
       end
       probe(:splash) { said { SplashMessage.new } }
+      probe(:title_credits) { said { Scene_Intro.new.cyclePics(["intro1"]) } }
+      probe(:pictures) do
+        PokeAccess::GameLang.define_singleton_method(:message_file?) { |file| !file.empty? }
+        shown = lambda { |name| said { Game_Picture.new(1).show(name, 0, 0, 0, 100, 100, 255, 0) } }
+        by_language = [0, 1, 2].map do |language|
+          $PokemonSystem = Struct.new(:language).new(language)
+          %w[intrologo theend].map { |name| shown.call(name) }.flatten(1)
+        end
+        $PokemonSystem = nil
+        [shown.call("intro1"), %w[Kimono1 Kimono4 Kimono1 black].map { |name| shown.call(name) }, by_language,
+         PokeAccess::PictureCues::TEXTS.keys & PokeAccess::VitroPictures::CARDS.keys]
+      end
       probe(:language) do
         scene = nil
         opening = at_level(:full) { said { scene = PokemonLanguageSelection.new } }
@@ -966,6 +1076,25 @@ class VitroProfileTest < ProfileProcessTest
     assert_includes played(:stats)[0][0], "Presiona C para más información."
   end
 
+  test "the moves page and the choice of one to forget say each move's category, which both draw beside its type" do
+    played(:move_categories).each do |lines|
+      text = lines.map { |l| l[0] }.join(" ")
+      assert_match(/Placaje\. [^.]+\. #{t(:cat_physical)}\. #{t(:mv_pp, :pp => 35, :tot => 35)}/, text)
+      assert_match(/Arañazo\. [^.]+\. #{t(:cat_special)}\. #{t(:mv_pp, :pp => 5, :tot => 10)}/, text)
+    end
+  end
+
+  test "the original trainer is said with no sex, the page writing every name in one colour" do
+    assert_includes played(:trainer), t(:sum_ot, :name => "Ash")
+  end
+
+  test "a tip card is read from the tables Vitro keeps in TipModule, and its group's title too" do
+    first, second, group = played(:tips)
+    assert_equal [[t(:list_entry, :name => "Cura rápida. Cura a un Pokémon.", :n => 1, :tot => 2), true]], first
+    assert_equal [[t(:list_entry, :name => "Cura rápida. En este orden: Pociones.", :n => 2, :tot => 2), true]], second
+    assert_equal [["Curas. #{first[0][0]}", true]], group
+  end
+
   test "the moves page says the Dynamax level only with the band" do
     refute_includes played(:moves_plain)[0][0], "Dinamax"
     assert_includes played(:moves_dynamax)[0][0], t(:dmax_level, :n => 6)
@@ -1010,6 +1139,18 @@ class VitroProfileTest < ProfileProcessTest
     refute_includes brief.map { |line, _q| line }, "Nv. Medio 42 (R: 3)"
   end
 
+  test "the party panel says the ball its member was caught in, after the mark" do
+    name = PokeAccess::Data.item_name(:BALL_OF_THREE)
+    assert_equal [t(:vitro_can_evolve), t(:sum_ball, :b => name)], played(:panel_ball)
+  end
+
+  test "the box panel says the HP bar's share and the status, and never the marks it does not draw" do
+    hurt, fine = played(:box_panel)
+    assert_equal [t(:bt_hp_pct, :n => 33), PokeAccess::Party.status_word(3)], hurt[-2, 2]
+    assert_includes fine, t(:bt_hp_pct, :n => 100)
+    refute((hurt + fine).any? { |line| line.include?(t(:mk_list, :list => "")) })
+  end
+
   test "a stone's row says who can use it, by the check its ball is drawn from, and any other row nothing" do
     mega, evolution, other, nobody = played(:stones)
     assert_equal [[:vitro_stone_able, { :names => "Mega" }]], mega
@@ -1032,10 +1173,11 @@ class VitroProfileTest < ProfileProcessTest
     assert_equal [t(:quest_overview, :text => "Busca al profesor"), t(:quest_task, :text => "Habla con él")], played(:quest_first)
     assert_equal [t(:quest_location, :text => "Pueblo Primavera"), t(:quest_giver, :who => t(:quest_unset)),
                   t(:quest_reward, :what => "Poción")], played(:quest_second)
-    first, second = played(:quest_translated)
+    first, second, name, gone = played(:quest_translated)
     assert_equal [t(:quest_overview, :text => "T:Busca al profesor"), t(:quest_task, :text => "T:Habla con él")], first
     assert_equal [t(:quest_location, :text => "T:Pueblo Primavera"), t(:quest_giver, :who => t(:quest_unset)),
                   t(:quest_reward, :what => "T:Poción")], second
+    assert_equal ["T:El huevo", ""], [name, gone]
   end
 
   test "a map square says its place through the game's translations, and the roamer its icon stands on" do
@@ -1047,6 +1189,21 @@ class VitroProfileTest < ProfileProcessTest
     line = t(:rmap_roamers, :list => t(:rmap_roamer, :name => "Especie243", :place => "19:Pueblo"))
     assert_includes played(:map_open), [line, false]
     assert_equal [], played(:map_none)
+  end
+
+  test "the fly map's jump goes to the next place to fly to, the map scrolled to hold the cursor and its step dropped" do
+    heard, there, back, home, none = played(:map_jump)
+    assert_equal 1, heard.length
+    assert heard[0][0].index("Isla"), heard[0][0]
+    assert_equal [[50, 30], [-448, -256], [16 + 16 * 50 - 448, 32 + 16 * 30 - 256], false], there
+    assert back[0][0].index("Pueblo"), back[0][0]
+    assert_equal [[0, 0], [16 + 16 * 3, 32 + 16 * 4]], home
+    assert_equal [[t(:tm_no_fly), true]], none
+  end
+
+  test "a species a rock brings out, listed by its constant, is said as the same one by number" do
+    number, constant = played(:enc_rock)
+    assert_equal number, constant
   end
 
   test "an encounter row goes by its Pokedex state, with the word of the icon it carries" do
@@ -1118,6 +1275,22 @@ class VitroProfileTest < ProfileProcessTest
   test "the title's warning is said as it paints, queued" do
     assert_equal [["Solo el enlace del blog oficial te garantiza la versión. Juego creado por fans para fans.", false]],
                  played(:splash)
+  end
+
+  test "the title says the credits of its own picture, and the opening the team its picture of that name writes" do
+    title = played(:title_credits)
+    opening, = played(:pictures)
+    assert_equal 1, title.length
+    assert_match(/\APokémon Essentials BES\. .*Ancurio et al\.\z/, title[0][0])
+    assert_equal [["Team Beyond. ClaraDragon, Horo, Kid, Angeleiro, Gio, StevenMix", false]], opening
+  end
+
+  test "a card is said queued each time it shows, in the language it is drawn in, and never holds the locator" do
+    _opening, kimono, by_language, held = played(:pictures)
+    assert_equal [[["Tamao", false]], [["Komomo", false]], [["Tamao", false]], []], kimono
+    spanish = [["Creado en: Essentials BES", false], ["The End", false]]
+    assert_equal [spanish, spanish, [["Crée sous : Essentials BES", false], ["Fin", false]]], by_language
+    assert_empty held
   end
 
   test "the language screen says its title with the first row, then each row it moves to" do

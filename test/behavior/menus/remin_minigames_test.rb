@@ -92,23 +92,30 @@ class ReminMinigamesTest < PokeAccessTest
 
   test "a shiny gacha prize is said after the line that names it" do
     spin(Poke.build(:name => "Rayquaza", :shiny => true))
-    assert_equal [["¡Anthony ha obtenido un Rayquaza!", false], [PokeAccess::I18n.t(:pk_shiny), false]], SpeakCapture.log
+    assert_equal [[roulette, false], ["¡Anthony ha obtenido un Rayquaza!", false], [PokeAccess::I18n.t(:pk_shiny), false]],
+                 SpeakCapture.log
+  end
+
+  test "the spinning roulette is said with the key that stops it as key hints are" do
+    PokeAccess::Config.verbosity = :brief
+    spin(Poke.build(:name => "Lugia"))
+    assert_equal PokeAccess::I18n.t(:rem_roulette), SpeakCapture.lines.first
   end
 
   test "a plain gacha prize is the line alone" do
     spin(Poke.build(:name => "Lugia"))
-    assert_equal ["¡Anthony ha obtenido un Lugia!"], SpeakCapture.lines
+    assert_equal [roulette, "¡Anthony ha obtenido un Lugia!"], SpeakCapture.lines
   end
 
   test "a shiny prize with no room left in the boxes is the line alone" do
     GameFunctions.with(:pbBoxesFull? => lambda { true }) { spin(Poke.build(:name => "Mew", :shiny => true)) }
-    assert_equal ["¡Anthony ha obtenido un Mew!"], SpeakCapture.lines
+    assert_equal [roulette, "¡Anthony ha obtenido un Mew!"], SpeakCapture.lines
   end
 
   test "a shiny Pokemon given outside the roulette adds nothing to its line" do
     pbAddPokemonRNG(Poke.build(:name => "Celebi", :shiny => true))
     spin(Poke.build(:name => "Jirachi"))
-    assert_equal ["¡Anthony ha obtenido un Celebi!", "¡Anthony ha obtenido un Jirachi!"], SpeakCapture.lines
+    assert_equal ["¡Anthony ha obtenido un Celebi!", roulette, "¡Anthony ha obtenido un Jirachi!"], SpeakCapture.lines
   end
 
   test "the Pokocho maker says its start, each warning as painted and its end, each cutting in" do
@@ -120,6 +127,18 @@ class ReminMinigamesTest < PokeAccessTest
     assert_equal :done, maker.announceFinish, "and its own end"
     assert_equal [[t.t(:rem_pokocho_start), true], ["¡Se quema! ¡Remuévelo!", true], ["¡Muy rápido! ¡Se desborda!", true],
                   [t.t(:rem_pokocho_done), true]], SpeakCapture.log
+  end
+
+  test "a pot that spills over several times a second says its warning once every two seconds, and another at once" do
+    maker = Poffin.new
+    said = [0.0, 0.3, 1.9, 2.1, 2.2].map do |at|
+      SpeakCapture.clear
+      at_clock(at) { maker.drawTextAnnouncement(1) }
+      SpeakCapture.lines.length
+    end
+    assert_equal [1, 0, 0, 1, 0], said
+    at_clock(2.3) { maker.drawTextAnnouncement(0) }
+    assert_equal [["¡Se quema! ¡Remuévelo!", true]], SpeakCapture.log
   end
 
   test "the Pokocho results are said row by row, queued, once while the table is repainted" do
@@ -300,6 +319,12 @@ class ReminMinigamesTest < PokeAccessTest
 
   private
 
+  # What is said as the roulette starts, with the key that stops it.
+  def roulette
+    stop = PokeAccess::I18n.t(:rem_roulette_stop, :c => PokeAccess::KeyHints.key(:c, "C"))
+    "#{PokeAccess::I18n.t(:rem_roulette)} #{stop}"
+  end
+
   # Spins the gacha onto prize, as the roulette hands it over.
   def spin(prize)
     gacha = HoopaGacha.new
@@ -317,6 +342,15 @@ class ReminMinigamesTest < PokeAccessTest
   ensure
     Input.define_singleton_method(:press?, saved[0])
     $se_played = saved[1]
+  end
+
+  # Runs the block with the mod's clock at seconds, the real one put back after.
+  def at_clock(seconds)
+    real = PokeAccess.method(:clock)
+    PokeAccess.define_singleton_method(:clock) { seconds }
+    yield
+  ensure
+    PokeAccess.define_singleton_method(:clock, real)
   end
 
   # Runs the block with every item name answering name, the real lookup put back after.

@@ -7,6 +7,19 @@ module PokeAccess
     Message = Struct.new(:text, :category, :interrupt, :seq)
 
     @observers = []
+    @aloud = false
+
+    # True while the mod is switched off (Keys.enabled): no line leaves it, but one said within aloud.
+    def self.muted?; !@aloud && !(PokeAccess::Keys.enabled rescue true); end
+
+    # Runs the block with its lines said though the mod is off: the global gestures' own.
+    def self.aloud
+      was = @aloud
+      @aloud = true
+      yield
+    ensure
+      @aloud = was
+    end
 
     # Registers a block that sees every line said, as a Message, under a key; registering the key again replaces it.
     def self.observe(key, &blk)
@@ -32,12 +45,14 @@ module PokeAccess
   end
 
   # Speaks a line through the screen reader, whitespace collapsed, and hands it to every observer; interrupt cuts
-  # current speech, and a nil category takes the scope's or the moment's.
+  # current speech, and a nil category takes the scope's or the moment's. With the mod off (Speech.muted?) the line only
+  # counts as spoken, for the readers that go by that, and nobody gets it.
   def self.speak(text, interrupt = true, category = nil)
     text = text.to_s.gsub(/\s+/, " ").strip
     return if text.empty?
     @last_spoken = text
     note_spoken
+    return if PokeAccess::Speech.muted?
     PokeAccess::Speech.notify(PokeAccess::Speech::Message.new(text, PokeAccess::Speech.category_of(category),
                                                               interrupt, spoken_seq))
     voice_out(text, interrupt)

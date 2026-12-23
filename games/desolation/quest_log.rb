@@ -2,6 +2,9 @@
 # again back on the list, and each quest page, its title and state first; the list's rows are the generic reader's.
 module PokeAccess
   module DesolationQuests
+    # How the strip of a quest that moved begins (pbSetQuestGoal's LocationWindow).
+    STRIP = /\AQuest (?:Added|In Progress|Completed) : /
+
     # The state word of a quest or objective: 2 done, 1 in progress, anything else none.
     def self.state(n)
       case n.to_i
@@ -66,6 +69,11 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("desolation") do
+  # The strip that says a quest was added, moved on or completed; the others give the map's name, the locator's to say.
+  after("LocationWindow", :initialize, :optional => true) do |_window, _r, args|
+    PokeAccess.speak(PokeAccess.clean(args[0]), false) if args[0].to_s =~ PokeAccess::DesolationQuests::STRIP
+  end
+
   after("QuestLog_Scene", :pbStartScene) { |scene, _r, _a| PokeAccess::DesolationQuests.say_list(scene) }
   after("QuestLog_Scene", :pbSetCommands) { |scene, _r, _a| PokeAccess::DesolationQuests.say_list(scene) }
   before("QuestLog_Scene", :pbScene) { |scene, _a| PokeAccess::DesolationQuests.back_to_list(scene) }

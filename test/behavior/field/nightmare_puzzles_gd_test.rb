@@ -3,8 +3,8 @@
 # game's. Without the puzzle assist the player hears what the screen shows; the answers come with it. Gamedata pass.
 class NightmarePuzzlesGdTest < PokeAccessTest
   TileGraphic = Struct.new(:character_name, :pattern, :tile_id)
-  MAPS = [32, 39, 40, 42, 51, 56, 57, 58, 63, 64, 68, 71, 81, 103, 107, 108, 113, 119]
-  SWITCHES = [6, 7, 10, 11, 71, 72, 73, 74, 75, 76, 77, 78, 87, 117, 121, 183, 184]
+  MAPS = [11, 32, 39, 40, 42, 51, 56, 57, 58, 63, 64, 68, 71, 81, 103, 107, 108, 113, 119, 132]
+  SWITCHES = [6, 7, 10, 11, 71, 72, 73, 74, 75, 76, 77, 78, 87, 117, 121, 138, 183, 184]
 
   class << self
     attr_accessor :declared
@@ -12,22 +12,11 @@ class NightmarePuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @player = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    $game_variables[99] = 0
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    $game_player.x, $game_player.y = @player
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -59,6 +48,21 @@ class NightmarePuzzlesGdTest < PokeAccessTest
     assert_includes info_key, t(:nmr_pz_vendum_second_hint)
     $game_switches[78] = true
     refute_includes info_key.to_s, t(:nmr_pz_vendum_second_hint)
+  end
+
+  test "a poison too many in Vendum's mix is told to be emptied at the monitor before the room's hint, in each room" do
+    on_vendum
+    PokeAccess::Config.puzzle_assist = true
+    [[71, :nmr_pz_vendum_first_hint], [75, :nmr_pz_vendum_second_hint]].each do |poison, hint|
+      $game_switches[poison] = true
+      assert_includes info_key, t(:nmr_pz_vendum_spoilt_hint)
+      $game_switches[poison] = false
+      assert_includes info_key, t(hint)
+      $game_switches[74] = true
+    end
+    PokeAccess::Config.puzzle_assist = false
+    $game_switches[75] = true
+    refute_includes info_key.to_s, t(:nmr_pz_vendum_spoilt_hint)
   end
 
   test "Chartus's gentlemen go by one name, the editor's Justus told apart with the assist alone" do
@@ -102,21 +106,27 @@ class NightmarePuzzlesGdTest < PokeAccessTest
     assert_equal [nil, [:warp, 22, 33]], walked
   end
 
-  test "Nivium tells its ice on arriving and the slides with the assist alone, until Nix is beaten" do
+  test "Nivium tells its ice on arriving and the slides of the floor ahead with the assist alone, until the badge" do
     on_map(63)
     assert_includes frame.map(&:first), t(:nmr_pz_ice_rule)
-    refute_includes info_key.to_s, t(:nmr_pz_nivium_hint)
+    assert PokeAccess::Puzzles.usual_too?, "unassisted, the info key tells where the ice leads after the rule"
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:nmr_pz_nivium_hint)
+    { [11, 35] => :low, [5, 23] => :low, [1, 19] => :low,
+      [10, 19] => :high, [18, 13] => :high, [11, 9] => :high }.each do |at, floor|
+      $game_player.x, $game_player.y = at
+      told = [:low, :high].select { |f| info_key.include?(t(:"nmr_pz_nivium_#{f}_hint")) }
+      assert_equal [floor], told, "from #{at.inspect}"
+    end
     $game_switches[7] = true
-    refute_includes info_key.to_s, t(:nmr_pz_nivium_hint)
+    refute PokeAccess::Puzzles.active?
   end
 
-  test "the ice floors out of the gym tell their rule on the first arrival and leave the info key to the rest" do
+  test "the ice floors out of the gym tell their rule on the first arrival, and on the info key before the rest" do
     [51, 56, 57, 58, 119].each do |map|
       on_map(map)
       assert_includes frame.map(&:first), t(:nmr_pz_ice_rule), "map #{map}"
-      refute PokeAccess::Puzzles.active?, "map #{map}"
+      assert_equal t(:nmr_pz_ice_rule), PokeAccess::Puzzles.info_line, "map #{map}"
+      assert PokeAccess::Puzzles.usual_too?, "map #{map}"
     end
   end
 
@@ -162,7 +172,10 @@ class NightmarePuzzlesGdTest < PokeAccessTest
     assert_equal t(:nmr_pz_victoria_rock), PokeAccess::Locator.target_name(@events[26])
     assert_includes frame.map(&:first), t(:nmr_pz_victoria_rule)
     $game_self_switches[[103, 26, "A"]] = true
-    assert_includes frame.map(&:first), t(:puzzle_progress, :label => t(:nmr_pz_victoria_rocks), :n => 1, :of => 4)
+    gone = t(:puzzle_progress, :label => t(:nmr_pz_victoria_rocks), :n => 1, :of => 4)
+    assert_includes frame.map(&:first), gone
+    assert_includes info_key, gone
+    assert_includes info_key, t(:nmr_pz_victoria_rule)
   end
 
   test "Victoria's assist names the next switch and its rock as each rock goes, until Octavius is beaten" do
@@ -175,8 +188,9 @@ class NightmarePuzzlesGdTest < PokeAccessTest
       assert_includes info_key, t(hint)
       $game_self_switches[[103, rock, "A"]] = true
     end
+    assert_includes info_key, t(:nmr_pz_victoria_last_hint)
     $game_switches[11] = true
-    refute_includes info_key.to_s, t(:nmr_pz_victoria_fourth_hint)
+    refute_includes info_key.to_s, t(:nmr_pz_victoria_last_hint)
   end
 
   test "a Magearna part stays out of the lists save with the assist, and is counted as it is picked up" do
@@ -213,6 +227,42 @@ class NightmarePuzzlesGdTest < PokeAccessTest
     assert_includes info_key, t(:nmr_pz_parts_hint, :maps => [64, 71, 81].map { |map| PokeAccess::Locator.map_name(map) }.join(", "))
     { 64 => 21, 71 => 17, 81 => 22 }.each { |map, id| $game_self_switches[[map, id, "A"]] = true }
     assert_nil PokeAccess::NightmareParts.missing_hint
+  end
+
+  test "a tree with a Pineco, drawn like the rest, is told with the assist alone, until its Pineco is gone" do
+    on_map(11)
+    put(12, 35, 17, :name => "Pineco Event")
+    put(13, 12, 29, :name => "Pineco Event")
+    assert_equal [], listed
+    assert PokeAccess::Locator.hidden?($game_map.events[12]), "out of every list"
+    PokeAccess::Config.puzzle_assist = true
+    tree = t(:nmr_pz_pineco_tree)
+    assert_equal [[12, 29, tree], [35, 17, tree]], listed
+    $game_self_switches[[11, 12, "A"]] = true
+    assert_equal [[12, 29, tree]], listed
+  end
+
+  test "a row of lasers in the base is one laser on the list, and none once the console takes it away" do
+    on_map(132)
+    [3, 5, 6, 21, 17, 7, 4].each_with_index do |id, i|
+      put(id, 32 + i, 19, :name => ".noshadow", :sprite => "Lazer-1", :list => [TestCmd.new(0, [])])
+    end
+    assert_equal [t(:nmr_pz_laser)], PokeAccess::Puzzles.category_targets.map { |tg| PokeAccess::Locator.target_name(tg) }
+    $game_switches[138] = true
+    @events.each_value do |ev|
+      ev.character_name = ""
+      ev.instance_variable_set(:@page, TestPage.new(:through => true))
+    end
+    mechanics.forget
+    assert_equal [], listed
+  end
+
+  test "Volaris's gates, drawn by the map's tiles, are said as what stops a route" do
+    on_map(107)
+    drawn = TestPage.new(:list => [TestCmd.new(0, [])])
+    drawn.graphic = TileGraphic.new("", 0, 876)
+    gate = put(5, 26, 6, :name => "Gate", :tile_id => 876, :pages => [drawn])
+    assert_equal t(:nmr_pz_volaris_gate), PokeAccess::Locator.target_name(gate)
   end
 
   private

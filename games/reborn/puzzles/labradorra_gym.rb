@@ -34,7 +34,7 @@ module PokeAccess
       foe = foes.min_by { |e| to_chest(e) }
       return nil unless foe
       where = PokeAccess::Locator.dir_phrase(foe.x - $game_player.x, foe.y - $game_player.y)
-      PokeAccess::I18n.t(:rbc2_labradorra_nearest, :name => foe_label(foe).to_s, :count => to_chest(foe), :where => where)
+      PokeAccess::I18n.t(:rbc2_labradorra_nearest, :name => foe_label(foe).to_s, :n => to_chest(foe), :where => where)
     end
   end
 end

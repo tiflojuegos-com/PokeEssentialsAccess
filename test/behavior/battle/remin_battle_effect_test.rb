@@ -26,65 +26,12 @@ class ReminBattleEffectTest < PokeAccessTest
     def isFainted?; @fainted; end
   end
 
-  # The core's hit points line, which the profile's replaces while a test runs, and the profile's file.
-  META = (class << PokeAccess::Battle; self; end)
-  CORE_HP = META.instance_method(:announce_hp_change)
-  PATH = File.join(Harness::ROOT, "games", "reminiscencia", "battle_effect.rb")
+  Harness.named(:PokeBattle_Scene => Scene) { Harness.evaluate("games/reminiscencia/battle_effect.rb") }
 
-  class << self
-    private
-
-    # Evaluates the profile, read as the harness reads it, over Scene set for the moment as PokeBattle_Scene, and
-    # answers the hook chains bound to Scene and the profile's hit points line, to put in per test; the name, the
-    # chains it found on that name, the core's line, the overrides listed and the profiles declared are put back.
-    def load_profile
-      game = PokeAccess::Game
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      ours = lambda { |key| key.start_with?("PokeBattle_Scene#") }
-      held = chains.select { |k, _v| ours.call(k) }
-      listed = hooks.overrides.length
-      declared = [game.profiles.dup, game.instance_variable_get(:@profile_name)]
-      prior = Object.const_defined?(:PokeBattle_Scene) ? Object.send(:remove_const, :PokeBattle_Scene) : nil
-      chains.delete_if { |k, _v| ours.call(k) }
-      Object.const_set(:PokeBattle_Scene, Scene)
-      begin
-        eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-        [chains.select { |k, _v| ours.call(k) }, META.instance_method(:announce_hp_change)]
-      ensure
-        Object.send(:remove_const, :PokeBattle_Scene) if Object.const_defined?(:PokeBattle_Scene)
-        Object.const_set(:PokeBattle_Scene, prior) if prior
-        chains.delete_if { |k, _v| ours.call(k) }
-        chains.update(held)
-        META.send(:define_method, :announce_hp_change, CORE_HP)
-        hooks.overrides.slice!(listed..-1)
-        game.profiles.replace(declared[0])
-        game.instance_variable_set(:@profile_name, declared[1])
-      end
-    end
-  end
-
-  # The profile's chains on Scene and its hit points line, loaded once as this file loads: evaluating a file again
-  # starts its coverage afresh, so loading it before any test lets every test's reading count.
-  BOUND, OWN_HP = load_profile
-
-  # Each test runs under the profile, from a turn with no hit noted: the hook chains it bound to Scene put in, its hit
-  # points line in place of the core's; teardown takes both out, putting back what held those chains before.
+  # Each test runs from a turn with no hit noted.
   def setup
     super
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    @held = BOUND.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    chains.update(BOUND)
-    META.send(:define_method, :announce_hp_change, OWN_HP)
     PokeAccess::ReminBattle.forget_hits
-  end
-
-  def teardown
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    BOUND.each_key { |k| chains.delete(k) }
-    (@held || []).each { |k, v| chains[k] = v }
-    META.send(:define_method, :announce_hp_change, CORE_HP)
-    super
   end
 
   test "says the effectiveness icon rewriteType painted and, from full, the foe's types" do
@@ -169,15 +116,15 @@ class ReminBattleEffectTest < PokeAccessTest
       foe = gyarados(70)
       hit(foe, effectiveness)
       PokeAccess::Battle.hp_changed(foe, 80)
-      assert_equal [[(word + [gyarados_line(:bt_lose, 10, 87)]).join(". "), false]], SpeakCapture.log,
+      assert_equal [[(word + [gyarados_line(:bt_lose, 10, 88)]).join(". "), false]], SpeakCapture.log,
                    "effectiveness #{effectiveness}"
     end
   end
 
   test "with the game's percent option, says the share of the total the text paints" do
     share = t(:bt_hp_change_pct, :name => "Gyarados", :verb => t(:bt_lose), :n => "12,5",
-                                  :rest => t(:bt_hp_pct, :n => 87))
-    { 0 => gyarados_line(:bt_lose, 10, 87), 1 => share }.each do |option, want|
+                                  :rest => t(:bt_hp_pct, :n => 88))
+    { 0 => gyarados_line(:bt_lose, 10, 88), 1 => share }.each do |option, want|
       SpeakCapture.clear
       with_percent_option(option) { PokeAccess::Battle.hp_changed(gyarados(70), 80) }
       assert_equal [want], SpeakCapture.lines, "porcentaje #{option}"
@@ -200,7 +147,7 @@ class ReminBattleEffectTest < PokeAccessTest
     PokeAccess::Battle.hp_changed(foe, 40)
     foe.hp = 30
     PokeAccess::Battle.hp_changed(foe, 40)
-    assert_equal [gyarados_line(:bt_lose, 10, 37)], SpeakCapture.lines, "the poison's loss, with no word"
+    assert_equal [gyarados_line(:bt_lose, 10, 38)], SpeakCapture.lines, "the poison's loss, with no word"
   end
 
   test "says a gain with no effectiveness word" do
@@ -216,7 +163,7 @@ class ReminBattleEffectTest < PokeAccessTest
     scene.pbDamageAnimation(foe, 2)
     scene.pbFightMenu(0)
     PokeAccess::Battle.hp_changed(foe, 80)
-    assert_equal [gyarados_line(:bt_lose, 10, 87)], SpeakCapture.lines
+    assert_equal [gyarados_line(:bt_lose, 10, 88)], SpeakCapture.lines
   end
 
   test "keeps a hit's word for the battler it struck" do
@@ -230,7 +177,7 @@ class ReminBattleEffectTest < PokeAccessTest
     PokeAccess::Battle.hp_changed(foe, 80)
     mine_line = t(:bt_hp_change, :name => "Chispa", :verb => t(:bt_lose), :n => 10,
                                  :rest => t(:bt_hp_exact, :hp => 30, :tot => 40))
-    assert_equal [mine_line, "#{t(:mv_eff_super)}. #{gyarados_line(:bt_lose, 10, 87)}"], SpeakCapture.lines
+    assert_equal [mine_line, "#{t(:mv_eff_super)}. #{gyarados_line(:bt_lose, 10, 88)}"], SpeakCapture.lines
   end
 
   test "says nothing where the hit points did not change or the old ones are unknown" do

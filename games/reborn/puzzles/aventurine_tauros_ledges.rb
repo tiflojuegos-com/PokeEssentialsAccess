@@ -4,7 +4,6 @@
 module PokeAccess
   module RebornTaurosLedges
     MAP = 289
-    RIDING = 291
     LEDGES = [[[83, 18], :rbrd_tauros_ledge_east], [[81, 16], :rbrd_tauros_ledge_up], [[55, 25], :rbrd_tauros_ledge_up]]
 
     # With the assist, the rule on arriving.

@@ -1,5 +1,5 @@
 # Africanvs's picture-only screens: the character choice's portraits, the Carthage arm wrestling's keys and marker,
-# the INFORMACION bar, the credits and the Union of Amat's map.
+# the INFORMACION bar, the credits, the wordless sequences and the Union of Amat's map.
 PokeAccess::Game.define("africanus") do
   picture_texts("Protas1" => :afr_vir, "Protas2" => :afr_femina)
 end
@@ -48,9 +48,15 @@ module PokeAccess
       "Creditos10" => "Agradecimientos: Asier, Cheka's Art Productions, Elena, Team Clone Wars, Pokégremio",
       "CREDITOSFIN" => "Creado por El Camid",
       "CREDITOSFIN_eng" => "Game by El Camid",
+      "Fin2" => "Pokémon Africanvs",
       "Fin" => "Fin",
       "Fin_eng" => "The End"
     }
+    # The static that breaks a battle of Zama (Map019).
+    STATIC = "interferencia"
+    # The picture each wordless sequence opens with, and what the sequence shows, a description: Arceus's vision in
+    # Atlantis (Map290) and Publio's last years (Map297).
+    SCENES = { "Arc1" => :afr_visions, "Esc1" => :afr_exile }
     # The Union of Amat's map and its crosses, as [picture, the point's name in townmap.txt, :name or :poi (a point's
     # description)].
     CULT_MAP = "mapa con cultistas"
@@ -61,7 +67,7 @@ module PokeAccess
     @last = nil
     @tick_at = nil
 
-    # Says a key, bar, credits or cult map picture the first time it is shown (its event re-shows it every frame): a
+    # Says a key, bar, credits, scene or cult map picture the first time it is shown (its event re-shows it every frame): a
     # key cuts the one before, the rest wait for what is being said.
     def self.on_picture(name)
       n = name.to_s
@@ -73,7 +79,8 @@ module PokeAccess
     end
 
     # A picture's line: the bound key for a key picture, the bar's label and thirds, the credits' transcription, the
-    # cult map's marked places or the place a cross picture strikes out.
+    # static, what a wordless sequence shows while descriptions are said, the cult map's marked places or the place a
+    # cross picture strikes out.
     def self.text_for(name)
       key = PULSE_KEYS[name]
       return PokeAccess::KeyHints.key(key[0], key[1]) if key
@@ -82,6 +89,8 @@ module PokeAccess
       return PokeAccess::I18n.t(:afr_cult_map, :places => cult_places.join(", ")) if name == CULT_MAP
       mark = CULT_MARKS.find { |c| c[0] == name }
       return PokeAccess::I18n.t(:afr_cult_cross, :place => place_name(mark[1], mark[2])) if mark
+      return PokeAccess::I18n.t(:afr_static) if name == STATIC
+      return PokeAccess::Verbosity.descriptions? ? PokeAccess::I18n.t(SCENES[name]) : nil if SCENES[name]
       CREDITS[name]
     end
 

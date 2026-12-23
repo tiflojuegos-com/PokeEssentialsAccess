@@ -31,6 +31,8 @@ module PokeAccess
               [[], :rbrj_aw_gate_raikou, { :ex => 80, :ey => 51 }]]
     }
     GATE_VAR = 572
+    # The column of 286's exits a rider to either gate comes from, past the tall grass: Raikou's is further east still.
+    GATE_EXIT = 72
     MAPS = [282, 283, 284, 288, 289]
     BUGS = /\A(Pinsir|Heracross)\z/
     OBSTACLES = {
@@ -102,12 +104,14 @@ module PokeAccess
       found
     end
 
-    # A log or web as drawn; with the assist, with what clears it: the bug to beat at its honey tree, or Route 1's Tauros.
+    # A log or web as drawn; with the assist, with what clears it: the bug to beat at its honey tree, or Route 1's Tauros,
+    # or that its pair has to come back first.
     def self.obstacle_label(ev)
       sw = switch_of(ev)
       return nil unless sw
       if BULLS[sw]
         return :rbre_aw_log unless PokeAccess::Puzzles.assist?
+        return :rbn_aw_log_lost if lost?(sw)
         return [:rbre_aw_log_bull, { :x => BULLS[sw][0], :y => BULLS[sw][1] }]
       end
       kind, bug = openers[sw]
@@ -126,7 +130,8 @@ module PokeAccess
       ORDER[$game_map.map_id] || []
     end
 
-    # True once a Route 1 log can no longer be rammed: its pair was ridden, the pair's switch on and the log's off.
+    # True while a Route 1 log cannot be rammed: its pair was ridden, the pair's switch on and the log's off, until a
+    # flower brings the pairs back.
     def self.lost?(sw)
       b = BULLS[sw]
       b && $game_switches[b[2]] && !$game_switches[sw] ? true : false
@@ -143,7 +148,7 @@ module PokeAccess
       way(sw, nil)[1]
     end
 
-    # True while an entry can still fall: neither it nor a log its way crosses is lost.
+    # True while an entry can fall as the pairs stand: neither it nor a log its way crosses is lost.
     def self.open?(sw)
       !lost?(sw) && needs(sw).none? { |n| lost?(n) }
     end
@@ -157,27 +162,24 @@ module PokeAccess
 
     # The Honey this wood's order still needs, one for each log or web a bug breaks.
     def self.honey_left
-      order.count { |sw, _how| !BULLS[sw] && !PAIR[sw] && !$game_switches[sw] && open?(sw) }
+      order.count { |sw, _how| !BULLS[sw] && !PAIR[sw] && !$game_switches[sw] }
     end
 
     # True for an entry still to fall that takes a Tauros ride of its own (one marked :same takes none).
     def self.ride_step?(sw, how)
-      how.is_a?(Array) && RIDES.include?(how[0]) && !how.include?(:same) && !$game_switches[sw] && open?(sw)
+      how.is_a?(Array) && RIDES.include?(how[0]) && !how.include?(:same) && !$game_switches[sw]
     end
 
-    # The Tauros rides every wood's order still asks for.
-    def self.ride_steps_left
-      ORDER.values.inject(0) { |sum, steps| sum + steps.count { |sw, how| ride_step?(sw, way(sw, how)[0]) } }
+    # The column of 286's exit for each Tauros ride still asked for: the woods' orders' and one for each standing New
+    # World gate whose beast is not done.
+    def self.ride_exits
+      steps = ORDER.values.inject([]) { |all, order| all.concat(order.map { |sw, how| [sw, way(sw, how)[0]] }) }
+      rides = steps.select { |sw, how| ride_step?(sw, how) }.map { |_sw, how| how[1] }
+      gates = GATES.values.select { |g| gate_open? && !$game_switches[g[3]] }
+      rides.concat(gates.map { |_g| GATE_EXIT })
     end
 
-    # The rides still asked for: the woods' orders and each standing New World gate whose beast is not done and not
-    # lost.
-    def self.rides_left
-      gates = GATES.values.count do |g|
-        $game_variables[GATE_VAR].to_i >= 2 && !$game_switches[g[3]] && (blindstep? || g[4][0].none? { |n| lost?(n) })
-      end
-      ride_steps_left + gates
-    end
+    def self.rides_left; ride_exits.length; end
 
     # What clears an ORDER entry, said as its obstacle is named with the assist; the pair that bars the way by itself.
     def self.clearer(sw)
@@ -191,16 +193,23 @@ module PokeAccess
       $game_variables[GATE_VAR].to_i >= 2
     end
 
-    # The gate to the New World this wood leads to, as the assist says it, once it stands and its way is open; that its
-    # way is lost; or nil.
-    def self.gate_line
+    # True while this wood's standing gate is out of reach for a log whose pair was ridden.
+    def self.gate_lost?
       gate = GATES[$game_map.map_id]
-      return nil unless gate && gate_open?
+      return false unless gate && gate_open? && !$game_switches[gate[3]] && !blindstep?
+      gate[4][0].any? { |n| lost?(n) }
+    end
+
+    # The gate to the New World this wood leads to, as the assist says it, once it stands and its way is open, with the
+    # pairs that have a rider for it; that its way waits for the pairs; or none, as with its beast met.
+    def self.gate_lines
+      gate = GATES[$game_map.map_id]
+      return [] unless gate && gate_open? && !$game_switches[gate[3]]
       need, key, args = blindstep? ? gate[5] : gate[4]
-      lost = !blindstep? && need.any? { |n| lost?(n) }
-      return PokeAccess::I18n.t(:rbrj4_aw_gate_lost, :x => gate[0], :y => gate[1]) if lost
-      return nil unless need.all? { |sw| $game_switches[sw] }
-      PokeAccess::I18n.t(key, args.dup.merge!(:x => gate[0], :y => gate[1]))
+      return [PokeAccess::I18n.t(:rbrj4_aw_gate_lost, :x => gate[0], :y => gate[1])] if gate_lost?
+      return [] unless need.all? { |sw| $game_switches[sw] }
+      line = PokeAccess::I18n.t(key, args.dup.merge!(:x => gate[0], :y => gate[1]))
+      [line, PokeAccess::RebornRouteBulls.riders_line(GATE_EXIT)]
     end
 
     # The assist's line for the next entry of the order: its clearer, how to come in and the Honey left.
@@ -228,6 +237,13 @@ module PokeAccess
       end
     end
 
+    # step_line's, with the pairs whose rider reaches the exit it names when the entry asks for a Tauros ride.
+    def self.ride_lines(entry, what)
+      how = entry[1]
+      riders = PokeAccess::RebornRouteBulls.riders_line(how[1]) if how.is_a?(Array) && RIDES.include?(how[0])
+      [step_line(entry, what), riders]
+    end
+
     # The line for an entry whose way still crosses something standing: the Route 1 Tauros that rams it when that is
     # all, or else the woods it goes through.
     def self.wait_line(what, pending)
@@ -236,7 +252,8 @@ module PokeAccess
       PokeAccess::I18n.t(:rbrj4_aw_wait_bull, args.merge!(:x => BULLS[pending[0]][0], :y => BULLS[pending[0]][1]))
     end
 
-    # What can no longer fall in this wood, once each: a log whose pair was ridden, and what only such a log led to.
+    # What waits in this wood for the pairs to come back, once each: a log whose pair was ridden, and what only such a log
+    # leads to.
     def self.lost_lines
       order.map do |sw, _how|
         next nil if $game_switches[sw] || open?(sw)
@@ -246,20 +263,24 @@ module PokeAccess
       end.compact
     end
 
-    # With the assist, this wood's gate, what it has lost, then its next log, web or pair and the Honey left, or that it
-    # is clear.
+    # With the assist, this wood's gate, what waits for the pairs with how to bring them back, then its next log, web or
+    # pair with the Honey left; nil once it asks for nothing more.
     def self.wood_hint
       entry = next_entry
       what = entry && clearer(entry[0])
-      lost = lost_lines
       step = if what
                pending = needs(entry[0]).reject { |n| $game_switches[n] }
-               pending.empty? ? step_line(entry, what) : wait_line(what, pending)
-             elsif !entry && lost.empty?
-               PokeAccess::I18n.t(:rbrj_aw_clear)
+               pending.empty? ? ride_lines(entry, what) : [wait_line(what, pending)]
              end
-      lines = [gate_line].concat(lost).push(step).compact
+      lost = lost_lines
+      lost.push(PokeAccess::RebornRouteBulls.flower_line) if !lost.empty? || gate_lost?
+      lines = gate_lines.concat(lost).concat(step || []).compact.uniq
       lines.empty? ? nil : PokeAccess.sentences(lines)
+    end
+
+    # True once no log, web or bug pair of this wood stands.
+    def self.clear?
+      order.all? { |sw, _how| $game_switches[sw] }
     end
   end
 end
@@ -272,6 +293,7 @@ PokeAccess::Game.define("reborn") do
     hint lambda { bugs.wood_hint }
     info { nil }
     active { PokeAccess::Puzzles.assist? && !bugs.wood_hint.nil? }
+    solved(:rbrj_aw_clear) { bugs.clear? }
   end
   bugs::OBSTACLES.each do |map, groups|
     mechanic(:state, map, :part => :obstacles) do
@@ -280,6 +302,11 @@ PokeAccess::Game.define("reborn") do
            :when => lambda { |ev| !$game_switches[bugs.switch_of(ev).to_i] }
       gate = bugs::GATES[map]
       spot :at => gate[0, 2], :label => gate[2], :assist => true, :when => lambda { bugs.gate_open? } if gate
+      flower = PokeAccess::RebornRouteBulls::FLOWERS.find { |f| f[0] == map }
+      if flower
+        spot :at => flower[1, 2], :label => :rbn_aw_flower, :assist => true, :onto => true,
+             :when => lambda { $game_switches[flower[3]] }
+      end
     end
   end
 end

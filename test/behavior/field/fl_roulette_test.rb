@@ -2,13 +2,25 @@
 # its box paints, the cells come up so far for the info key, the coins as their box paints them, and the cell each
 # spin's ball falls on.
 class FlRouletteTest < PokeAccessTest
-  test "the bet under the cursor is said by its row and column with the multiplier its box paints, cutting in" do
+  # Each test plays on the plugin's own table, as the profiles of the games that keep it have it; teardown takes it back.
+  def setup
+    super
+    @table = PokeAccess::FLRoulette.method(:table)
+    PokeAccess::FLRoulette.define_singleton_method(:table) { stock_table }
+  end
+
+  def teardown
+    PokeAccess::FLRoulette.define_singleton_method(:table, @table)
+    super
+  end
+
+  test "the bet under the cursor is said by the Pokemon and the colour painted there with the multiplier its box paints, cutting in" do
     RouletteScene.new.bet(2, 3, 12)
     assert_equal [["#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}", true]], SpeakCapture.log
   end
 
   test "the header column bets on a whole row, the header row on a whole column" do
-    { [0, 2] => t(:flr_row, :n => 2), [3, 0] => t(:flr_column, :n => 3) }.each do |(x, y), bet|
+    { [0, 2] => t(:flr_row_all, :name => t(:flr_green)), [3, 0] => t(:flr_column_all, :name => species(3)) }.each do |(x, y), bet|
       SpeakCapture.clear
       RouletteScene.new.bet(x, y, 4)
       assert_equal ["#{bet}. #{t(:flr_multiplier, :n => '4')}"], SpeakCapture.lines, "the cursor at (#{x}, #{y})"
@@ -27,12 +39,21 @@ class FlRouletteTest < PokeAccessTest
     [6, 1].each { |i| scene.played!(i) }
     scene.bet(2, 3, 12)
     assert_equal "#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}. " \
-                 "#{t(:flr_hits, :list => "#{cell(1, 2)}, #{cell(2, 3)}")}", PokeAccess::Info.info_text
+                 "#{t(:flr_hits, :list => "#{cell(1, 2)}; #{cell(2, 3)}")}. #{t(:flr_balls, :n => 5)}", PokeAccess::Info.info_text
   end
 
-  test "with no cell come up the info key holds the bet alone" do
+  test "with no cell come up the info key holds the bet and the balls the board takes" do
     RouletteScene.new.bet(2, 3, 12)
-    assert_equal "#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}", PokeAccess::Info.info_text
+    assert_equal "#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}. #{t(:flr_balls, :n => 7)}", PokeAccess::Info.info_text
+  end
+
+  test "a table no profile tells goes by its rows' and columns' numbers" do
+    PokeAccess::FLRoulette.define_singleton_method(:table, @table)
+    { [2, 3] => t(:mg_rowcol, :row => 3, :col => 2), [0, 2] => t(:flr_row, :n => 2) }.each do |(x, y), bet|
+      SpeakCapture.clear
+      RouletteScene.new.bet(x, y, 4)
+      assert_equal ["#{bet}. #{t(:flr_multiplier, :n => '4')}"], SpeakCapture.lines
+    end
   end
 
   test "a scene with no cursor says no bet" do
@@ -67,6 +88,9 @@ class FlRouletteTest < PokeAccessTest
 
   def t(key, args = {}); PokeAccess::I18n.t(key, args); end
 
-  # A cell of the table by its row and column, as the reader names it.
-  def cell(row, col); t(:mg_rowcol, :row => row, :col => col); end
+  # The Pokemon painted down a column of the plugin's own table.
+  def species(col); PokeAccess::Data.species_name([:WYNAUT, :AZURILL, :SKITTY, :MAKUHITA][col - 1]); end
+
+  # A cell of the table by the Pokemon and the colour painted there, as the reader names it.
+  def cell(row, col); "#{species(col)}, #{t([:flr_yellow, :flr_green, :flr_purple][row - 1])}"; end
 end

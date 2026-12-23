@@ -66,6 +66,40 @@ class ArmoniaPulidoTest < PokeAccessTest
     assert_nil PokeAccess::Puzzles.sent_back_line([29, 59, 168], [29, 61, 168])
   end
 
+  test "an inscription of the pyramids is answered with the assist by the Pokemon it asks for, right after its words" do
+    stone = ["Hay algo escrito en ella.", "Utiliza el poder del trueno y la magia para poder  abrirte paso."]
+    riddle = ["Hay un mensaje grabado en la estatua.", "Utiliza el don del trueno para así despertar al  durmiente..."]
+    { [28, 4] => [stone, [:UNVOLTA, :UNYMPHA]], [28, 5] => [stone, [:UNIGNIS]], [34, 27] => [stone, [:UNVOLTA, :UNYMPHA, :UNCIMEX]],
+      [34, 30] => [stone, [:UNVOLTA, :UNAQUA, :UNIGNIS]],
+      [189, 9] => [riddle, [:UNVOLTA, :UNIGNIS, :UNAQUA, :UNCIMEX, :UNYMPHA]] }.each do |(map, id), (words, species)|
+      on_map(map)
+      assert_equal [nil, nil], after_texts(id, words), "map #{map} without the assist"
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal [nil, answer(*species)], after_texts(id, words), "map #{map} event #{id}"
+    end
+  end
+
+  test "the energy of the pyramids is answered with the assist by Jedmed's gift, and by nothing with it in the bag" do
+    bag = $PokemonBag
+    on_map(31)
+    PokeAccess::Config.puzzle_assist = true
+    $PokemonBag = Struct.new(:held) { def pbHasItem?(item); held.include?(item); end }.new([])
+    waited = t(:puzzle_answer, :a => PokeAccess::Data.item_name(:MEGDED).to_s)
+    assert_equal [[waited]] * 2, [17, 18].map { |id| after_texts(id, ["Sientes una extraña energía"]) }
+    $PokemonBag.held.push(:MEGDED)
+    assert_equal [nil], after_texts(17, ["Sientes una extraña energía"])
+  ensure
+    $PokemonBag = bag
+  end
+
+  test "the old woman of Pueblo Klip is answered with the assist by the Pokemon her Duna was like" do
+    on_map(99)
+    asked = ["¿Podrías traerme a un Pokémon similar a mi Duna? Me gustaría poder recordar esos momentos que vivimos juntas."]
+    assert_equal [nil], after_texts(73, asked)
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [answer(:HELIOPTILE)], after_texts(73, asked)
+  end
+
   test "each statue of the hidden rooms goes by its Pokemon until the room's sarcophagus opens" do
     { 144 => [12, 8, 8, 6], 145 => [1, 10, 11, 9] }.each do |map, (sarcophagus, volcarona, haxorus, lucario)|
       on_map(map)
@@ -150,6 +184,22 @@ class ArmoniaPulidoTest < PokeAccessTest
     int = Object.new
     { :@list => list, :@index => index, :@event_id => id, :@branch => branch || {} }.each { |k, v| int.instance_variable_set(k, v) }
     int
+  end
+
+  # What is said right after each of the texts of an event's page, read in turn.
+  def after_texts(id, lines)
+    list = lines.map { |line| TestCmd.new(101, [line]) }
+    place(id, 5, 5, list)
+    PokeAccess::Puzzles::Reach.forget
+    (0...list.length).map do |i|
+      PokeAccess::Puzzles::Reach.before_text(interpreter(id, list, i))
+      PokeAccess.take_tail
+    end
+  end
+
+  # The answer that names some species.
+  def answer(*species)
+    t(:puzzle_answer, :a => species.map { |s| PokeAccess::Data.species_name(s).to_s }.join(", "))
   end
 
   # What is said as the branch of a Yes/No menu on an event starts.

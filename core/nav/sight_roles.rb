@@ -30,7 +30,9 @@ module PokeAccess
     COMMON_AT_ONCE = [1, 2]
 
     # Adds a game's own call that starts a battle (a pattern of the script), fought as kind: :trainer or :wild.
-    def self.register_battle_call(re, kind); BATTLE_CALLS.push([re, kind]); end
+    def self.register_battle_call(re, kind)
+      BATTLE_CALLS.push([re, Declared.word("battle_call", kind, [:trainer, :wild])])
+    end
 
     # Adds a game's own name that marks an event for its sight alone, as own_name leaves it.
     def self.register_trainer_name(re); TRAINER_NAMES.push(re); end
@@ -95,12 +97,12 @@ module PokeAccess
     end
 
     # The battle one script call starts: a game's own call first (BATTLE_CALLS), then a wild one, then any other
-    # (BATTLE_SCRIPT_RE) a trainer's; nil for none.
+    # (EventPages::BATTLE_SCRIPT) a trainer's; nil for none.
     def self.script_battle(s)
       hit = BATTLE_CALLS.find { |re, _k| s =~ re }
       return hit[1] if hit
       return :wild if s =~ WILD_SCRIPT_RE
-      s =~ BATTLE_SCRIPT_RE ? :trainer : nil
+      s =~ PokeAccess::EventPages::BATTLE_SCRIPT ? :trainer : nil
     end
 
     # The battle a partner fights once one of the event's pages turns it on (partner_keys, partner_battles): :trainer
@@ -233,9 +235,9 @@ module PokeAccess
     end
 
     # "<species> wild" (loc_wild) for an event that fights wild Pokemon alone: the species its call fights
-    # (wild_call_species), else its sheet's; nil for neither.
+    # (wild_call_species), else its sheet's (drawn_species); nil for neither.
     def self.wild_trainer_name(ev, g)
-      sp = script_call_find(ev) { |s| wild_call_species(s) } || sprite_species(g) || sprite_species_named(g)
+      sp = script_call_find(ev) { |s| wild_call_species(s) } || drawn_species(g)
       sp ? PokeAccess::I18n.t(:loc_wild, :name => sp) : nil
     end
 
@@ -252,8 +254,7 @@ module PokeAccess
     # Who someone named for its sight alone is, before what any unnamed event is called: the speaker its live text
     # names (text_speaker), the event its speech bubble rises over (bubble_owner), its sheet's species, then its class.
     def self.sight_identity(ev, g)
-      sp = sprite_species(g) || ((PokeAccess::Config.name_species rescue true) ? sprite_species_named(g) : nil)
-      text_speaker(ev) || bubble_owner(ev) || sp || sprite_trainer_class(g)
+      text_speaker(ev) || bubble_owner(ev) || drawn_species(g) || sprite_trainer_class(g)
     end
 
     # The name of the other event a speech bubble of the live page rises over (BUBBLE_RE), one with a name of its own.

@@ -1,21 +1,29 @@
 module PokeAccess
-  # Seconds since the mod loaded in wall time, for all cue pacing (engine clocks are not reliably in seconds).
+  # Seconds since the mod loaded in wall time, for all cue pacing (engine clocks are not reliably in seconds). Never
+  # less than its last answer: a system clock set back goes on from there.
   def self.clock
     if @epoch.nil?
       @epoch = Time.now
       @uptime0 = (System.uptime rescue nil)
+      @clock_last = 0.0
     end
-    (Time.now - @epoch).to_f
+    t = (Time.now - @epoch).to_f
+    if @clock_last && t < @clock_last
+      @epoch += t - @clock_last
+      t = @clock_last
+    end
+    @clock_last = t
   end
 
-  # System.uptime units per real second (1.0, or 1_000_000.0 on a microsecond build), measured against clock; nil
-  # without uptime or before a second has passed. Divide any difference of the engine's uptime stamps by it.
+  # System.uptime units per second (1.0, or 1_000_000.0 on a microsecond build), told apart against clock; nil without
+  # uptime or before a second has passed. Never the pace itself, which a game's speed-up multiplies. Divide any
+  # difference of the engine's uptime stamps by it.
   def self.uptime_scale
     return @uptime_scale if @uptime_scale
     now = clock
     u = (System.uptime rescue nil)
     return nil if u.nil? || @uptime0.nil? || now < 1.0
-    @uptime_scale = (u - @uptime0) / now
+    @uptime_scale = (u - @uptime0) / now > 1000 ? 1_000_000.0 : 1.0
   end
 
   # Seconds between cues for a 0-100 frequency setting (higher = more frequent), paced in real game time:

@@ -88,22 +88,13 @@ class FusionMovesOptionsScene
 end
 
 class IfhFusionMovesGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "infinitefusion_common", "fusion_moves.rb")
   SLOTS = [[:TACKLE, :EMBER], [:GROWL, nil], [:VINEWHIP, :GROWL], [nil, nil]]
   # The data the game keeps for each stand-in move: type name, power, accuracy, total PP and category; MYSTERY has none.
   MOVE_DATA = { :TACKLE => ["Normal", 40, 100, 35, 0], :EMBER => ["Fire", 40, 100, 25, 1],
                 :GROWL => ["Normal", 0, 100, 40, 2], :VINEWHIP => ["Grass", 45, 100, 25, 0] }
   STATS = "HP 152. Attack 98. Defense 83. Sp. Attack 70. Sp. Defense 70. Speed 80"
 
-  # Evaluates the profile file once, as boot does, its hooks bound to the stand-ins above; the profile list and the
-  # overrides it adds are put back.
-  def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_profile
+  Harness.evaluate("games/infinitefusion_common/fusion_moves.rb")
 
   test "the picker opens on its title, the counter and the header row as they are painted, queued" do
     open_picker

@@ -45,7 +45,7 @@ PokeAccess::Game.define("ashenfrost") do
     mechanic(:state, map, :part => :afe_vents) do
       auto
       active { PokeAccess::Puzzles.assist? && home.searching? }
-      vents.each { |ev, label| name ev, label }
+      vents.each { |ev, label| name ev, lambda { PokeAccess::Puzzles.assist? ? label : :afe_vent } }
       count :afe_home_kids, :value => lambda { home.found }, :of => home::KIDS, :assist => true, :reset => false
       phase lambda { home.searching? }, :hint => lambda { home.hint }
     end

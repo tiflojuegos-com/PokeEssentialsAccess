@@ -48,28 +48,13 @@ class TransferScriptTest < PokeAccessTest
     Poke.build(:name => "Chispa", :moves => [0, 0, 0, 0])
   end
 
-  # Runs the block with Reminiscencia's profile (games/reminiscencia/constants.rb) evaluated over this process; all it
-  # writes (money label, trainer parts and order, key hints, transfer patterns, name filters, name tables, the
-  # profile list) is put back after.
-  def with_reminiscencia
-    cfg = PokeAccess::Config
-    saved = [cfg.money_label, cfg.trainer_parts.dup, PokeAccess::Info::TRAINER_PARTS.dup, cfg.key_hint_letters.dup,
-             PokeAccess::Locator::TRANSFER_SCRIPTS.dup, PokeAccess.name_filters.dup, cfg.status_names.dup,
-             cfg.field_weather_names.dup, PokeAccess::Game.profiles.dup]
-    path = File.join(Harness::ROOT, "games", "reminiscencia", "constants.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    PokeAccess::Locator.clear_verdicts
-    yield
+  # Runs the block with Reminiscencia's constants.rb evaluated.
+  def with_reminiscencia(&blk)
+    with_files("games/reminiscencia/constants.rb") do
+      PokeAccess::Locator.clear_verdicts
+      blk.call
+    end
   ensure
-    cfg.money_label = saved[0]
-    cfg.trainer_parts = saved[1]
-    PokeAccess::Info::TRAINER_PARTS.replace(saved[2])
-    cfg.key_hint_letters.replace(saved[3])
-    PokeAccess::Locator::TRANSFER_SCRIPTS.replace(saved[4])
-    PokeAccess.name_filters.replace(saved[5])
-    cfg.status_names.replace(saved[6])
-    cfg.field_weather_names.replace(saved[7])
-    PokeAccess::Game.profiles.replace(saved[8])
     PokeAccess::Locator.clear_verdicts
   end
 end

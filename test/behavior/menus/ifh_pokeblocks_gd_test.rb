@@ -1,5 +1,6 @@
 # Infinite Fusion Hoenn's Pokeblock kit (games/infinitefusion_hoenn/pokeblocks.rb): the kit menu, the berry picker and
-# its chosen berries, the case's rows and the condition screen with what a block raised, following the game's settings.
+# its chosen berries, the case's rows, a row that changes under a still cursor in either, and the condition screen with
+# what a block raised, following the game's settings.
 
 # Hoenn's Pokeblock settings: the bag pocket the berries are kept in; the simplified blending and the no-sheen switch
 # are unset (off) unless a test sets them.
@@ -83,10 +84,7 @@ class IfhPokeblocksGdTest < PokeAccessTest
 
   # Evaluates the profile file once, as boot does, its hooks bound to the stand-ins above.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 
@@ -123,6 +121,32 @@ class IfhPokeblocksGdTest < PokeAccessTest
     case_row(red_block)
     PokeblockCase_Scene.new.pbEndScene
     assert_nil PokeAccess::Info.info_text
+  end
+
+  test "a block thrown away says the one now on its row, queued behind the message, and gives it to the info key" do
+    blocks = [red_block, Block.new("Blue Pokeblock", 3, [0, 2, 0, 0, 0], 10)]
+    win = Window_PokeblockCase.new(blocks)
+    win.update
+    SpeakCapture.clear
+    win.update
+    PokeAccess.speak("Threw away the Red Pokeblock.", true)
+    blocks.delete_at(0)
+    win.update
+    blue = "Blue Pokeblock, #{t(:dbk_level, :n => 3)}, #{t(:pbk_flavors, :list => t(:bdx_fl_dry))}, #{t(:pbk_feel, :n => 10)}"
+    assert_equal [["Threw away the Red Pokeblock.", true], [blue, false]], SpeakCapture.log
+    assert_equal blue, PokeAccess::Info.info_text
+  end
+
+  test "one of two blocks alike gone is said too, and the last one leaves the close row" do
+    blocks = [red_block, red_block]
+    win = Window_PokeblockCase.new(blocks)
+    win.update
+    SpeakCapture.clear
+    2.times do
+      blocks.pop
+      win.update
+    end
+    assert_equal [red_row, "CLOSE CASE"], SpeakCapture.lines
   end
 
   test "with the simplified blending a case row has no level nor feel" do
@@ -253,6 +277,18 @@ class IfhPokeblocksGdTest < PokeAccessTest
     scene.selectedBerries = [Chosen.new(:CHERIBERRY)]
     win = berry_picker(scene, Adapter.new({ :CHERIBERRY => "Cheri Berry" }))
     assert_equal "Cheri Berry: 2", PokeAccess::Menus.focused_text(win)
+  end
+
+  test "a berry thrown in says how many are left on its row, queued behind the count of the chosen" do
+    scene = MultiBerrySelection_Scene.new
+    win = berry_picker(scene, Adapter.new({ :CHERIBERRY => "Cheri Berry" }))
+    win.update
+    SpeakCapture.clear
+    win.update
+    scene.selectedBerries.push(Chosen.new(:CHERIBERRY))
+    scene.pbRefresh
+    win.update
+    assert_equal [[t(:pbk_selected, :n => 1, :tot => 4), false], ["Cheri Berry: 2", false]], SpeakCapture.log
   end
 
   test "a picker whose scene keeps no chosen berries counts every berry in stock" do

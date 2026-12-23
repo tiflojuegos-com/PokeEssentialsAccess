@@ -4,9 +4,6 @@ class BattlerBoxGdTest < PokeAccessTest
   MALE = "\xE2\x99\x82"
   FEMALE = "\xE2\x99\x80"
 
-  # Every method a box profile can override, on the Battle module and on the Deluxe Battle Kit panel.
-  SEAMS = [[PokeAccess::Battle, [:shown_sex, :shown_level, :shown_hp]], [PokeAccess::DBKBattlerInfo, [:panel_level]]]
-
   # A battler as the databox sees it: Zorua, level 30, 50 of 100 HP, its own gender and the one it is shown with.
   class Battler
     attr_reader :index, :name, :level, :hp, :totalhp, :gender, :displayGender, :battle, :status, :pokemon
@@ -44,36 +41,6 @@ class BattlerBoxGdTest < PokeAccessTest
 
   # Reminiscencia's game options, whose porcentaje 1 shows HP as a percentage.
   GameSystem = Struct.new(:porcentaje)
-
-  class << self
-    # The seams as they stand, by [module, name].
-    def seam_methods
-      SEAMS.flat_map { |mod, names| names.map { |n| [[mod, n], mod.method(n)] } }.to_h
-    end
-
-    # Puts the seams back as they stood.
-    def put_back(seams)
-      seams.each { |(mod, n), m| mod.define_singleton_method(n, m) }
-    end
-
-    # The seams a profile's box file overrides, as it overrides them: the file is evaluated once, over the seams as
-    # they stand then, which are put back after.
-    def profile_overrides(path)
-      @profiles ||= {}
-      return @profiles[path] if @profiles.key?(path)
-      before = seam_methods
-      file = File.join(Harness::ROOT, "games", path)
-      verbose = $VERBOSE
-      begin
-        $VERBOSE = nil
-        eval(Harness.source(file), TOPLEVEL_BINDING, file)
-        @profiles[path] = seam_methods.reject { |key, m| before[key] == m }
-      ensure
-        $VERBOSE = verbose
-        put_back(before)
-      end
-    end
-  end
 
   test "a plain box says the sign it shows and the level" do
     foe = Battler.new(1, 0, 1, battle_with("dataBox_1" => Object.new))
@@ -169,7 +136,7 @@ class BattlerBoxGdTest < PokeAccessTest
   end
 
   test "Reminiscencia's box says every battler's HP as painted, exact or with its option a percentage, and no level" do
-    with_profile("reminiscencia/battle_box.rb") do
+    with_profile("reminiscencia/battle_effect.rb", "reminiscencia/battle_box.rb") do
       foe = Battler.new(1, 0, 0, battle_with({}))
       { 0 => hp(false), 1 => hp(true) }.each do |option, line|
         with_system(GameSystem.new(option)) do
@@ -181,7 +148,7 @@ class BattlerBoxGdTest < PokeAccessTest
   end
 
   test "Reminiscencia's box says the exact HP when the game's options lack its choice" do
-    with_profile("reminiscencia/battle_box.rb") do
+    with_profile("reminiscencia/battle_effect.rb", "reminiscencia/battle_box.rb") do
       with_system(Object.new) do
         foe = Battler.new(1, 0, 0, battle_with({}))
         assert_equal bare("Zorua #{MALE}", hp(false)), PokeAccess::Battle.battler_state(foe, true)
@@ -392,7 +359,48 @@ class BattlerBoxGdTest < PokeAccessTest
                  PokeAccess::DBKBattlerInfo.detail_parts(foe, false)
   end
 
+  test "the Deluxe Battle Kit panel's Crit. Hit arrows follow the stat changes, or stand alone, three at most" do
+    list = lambda { |text| [t(:bt_changes, :list => text).sub(/\A\.\s*/, "")] }
+    crit = t(:dbk_crit)
+    with_focus_energy do |focus|
+      { [{ :ATTACK => 1 }, 2] => list.call("StatATTACK +1, #{crit} +2"), [{}, 4] => list.call("#{crit} +3"),
+        [{}, 0] => [] }.each do |(stages, energy), want|
+        foe = answering(:lastMoveUsed => nil, :effects => { focus => energy })
+        foe.instance_variable_set(:@stages, stages)
+        assert_equal want, PokeAccess::DBKBattlerInfo.detail_parts(foe, false), "#{stages}, #{energy}"
+      end
+    end
+  end
+
+  test "the Deluxe Battle Kit panel hides a new species' types, but for the player's own and outside the game's battles" do
+    { [true, false, false] => t(:pdx_unknown_value), [true, true, false] => t(:mv_type, :t => "TypeWATER"),
+      [false, false, false] => t(:mv_type, :t => "TypeWATER"), [false, true, true] => t(:pdx_unknown_value) }.each do |row, want|
+      internal, own, celestial = row
+      b = answering(:battle => answering(:internalBattle => internal), :pbOwnedByPlayer? => own, :celestial? => celestial,
+                    :displayPokemon => Poke.build(:name => "Mew"), :effects => {}, :pbTypes => [:WATER], :opposes? => !own)
+      with_new_species { assert_equal want, PokeAccess::DBKBattlerInfo.types(b), row.inspect }
+    end
+  end
+
   private
+
+  # Runs the block with the engine's Focus Energy effect, given to it.
+  def with_focus_energy
+    had = PBEffects.const_defined?(:FocusEnergy)
+    PBEffects.const_set(:FocusEnergy, 44) unless had
+    yield PBEffects::FocusEnergy
+  ensure
+    PBEffects.send(:remove_const, :FocusEnergy) unless had
+  end
+
+  # Runs the block with a Pokedex that has neither battled nor owned any species.
+  def with_new_species
+    dex = answering(:battled_count => 0, :owned? => false)
+    $player.define_singleton_method(:pokedex) { dex }
+    yield
+  ensure
+    $player.singleton_class.send(:remove_method, :pokedex)
+  end
 
   # The HP key's line for a battler with its level.
   def state(name, level, hp)
@@ -444,14 +452,8 @@ class BattlerBoxGdTest < PokeAccessTest
     answering(:name => shown.name, :opposes? => foe, :isRaidBoss? => raid, :pokemon => real, :displayPokemon => shown)
   end
 
-  # Runs the block with a profile's battle-box overrides on the seams, which are put back after.
-  def with_profile(path)
-    seams = self.class.seam_methods
-    self.class.put_back(self.class.profile_overrides(path))
-    yield
-  ensure
-    self.class.put_back(seams) if seams
-  end
+  # Runs the block with a profile's battle-box file over the seams.
+  def with_profile(*paths, &blk); with_files(*paths.map { |path| "games/#{path}" }, &blk); end
 
   # Runs the block with Soulstones 2's raid box class and its profile over the core's sex and level, a game without
   # the Deluxe Battle Kit, whose override answers every styled box alike; yields the raid box class.

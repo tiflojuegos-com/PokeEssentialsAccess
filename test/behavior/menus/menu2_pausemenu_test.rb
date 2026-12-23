@@ -1,6 +1,6 @@
 # PokéLiberty's icon pause menus (plugins/menu2_pausemenu.rb, Menu2): entries [icon, label, function] drawn as icons
 # only; the focused one named by its icon (the grid's label fields are copies), the circular menu's by the formula it
-# confirms with, and said again when an entry returns to the menu.
+# confirms with, and said again, queued and once, when the menu takes the keys back from what an entry opened.
 class Menu2PausemenuTest < PokeAccessTest
   ITEMS = [["bag", "Mochila", "openBag"], ["pokeball", "Equipo", "openParty"], ["trainer", "Mochila", "openTrainerCard"],
            ["save", "Mochila", "openSave"], ["exit", "Mochila", "exitMenu"]]
@@ -31,23 +31,100 @@ class Menu2PausemenuTest < PokeAccessTest
     assert_equal [PokeAccess::I18n.t(:m2_bag), PokeAccess::I18n.t(:m2_party)], SpeakCapture.lines
   end
 
-  test "back from an entry, the focused one is said again while the menu is up and still open" do
-    m = menu(1)
-    PokeAccess::Menu2Pause.focus(m)
-    PokeAccess::Menu2Pause.watch(m)
-    SpeakCapture.clear
-    PokeAccess::Menu2Pause.returned
-    assert_equal [PokeAccess::I18n.t(:m2_party)], SpeakCapture.lines
-    SpeakCapture.clear
-    m.instance_variable_set(:@exit, true)
-    PokeAccess::Menu2Pause.returned
-    PokeAccess::Menu2Pause.unwatch
-    m.instance_variable_set(:@exit, false)
-    PokeAccess::Menu2Pause.returned
-    assert_nothing_spoken
+  # The grid's loop: a frame, the entry chosen in it, and the cursor redrawn unless the entry closed the menu.
+  class Grid
+    def initialize(selected = 1); @items = ITEMS; @selected_item = selected; end
+    def redrawSelector; end
+    def drawIcons; end
+
+    def pbUpdate(entries)
+      redraw
+      entries.each do |entry, *args|
+        Input.update
+        send(entry, *args)
+        return if @exit
+        redraw
+      end
+      Input.update
+      redraw
+    end
+
+    def redraw; redrawSelector; end
+    def still; end
+
+    def tell(text)
+      PokeAccess.speak(text, true)
+      Kernel.pbMessage(text)
+    end
+
+    # A talk of several messages, a wait and a window with a loop of its own between them.
+    def talk
+      tell("One.")
+      tell("Two.")
+      pbWait(4)
+      tell("Three.")
+      own_window
+      tell("Four.")
+    end
+
+    def own_window
+      PokeAccess.speak("Its own window", true)
+      2.times { Input.update }
+    end
+
+    def save; tell("Saved."); @exit = true; Input.update; end
+
+    # A screen held on its own, opened with no fade, with a message in it.
+    def screen
+      PokeAccess::MenuReturn.over(lambda { PokeAccess.speak("Its row", false) }) do
+        tell("Inside.")
+        Input.update
+      end
+    end
+  end
+
+  # The circular menu's loop, which redraws only as the ring turns.
+  class Ring < Grid
+    def initialize; super(0); @angle_per_item = 72; end
+    def redraw; end
+  end
+
+  TALK = [["One.", true], ["Two.", true], ["Three.", true], ["Its own window", true], ["Four.", true]]
+
+  test "after a talk of several messages the grid says its entry once, queued, and not between them" do
+    assert_equal [[party, true]] + TALK + [[party, false]], run_menu(Grid) { |k| k.new.pbUpdate([[:talk]]) }
+  end
+
+  test "the grid says its entry after each entry that returns to it, and nothing once one closed it" do
+    log = run_menu(Grid) { |k| k.new.pbUpdate([[:tell, "No."], [:still], [:tell, "No."], [:still], [:save], [:tell, "Never."]]) }
+    assert_equal [[party, true], ["No.", true], [party, false], ["No.", true], [party, false], ["Saved.", true]], log
+  end
+
+  test "a screen held over the menu says its own row after a message in it, not the menu's entry" do
+    log = run_menu(Grid) { |k| k.new.pbUpdate([[:screen]]) }
+    assert_equal [[party, true], ["Inside.", true], ["Its row", false]], log
+  end
+
+  test "the circular menu, which does not redraw a still ring, says its entry too, unless the entry closed it" do
+    bag = PokeAccess::I18n.t(:m2_bag)
+    log = run_menu(Ring) { |k| k.new.tap(&:drawIcons).pbUpdate([[:tell, "No."]]) }
+    assert_equal [[bag, true], ["No.", true], [bag, false]], log
+    assert_equal [[bag, true], ["Saved.", true]], run_menu(Ring) { |k| k.new.tap(&:drawIcons).pbUpdate([[:save]]) }
   end
 
   private
+
+  def party; PokeAccess::I18n.t(:m2_party); end
+
+  # What the block says with the reader's file evaluated over this menu, given its class.
+  def run_menu(scene)
+    fresh = Class.new(scene)
+    with_files("plugins/menu2_pausemenu.rb", :named => { :Menu2 => fresh }) do
+      SpeakCapture.clear
+      yield(fresh)
+      SpeakCapture.log.dup
+    end
+  end
 
   # A Menu2 with its cursor on sel and any extra ivars.
   def menu(sel, extra = {})

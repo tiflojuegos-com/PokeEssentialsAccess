@@ -199,6 +199,18 @@ class ModesTest < PokeAccessTest
     end
   end
 
+  test "switched off with Ctrl+Alt+F8, no sound of its own starts either, on the flat channel or the engine's" do
+    in_corridor do |dll, sch|
+      sch.tick
+      dll.log.clear
+      sounds = lambda { [Sound.cue(:exit, :dir => 6), Sound.gauge(0.5), Sound::Flat.play("pa_mg_tick", 50)] }
+      off = nil
+      assert_equal [], with_mod_off { flat_plays { off = sounds.call[0] } }
+      assert_equal [false, []], [off, dll.log]
+      assert_operator flat_plays { sounds.call }.length, :>=, 2, "and with it on they do"
+    end
+  end
+
   test "switched off with Ctrl+Alt+F8, the soundscape stops every channel and stays quiet" do
     in_corridor do |dll, sch|
       sch.tick

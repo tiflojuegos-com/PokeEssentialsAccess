@@ -3,6 +3,7 @@
 class ZRiddleIslandTest < PokeAccessTest
   ISLAND = 123
   RIDDLE_SWITCHES = (226..232).to_a
+  BUSHES = [[9, 24, 16], [8, 30, 30], [6, 24, 41], [5, 40, 22], [7, 18, 35]]
   STARS = [226]
   FIRST_RETURN = [226, 227]
   SIGNS = [226, 227, 228]
@@ -36,12 +37,16 @@ class ZRiddleIslandTest < PokeAccessTest
     assert_nil PokeAccess::Puzzles.info_line
   end
 
-  test "lists only the King's statue before the challenge is accepted and once he is beaten" do
-    { "before" => [], "beaten" => BEATEN }.each do |stage, on|
+  test "lists the five star bushes and the King's statue whatever he has asked, until he is beaten" do
+    [[], STARS, FIRST_RETURN, SECOND_RETURN, LAST].each do |on|
       on_island(on)
       star_bushes
-      assert_equal [spot(30, 10, t(:riddle_king))], PokeAccess::Puzzles.category_targets, stage
+      assert_equal [spot(30, 10, t(:riddle_king))] + BUSHES.map { |id, x, y| spot(x, y, t(:riddle_star), id) },
+                   PokeAccess::Puzzles.category_targets, "switches #{on.inspect} on"
     end
+    on_island(BEATEN)
+    star_bushes
+    assert_equal [spot(30, 10, t(:riddle_king))], PokeAccess::Puzzles.category_targets
   end
 
   test "says on the info key that the King has the next riddle after each one solved" do
@@ -51,8 +56,9 @@ class ZRiddleIslandTest < PokeAccessTest
     end
   end
 
-  test "lists the star bushes still to press, and the King's statue" do
+  test "lists the star bushes still to press with the assist, and the King's statue" do
     on_island(STARS)
+    PokeAccess::Config.puzzle_assist = true
     star_bushes
     assert_equal [spot(30, 10, t(:riddle_king)),
                   target(24, 16, t(:riddle_star), :puzzle_hidden, 9),
@@ -64,6 +70,7 @@ class ZRiddleIslandTest < PokeAccessTest
 
   test "lists no bush for a star event with no live page or missing from the map" do
     on_island(STARS)
+    PokeAccess::Config.puzzle_assist = true
     place(9, 24, 16, [TestCmd.new(101, ["!"])])
     place(8, 30, 30, nil)
     assert_equal [spot(30, 10, t(:riddle_king)), target(24, 16, t(:riddle_star), :puzzle_hidden, 9)],
@@ -298,8 +305,7 @@ class ZRiddleIslandTest < PokeAccessTest
   # The five star bushes, events 9, 8, 6, 5 and 7: 6 already found (its page runs nothing), the rest still to press
   # (their page shows text).
   def star_bushes
-    [[9, 24, 16], [8, 30, 30], [5, 40, 22], [7, 18, 35]].each { |id, x, y| place(id, x, y, [TestCmd.new(101, ["!"])]) }
-    place(6, 24, 41, [TestCmd.new(0, [])])
+    BUSHES.each { |id, x, y| place(id, x, y, [id == 6 ? TestCmd.new(0, []) : TestCmd.new(101, ["!"])]) }
   end
 
   # The four number signs, events 11 to 14.

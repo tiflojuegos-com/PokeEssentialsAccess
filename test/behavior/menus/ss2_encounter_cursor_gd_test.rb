@@ -85,21 +85,7 @@ class SS2EncounterScene
 end
 
 class Ss2EncounterCursorGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "soulstones2", "encounter_cursor.rb")
-
-  # Evaluates the profile's reader once per process with the stand-in under the game's class name, so its hooks bind
-  # to the stand-in and stay there; the name and the profile list are put back after.
-  def self.bind_reader
-    prior = Object.const_defined?(:EncounterList_Scene) ? Object.send(:remove_const, :EncounterList_Scene) : nil
-    profiles = PokeAccess::Game.profiles.dup
-    Object.const_set(:EncounterList_Scene, SS2EncounterScene)
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    Object.send(:remove_const, :EncounterList_Scene) if Object.const_defined?(:EncounterList_Scene)
-    Object.const_set(:EncounterList_Scene, prior) if prior
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  bind_reader
+  Harness.named(:EncounterList_Scene => SS2EncounterScene) { Harness.evaluate("games/soulstones2/encounter_cursor.rb") }
 
   test "a move says the species it lands on with its state and place, interrupting" do
     list([:PIKACHU, :RATTATA]).move(1)

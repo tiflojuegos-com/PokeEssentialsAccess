@@ -77,8 +77,12 @@ class FocusKeyTest < PokeAccessTest
     end
   end
 
-  test "reads a quantity line's amount and a price with its unit, and no other text" do
-    { "x5" => ["5"], "×12" => ["12"], "x1<r>100 PB" => ["1, 100 PB"], "Hola" => [] }.each do |raw, said|
+  test "reads a quantity line's amount and its price as each shop paints it, and no other text" do
+    money = lambda { |n| PokeAccess::I18n.t(PokeAccess::Config.money_label, :n => n) }
+    { "x5" => ["5"], "×12" => ["12"], "x001" => ["1"], "x1<r>100 PB" => ["1, 100 PB"], "x2<r> 1,000 BP" => ["2, 1000 BP"],
+      "x3<r>$ 600" => ["3, #{money.call(600)}"], "×3<r>$12,000" => ["3, #{money.call(12_000)}"],
+      "x3<r>2.5 Coronas" => ["3, 2.5 Coronas"], "x10<r>5 Red" => ["10, 5 Red"], "x1<r>2 Amp. Rocks" => ["1, 2 Amp. Rocks"],
+      "x1<r>Free" => ["1, Free"], "Hola" => [], "x5 cajas" => [], "Tienes:<r>x5" => [], "" => [] }.each do |raw, said|
       fresh_amounts do
         SpeakCapture.clear
         PokeAccess::NumberEntry.on_text(Object.new, raw)

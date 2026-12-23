@@ -1,6 +1,6 @@
 # Cable Club 1.11 (mGriffin, Khaikaa, Vendily), its online play: the lines CableClub_Scene writes straight onto its
-# message box, never through pbMessage (the question over a menu or a text field too), the waiting dots, and the team
-# preview with its countdown. Its option lists are read by the core menu hook.
+# message box, never through pbMessage (the question over a menu or a text field too), the waiting dots, in battle too, and
+# the team preview with its countdown. Its option lists are read by the core menu hook.
 module PokeAccess
   module CableClub
     # The box shows a line of its own, or none once hidden (nil): the line said queued, before the writer blocks, and
@@ -13,12 +13,20 @@ module PokeAccess
       nil
     end
 
+    # A list opening under its question, written to the box as any line. A profile whose copy asks one list over and over
+    # overrides this.
+    # param _rows the list's rows
+    def self.asked(scene, question, _rows)
+      written(scene, question)
+    end
+
     # A text field opening under its question, written to the box as any line: the question, then what the field
-    # already holds (a rejected entry reopens with it) or that it is empty.
-    def self.field(scene, helptext, starttext)
+    # already holds (a rejected entry reopens with it), unsaid in a password box, or that it is empty.
+    def self.field(scene, helptext, starttext, password = false)
       written(scene)
       start = starttext.to_s
-      state = start.strip.empty? ? PokeAccess::I18n.t(:row_empty) : PokeAccess::I18n.t(:nm_current, :t => start)
+      state = password ? nil : PokeAccess::I18n.t(:nm_current, :t => start)
+      state = PokeAccess::I18n.t(:row_empty) if start.strip.empty?
       PokeAccess.speak(PokeAccess.sentences([PokeAccess.clean(helptext.to_s), state]), false)
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -28,6 +36,27 @@ module PokeAccess
     # The waiting line, said once per text however often the frame update redraws its dots.
     def self.waiting(scene, text)
       PokeAccess::Cursor.announce(scene, :cc_dots, text.to_s, false) { text.to_s }
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # Runs what waits for the partner's choice in battle (the block), its line said again for each wait.
+    def self.partner_turn
+      kept = @partner_turn
+      @partner_turn = true
+      PokeAccess::Cursor.reset(nil, :cc_partner)
+      yield
+    ensure
+      @partner_turn = kept
+    end
+
+    # The line the battle's message box paints while the partner chooses, its dots left out, said once a wait: the one
+    # whose dots have grown to two, as a message shown meanwhile (the partner gives up) is read by its own hook.
+    def self.battle_waiting(box)
+      return unless @partner_turn && box && box.text.to_s =~ /\.\.+\z/
+      line = box.text.to_s.sub(/\.+\z/, "")
+      PokeAccess::Cursor.announce(nil, :cc_partner, line, false) { line } unless line.strip.empty?
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -71,7 +100,7 @@ module PokeAccess
 end
 
 PokeAccess::Hooks.before_hook("CableClub_Scene", :pbShowCommands, :optional => true) do |s, args|
-  PokeAccess::CableClub.written(s, args[0])
+  PokeAccess::CableClub.asked(s, args[0], args[1])
 end
 PokeAccess::Hooks.before_hook("CableClub_Scene", :pbDisplay, :optional => true) do |s, args|
   PokeAccess::CableClub.written(s, args[0])
@@ -82,12 +111,30 @@ end
 PokeAccess::Hooks.before_hook("CableClub_Scene", :pbDisplayDots, :optional => true) do |s, args|
   PokeAccess::CableClub.waiting(s, args[0])
 end
-PokeAccess::Hooks.before_hook("CableClub_Scene", :pbEnterText, :optional => true) do |s, args|
-  PokeAccess::CableClub.field(s, args[0], args[1])
+PokeAccess::Hooks.around_hook("CableClub_Scene", :pbEnterText, :optional => true) do |s, nxt, args|
+  PokeAccess::CableClub.field(s, args[0], args[1], args[2])
+  args[2] ? PokeAccess::TextEntry.hiding { nxt.call } : nxt.call
 end
 PokeAccess::Hooks.before_hook("TeamPreview_Scene", :pbDrawTeamPreviewText, :optional => true) do |_s, args|
   PokeAccess::CableClub.preview(*args)
 end
 PokeAccess::Hooks.after_hook("TeamPreview_Scene", :update, :optional => true) do |s, _r, _a|
   PokeAccess::CableClub.countdown(s)
+end
+
+# The partner's choices in battle, by the class each release gives them to; pbSwitchInBetween is the player's own too.
+["PokeBattle_CableClub", "PokeBattle_CableClub_AI", "Battle::AI_CableClub"].each do |cname|
+  PokeAccess::Hooks.around_hook(cname, :pbDefaultChooseEnemyCommand, :optional => true) do |_s, nxt, _a|
+    PokeAccess::CableClub.partner_turn { nxt.call }
+  end
+end
+["PokeBattle_CableClub", "Battle_CableClub"].each do |cname|
+  PokeAccess::Hooks.around_hook(cname, :pbSwitchInBetween, :optional => true) do |battle, nxt, args|
+    (battle.pbOwnedByPlayer?(args[0]) rescue true) ? nxt.call : PokeAccess::CableClub.partner_turn { nxt.call }
+  end
+end
+["PokeBattle_Scene", "Battle::Scene"].each do |cname|
+  PokeAccess::Hooks.before_hook(cname, :pbFrameUpdate, :optional => true) do |_s, args|
+    PokeAccess::CableClub.battle_waiting(args[0])
+  end
 end

@@ -29,8 +29,16 @@ class TextCleanTest < PokeAccessTest
     end
   end
 
+  test "keeps the words a message puts in angle brackets, which the game paints" do
+    { "<Dive just east of this clearing.>" => "<Dive just east of this clearing.>",
+      "\\xn[Kellyn]<I love my human\nvery <b>much</b>!>" => "Kellyn: <I love my human very much!>",
+      "\\tg[<Voz>]¿Quién?" => "<Voz>: ¿Quién?" }.each do |raw, want|
+      assert_equal want, PokeAccess.clean(raw), raw.inspect
+    end
+  end
+
   test "turns a line-break tag into a space between the words" do
-    { "uno<br>dos" => "uno dos", "uno<BR/>dos" => "uno dos", "uno< br />dos" => "uno dos" }.each do |raw, want|
+    { "uno<br>dos" => "uno dos", "uno</br>dos" => "uno dos", "uno<BR/>dos" => "uno dos", "uno< br />dos" => "uno dos" }.each do |raw, want|
       assert_equal want, PokeAccess.clean(raw), raw.inspect
     end
   end
@@ -77,7 +85,7 @@ class TextCleanTest < PokeAccessTest
 
   test "says the player's name in the case its code asks for" do
     with_players(nil, Trainer.new("Ana", 1500)) do
-      { BS + "upnHOLA a todos" => "ANAHOLA a todos", BS + "dpnhola a todos" => "anahola a todos",
+      { BS + "upnHOLA a todos" => "ANAHOLA a todos", BS + "dpn, hola a todos" => "ana, hola a todos",
         BS + "PN dice hola" => "Ana dice hola" }.each do |raw, want|
         assert_equal want, PokeAccess.clean(raw), raw.inspect
       end
@@ -111,6 +119,7 @@ class TextCleanTest < PokeAccessTest
 
   test "says only the name of a name box's parameter list" do
     assert_equal "Brock: Hola.", PokeAccess.clean('\xn[Brock,ef2110,ffadbd,0,0,nil,0,0,0]Hola.')
+    assert_equal "Estudiante: Hola.", PokeAccess.clean('\tg[<c3=E8B0D8,D030C0>Estudiante</c3>]Hola.')
   end
 
   test "drops a colour code inside a name box's name" do
@@ -121,6 +130,52 @@ class TextCleanTest < PokeAccessTest
     { '\ptSi.' => "Si.", '\hsOh.' => "Oh.", '\ptAsi que si.' => "Asi que si.", '\qp5 puntos.' => "5 puntos.",
       '\apwHola.' => "Hola.", '\pkszHola.' => "Hola.", '\wshsHola.' => "Hola.", '\DPHola.' => "Hola." }.each do |raw, want|
       assert_equal want, PokeAccess.clean(raw), raw
+    end
+  end
+
+  test "keeps the word after the codes of the savings, points and speed windows, which turns the line round when lost" do
+    { '\tg[Mamá]\G\MGNo puedes guardar tanto...' => "Mamá: No puedes guardar tanto...",
+      '\G\XVWe were only allowed to give you $5' => "We were only allowed to give you $5",
+      '\STWhich glass item would you like?' => "Which glass item would you like?",
+      '\wm\ss\l[2]If you continue, <imp>beware</imp>.' => "If you continue, beware.",
+      "\\ff[FaceMan2]\\szI'm sorry" => "I'm sorry" }.each do |raw, want|
+      assert_equal want, PokeAccess.clean(raw), raw
+    end
+  end
+
+  test "keeps what a message writes in brackets after a line break or a shout, which take no parameter" do
+    { 'Attempt to leave?\n[You will not be able to return.]' => "Attempt to leave? [You will not be able to return.]",
+      'ROUTE 104\n[U] RUSTBORO CITY' => "ROUTE 104 [U] RUSTBORO CITY",
+      '\xn\sh[Christina]SILENCE!' => "Christina: SILENCE!", '\n[1] ok' => "ok" }.each do |raw, want|
+      assert_equal want, PokeAccess.clean(raw), raw
+    end
+  end
+
+  test "keeps the whole word after a stray backslash, however short" do
+    { '\You can try with another' => "You can try with another", '\Oh, looks like' => "Oh, looks like",
+      '\TTFN, loser!' => "TTFN, loser!", "\\sjIf you can't" => "If you can't", '\zz hey' => "hey",
+      '\ZQ hey' => "hey" }.each { |raw, want| assert_equal want, PokeAccess.clean(raw), raw }
+  end
+
+  test "keeps a word of one letter after a stray backslash, and the words other games write like a code" do
+    { '\A faint recording' => "A faint recording", "\\I'm standing guard" => "I'm standing guard",
+      '\Appletun, el Huésped' => "Appletun, el Huésped", '\GScore!' => "Score!" }.each do |raw, want|
+      assert_equal want, PokeAccess.clean(raw), raw
+    end
+  end
+
+  test "ends a word by the player's gender, as La Base de Sky's messages ask" do
+    player = Struct.new(:girl) { def female?; girl; end }
+    { true => "Bienvenida, entrenadora.", false => "Bienvenido, entrenador." }.each do |girl, want|
+      with_players(player.new(girl), nil) do
+        assert_equal want, PokeAccess.clean('Bienvenid\@, entrenador\@a.')
+      end
+    end
+  end
+
+  test "says the player's name in capitals or small letters where the code spells them out" do
+    with_players(nil, Trainer.new("Ana", 1500)) do
+      assert_equal "ANA: ana...", PokeAccess.clean('\PNUpper: \PNLower...')
     end
   end
 

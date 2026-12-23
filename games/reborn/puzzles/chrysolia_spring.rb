@@ -29,11 +29,13 @@ PokeAccess::Game.define("reborn") do
     phase lambda { assist.call && !$game_switches[spring::FELL] }, :hint => :rbn3_spring_down,
           :hidden => right_way(spring::HOLE_BOULDER, spring::HOLE_DOWN)
     phase lambda { assist.call }, :hint => :rbn3_spring_hole, :hidden => right_way(spring::HOLE_DOWN)
+    solved(nil, :quiet => true) { PokeAccess::RebornBeyond.done?(:spring) }
   end
   mechanic(:state, 545, :part => :geysers) do
     auto
     name(/Geyser/, :rbf_geyser)
     arrival_hint :rbf_geyser_rule, :once => true
     phase lambda { assist.call }, :hint => :rbn3_spring_b1, :hidden => right_way(spring::RETURN_GEYSER)
+    solved(nil, :quiet => true) { PokeAccess::RebornBeyond.done?(:spring) }
   end
 end

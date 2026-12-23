@@ -93,7 +93,7 @@ module PokeAccess
       PokeAccess.say_dialogue(t)
     end
 
-    # The focused team member: entry, place in the team and the Pokemon (its species via the plugin's speciesName).
+    # The focused team member, with the viewer's keys on opening: entry, place in the team and the Pokemon (its species via the plugin's speciesName).
     def self.read(scene)
       entry = PokeAccess.ivar(scene, :@hallEntry)
       return unless entry.is_a?(Array)
@@ -119,7 +119,11 @@ module PokeAccess
       parts = [[record, new_record ? :brief : :full], [PokeAccess::Verbosity.position(pi + 1, entry.length), :brief],
                [nm, :brief], [shown_sp, :brief], [level, :medium]]
       more.each { |m| parts.push([m, :full]) }
-      PokeAccess.speak_clean(PokeAccess::Verbosity.line(:hall_of_fame, parts), true)
+      line = PokeAccess::Verbosity.line(:hall_of_fame, parts)
+      several = ($PokemonGlobal.hallOfFame.length > 1 rescue true)
+      keys = PokeAccess::I18n.t(several ? :hofbw_keys : :hofbw_keys_one)
+      line = PokeAccess::Verbosity.with_hint(line, keys) if prev.nil?
+      PokeAccess.speak_clean(line, true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil

@@ -4,7 +4,7 @@
 # and moves aimed at the user or a foe ask there too), the ability, tribe and turn splashes, the avatar's target
 # reticle, stat steps kept in @steps, the game's own weathers by its names, an avatar's health bars (the shielded ones
 # too) and golden name, the party
-# lineup's balls as drawn, the databox's own icons, and the Battle Info screen.
+# lineup's balls as drawn, the databox's own icons, the damage numbers, and the Battle Info screen.
 module PokeAccess
   # Tectonic's status icons: a burn, numbness or frostbite drawn severe while its count runs (statusCount;
   # bossStatusCount for an avatar's second status). Fear, which only the party, the PC and the summary draw, is
@@ -185,6 +185,40 @@ module PokeAccess
     end
   end
 
+  # The damage numbers Tectonic floats over a battler (BattlerDamageAnimation) while its option shows them, a hit's and any
+  # other damage's: a foe's loss under one is said in hit points, and the number itself where it is not the hit points
+  # lost (a knockout, a Substitute).
+  module TecDamage
+    # The number the next damage animation paints over a battler, nil for none.
+    def self.number(b)
+      n = $Options.damage_numbers == 0 ? b.damageState.displayedDamage.round : 0
+      n == 0 ? nil : n
+    end
+
+    # Keeps the number pbDamageAnimation is about to paint, whose hit points are lost once it has run.
+    def self.note(b)
+      @noted = [b, number(b)]
+    end
+
+    # Runs the hp line of a change (the block) under the number painted for it, said after it where it is another.
+    def self.changing(b, oldhp)
+      noted = @noted
+      @noted = nil
+      @shown = nil
+      lost = oldhp - b.hp
+      @shown = number(b) || (noted && noted[0].equal?(b) ? noted[1] : nil) if lost >= 0
+      yield
+      PokeAccess.speak(PokeAccess::I18n.t(:zdmg_number, :n => @shown), false) if @shown && @shown != lost
+    ensure
+      @shown = nil
+    end
+
+    # Whether the change being said has its number painted.
+    def self.shown?
+      @shown ? true : false
+    end
+  end
+
   # The Battle Info screen (BattleInfoDisplay, refreshed each frame by pbBattleInfoMenu): the whole field on opening,
   # then the battler under the cursor with its turn order, and a battler's page as painted once chosen.
   module TecBattleInfo
@@ -349,11 +383,12 @@ PokeAccess::Game.define("tectonic") do
     PokeAccess::TecBattle.read_fight_move(args[0], b, moves, args.length > 1 ? args[1] : true)
   end
 
-  before("PokeBattle_Scene", :pbCommandMenu) do |s, args|
-    battle = PokeAccess.ivar(s, :@battle)
-    next unless (battle.pbSideSize(0) rescue 1) > 1
-    who = (battle.battlers[args[0]].name rescue nil)
-    PokeAccess.speak(who, false) if who
+  before("PokeBattle_Scene", :pbDamageAnimation) { |_s, args| PokeAccess::TecDamage.note(args[0]) }
+  override("PokeAccess::Battle", :announce_hp_change) do |_mod, original, args|
+    PokeAccess::TecDamage.changing(args[0], args[1]) { original.call }
+  end
+  override("PokeAccess::Battle", :foe_change_painted?) do |_mod, original, _a|
+    PokeAccess::TecDamage.shown? || original.call
   end
 
   around("PokeBattle_Scene", :pbChooseTarget) { |_s, nxt, _a| PokeAccess::TecBattle.choosing_target { nxt.call } }
@@ -408,10 +443,6 @@ PokeAccess::Game.define("tectonic") do
     list = (args[0].pbTypes(true, true) rescue nil)
     next original.call unless list.is_a?(Array) && !list.empty?
     list.uniq.map { |t| PokeAccess::Data.type_name(t) }.compact
-  end
-
-  override("PokeAccess::Battle", :weather_name) do |_mod, original, args|
-    original.call || (args[0].is_a?(Symbol) ? (GameData::BattleWeather.get(args[0]).name rescue nil) : nil)
   end
 
   override("PokeAccess::Battle", :stat_changes) do |_mod, original, args|

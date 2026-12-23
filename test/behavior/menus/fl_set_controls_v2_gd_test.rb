@@ -1,6 +1,6 @@
 # FL's Set the Controls as a module (plugins/fl_set_controls_v2.rb) over a stand-in of its window and scene as Decades and
 # Hero Legacy ship them: each row as painted, a key just bound and the rows it was taken from, the Default row's reset,
-# and the text box in the loop that waits for the keys.
+# the title, and the text box in the loop that waits for the keys.
 module SetControls
   # A row: an action and the keys it paints.
   class ActionData
@@ -62,10 +62,12 @@ module SetControls
   class Scene
     TextBox = Struct.new(:text)
 
-    def initialize(lines, window = nil)
+    def initialize(lines, window = nil, title = nil)
       @lines = lines
-      @sprites = { "textbox" => TextBox.new(""), "controlwindow" => window }
+      @sprites = { "textbox" => TextBox.new(""), "controlwindow" => window, "title" => title && TextBox.new(title) }
     end
+
+    def update; :updated; end
 
     def main
       @lines.each do |line|
@@ -150,6 +152,12 @@ class FlSetControlsV2GdTest < PokeAccessTest
     win.removing = true
     assert_equal true, win.open_action_menu
     assert_equal [[row_text("Action", "C"), true]], SpeakCapture.log
+  end
+
+  test "says the title window once, queued, as the scene first updates" do
+    scene = SetControls::Scene.new([], window, "Controls")
+    assert_equal [:updated, :updated], [scene.update, scene.update]
+    assert_equal [["Controls", false]], SpeakCapture.log
   end
 
   test "the text box says each new line once, and a blank one nothing" do

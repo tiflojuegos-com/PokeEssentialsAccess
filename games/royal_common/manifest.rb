@@ -5,6 +5,7 @@
 {
   :modules => %w[
     key_hints
+    language_screen
     borde_messages
     controles
     creador
@@ -19,5 +20,8 @@
     hall_of_fame
     stairs
     daycare_money
+    people
+    pending_achievements
+    summary_moves
   ]
 }

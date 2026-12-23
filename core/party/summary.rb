@@ -19,8 +19,15 @@ module PokeAccess
       []
     end
 
-    # Speaks the egg page as painted: memo, item, origin and how close it is to hatching. The capture is taken
-    # before the egg check, since left armed it would collect the next screen's strings.
+    # The marks set on a Pokemon, which every page paints, as a sentence, or nil; a profile whose summary leaves them out
+    # overrides it.
+    def self.marks_line(pk)
+      marks = PokeAccess::Marking.shown(pk)
+      marks.empty? ? nil : PokeAccess::I18n.t(:mk_list, :list => marks.join(", "))
+    end
+
+    # Speaks the egg page as painted: memo, item, origin, how close it is to hatching and the marks set. The capture is
+    # taken before the egg check, since left armed it would collect the next screen's strings.
     # param pairs the page's capture, already taken, as [text, source] pairs; nil takes it here
     def self.say_egg_page(scene, pk, pairs = nil)
       pairs ||= PokeAccess::PaintCapture.take_pairs(:summary_egg)
@@ -29,7 +36,7 @@ module PokeAccess
       t = PokeAccess::PaintCapture.text(rows)
       t = PokeAccess::I18n.t(:sm_egg) if t.to_s.strip.empty?
       parts = egg_marks(pk).dup
-      parts.push(t)
+      parts.push(t, marks_line(pk))
       speak_page(scene, pk, :egg, PokeAccess.sentences(parts), true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -183,13 +190,17 @@ module PokeAccess
       "#{text.to_s.strip} #{hints.join(' ')}"
     end
 
-    # The ribbon cell under the cursor: the ribbon or empty, and its place (four to a row, scrolled by
-    # @ribbonOffset). Medium adds the place, full the description; the info key keeps all of it.
+    # The ribbon cell under the cursor (four to a row, scrolled by @ribbonOffset), as ribbon_line says it.
     def self.ribbon_cell_text(scene, id)
-      sel = PokeAccess.sprite(scene, "ribbonsel")
-      idx = (sel.index rescue nil)
-      row = PokeAccess.ivar_i(scene, :@ribbonOffset) + (idx.is_a?(Integer) ? idx / 4 : 0)
-      pos = idx.is_a?(Integer) ? PokeAccess::I18n.t(:pc_pos, :row => row + 1, :col => idx % 4 + 1) : ""
+      idx = (PokeAccess.sprite(scene, "ribbonsel").index rescue nil)
+      return ribbon_line(id) unless idx.is_a?(Integer)
+      ribbon_line(id, PokeAccess.ivar_i(scene, :@ribbonOffset) + idx / 4, idx % 4)
+    end
+
+    # A cell of a ribbon grid: the ribbon, or that it is empty, and its row and column, counted from 0, when known.
+    # Medium adds the place, full the description; the info key keeps all of it.
+    def self.ribbon_line(id, row = nil, col = nil)
+      pos = row ? PokeAccess::I18n.t(:pc_pos, :row => row + 1, :col => col + 1) : ""
       name, desc = ribbon_parts(id)
       head = name.nil? || name.to_s.empty? ? PokeAccess::I18n.t(:rb_empty) : name.to_s
       desc = nil if desc.to_s.strip.empty?
@@ -228,9 +239,14 @@ module PokeAccess
       nil
     end
 
-    # Yields (name, pp, total_pp, type name) for each real move of a pokemon, under either era's names. The type
-    # is the one the page draws: display_type where the move has it (Hidden Power's own type), else the plain one;
-    # name and type pass through MoveInfo.painted.
+    # The type the moves page draws a move with: display_type where the move has it (Hidden Power's own type), else the
+    # plain one; a gen-6 page that works out Hidden Power's overrides it.
+    def self.shown_type(m, pk)
+      m.respond_to?(:display_type) ? m.display_type(pk) : m.type
+    end
+
+    # Yields (name, pp, total_pp, type name, move) for each real move of a pokemon, under either era's names. The type
+    # is the one the page draws (shown_type); name and type pass through MoveInfo.painted.
     def self.each_real_move(pk)
       (pk.moves rescue []).each do |m|
         id = m ? PokeAccess::MoveInfo.id_of(m) : nil
@@ -240,10 +256,10 @@ module PokeAccess
         nm = PokeAccess::I18n.t(:info_move) if nm.nil? || nm.to_s.empty?
         pp = (m.pp rescue nil)
         tot = PokeAccess.attr_of(m, :totalpp, :total_pp)
-        ty = (PokeAccess::Data.type_name(m.respond_to?(:display_type) ? m.display_type(pk) : m.type) rescue nil)
+        ty = (PokeAccess::Data.type_name(shown_type(m, pk)) rescue nil)
         ty = (PokeAccess::Data.move_type_name(id) rescue nil) if ty.nil? || ty.to_s.empty?
         nm, ty = PokeAccess::MoveInfo.painted(m, nm.to_s, ty)
-        yield(nm.to_s, pp, tot, ty)
+        yield(nm.to_s, pp, tot, ty, m)
       end
     end
 
@@ -265,9 +281,8 @@ module PokeAccess
       parts.push(st) if st
       parts.push(PokeAccess::I18n.t(:pk_pokerus_cured)) if pokerus_cured?(pk)
       parts.push(PokeAccess::Party.shiny_word(pk)) if PokeAccess::Party.shiny?(pk)
-      marks = PokeAccess::Marking.shown(pk)
-      parts.push(PokeAccess::I18n.t(:mk_list, :list => marks.join(", "))) unless marks.empty?
-      parts.join(", ")
+      parts.push(marks_line(pk))
+      parts.compact.join(", ")
     rescue StandardError => e
       PokeAccess.swallowed(e)
       ""
@@ -297,27 +312,40 @@ module PokeAccess
     # (the caller adds heart_of).
     # param painted_id the ID the page painted, or nil to pad the Pokemon's own
     def self.trainer_facts(pk, painted_id = nil)
-      out = []
       ot = (pk.owner.name rescue nil) || PokeAccess.attr_of(pk, :ot)
-      id = (pk.owner.public_id rescue nil) || PokeAccess.attr_of(pk, :publicID)
-      if ot.nil? || ot.to_s.empty?
-        out.push(PokeAccess::I18n.t(:sum_ot, :name => PokeAccess::I18n.t(:sum_loaned)))
-        out.push(PokeAccess::I18n.t(:sum_id, :id => PokeAccess::DexEntry.unknown_marks("?????")))
-      else
-        sex = ot_sex(pk)
-        out.push(PokeAccess::I18n.t(:sum_ot, :name => sex ? "#{ot}, #{sex}" : ot))
-        id = painted_id || (id ? sprintf("%05d", id.to_i) : nil)
-        out.push(PokeAccess::I18n.t(:sum_id, :id => id)) if id
-      end
-      return out if shadow?(pk)
-      exp = (pk.exp rescue nil)
-      out.push(PokeAccess::I18n.t(:sum_exp, :n => exp)) if exp
-      left = exp_to_next(pk)
-      out.push(PokeAccess::I18n.t(:sum_exp_next, :n => left)) if left
-      out
+      loaned = ot.nil? || ot.to_s.empty?
+      sex = loaned ? nil : ot_sex(pk)
+      name = loaned ? PokeAccess::I18n.t(:sum_loaned) : ot
+      out = [PokeAccess::I18n.t(:sum_ot, :name => sex ? "#{name}, #{sex}" : name)]
+      id = ot_id(pk, loaned, painted_id)
+      out.push(PokeAccess::I18n.t(:sum_id, :id => id)) if id
+      out.concat(exp_facts(pk))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       []
+    end
+
+    # The ID trainer_facts says: question marks for a Pokemon on loan, else the one painted or the Pokemon's own; nil on
+    # a page that paints none, whose profile overrides this.
+    def self.ot_id(pk, loaned, painted_id)
+      return PokeAccess::DexEntry.unknown_marks("?????") if loaned
+      id = (pk.owner.public_id rescue nil) || PokeAccess.attr_of(pk, :publicID)
+      painted_id || (id ? sprintf("%05d", id.to_i) : nil)
+    end
+
+    # The experience lines of the page's trainer block: the experience and what the next level needs; none for a Shadow
+    # Pokemon. Alone they are the block of a summary that paints no original trainer.
+    def self.exp_facts(pk)
+      return [] if shadow?(pk)
+      exp = (pk.exp rescue nil)
+      [exp ? PokeAccess::I18n.t(:sum_exp, :n => exp) : nil, exp_next_fact(pk)].compact
+    end
+
+    # What page one paints of the next level: the experience it needs, or nil where it cannot be asked; a page that paints
+    # words there for a Pokemon at its level cap overrides this.
+    def self.exp_next_fact(pk)
+      left = exp_to_next(pk)
+      left ? PokeAccess::I18n.t(:sum_exp_next, :n => left) : nil
     end
 
     # The original trainer's sex by the owner's gender (v19+) or gen-6's otgender, as page one tints the name: blue
@@ -372,15 +400,11 @@ module PokeAccess
     end
 
     # The experience the next level still needs, from the era's growth rate (GameData's, gen-6's PBExperience or an
-    # engine's data provider), or nil when it cannot be asked. At the top level GameData's gives nil; gen-6's table
-    # holds the top level's value (MAXLEVEL, raised by level caps) for the next, so that page paints 0.
+    # engine's data provider), or nil when it cannot be asked. At the top level every one of them holds that level's
+    # value for the next, so the page paints 0.
     def self.exp_to_next(pk)
       lvl = pk.level.to_i
-      if pk.respond_to?(:growth_rate)
-        max = (GameData::GrowthRate.max_level rescue (::Settings::MAXIMUM_LEVEL rescue 100)).to_i
-        return nil if lvl >= max
-        return pk.growth_rate.minimum_exp_for_level(lvl + 1) - pk.exp.to_i
-      end
+      return pk.growth_rate.minimum_exp_for_level(lvl + 1) - pk.exp.to_i if pk.respond_to?(:growth_rate)
       return PokeAccess::Data.optional(:exp_left, pk) unless defined?(PBExperience)
       PBExperience.pbGetStartExperience(lvl + 1, pk.growthrate) - pk.exp.to_i
     rescue StandardError => e
@@ -388,11 +412,23 @@ module PokeAccess
       nil
     end
 
-    # The nature the stats page colours its labels by (a mint's where used), or nil: none for a Shadow Pokemon
-    # past heart stage 3. A page that decides otherwise overrides this.
+    # The nature the stats page colours its labels by: a mint's where used (v19 on, v18), else the Pokemon's own. A page
+    # that colours them by the own one overrides this.
     def self.stats_nature(pk)
-      return nil if shadow?(pk) && (pk.heartStage rescue 0).to_i > 3
-      (pk.nature_for_stats rescue nil) || (pk.nature rescue nil)
+      (pk.nature_for_stats rescue nil) || (pk.calcNature rescue nil) || (pk.nature rescue nil)
+    end
+
+    # Keeps whether the page of pk just captured tints the labels of its stats (PaintCapture.tinted_column?).
+    def self.note_tint(pk)
+      @tint = [pk.object_id, PokeAccess::PaintCapture.tinted_column?]
+    end
+
+    # Whether the stats page shows the nature. It hides a Shadow Pokemon's while its heart is shut, or, from v17 to v19,
+    # once it opens: told by the labels as that page painted them, else by the heart stage as the rest have it.
+    def self.nature_shown?(pk)
+      return true unless shadow?(pk)
+      tinted = @tint && @tint[0] == pk.object_id ? @tint[1] : nil
+      tinted.nil? ? (pk.heartStage rescue 0).to_i <= 3 : tinted
     end
 
     # The stock gen-6 stats page's rows as [PBStats index, stat name key]: speed, index 3, painted last.
@@ -410,6 +446,7 @@ module PokeAccess
     # stat_changes, gen-6's index (raised index / 5, lowered index % 5, in Atk, Def, Spe, SpA, SpD order), or a nature
     # symbol whose stats an engine's data provider knows.
     def self.nature_effect_line(pk)
+      return nil unless nature_shown?(pk)
       nat = stats_nature(pk)
       up = down = nil
       if nat.respond_to?(:stat_changes)
@@ -455,20 +492,102 @@ module PokeAccess
       nil
     end
 
-    # Lists a pokemon's moves with the type icon the page draws beside each and their pp, over each_real_move.
-    def self.moves_text(pk)
+    # The word of the category icon a page draws beside each move it lists, or nil: none on a stock page, whose category
+    # shows under the move cursor; a profile whose page draws it overrides this.
+    def self.listed_category(_pk, _move); nil; end
+
+    # The pp a page writes beside each move it lists, or nil; a profile whose page writes none there overrides this.
+    def self.listed_pp(pp, tot)
+      pp && tot ? PokeAccess::I18n.t(:mv_pp, :pp => pp, :tot => tot) : nil
+    end
+
+    # Lists a pokemon's moves with what the page draws beside each, over each_real_move: the type icon, the category's
+    # (listed_category) and the pp (listed_pp).
+    # param categorized true for a page that draws the category icons in every game, as v22's does
+    def self.moves_text(pk, categorized = false)
       return nil unless pk && pk.moves
       out = []
-      each_real_move(pk) do |nm, pp, tot, ty|
+      each_real_move(pk) do |nm, pp, tot, ty, m|
         parts = [[nm, :brief]]
         parts.push([PokeAccess::I18n.t(:mv_type, :t => ty), :medium]) if ty && !ty.to_s.empty?
-        parts.push([PokeAccess::I18n.t(:mv_pp, :pp => pp, :tot => tot), :brief]) if pp && tot
+        cat = listed_category(pk, m) || (categorized ? PokeAccess::MoveInfo.category_word((m.display_category(pk) rescue nil)) : nil)
+        parts.push([cat, :full], [listed_pp(pp, tot), :brief])
         out.push(PokeAccess::Verbosity.line(:summary_move, parts, ". "))
       end
       out.empty? ? PokeAccess::I18n.t(:sm_no_moves) : PokeAccess::I18n.t(:sm_moves, :list => out.join(", "))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The Pokemon's own types, which the page with the move cursor draws above the moves; a profile whose page draws
+    # none overrides it with none.
+    def self.detail_types(pk)
+      PokeAccess::Data.pokemon_types(pk)
+    end
+
+    # The move cursor or the ribbon grid opens: the page is forgotten, so the redraw that ends them is read again, and
+    # the first move's detail says the Pokemon's types once more.
+    def self.open_cursor(scene)
+      forget_page(scene)
+      scene.instance_variable_set(:@access_detail_typed, nil)
+    end
+
+    # The focused move as the page with the move cursor paints it: line, the first since the cursor opened after the
+    # Pokemon's own types. The move said is then the one the choice is on (see forget_loop).
+    def self.move_detail(scene, pk, line)
+      scene.instance_variable_set(:@access_forget_back, nil)
+      return line if PokeAccess.ivar(scene, :@access_detail_typed)
+      scene.instance_variable_set(:@access_detail_typed, true)
+      types = detail_types(pk)
+      types.empty? ? line : PokeAccess.sentences([PokeAccess::I18n.t(:sum_type, :t => types.join(' ')), line])
+    end
+
+    # The move-to-forget prompt: the move being learned, that one is to be forgotten and the moves; for a move an item
+    # asks for (an Ether's), whose question the game puts first, the moves alone.
+    def self.forget_prompt(scene, move_to_learn)
+      moves = moves_text(PokeAccess.ivar(scene, :@pokemon))
+      return moves if PokeAccess.ivar(scene, :@access_choosing_move)
+      name = PokeAccess::MoveInfo.real_id?(move_to_learn) ? PokeAccess::Data.move_name(move_to_learn).to_s : ""
+      learn = name.empty? ? nil : PokeAccess::I18n.t(:sm_learn, :move => name)
+      PokeAccess.sentences([learn, PokeAccess::I18n.t(:sm_choose_forget), moves])
+    end
+
+    # Runs the move-to-forget loop after its prompt. The loop keeps its choice to itself and starts it over each time,
+    # the painted cursor staying where it was, so a loop that starts again (a refused HM, a B under an Ether's question)
+    # ends its prompt on the move chosen now.
+    def self.forget_loop(scene, move_to_learn)
+      forget_page(scene)
+      again = PokeAccess.ivar(scene, :@access_forget_back)
+      unless again
+        scene.instance_variable_set(:@access_forget_from, forget_cursor(scene))
+      end
+      said = [forget_prompt(scene, move_to_learn), again ? forget_focus(scene, move_to_learn) : nil]
+      PokeAccess.speak(PokeAccess.sentences(said), false)
+      ret = yield
+      scene.instance_variable_set(:@access_forget_back, true)
+      ret
+    end
+
+    # The row the page that asks which move to forget paints its cursor on.
+    def self.forget_cursor(scene)
+      (PokeAccess.sprite(scene, "movesel").index rescue 0).to_i
+    end
+
+    # The move the move-to-forget loop is on, now the info key's too: one of the four with its place, or the one being
+    # learned. A loop started again is on the move it starts from until the cursor moves; the painted cursor says it after.
+    def self.forget_focus(scene, move_to_learn)
+      pk = PokeAccess.ivar(scene, :@pokemon)
+      at = if PokeAccess.ivar(scene, :@access_forget_back)
+             PokeAccess.ivar_i(scene, :@access_forget_from)
+           else
+             forget_cursor(scene)
+           end
+      known = at < 4
+      move = known ? (pk.moves[at] rescue nil) : (::Pokemon::Move.new(move_to_learn) rescue nil)
+      PokeAccess::Info.set_info(:move, move) if move
+      return PokeAccess::Data.move_name(move_to_learn) unless known
+      "#{PokeAccess::I18n.t(:sm_position, :n => at + 1)}, #{move_slot_name(pk, at)}"
     end
 
     # Whether this game's summary is a single redrawn page (set true by a profile with such a summary),
@@ -491,9 +610,21 @@ PokeAccess::Hooks.variants(["PokemonSummaryScene", "PokemonSummary_Scene"], :dra
   a || b
 end
 
-# Entering the move cursor or the ribbon grid forgets the page, so the redraw that ends them is read again.
+# Entering the move cursor or the ribbon grid, and the loop that asks which move to forget.
 PokeAccess::Engine.scene_classes("PokemonSummary_Scene", "PokemonSummaryScene").each do |cn|
   %w[pbMoveSelection pbRibbonSelection].each do |m|
-    PokeAccess::Hooks.before_hook(cn, m.to_sym, :optional => true) { |s, _a| PokeAccess::Summary.forget_page(s) }
+    PokeAccess::Hooks.before_hook(cn, m.to_sym, :optional => true) { |s, _a| PokeAccess::Summary.open_cursor(s) }
+  end
+  PokeAccess::Hooks.around_hook(cn, :pbChooseMoveToForget) do |s, nxt, args|
+    PokeAccess::Summary.forget_loop(s, args[0]) { nxt.call }
+  end
+end
+
+# An item that restores a move's PP (an Ether) asks for the move on the move-to-forget scene, under its own question:
+# marked on that scene, so its prompt is not the one for forgetting.
+PokeAccess::Engine.scene_classes("PokemonSummaryScreen", "PokemonSummary").each do |cn|
+  PokeAccess::Hooks.before_hook(cn, :pbStartChooseMoveScreen, :optional => true) do |s, _a|
+    scene = PokeAccess.ivar(s, :@scene)
+    scene.instance_variable_set(:@access_choosing_move, true) if scene
   end
 end

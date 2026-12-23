@@ -25,7 +25,7 @@ module PokeAccess
     SPIKE_LABELS = { :red => :afb_spikes_red, :blue => :afb_spikes_blue, :green => :afb_spikes_green,
                      :black => :afb_spikes_black }
     ACTION_LABELS = { :lower => :afb_action_lower, :raise => :afb_action_raise, :restart => :afb_action_restart }
-    # The branch of each colour's menu, as right_choice reads it: what the option sets.
+    # The branch of each colour's menu, as right_choice reads it: what the option sets (a black one, BLACK's self switch).
     CHOICES = { [:red, :lower] => { :switch => RED, :to => true }, [:red, :raise] => { :switch => RED, :to => false },
                 [:blue, :lower] => { :switch => BLUE, :to => false }, [:blue, :raise] => { :switch => BLUE, :to => true },
                 [:green, :lower] => { :switch => GREEN, :to => true }, [:green, :raise] => { :switch => GREEN, :to => false },
@@ -227,7 +227,9 @@ module PokeAccess
     def self.choice(ev)
       press = next_press
       return nil unless press.is_a?(Array) && press[0] == ev
-      CHOICES[[SWITCHES[ev][0], press[1]]]
+      colour, n = SWITCHES[ev]
+      return { :self => "A", :event => BLACK[n], :to => press[1] == :lower } if colour == :black
+      CHOICES[[colour, press[1]]]
     end
   end
 end

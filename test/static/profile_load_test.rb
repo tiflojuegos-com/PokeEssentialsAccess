@@ -3,10 +3,12 @@ require "json"
 require "tmpdir"
 
 # Every profile, and every common on its own, loads whole as the loader loads it (core, plugins, the commons it imports
-# first), in a Ruby process of its own under each engine's stubs: a misspelt DSL method only shows when its block runs.
+# first), in a Ruby process of its own under each engine's stubs, and gives no declaration an option or a word nothing
+# reads (Declared): a misspelt one only shows when its block runs.
 class ProfileLoadTest < PokeAccessTest
   HARNESS = File.join(Harness::ROOT, "test", "support", "harness")
   ENGINES = %w[gen6 gamedata].freeze
+  AT_ONCE = 4
 
   test "loads every profile and common without an error under either engine" do
     games = Dir.glob(File.join(Harness::ROOT, "games", "*", "manifest.rb")).sort.map { |mf| File.basename(File.dirname(mf)) }
@@ -23,6 +25,15 @@ class ProfileLoadTest < PokeAccessTest
     ENGINES.each_with_index do |engine, i|
       assert_match(/\Auranium \(#{engine}\): #{Regexp.escape(rel)}: NoMethodError: .*planted_dsl_call/, failures[i])
     end
+  end
+
+  test "reports an option and a word no declaration reads, with the line that gives them" do
+    rel = "games/uranium/#{first_module('uranium')}.rb"
+    planted = "PokeAccess::Game.define(\"uranium\") { battle_call(/zz/, :traner); " \
+              "mechanic(:state, 9999) { name 3, :x, :asist => true } }\n"
+    failures = with_planted(rel, planted) { |env| load_failures(["uranium"], env) }
+    want = "nothing reads battle_call :traner (#{rel}:1) | nothing reads name :asist (#{rel}:1)"
+    assert_equal ENGINES.map { |engine| "uranium (#{engine}): #{want}" }, failures
   end
 
   test "reports a failure only one engine's stubs raise against that engine alone" do
@@ -45,15 +56,29 @@ class ProfileLoadTest < PokeAccessTest
 
   private
 
-  # The load failures of the games under every engine, each in a process of its own with env added to it.
+  # The load failures of the games under every engine, each in a process of its own with env added to it, AT_ONCE of them
+  # at a time.
   def load_failures(games, env = {})
-    games.product(ENGINES).map { |game, engine| load_failure(game, engine, env) }.compact
+    runs = games.product(ENGINES)
+    left = Queue.new
+    runs.each_index { |i| left.push(i) }
+    failures = Array.new(runs.length)
+    workers = Array.new([AT_ONCE, runs.length].min) do
+      Thread.new do
+        while (i = (left.pop(true) rescue nil))
+          failures[i] = load_failure(*runs[i], env)
+        end
+      end
+    end
+    workers.each(&:join)
+    failures.compact
   end
 
   # nil when game loads clean under engine in a process of its own (env added to it), else "game (engine): " and its
   # first three load errors, or what the process printed when it ended before counting them.
   def load_failure(game, engine, env = {})
     script = "require #{HARNESS.inspect}; e = Harness.load_all(#{game.inspect}); " \
+             "e += PokeAccess::Declared.unknown.map { |line| 'nothing reads ' + line }; " \
              "puts 'LOAD_ERRORS=' + e.length.to_s; e.first(3).each { |x| puts 'LOAD_ERROR ' + x }"
     out = IO.popen([{ "PA_ENGINE" => engine }.merge(env), RbConfig.ruby, "-e", script], :err => [:child, :out]) do |io|
       io.read

@@ -1,10 +1,12 @@
 # BW Mystery Gift (plugins/bw_mystery_gift.rb): the menu, what a Wonder Card's icon shows in the album and the viewer,
 # the internet download's carousel of gift names and the gift a typed password matches.
 
-# The plugin's menu: sprite buttons over @commands, the cursor in @index, pbUpdate run every frame.
+# The plugin's menu: sprite buttons over @commands, the cursor in @index, pbUpdate run every frame, from the fade that
+# opens it on; pbScene is its loop, run again after each entry's effect.
 class PokemonMGift_Scene
   def initialize(commands); @commands = commands; @index = 0; end
   def pbUpdate; end
+  def pbScene; pbUpdate; @index; end
 end
 
 # The card album, a paged grid: the cursor in @selected_card, moved by updateCursorPosition.
@@ -12,6 +14,15 @@ class WonderCardAlbumScene
   CARDS_PER_PAGE = 3
   def initialize(cards, selected); @cards = cards; @selected_card = selected; end
   def updateCursorPosition; end
+
+  # A card's menu: View shows it in the viewer, Delete takes it out and moves the cursor, Cancel does nothing.
+  def selectCard(index)
+    choice = yield
+    WonderCardScene.new(index).pbStartScene(@cards) if choice == :view
+    return unless choice == :delete
+    @cards.delete_at(index)
+    updateCursorPosition
+  end
 end
 
 # The card viewer: the card at @index of the cards pbStartScene is given, painted once.
@@ -72,6 +83,28 @@ class BwMysteryGiftGdTest < PokeAccessTest
       SpeakCapture.log.dup
     end
     assert_equal ["Recibir regalo", "Ver tarjetas", "Por Internet", "Salir"].map { |label| [[label, true]] }, said
+  end
+
+  test "the menu says its entry once as it opens, and again back from each entry's effect" do
+    scene = PokemonMGift_Scene.new([{ "name" => "Por Internet" }])
+    scene.pbUpdate
+    said = Array.new(3) do
+      scene.pbScene
+      SpeakCapture.log.dup.tap { SpeakCapture.clear }
+    end
+    assert_equal [[["Por Internet", true]]] * 3, said
+  end
+
+  test "back from a card's menu the album says the card the cursor is on, once, whatever was chosen" do
+    { :cancel => ["Ball Gift, ItemMASTERBALL"], :view => ["Ball Gift. ItemMASTERBALL", "Ball Gift, ItemMASTERBALL"],
+      :delete => ["Mew Gift, SpeciesMEW"] }.each do |choice, heads|
+      scene = album([item_card("Ball Gift", :MASTERBALL), pokemon_card("Mew Gift")], 0)
+      scene.updateCursorPosition
+      SpeakCapture.clear
+      scene.selectCard(0) { choice }
+      assert_equal heads.length, SpeakCapture.log.length, "#{choice}: #{SpeakCapture.log.inspect}"
+      SpeakCapture.log.each_with_index { |line, i| assert_equal [heads[i], true], [line[0][0, heads[i].length], line[1]] }
+    end
   end
 
   test "a Pokemon card shows its species, kept whole or bare" do

@@ -4,12 +4,6 @@
 class LocatorNameCensusTest < PokeAccessTest
   Loc = PokeAccess::Locator
 
-  def teardown
-    World.clear_events
-    World.next_frame
-    super
-  end
-
   test "an unnamed someone is called by the speaker its text names, else by the words its sheet keeps, else a person" do
     cases = [["NPC 01", "MELIA: Hola."], ["HGSS_094", "\\xn[Gangster]¿Qué miras?"], ["NPC_Hombre_1", "Buenas."],
              ["npcOilRigWorker", "Hello."], ["Hoenn NPC 01", "Hello."], ["HGSS_094", "Hello."],
@@ -18,12 +12,13 @@ class LocatorNameCensusTest < PokeAccessTest
              ["GSC_OldMan", "\\GOLD MAN: Hi."], ["Character_Eclipse", "\\xn[???]Hm."], ["GSC_CoolTrainer", "Hello."],
              ["NPC GC 10", "Hello."], ["NPCz", "Hello."], ["NPCMarinero", "Hello."], ["HGSScartago", "Hello."],
              ["trainer_FOOBARIST", "Hello."], ["trainer084", "Hello."], ["NPC 05", "\\sh\\c[7]GRUNT: Out!"],
-             ["VMelia Red", "Hi."], ["PirateDSurf", "Hi."], ["DPPt Tower Old Guy", "Hi."]]
+             ["VMelia Red", "Hi."], ["PirateDSurf", "Hi."], ["DPPt Tower Old Guy", "Hi."],
+             ["HGSS_094", "\\tg[<c3=E8B0D8,D030C0>Estudiante</c3>]Hola."]]
     said = cases.each_with_index.map { |(sheet, text), i| Loc.target_name(event(40 + i, "EV#{40 + i}", sheet, [text])) }
     assert_equal ["Melia", "Gangster", "Hombre", "Oil Rig Worker", t(:loc_person), t(:loc_person), t(:loc_person),
-                  "Nurse Joy", "Officer Jenny", "Team Magma Grunt Male", "OLD MAN", "Eclipse", "Cool Trainer",
+                  "Nurse Joy", "Officer Jenny", "Team Magma Grunt Male", "OLD MAN", t(:msg_speaker_unknown), "Cool Trainer",
                   t(:loc_person), t(:loc_person), "Marinero", "cartago", "Foobarist", t(:loc_person), "Grunt",
-                  "Melia Red", "Pirate Surf", "Tower Old Guy"], said
+                  "Melia Red", "Pirate Surf", "Tower Old Guy", "Estudiante"], said
   end
 
   test "unnamed scenery is called by its sheet's words, less copy marks, numbers and family codes, else as filed" do
@@ -38,8 +33,14 @@ class LocatorNameCensusTest < PokeAccessTest
 
   test "doing nothing moves no one to the objects by its sheet's name, as a character standing still has any name" do
     filed = [World.event(:id => 1, :sprite => "meliaow"), World.event(:id => 2, :sprite => "ZZCIRA"),
-             World.event(:id => 3, :sprite => "BW_giovanni"), World.event(:id => 4, :sprite => "fuego")]
+             World.event(:id => 3, :sprite => "BW_giovanni"), World.event(:id => 4, :sprite => "fogata")]
     assert_equal [:people] * 4, filed.map { |ev| Loc.event_category(ev) }
+  end
+
+  test "a sheet drawn as a wall is an object, and someone whose name opens like one is a person" do
+    sheets = %w[elevatorwall e4wall Paredes2 muros paredesDinos Wallace_1 trainer_WALLY SAMUROTT_1 Wally]
+    filed = sheets.each_with_index.map { |sheet, i| Loc.event_category(event(80 + i, "EV#{80 + i}", sheet, ["..."])) }
+    assert_equal [:objects] * 5 + [:people] * 4, filed
   end
 
   test "Essentials' Pokemon Centre balls, berry trees and item balls are objects, the first two said by their sheet" do
@@ -85,6 +86,12 @@ class LocatorNameCensusTest < PokeAccessTest
                   "Rich BOY", "MACHOKEmudanza", "ATM", "Good Rod", "HTTP"], said
   end
 
+  test "a name typed with caps lock on is put right, and so are the short words beside it" do
+    names = ["mOM", "bIRCH", "wISH gIRL", "wALLY DAD", "iPhone"]
+    said = names.each_with_index.map { |name, i| Loc.target_name(event(160 + i, name, "NPC 01", ["..."])) }
+    assert_equal ["Mom", "Birch", "Wish Girl", "Wally Dad", "i Phone"], said
+  end
+
   test "a noShadow stuck to a name and a \\reflection note are no part of it" do
     own = ["luznoshadow", "Aus_noshadow", "ItemChest \\reflection", "noShadows"].map do |name|
       Loc.own_name(TestGameEvent.new(:id => 1, :name => name))
@@ -101,10 +108,66 @@ class LocatorNameCensusTest < PokeAccessTest
     refute_match(/placeholder/i, said[1])
   end
 
+  test "a number alone, or the one an editor counts a copy by, is no name" do
+    said = ["1", "02", "NAME020", "Event 7", "EV012", "Event Horizon", "Nameless"].each_with_index.map do |name, i|
+      Loc.target_name(event(170 + i, name, "NPC 01", ["..."]))
+    end
+    assert_equal [t(:loc_person)] * 5 + ["Event Horizon", "Nameless"], said
+  end
+
+  test "someone whose line the game hides the speaker of is unknown, whatever the editor calls them; a thing is not" do
+    cases = [["Reverte", "NPC 05", "\\xn[???]Hola."], ["Marcus", "NPC 05", "???: Hola."],
+             ["Torrente", "NPC 05", "\\c[1]<b>???:</b> Hola."], ["EV183", "HGSS_094", "??? : Hola."],
+             ["Trainer(1)", "NPC 05", "???: Hola."], ["Marcus", "NPC 05", "???"], ["Monumento", "Objeto roca", "???: Hola."],
+             ["Marcus", "025", "???: Hola."], ["Marcus", "", "???: Hola."]]
+    said = cases.each_with_index.map { |(name, sheet, text), i| Loc.event_name(event(180 + i, name, sheet, [text])) }
+    later = event(190, "Marcus", "NPC 05", ["MARCUS: Hola.", "???: Hola."])
+    assert_equal [t(:msg_speaker_unknown)] * 5 + ["Marcus", "Monumento", "Marcus", "Marcus", "Marcus"],
+                 said << Loc.event_name(later)
+  end
+
+  test "a stranger is told by their clothes where the sheet is a trainer class's or the profile describes it, never named" do
+    Loc.sheet_names("zzviejo" => :zn_old_man, "zztorrente" => "Torrente")
+    sheets = ["trchar065", "trchar065_Rosa", "zzviejo", "zztorrente"]
+    said = sheets.each_with_index.map { |sheet, i| Loc.event_name(event(192 + i, "Marcus", sheet, ["???: Hola."])) }
+    assert_equal ["Posadera", t(:msg_speaker_unknown), t(:zn_old_man), t(:msg_speaker_unknown)], said
+  ensure
+    %w[zzviejo zztorrente].each { |sheet| Loc::SHEET_WORDS.delete(sheet) }
+  end
+
+  test "a name that only tells a species gives way to the one the sheet draws, as the game spells it; a nickname stays" do
+    names = [["Pikachu", "025"], ["GROUDON", "025"], ["groudon2", "025"], ["Espe", "025"], ["Chispas", "025"],
+             ["Groudon", "NPC 01"], ["Groudon", "245_1"]]
+    said = with_species(:PIKACHU => 25, :GROUDON => 383) do
+      Loc.own_named_sheets(/\A245_1\z/)
+      names.each_with_index.map { |(name, sheet), i| Loc.event_name(event(200 + i, name, sheet, ["..."])) }
+    end
+    assert_equal ["Especie"] * 4 + ["Chispas", "Groudon", "Groudon"], said
+    assert_nil Loc.drawn_species("245_1")
+  ensure
+    Loc::OWN_NAMED_SHEETS.pop
+  end
+
+  test "a page with nothing that can carry the player off is not walked for where it leads" do
+    walked = []
+    pages = PokeAccess::EventPages
+    real = pages.method(:outcome)
+    pages.define_singleton_method(:outcome) { |ev, *rest| walked.push(ev.id); real.call(ev, *rest) }
+    talk = event(220, "Melia", "NPC 01", ["Hola."])
+    door = event(221, "", "", [TestCmd.new(201, [0, 5, 1, 1])])
+    walked.clear
+    assert_equal [nil, [5, 1, 1]], [Loc.walked_transfer(talk), Loc.walked_transfer(door)]
+    assert_equal [221], walked.uniq
+  ensure
+    pages.define_singleton_method(:outcome, real)
+  end
+
   test "a sheet the game names is said by its words, whatever copy number it ends in; a name of its own still wins" do
     Loc.sheet_names("zzsheetow" => "burguesa")
     said = [Loc.target_name(event(150, "EV150", "zzsheetow2", ["..."])), Loc.target_name(event(151, "Melia", "zzsheetow", ["..."]))]
     assert_equal ["burguesa", "Melia"], said
+    Loc.sheet_names("zzsheetow" => :loc_person)
+    assert_equal t(:loc_person), Loc.sheet_words("zzsheetow2"), "a key of lang/ is said in the player's language"
   ensure
     Loc::SHEET_WORDS.delete("zzsheetow")
   end

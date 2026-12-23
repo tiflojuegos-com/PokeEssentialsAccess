@@ -26,6 +26,7 @@ class FlagsTest < PokeAccessTest
         "a vehicle" => [lambda { Flags.vehicle(:surfing) }, [:vehicle, :surfing], false,
                         lambda { $PokemonGlobal.surfing = true }],
         "the bag" => [lambda { Flags.bag(:POTION) }, [:bag, :POTION], 2, lambda { counts[:POTION] = 3 }],
+        "the player's gender" => [lambda { Flags.gender }, [:gender], 0, lambda { @gender[0] = 1 }],
         "a visited map" => [lambda { Flags.visited(12) }, [:visited, 12], true, lambda { maps.delete(12) }],
         "an event's facing" => [lambda { Flags.direction(4) }, [:direction, 4], 2, lambda { ev.direction = 8 }],
         "the facing of an event the map lacks" => [lambda { Flags.direction(9) }, [:direction, 9], nil,
@@ -36,6 +37,22 @@ class FlagsTest < PokeAccessTest
         change.call
         assert_equal [value, [[key, value]], true, false], [got, deps, held, Flags.current?(deps)], what
       end
+    end
+  end
+
+  test "the player's gender is asked once per trainer type where each question opens a file, and anew on another map" do
+    asked = 0
+    player = Struct.new(:trainertype).new(0)
+    player.define_singleton_method(:gender) { asked += 1; trainertype }
+    as_player(player) do
+      Flags.forget_scripts
+      assert_equal [0, 0], [Flags.gender, Flags.gender]
+      player.trainertype = 1
+      assert_equal [1, 1], [Flags.gender, Flags.gender]
+      assert_equal 2, asked
+      Flags.forget_scripts
+      Flags.gender
+      assert_equal 3, asked
     end
   end
 
@@ -94,6 +111,17 @@ class FlagsTest < PokeAccessTest
 
   private
 
+  # Runs the block with player as the one the mod asks, put back after.
+  def as_player(player)
+    engine = PokeAccess::Engine
+    real = engine.method(:player)
+    engine.define_singleton_method(:player) { player }
+    yield
+  ensure
+    engine.define_singleton_method(:player, real)
+    Flags.forget_scripts
+  end
+
   # Runs the block with the engine's self switches, visited maps and bag (a gen-6 one counting items) given by these
   # hashes, each put back after.
   def with_live_state(self_switches, visited, counts)
@@ -104,8 +132,12 @@ class FlagsTest < PokeAccessTest
     $bag = nil
     $PokemonBag = bag
     $PokemonGlobal.define_singleton_method(:visitedMaps) { visited }
+    gender = @gender = [0]
+    who = PokeAccess::Engine.player
+    who.define_singleton_method(:gender) { gender[0] }
     yield
   ensure
+    who.singleton_class.send(:remove_method, :gender)
     $game_self_switches, $bag, $PokemonBag = had
     $PokemonGlobal.singleton_class.send(:remove_method, :visitedMaps)
   end

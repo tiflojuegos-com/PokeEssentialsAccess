@@ -111,6 +111,29 @@ class TargetListTest < PokeAccessTest
     end
   end
 
+  test "a target two of a map's puzzles list, as a lever that works both, is listed once and L goes past it" do
+    mech = PokeAccess::World::Mechanics
+    [[1, 6, [142, 150]], [2, 8, [150]]].each do |id, x, switches|
+      list = switches.map { |s| TestCmd.new(121, [s, s, 0]) } + [TestCmd.new(0)]
+      World.touch(:id => id, :x => x, :y => 5, :trigger => 0, :sprite => "lever", :list => list)
+    end
+    [[142, :one], [150, :two]].each do |switch, part|
+      spec = { :kind => :state, :controls => true, :watch => [{ :switch => switch, :label => part.to_s }] }
+      mech.declare($game_map.map_id, spec, part)
+    end
+    mech.forget
+    loc = PokeAccess::Locator
+    cat = loc.instance_variable_get(:@cat_id)
+    loc.instance_variable_set(:@cat_id, :puzzles)
+    at = (1..3).map do
+      loc.step(1)
+      loc.target.x
+    end
+    assert_equal [6, 8, 6], at
+  ensure
+    loc.instance_variable_set(:@cat_id, cat)
+  end
+
   test "J with no target on the map says there are none" do
     $game_map.load_grid(["#####", "#@..#", "#####"])
     PokeAccess::Locator.step(1)

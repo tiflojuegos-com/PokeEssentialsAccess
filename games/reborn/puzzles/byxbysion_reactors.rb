@@ -24,7 +24,7 @@ PokeAccess::Game.define("reborn") do
     bx::REACTORS.values.each do |switch|
       watch :switch => switch, :label => :rbd_bx_reactor, :on => :rbd_bx_lit, :off => :rbd_bx_dark
     end
-    count :rbd_bx_count, :switches => bx::REACTORS.values, :assist => true
+    count :rbd_bx_count, :switches => bx::REACTORS.values, :assist => true, :reset => ""
     spot :event => bx::DOOR, :label => :rbd_bx_door, :assist => true, :when => lambda { !$game_switches[bx::OPEN] }
     hint :rbd_bx_hint
     info { nil }

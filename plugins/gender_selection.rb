@@ -26,3 +26,8 @@ PokeAccess::FocusReader.define("PokemonGenderSelection", :on => :input, :index =
                                :queue => false, :optional => true, :hook_container => true) do |sel|
   PokeAccess::GenderSelection.label(sel)
 end
+
+# The confirm step, run inside input: a No puts @select back on the choice, which input's own read then says again.
+PokeAccess::Hooks.after_hook("PokemonGenderSelection", :continue, :optional => true, :hook_container => true) do |scene, _r, _a|
+  PokeAccess::Cursor.again(scene, :gender_sel)
+end

@@ -225,6 +225,12 @@ class FieldStatesTest < PokeAccessTest
     end
   end
 
+  test "a game with no spin tiles is asked by no exception, a frame's cost" do
+    raised = 0
+    TracePoint.new(:raise) { |_tp| raised += 1 }.enable { FS.spin_poll }
+    assert_equal 0, raised
+  end
+
   private
 
   # Sets the spin plugin's flag, clears the speech log and runs one spin poll.

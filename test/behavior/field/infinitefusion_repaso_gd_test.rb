@@ -5,8 +5,6 @@
 # assist is what the room shows; the answers come with it. Gamedata pass.
 class InfinitefusionRepasoGdTest < PokeAccessTest
   MAPS = [813, 648, 647, 114, 828]
-  SWITCHES = [15, 43, 384, 520, 701, 705, 932, 938, 1121, 1132]
-  VARS = [1, 336, 1122]
   TEMPLATES = {
     "if_jo_checkpoint" => "checkpoint", "if_jo_checkpoint_return" => "checkpoint return",
     "if_jo_checkpoint_saved" => "checkpoint saved", "if_jo_checkpoint_back" => "checkpoint back",
@@ -24,28 +22,14 @@ class InfinitefusionRepasoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @x = $game_player.x
-    @y = $game_player.y
     table = PokeAccess::I18n.table(PokeAccess::I18n::REFERENCE)
     @stubbed = TEMPLATES.keys.reject { |key| table.key?(key) }
     @stubbed.each { |key| table[key] = TEMPLATES[key] }
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
-    $game_player.x = @x
-    $game_player.y = @y
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     table = PokeAccess::I18n.table(PokeAccess::I18n::REFERENCE)
     @stubbed.each { |key| table.delete(key) }
     super

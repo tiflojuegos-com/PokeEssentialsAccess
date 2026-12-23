@@ -291,7 +291,7 @@ class Game_Map
 
   # Passability of a step from (x,y) in dir: a ledge only in its hop direction, a blocking event never, else the grid
   # (open space without one).
-  def passable?(x, y, dir)
+  def passable?(x, y, dir, _self_event = nil)
     dx = (dir == 6 ? 1 : (dir == 4 ? -1 : 0)); dy = (dir == 2 ? 1 : (dir == 8 ? -1 : 0))
     nx = x + dx; ny = y + dy
     ld = @ledges[[nx, ny]]
@@ -397,7 +397,10 @@ class SliderOption
 end
 
 # The modal panel the engine blocks on until the confirm key (level-up stat gains); gen-6 takes the text alone.
-def pbTopRightWindow(text); text; end
+def pbTopRightWindow(text); Input.update; text; end
+
+# A wait, cut to one of its frames.
+def pbWait(_numframes); Input.update; end
 
 # The outline text painter of the sprite screens (Marin's quest log among them).
 def pbDrawOutlineText(_bitmap, _x, _y, _width, _height, string, _base = nil, _shadow = nil, _align = 0)
@@ -509,6 +512,7 @@ end
 class RouletteScene
   COLUMNS = 4
   ROWS = 3
+  ROUNDS = 7
   Cursor = Struct.new(:indexX, :indexY)
   attr_accessor :result
   def initialize; @cursor = Cursor.new(1, 1); @playedBalls = [false] * (COLUMNS * ROWS); end
@@ -857,12 +861,17 @@ class PokemonSummaryScene
     nil
   end
 
-  # The other four pages. The memo page is one formatted paragraph, the spec's @memo_paint (nil paints nothing).
+  # The other four pages. The memo page is one formatted paragraph, the spec's @memo_paint, and the stats page a positions
+  # batch, the spec's stats_paint (nil paints nothing).
+  attr_accessor :stats_paint
   def drawPageTwo(pk = nil)
     (@pokemon = pk) if pk
     drawFormattedTextEx(nil, 232, 78, 276, @memo_paint) if @memo_paint
   end
-  def drawPageThree(pk = nil); (@pokemon = pk) if pk; end
+  def drawPageThree(pk = nil)
+    (@pokemon = pk) if pk
+    pbDrawTextPositions(nil, @stats_paint) if @stats_paint
+  end
   def drawPageFour(pk = nil); (@pokemon = pk) if pk; end
   def drawPageFive(pk = nil); (@pokemon = pk) if pk; end
 
@@ -872,13 +881,18 @@ class PokemonSummaryScene
   def pbRibbonSelection; :ribbons_done; end
 
   # The move detail, redrawn for each move the cursor reaches; the move-to-forget scene, opened on the first move's
-  # detail; and its loop, answering the slots a spec queues in @forget_picks (-1 for B), else the first.
+  # detail; and its loop, which goes over the picks a spec queues as [slot browsed to, answer], -1 for B, else the first.
+  attr_accessor :forget_picks
   def drawSelectedMove(pokemon, moveToLearn, moveid); [pokemon, moveToLearn, moveid]; end
   def pbStartForgetScene(party, partyindex, moveToLearn)
     @pokemon = party[partyindex]
     drawSelectedMove(@pokemon, moveToLearn, @pokemon.moves[0].id)
   end
-  def pbChooseMoveToForget(_moveToLearn); (@forget_picks || []).shift || 0; end
+  def pbChooseMoveToForget(moveToLearn)
+    at, answer = (@forget_picks || []).shift || [0, 0]
+    drawSelectedMove(@pokemon, moveToLearn, @pokemon.moves[at].id) if at > 0
+    answer
+  end
 
   # The egg page: labels and the item through the positions batch, and the memo as one formatted paragraph.
   def drawPageOneEgg(_pk = nil)

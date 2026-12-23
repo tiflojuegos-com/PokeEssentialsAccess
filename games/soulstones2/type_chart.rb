@@ -7,9 +7,6 @@ module PokeAccess
 
     @live = nil
 
-    # Whether the chart is the screen running now, which is the only place the relay speaks.
-    def self.live; @live; end
-
     # The chart opening, with the message depth it opens at.
     def self.enter(scene)
       @live = scene

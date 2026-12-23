@@ -1,7 +1,7 @@
-# The Elite Battle System's battle UI as Uranium's and Sevii's copies paint it alike: a battle question's choice boxes
-# (NewChoiceSel), the command prompt with the party balls drawn beside it, written by either game's command window
-# (NewCommandWindow, or NextGenCommandWindow under the Next Generation style), and the level the Next Generation
-# databox paints under Illusion.
+# The Elite Battle System's battle UI as its copies paint it alike (Uranium, Sevii, Beyond DX, Xenoverse): a battle
+# question's choice boxes (NewChoiceSel), the command prompt with the party balls drawn beside it, written by the
+# copy's command window (NewCommandWindow, or NextGenCommandWindow under the Next Generation style), and the level the
+# Next Generation databox paints under Illusion.
 module PokeAccess
   module EbsUi
     # After the prompt is written over the command buttons: in a double battle where the player orders both Pokemon
@@ -93,6 +93,3 @@ PokeAccess::Hooks.override(PokeAccess::Battle, :shown_level, :tag => "ebs_ui") d
 end
 
 PokeAccess::FocusReader.define("NewChoiceSel", :items => :@commands, :slot => :ebs_choice, :optional => true) { |box| box }
-PokeAccess::Hooks.before_hook("NewChoiceSel", :dispose, :optional => true) do |sel, _a|
-  PokeAccess::Cursor.reset(sel, :ebs_choice)
-end

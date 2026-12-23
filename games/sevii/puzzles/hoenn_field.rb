@@ -4,7 +4,7 @@
 # log bridges of Route 119 and the Safari Zone (maps 409 and 449), whose ends ("bikeOnly") only let a bicycle on, facing
 # along the logs; the warp tiles of the Mossdeep Gym (map 514), six of which lead from the door to Liza and Tate; the
 # murals of Draconid Ruins (map 436), whose holes take the Adamant and Lustrous Orbs; and the bicycle ramps of Granite
-# Cave and Routes 111 and 115 and the Safari Zone, which launch a rider three tiles up and bounce a walker back.
+# Cave, Routes 111, 115 and 119 and the Safari Zone, which launch a rider three tiles up and bounce a walker back.
 module PokeAccess
   module SeviiHoenn
     # Temple room => [switch event, the switch it lights, what it hides in].
@@ -13,10 +13,9 @@ module PokeAccess
     # Log bridge map => its bicycle-only ends.
     LOGS = { 409 => [7, 12, 15, 16, 17, 18, 24, 25], 449 => [4, 5] }
     # Map => the ramp events (pairs, the bottom and top of each).
-    RAMPS = { 48 => [3, 4], 272 => [1, 2], 412 => [2, 3], 413 => [1, 2, 3, 4], 446 => [1, 2] }
+    RAMPS = { 48 => [3, 4], 272 => [1, 2], 409 => [1, 2], 412 => [2, 3], 413 => [1, 2, 3, 4], 446 => [1, 2] }
     MOSSDEEP = 514
-    # The warp tiles from the gym's door to the leaders, in the order they are taken (simulated on the floor and the
-    # warp events, auditoria/puzzles-2026-11/_pulido/sim/sevii/mossdeep.rb).
+    # The warp tiles from the gym's door to the leaders, in the order they are taken.
     MOSSDEEP_WAY = [6, 11, 23, 27, 29, 13]
 
     # Draconid Ruins (map 436): the murals' holes with no sprite (EV49 for the Adamant Orb, lighting switch 186; EV48 for
@@ -24,6 +23,22 @@ module PokeAccess
     RUINS = 436
     ORB_HOLES = { 49 => [:ADAMANTORB, 186], 48 => [:LUSTROUSORB, 187] }
     GRISEOUS = 46
+
+    # True while a mural's hole holds its orb: put in (its own switch A) and not taken back (B).
+    def self.orb_in?(ev)
+      ($game_self_switches[[RUINS, ev, "A"]] && !$game_self_switches[[RUINS, ev, "B"]]) ? true : false
+    end
+
+    # How many tiles off a ramp or a log bridge's end its lines are the info key's: past them the key is free again.
+    NEAR = 3
+
+    # True with the player within NEAR of one of the events.
+    def self.by?(ids)
+      ids.any? do |id|
+        ev = $game_map.events[id]
+        ev && (ev.x - $game_player.x).abs + (ev.y - $game_player.y).abs <= NEAR
+      end
+    end
 
     # An item's name as the game writes it.
     def self.item_name(sym)
@@ -74,6 +89,7 @@ PokeAccess::Game.define("sevii") do
       name ends, :sevii_logs_end
       watch :switch => 179, :label => :sevii_logs, :on => :sevii_logs_on, :off => :sevii_logs_off
       hint :sevii_logs_hint
+      active { $game_switches[179] || hoenn.by?(ends) }
     end
   end
 
@@ -82,17 +98,18 @@ PokeAccess::Game.define("sevii") do
       auto
       name ramps, :sevii_ramp, :grouped => true
       hint :sevii_ramp_hint
+      active { PokeAccess::Puzzles.assist? && hoenn.by?(ramps) }
     end
   end
 
   mechanic(:state, hoenn::RUINS) do
     auto
     hoenn::ORB_HOLES.each do |ev, spec|
-      name ev, lambda { |_e| [$game_switches[spec[1]] ? :sevii_orb_hole_full : :sevii_orb_hole, { :item => hoenn.item_name(spec[0]) }] }
+      name ev, lambda { |_e| [hoenn.orb_in?(ev) ? :sevii_orb_hole_full : :sevii_orb_hole, { :item => hoenn.item_name(spec[0]) }] }
     end
     name hoenn::GRISEOUS, lambda { |_e| [:sevii_orb_slot, { :item => hoenn.item_name(:GRISEOUSORB) }] }
     hint :sevii_orb_hint
-    solved(nil, :quiet => true) { $game_switches[186] && $game_switches[187] }
+    solved(nil, :quiet => true) { hoenn::ORB_HOLES.values.all? { |_orb, switch| $game_switches[switch] } }
   end
 
   mechanic(:state, hoenn::MOSSDEEP, :part => :way) do

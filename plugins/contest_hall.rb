@@ -1,7 +1,7 @@
 module PokeAccess
   # bo4p5687's Pokemon Contests Script (ContestHall::Show, moves from SetContestMoves): the judge's narration through
-  # the plugin's own message box, the move menu's data, the round, the running order, the hearts, the applause, the
-  # audience's votes, the oblivious marks and the results' bars, which the stage shows only as pictures and bars.
+  # the plugin's own message box, the move menu's data, the round, the running order, the hearts, the stars, the applause,
+  # the audience's votes, the oblivious marks and the results' bars, which the stage shows only as pictures and bars.
   module ContestShow
     ROUNDS = 5
     APPLAUSE_MAX = 5
@@ -146,6 +146,35 @@ module PokeAccess
       nil
     end
 
+    # The height of the first row's stars on the stage and the gap from a row to the next.
+    STARS_TOP = 78
+    STARS_GAP = 94
+
+    # The stars a picture shows, by its file, and the row it stands on; nil while there is none.
+    def self.stars_shown(scene, key)
+      icon = PokeAccess.sprite(scene, key)
+      icon && icon.name.to_s =~ /stars(\d+)\z/ ? [$1.to_i, (icon.y - STARS_TOP) / STARS_GAP] : nil
+    end
+
+    # Runs a change of the stars' picture key (the block) and says the contestant of its row with the stars it is left
+    # with; nothing when the picture stays as it was.
+    def self.star_change(scene, key)
+      before = stars_shown(scene, key)
+      r = yield
+      after = stars_shown(scene, key)
+      starred(scene, after) if after && after != before
+      r
+    end
+
+    def self.starred(scene, shown)
+      pkmn = (PokeAccess.ivar(scene, :@pokeorder) || [])[shown[1]]
+      return unless pkmn
+      PokeAccess.speak(PokeAccess::I18n.t(:sv_ct_stars, :name => name_of(pkmn), :n => shown[0]), false)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
     # The applause meter's level as its picture shows it, at most five, said when it changes.
     def self.applause(scene)
       n = PokeAccess.ivar(scene, :@applause)
@@ -258,12 +287,15 @@ end
 PokeAccess::Hooks.after_hook("ContestHall::Show", :pbDrawText, :optional => true) do |s, _r, _a|
   PokeAccess::ContestShow.order(s)
 end
-# The heart meters, the crowd's turn, the introduction's votes and the oblivious marks.
+# The heart meters, the stars, the crowd's turn, the introduction's votes and the oblivious marks.
 PokeAccess::Hooks.around_hook("ContestHall::Show", :display_positive_hearts, :optional => true) do |s, nxt, _a|
   PokeAccess::ContestShow.heart_change(s, PokeAccess.ivar(s, :@currentpoke)) { nxt.call }
 end
 PokeAccess::Hooks.around_hook("ContestHall::Show", :decrease_hearts, :optional => true) do |s, nxt, a|
   PokeAccess::ContestShow.heart_change(s, a[0]) { nxt.call }
+end
+PokeAccess::Hooks.around_hook("ContestHall::Show", :change_star_f, :optional => true) do |s, nxt, a|
+  PokeAccess::ContestShow.star_change(s, a[1]) { nxt.call }
 end
 PokeAccess::Hooks.around_hook("ContestHall::Show", :crowd, :optional => true) do |s, nxt, _a|
   PokeAccess::ContestShow.crowd(s) { nxt.call }

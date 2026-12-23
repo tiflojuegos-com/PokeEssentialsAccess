@@ -5,8 +5,8 @@ class InsurgenceOpt2PuzzlesTest < PokeAccessTest
   MAPS = [455, 549, 365, 366, 368, 367, 646, 793, 750, 662, 663, 180]
   KEYS = %w[ins_o2_rod ins_o2_rod_charged ins_o2_rod_hint ins_o2_rod_seedot ins_o2_rock_button_hint ins_u1_tesseract_spot
             ins_o2_tess_spot_go ins_o2_rift ins_o2_rift_hint ins_o2_tower_pits ins_o2_tower_rocks ins_o2_sediment
-            ins_o2_sediment_hint ins_o2_murk_statue_hint ins_o2_bt_statue_hint ins_o2_helios_statue_hint]
-  STATUE_KEYS = %w[ins_o2_murk_statue_hint ins_o2_bt_statue_hint ins_o2_helios_statue_hint]
+            ins_o2_sediment_hint ins_o2_murk_statue_hint ins_manaphy_statue_hint ins_o2_helios_statue_hint]
+  STATUE_KEYS = %w[ins_o2_murk_statue_hint ins_manaphy_statue_hint ins_o2_helios_statue_hint]
   SWITCHES = [520, 521, 522]
 
   class << self
@@ -15,8 +15,6 @@ class InsurgenceOpt2PuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     PokeAccess::Puzzles.instance_variable_set(:@told, nil)
     table = PokeAccess::I18n.table(PokeAccess::I18n.lang)
@@ -25,14 +23,7 @@ class InsurgenceOpt2PuzzlesTest < PokeAccessTest
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -108,7 +99,7 @@ class InsurgenceOpt2PuzzlesTest < PokeAccessTest
 
   test "the Broadcast Tower spot and statue and the Helios Sewers statue are plain without the assist" do
     [[662, 25, 61, 79, "Tesseract_Spot_1", :ins_u1_tesseract_spot, :ins_o2_tess_spot_go],
-     [663, 26, 50, 65, "HeartSwap_S", :ins_manaphy_statue, :ins_o2_bt_statue_hint],
+     [663, 26, 50, 65, "HeartSwap_S", :ins_manaphy_statue, :ins_manaphy_statue_hint],
      [180, 19, 85, 58, "HeartSwap_S", :ins_manaphy_statue, :ins_o2_helios_statue_hint]].each do |map, id, x, y, name, plain, hint|
       on_map(map)
       silent(id, x, y, name, name == "HeartSwap_S" ? "manaphy_statue" : "")

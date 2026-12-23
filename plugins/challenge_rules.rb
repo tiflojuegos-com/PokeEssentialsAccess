@@ -94,14 +94,6 @@ module PokeAccess
       PokeAccess::Info.set_info(:text, desc) if desc && !desc.to_s.empty?
     end
 
-    # True while a rule list is open; keeps the description listener off ordinary dialogue.
-    def self.open?
-      !top.nil?
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      false
-    end
-
     # The focused rule's description, kept for the info key and, with read_help on and descriptions said, queued
     # after the rule; another window's text (a question such as how many lives) is always said. Skipped under a
     # message the screen puts up over its list.

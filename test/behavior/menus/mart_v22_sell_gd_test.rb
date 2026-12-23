@@ -125,11 +125,32 @@ class MartV22SellGdTest < PokeAccessTest
     assert_equal [[line, true], [PRICE, false]], SpeakCapture.log
   end
 
+  test "the money box is said as the screen opens and when a sale changes it" do
+    vis = sell_screen
+    money = Struct.new(:text).new("Money:\n<r>$3000")
+    vis.sprites[:money_window] = money
+    SpeakCapture.clear
+    2.times { vis.refresh }
+    money.text = "Money:\n<r>$3250"
+    vis.refresh
+    assert_equal [["Money: $3000", false], ["Money: $3250", false]], SpeakCapture.log
+  end
+
+  test "a row a sale emptied waits for its own line to say its price" do
+    vis = sell_screen
+    vis.instance_variable_get(:@bag).pockets[:Items].shift
+    SpeakCapture.clear
+    vis.refresh
+    assert_nothing_spoken "the sale's repaint"
+    vis.navigate_choose_item
+    assert_equal [[T.t(:bag_item, :name => "ItemREPEL", :qty => 2), false], [PRICE, false]], SpeakCapture.log
+  end
+
   private
 
   # A sell screen open on the Items pocket (two stackable items and an important one), with the Medicine pocket beside.
   def sell_screen
-    SellScreen.new(TestBag.new({ :Items => ITEMS, :Medicine => MEDICINE }, :Items))
+    SellScreen.new(TestBag.new({ :Items => ITEMS.dup, :Medicine => MEDICINE }, :Items))
   end
 
   # The bag's line for the first row of the Items pocket.

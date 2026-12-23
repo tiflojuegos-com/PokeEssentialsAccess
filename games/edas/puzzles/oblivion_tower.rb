@@ -1,10 +1,11 @@
 # Edas' Tower of Oblivion, climbed in the Amber chapter after the true ending. Floors 0, 1 and 7 (maps 133, 134 and 90) keep
 # an order in a variable (77, or 85 on floor 7): the right step moves it on, a wrong one sets it back, and the whole order
 # wakes the way up. The torches that mark the steps of floors 0 and 7 show only to the Eye of Truth and far from the steps,
-# so their count is the assist's. Floor 2 (map 135) wants its four ghosts beaten in turn, floors 3 and 6 (maps 136 and 139)
-# wake their keeper only to the Eye of Truth, floors 4 and 5 (maps 137 and 138) follow a ghost Meowth by tracks the eye
-# shows, and floor 8 (map 92) lays the way to Choi's painting with the fights inside the other four. What only the eye
-# shows is named only while it shows it, the eye up and the thing within its reach (World::Lens.reaches?).
+# so their count is the assist's. Floor 2 (map 135) wants its four ghosts beaten in turn, each a cloud of dust until it is
+# met, so only the assist names them; floors 3 and 6 (maps 136 and 139) wake their keeper only to the Eye of Truth, floors 4
+# and 5 (maps 137 and 138) follow a ghost Meowth by tracks the eye shows, and floor 8 (map 92) lays the way to Choi's
+# painting with the fights inside the other four. What only the eye shows is named only while it shows it, the eye up and
+# the thing within its reach (World::Lens.reaches?).
 module PokeAccess
   module EdasTower
     ORDERS = [{ :map => 133, :var => 77, :base => 0, :steps => [6, 7, 14, 4], :up => 9 },
@@ -143,6 +144,7 @@ PokeAccess::Game.define("edas") do
       auto
       if map == 135
         name tower::PICTURES.keys, lambda { |ev| tower.picture_name(ev) }, :when => shown
+        name floor[:steps], lambda { |ev| tower.step_name(map, ev.id) }, :assist => true
       else
         name floor[:steps], lambda { |ev| tower.listed_step(map, ev) },
              :when => lambda { |ev| map != 134 || shown.call(ev) }

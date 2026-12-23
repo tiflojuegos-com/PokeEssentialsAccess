@@ -1,6 +1,7 @@
 # Madelis' Laboratory (map 124), from Keta's scene (variable 214 at 1) to the throne room (event 97, 214 to 4): seven
 # floor plates flip the colour switches (red 1558, blue 1559, green 1560, yellow 1561) and turn grey (self switch B)
-# once stepped on; the lasers each read one colour. Plate 81 is painted blue and green but flips red and blue.
+# once stepped on; the lasers each read the colour they are drawn in, some shut while it is lit, and LASERS holds that
+# colour, since an editor name may tell another. Plate 81 is painted blue and green but flips red and blue.
 module PokeAccess
   module RejuvMadelis
     ORDER = [13, 54, 56, 69, 71, 81, 82]
@@ -11,6 +12,8 @@ module PokeAccess
     PAINTED = { 13 => :rj_madelis_plate_red, 54 => :rj_madelis_plate_red_yellow, 56 => :rj_madelis_plate_green_blue,
                 69 => :rj_madelis_plate_yellow, 71 => :rj_madelis_plate_green, 81 => :rj_madelis_plate_blue_green,
                 82 => :rj_madelis_plate_green }
+    LASERS = [[:rjv_laser_red, [6, 9, 10, 52, 73]], [:rjv_laser_blue, [5, 12, 48, 59, 63, 64, 67, 68, 72, 75]],
+              [:rjv_laser_green, [7, 47, 58, 66, 74]], [:rjv_laser_yellow, [11, 53, 57, 62, 65, 70]]]
     THRONE = 97
     WORDS = [:rj_madelis_red, :rj_madelis_blue, :rj_madelis_green, :rj_madelis_yellow]
 
@@ -66,7 +69,7 @@ PokeAccess::Game.define("rejuvenation") do
     watch :switch => 1560, :label => :rj_madelis_green, :on => :rj_madelis_lit, :off => :rj_madelis_unlit
     watch :switch => 1561, :label => :rj_madelis_yellow, :on => :rj_madelis_lit, :off => :rj_madelis_unlit
     controls
-    obstacle(/madelisgate/i, :label => :rj_madelis_laser)
+    lab::LASERS.each { |label, ids| obstacle({ :events => ids }, :label => label) }
     name lab::ORDER, lambda { |ev| lab.plate_label(ev) }, :when => lambda { |_ev| lab.live? }
     (0..lab::ORDER.length).each do |k|
       phase lambda { PokeAccess::Puzzles.assist? && lab.live? && lab.step == k },

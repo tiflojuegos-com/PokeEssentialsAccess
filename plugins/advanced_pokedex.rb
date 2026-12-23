@@ -1,6 +1,7 @@
 # FL's Advanced Pokedex: a fourth entry page whose sub-pages displaySubPage paints outside drawPage, read from the
-# paint column by column, then "sub-page n/total", the name and types first on the way in. The v17 copies leave a
-# label with no value empty ("HOLD ITEMS: " above "EVO: ..."); Relict's writes "None".
+# paint column by column, the stats table's figures each after its column's word, then "sub-page n/total", the name and
+# types first on the way in. The v17 copies leave a label with no value empty ("HOLD ITEMS: " above "EVO: ...");
+# Relict's writes "None".
 module PokeAccess
   module AdvancedPokedex
     # A painted row that opens with a label of its own ("EVO: Ivysaur at level 16", or a bare "HOLD ITEMS:").
@@ -60,7 +61,7 @@ module PokeAccess
         ty = types(scene)
         parts.push(PokeAccess::I18n.t(:pdx_type, :t => ty.join(" "))) unless ty.empty?
       end
-      parts.concat(grid_lines(grid))
+      parts.concat(PokeAccess::PaintCapture.pair_figures(grid_lines(grid)))
       if count && PokeAccess::Verbosity.keep?(:positions, :medium) && count =~ %r{\A(\d+)/(\d+)\z}
         parts.push(PokeAccess::I18n.t(:adv_dex_page, :n => $1, :m => $2))
       end

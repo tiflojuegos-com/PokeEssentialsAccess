@@ -36,9 +36,6 @@ module PokeAccess
       PokeAccess.swallowed(e)
       nil
     end
-
-    # Forgets the notice, so a spec can drive it again.
-    def self.forget; @warned = false; end
   end
 end
 

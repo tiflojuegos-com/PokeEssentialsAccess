@@ -65,6 +65,10 @@ class InsurgenceProfileTest < PokeAccessTest
       def initialize(scene); @scene = scene; end
       def pbStartPokemonMenu; @filed = PokeAccess::Speech.category_of(nil); end
     end
+    class Scene_Map
+      attr_reader :menu
+      def call_menu; @menu = PokemonMenu.new(nil); @menu.pbStartPokemonMenu; end
+    end
   RUBY
 
   # The play, run after the load: each probe prints its outcome as "PROBE name base64(Marshal)", or what it raised.
@@ -182,6 +186,13 @@ class InsurgenceProfileTest < PokeAccessTest
           [names, categories, scenes, disabled, labels.map(&name), PokeAccess::Locator.ruled_category(taxi)]
         ensure
           PokeAccess::Config.set(:scene_triggers, original_guidance)
+        end
+      end
+
+      probe(:townsfolk) do
+        hello = [TestCmd.new(101, ["\\bHello."])]
+        ["NPC 01", "NPC 08", "NPC 12", "HGSS_000", "NPC 16"].map do |sheet|
+          PokeAccess::Locator.sheet_name(CultLandmarkEvent.new(14, 6, "EV006", 0, sheet, hello), sheet)
         end
       end
 
@@ -361,9 +372,9 @@ class InsurgenceProfileTest < PokeAccessTest
       end
 
       probe(:pause_menu) do
-        menu = PokemonMenu.new(nil)
-        menu.pbStartPokemonMenu
-        [menu.filed, PokeAccess::Speech.category_of(nil)]
+        map = Scene_Map.allocate
+        map.call_menu
+        [map.menu.filed, PokeAccess::Speech.category_of(nil)]
       end
     end
     insurgence_play
@@ -400,7 +411,7 @@ class InsurgenceProfileTest < PokeAccessTest
     ritual = t(:ins_cult_ritual)
     cultist = t(:ins_cultist)
     assert_equal [cloak, cloak, nil, cultist, scanner, nil, cultist], names
-    assert_equal [:objects, :objects, nil, nil, nil, nil], categories
+    assert_equal [:objects, :objects, :objects, nil, nil, nil], categories, "clothes lying anywhere are a thing"
     assert_equal [note, note, note, note, nil, nil, ritual, ritual, ritual, ritual, ritual, nil, nil, nil], scenes
     assert_equal [nil, nil, nil, cloak, scanner], disabled
   end
@@ -410,6 +421,10 @@ class InsurgenceProfileTest < PokeAccessTest
     assert_equal [t(:ins_scanner_door), t(:ins_scanner_door), t(:ins_hieroglyphs), t(:ins_pikataxi),
                   t(:ins_pikataxi_driver), t(:ins_bookshelf), t(:ins_cultist), nil, nil, nil], labels
     assert_equal :objects, taxi_category
+  end
+
+  test "someone nobody names goes by what their sheet of townsfolk draws, and stays a person in a costume" do
+    assert_equal [t(:loc_look_guard), t(:loc_look_woman), t(:loc_look_old_man), t(:loc_look_man), t(:loc_person)], played(:townsfolk)
   end
 
   test "names the Town Hall residents and leads optionally to the assignment scene, read past its question and label" do
@@ -488,8 +503,8 @@ class InsurgenceProfileTest < PokeAccessTest
     assert_equal [false, [1, 1, 2]], played(:step_on_foot)
   end
 
-  test "carries a planned surf down into a fall from any of its tiles, its falls having no crest" do
-    assert_equal({ [6, 3] => [6, 5], [6, 4] => [6, 5] }, played(:fall))
+  test "carries a planned surf down into a fall with no crest, from a tile with more of the fall below" do
+    assert_equal({ [6, 3] => [6, 5], [6, 4] => nil }, played(:fall))
   end
 
   test "the free camera names climbable rocks, and nothing on the tile beside them" do
@@ -546,7 +561,7 @@ class InsurgenceProfileTest < PokeAccessTest
   # The relearner's first row as the mod words it from the engine's data for move 5: its name, type 0, a status move
   # of power 45 and accuracy 100, 15 of 15 PP.
   def first_move
-    "Mov5. #{t(:mv_type, :t => 'Tipo0')}. #{t(:cat_status)}. #{t(:mv_power, :p => 45)}. #{t(:mv_acc, :a => 100)}. " \
+    "Mov5. #{t(:mv_type, :t => 'Tipo0')}. #{t(:mv_power, :p => 45)}. #{t(:mv_acc, :a => 100)}. " \
       "#{t(:mv_pp, :pp => 15, :tot => 15)}"
   end
 

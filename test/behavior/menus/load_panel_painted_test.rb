@@ -2,10 +2,8 @@
 # it; and Awakening's panel (games/awakening/load_panel.rb): its map off the route's row and its finished endings.
 
 # Only Awakening's module is evaluated, not its profile block, whose overrides would reach every other test here.
-unless defined?(PokeAccess::AwakeningLoad)
-  awakening_path = File.join(Harness::ROOT, "games", "awakening", "load_panel.rb")
-  eval(Harness.source(awakening_path)[/^module PokeAccess\r?\n.*?^end\r?\n/m], TOPLEVEL_BINDING, awakening_path)
-end
+awakening_path = File.join(Harness::ROOT, "games", "awakening", "load_panel.rb")
+eval(Harness.source(awakening_path)[/^module PokeAccess\r?\n.*?^end\r?\n/m], TOPLEVEL_BINDING, awakening_path)
 
 class LoadPanelPaintedTest < PokeAccessTest
   Awakening = PokeAccess::AwakeningLoad

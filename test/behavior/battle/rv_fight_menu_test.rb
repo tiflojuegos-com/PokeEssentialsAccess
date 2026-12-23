@@ -21,9 +21,6 @@ class RvFightMenuTest < PokeAccessTest
     end
   end
 
-  # The methods of core's fight line rv_common overrides.
-  SWAPPED = [:read_fight_move, :fight_type, :fight_line, :fight_row]
-
   # A battle move as the engine builds it: the symbol in move, and no id.
   Move = Struct.new(:move, :name, :type, :category, :pp, :totalpp)
   HYPER_VOICE = Move.new(:HYPERVOICE, "Hyper Voice", :NORMAL, :special, 10, 15)
@@ -72,13 +69,11 @@ class RvFightMenuTest < PokeAccessTest
   end
 
   test "while Z-Move is on, the info key tells of the Z-move" do
-    with_menu { |menu| open(menu, fighter, 0, :zButton => [1, 2]) }
-    assert_match(/\ABreakneck Blitz\b/, PokeAccess::Info.info_text.to_s)
+    assert_match(/\ABreakneck Blitz\b/, z_sheet)
   end
 
   test "the info key tells of the Z-move with no PP, as its button paints none" do
-    with_menu { |menu| open(menu, fighter, 0, :zButton => [1, 2]) }
-    sheet = PokeAccess::Info.info_text.to_s
+    sheet = z_sheet
     assert_match(/\ABreakneck Blitz\. /, sheet)
     refute_match(/PP/, sheet)
   end
@@ -297,90 +292,22 @@ class RvFightMenuTest < PokeAccessTest
     T.t(key, :name => T.t(name))
   end
 
-  # Yields a new display with the chains bound to Display attached and rv_common's overrides of core's fight line in
-  # core's place meanwhile.
-  def with_menu
-    meta = PokeAccess::Battle.singleton_class
-    core = SWAPPED.map { |n| [n, meta.instance_method(n)] }
-    self.class.readers.each { |n, um| meta.send(:define_method, n, um) }
-    attached(BOUND) { yield Display.new }
-  ensure
-    core.each { |n, um| meta.send(:define_method, n, um) }
-  end
-
-  # Runs the block with the hook chains bound to Display at load attached, then takes them away, putting back whatever
-  # chains held those keys before. Display holds the game's class name only while bind evaluates the hooks.
-  def attached(bound)
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = bound.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    chains.update(bound)
-    yield
-  ensure
-    bound.each_key { |k| chains.delete(k) }
-    (held || []).each { |k, v| chains[k] = v }
-  end
-
-  class << self
-    # The [name, method] pairs rv_common's binding puts in core's place, kept aside by bind.
-    attr_reader :readers
-
-    private
-
-    # Evaluates core's gen-6 battle hooks and binds rv_common's fight menu over Display, set for the moment as
-    # FightMenuDisplay, and answers the hook chains bound to it, to attach per test. rv_common's overrides of the
-    # SWAPPED methods are kept aside and core's put back; all else the binding changed (the name, other chains,
-    # function bodies, the overrides listed, the wrappers kept bound, the missing list, the battle marks and
-    # singletons) is put back as it was.
-    def bind
-      hooks = PokeAccess::Hooks
-      meta = PokeAccess::Battle.singleton_class
-      core = SWAPPED.map { |n| [n, meta.instance_method(n)] }
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      overrides = hooks.overrides.length
-      kept = hooks.instance_variable_get(:@bound).length
-      missing = hooks.missing.dup
-      marks = PokeAccess::Battle::ICON_MARKS.dup
-      singletons = [:shown_sex, :shown_level].map { |n| [n, PokeAccess::Battle.method(n)] }
-      ours = lambda { |key| key.start_with?("FightMenuDisplay#") }
-      chains.delete_if { |k, _v| ours.call(k) }
-      prior = Object.const_defined?(:FightMenuDisplay) ? Object.send(:remove_const, :FightMenuDisplay) : nil
-      Object.const_set(:FightMenuDisplay, Display)
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      path = File.join(Harness::ROOT, "core", "battle", "gen6", "battle_g6.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      PokeAccess::FightRV.bind
-      @readers = SWAPPED.map { |n| [n, meta.instance_method(n)] }
-      chains.select { |k, _v| ours.call(k) }
-    ensure
-      $VERBOSE = verbose
-      (core || []).each { |n, um| meta.send(:define_method, n, um) }
-      Object.send(:remove_const, :FightMenuDisplay) if Object.const_defined?(:FightMenuDisplay)
-      Object.const_set(:FightMenuDisplay, prior) if prior
-      (chains.keys - chains_was.keys).each do |key|
-        cname, meth = key.split("#", 2)
-        k = PokeAccess.const_at(cname)
-        orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-        unwrap = !ours.call(key) && k.is_a?(Module) && (k.method_defined?(orig) || k.private_method_defined?(orig))
-        k.send(:alias_method, meth, orig) if unwrap
-        chains.delete(key)
-      end
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.overrides.slice!(overrides..-1)
-      hooks.instance_variable_get(:@bound).slice!(kept..-1)
-      hooks.missing.replace(missing)
-      PokeAccess::Battle::ICON_MARKS.replace(marks)
-      singletons.each { |n, m| PokeAccess::Battle.define_singleton_method(n, m) }
+  # What the info key says of the first move with the Z button on.
+  def z_sheet
+    with_menu do |menu|
+      open(menu, fighter, 0, :zButton => [1, 2])
+      PokeAccess::Info.info_text.to_s
     end
   end
 
-  # The chains on Display, bound once as this file loads: evaluating a file again starts its coverage afresh, so
-  # binding before any test lets every test's reading count.
-  BOUND = bind
+  # Yields a new display with core's gen-6 battle hooks and rv_common's fight menu bound to it.
+  def with_menu
+    load = lambda do
+      Harness.named(:FightMenuDisplay => Display) do
+        Harness.evaluate("core/battle/gen6/battle_g6.rb")
+        PokeAccess::FightRV.bind
+      end
+    end
+    Isolation.within_change(:menu, load) { yield Display.new }
+  end
 end

@@ -1,10 +1,12 @@
 # Mt. Tamaranch in Dream Route 13 (map 217): three passages (west event 2, east event 3, north event 4) that each carry
 # the player to another side of the same room, and variable 31 follows the order they are taken in: west, west, west
 # (variable at 1, 2 and 3 after them), north (4), east, east (5 and 6), north (7), west (8) and north again to leave. Any
-# passage out of order puts the variable at 1.
+# passage out of order puts the variable at 1. The last one leads to the summit, on the same map, from x 34 on.
 module PokeAccess
-  # The passage the sequence asks for next.
+  # The room of the passages and the one its sequence asks for next.
   module UraniumTamaranch
+    def self.in_room?; $game_player.x < 25; end
+
     # The label of the passage that follows the variable's value.
     def self.hint
       case $game_variables[31].to_i
@@ -24,6 +26,7 @@ PokeAccess::Game.define("uranium") do
     name 2, :ura_po_tam_west
     name 3, :ura_po_tam_east
     name 4, :ura_po_tam_north
+    solved(nil, :quiet => true) { !PokeAccess::UraniumTamaranch.in_room? }
     phase lambda { true }, :quiet => true, :hint => lambda { PokeAccess::UraniumTamaranch.hint }
   end
 end

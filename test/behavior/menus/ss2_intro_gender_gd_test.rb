@@ -26,22 +26,9 @@ class SS2IntroScreen
 end
 
 class Ss2IntroGenderGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "soulstones2", "intro_gender.rb")
   PORTRAITS = [["introGirl", 450], ["introBoy", 250]].freeze
 
-  # Evaluates the profile's reader once per process with the stand-in under the game's class name, so its hook binds
-  # to the stand-in and stays there; the name and the profile list are put back after.
-  def self.bind_reader
-    prior = Object.const_defined?(:Interpreter) ? Object.send(:remove_const, :Interpreter) : nil
-    profiles = PokeAccess::Game.profiles.dup
-    Object.const_set(:Interpreter, SS2IntroInterpreter)
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    Object.send(:remove_const, :Interpreter) if Object.const_defined?(:Interpreter)
-    Object.const_set(:Interpreter, prior) if prior
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  bind_reader
+  Harness.named(:Interpreter => SS2IntroInterpreter) { Harness.evaluate("games/soulstones2/intro_gender.rb") }
 
   test "a Left/Right choice says the portrait standing on each side, left to right, queued" do
     { [450, 250] => sides(:ap_boy, :ap_girl), [100, 300] => sides(:ap_girl, :ap_boy) }.each do |(girl_x, boy_x), want|

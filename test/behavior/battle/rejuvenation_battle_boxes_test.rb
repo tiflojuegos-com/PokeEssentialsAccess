@@ -1,7 +1,6 @@
 # Rejuvenation's battle boxes (games/rejuvenation/battle_boxes.rb): a boss's shields, said as its box comes up and as
 # their count changes and listed with its marks for the info key; the crest the stock box and an SOS ally's box paint,
-# said as a mark. The stand-ins below hold the boxes' names only while the file is evaluated, so its hooks bind to
-# them; its override of the marks is kept aside and put in for each test, so the other tests keep core's.
+# said as a mark. The stand-ins below hold the boxes' names only while the file is evaluated, so its hooks bind to them.
 
 # The boss's box as PokemonBossBattle.rb keeps it: made hidden and repainted, shown by appear after a repaint, and
 # given the count pbUpdateShield sets before it repaints again; its shields are blitted, no image a capture sees.
@@ -48,36 +47,11 @@ class RjSosBox
   end
 end
 
-# The profile file evaluated once over the stand-ins, its overrides of the marks and the HP line kept aside and core's
-# put back.
-module RjBattleBoxesBinding
-  STAND_INS = { :BossPokemonDataBox => RjBossBox, :SosPokemonDataBox => RjSosBox }.freeze
-
-  class << self
-    # The profile's shown_marks and battler_state.
-    attr_reader :marks, :state
-  end
-
-  def self.load
-    meta = PokeAccess::Battle.singleton_class
-    core = [:shown_marks, :battler_state].map { |n| [n, meta.instance_method(n)] }
-    overrides = PokeAccess::Hooks.overrides.length
-    priors = STAND_INS.keys.map { |n| [n, Object.const_defined?(n) ? Object.send(:remove_const, n) : nil] }
-    STAND_INS.each { |n, k| Object.const_set(n, k) }
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "battle_boxes.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @marks = meta.instance_method(:shown_marks)
-    @state = meta.instance_method(:battler_state)
-  ensure
-    (core || []).each { |n, um| meta.send(:define_method, n, um) }
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-    STAND_INS.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-    (priors || []).each { |n, k| Object.const_set(n, k) if k }
-  end
-  load
-end
-
 class RejuvenationBattleBoxesTest < PokeAccessTest
+  Harness.named(:BossPokemonDataBox => RjBossBox, :SosPokemonDataBox => RjSosBox) do
+    Harness.evaluate("games/rejuvenation/battle_boxes.rb")
+  end
+
   # A battler as the boxes read it, its battle reaching the scene whose boxes are its sprites.
   Fighter = Struct.new(:index, :name, :pokemon, :shieldCount, :crested, :fakeCrest, :status, :battle)
   # A boss as the HP key reads it.
@@ -95,7 +69,7 @@ class RejuvenationBattleBoxesTest < PokeAccessTest
     box = RjBossBox.new(boss(2))
     hidden = SpeakCapture.lines
     box.appear
-    assert_equal [[], [[shields_line("Garchomp", 2), false]]], [hidden, SpeakCapture.log]
+    assert_equal [[], [[boss_line("Garchomp", 2), false]]], [hidden, SpeakCapture.log]
   end
 
   test "says a broken shield with those left as the count drops, and nothing for a repaint at the same count" do
@@ -132,7 +106,7 @@ class RejuvenationBattleBoxesTest < PokeAccessTest
     garchomp.pokemon = Object.new
     garchomp.name = "Hydreigon"
     RjBossBox.new(garchomp).appear
-    assert_equal [[], [shields_line("Hydreigon", 2)]], [quiet, SpeakCapture.lines]
+    assert_equal [[], [boss_line("Hydreigon", 2)]], [quiet, SpeakCapture.lines]
   end
 
   test "the info key lists the shields a boss's box paints after its marks, and nothing for another box" do
@@ -142,14 +116,14 @@ class RejuvenationBattleBoxesTest < PokeAccessTest
     scene = Scene.new("battlebox1" => box, "battlebox3" => Object.new)
     garchomp.battle = plain.battle = Battle.new(scene)
     box.shieldCount = 1
-    seen = with_profile_marks { [PokeAccess::Battle.shown_marks(garchomp), PokeAccess::Battle.shown_marks(plain)] }
-    assert_equal [[t(:ss2_shields, :n => 1)], []], seen
+    seen = [PokeAccess::Battle.shown_marks(garchomp), PokeAccess::Battle.shown_marks(plain)]
+    assert_equal [[t(:bt_mark_boss), t(:ss2_shields, :n => 1)], []], seen
   end
 
   test "the HP key keeps a boss's shields at every level, once: at its end in brief, among the marks above it" do
     garchomp = Boss.new(1, "Garchomp", 50, 30, 60, nil, 2, nil)
     garchomp.battle = Battle.new(Scene.new("battlebox1" => RjBossBox.new(garchomp)))
-    lines = vb_levels { with_profile_state { PokeAccess::Battle.battler_state(garchomp, true) } }
+    lines = vb_levels { PokeAccess::Battle.battler_state(garchomp, true) }
     shield = t(:ss2_shields, :n => 2)
     assert_equal [1, 1, 1], lines.map { |l| l.scan(shield).length }, lines.inspect
     assert lines[0].end_with?(shield), lines[0]
@@ -210,29 +184,14 @@ class RejuvenationBattleBoxesTest < PokeAccessTest
     box
   end
 
-  # The line said as a boss's box comes up, or as its shields rise.
+  # The line said as a boss's box comes up.
+  def boss_line(name, n)
+    [name, t(:bt_mark_boss), t(:ss2_shields, :n => n)].join(", ")
+  end
+
+  # The line said as a boss's shields rise.
   def shields_line(name, n)
     "#{name}, #{t(:ss2_shields, :n => n)}"
-  end
-
-  # The block's value with the profile's shown_marks in core's place.
-  def with_profile_marks
-    meta = PokeAccess::Battle.singleton_class
-    core = meta.instance_method(:shown_marks)
-    meta.send(:define_method, :shown_marks, RjBattleBoxesBinding.marks)
-    yield
-  ensure
-    meta.send(:define_method, :shown_marks, core)
-  end
-
-  # The block's value with the profile's shown_marks and battler_state in core's place.
-  def with_profile_state
-    meta = PokeAccess::Battle.singleton_class
-    core = meta.instance_method(:battler_state)
-    meta.send(:define_method, :battler_state, RjBattleBoxesBinding.state)
-    with_profile_marks { yield }
-  ensure
-    meta.send(:define_method, :battler_state, core)
   end
 
   def t(key, vars = nil)

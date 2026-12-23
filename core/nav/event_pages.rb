@@ -16,10 +16,10 @@ module PokeAccess
     # known healing call standing alone); menu: the options of the first menu the walk met with no answer for it, as
     # [[index, text as painted], ...] (menu_options), else nil: a Show Choices stops the walk there, a message's own
     # menu does not; switched: what it left each switch it set at, switch id => on; asked_at: the messages shown up
-    # to the one asking that first menu's question, itself included, else nil.
+    # to the one asking that first menu's question, itself included, else nil; erased: it erased the event.
     Outcome = Struct.new(:move, :path, :transfer, :bridge, :jump, :talks, :changes, :waits, :unknown, :maybe_transfer,
                          :battle, :through, :held, :pressed, :sent, :sets, :stops, :own, :heals, :menu, :switched,
-                         :asked_at)
+                         :asked_at, :erased)
 
     DIAGONAL = { 5 => [-1, 1], 6 => [1, 1], 7 => [-1, -1], 8 => [1, -1] }
     TURN_RIGHT = { 2 => 4, 4 => 8, 6 => 2, 8 => 6 }
@@ -53,8 +53,20 @@ module PokeAccess
     # Switches, variables, self switches, money, items and party: what a page sets that stays set.
     CHANGE = [121, 122, 123, 125, 126, 127, 128, 129]
     SELF_SWITCH = 123
+    # Erase Event, and the calls that erase the event running them or turn one of its self switches on: by its number or as
+    # itself, by hand, its A as Essentials notes the time of (pbSetEventTime), or a temporary one, kept till the map is
+    # left (tsOn?).
+    ERASE = 116
+    ERASE_SCRIPT = /\bpbEraseThisEvent\b/
+    OWN_SWITCH_SCRIPT = /\bpbSetSelfSwitch\(\s*(\d+)\s*,\s*["']([A-D])["']\s*,\s*true\b/
+    SELF_BY_NAME_SCRIPT = /\bpbSetSelfSwitch\(\s*(?:@event_id|(?:get_self|get_character\(0\))\.id)\s*,\s*["']([A-D])["']\s*,\s*true\b/
+    SELF_BY_HAND_SCRIPT = /\$game_self_switches\[\[[^\]]*@event_id\s*,\s*["']([A-D])["']\s*\]\]\s*=\s*true\b/
+    EVENT_TIME_SCRIPT = /\bpbSetEventTime\b/
+    TEMP_SWITCH_SCRIPT = /\bsetTempSwitchOn\(\s*["']([A-D])["']/
     # The triggers of a page the engine runs as soon as it shows: autorun and parallel.
     AT_ONCE = [3, 4]
+    # The call that hands the next Set Move Route to a follower (from Essentials 20), whoever it names.
+    FOLLOWER_ROUTE_SCRIPT = /\bfollower_move_route\b/
     # Commands that do nothing: the list's end and comments.
     NO_OPS = [0, 108, 408]
     # The calls that heal the whole party, as a statement of their own.
@@ -65,7 +77,7 @@ module PokeAccess
     # Script calls that belong to a cutscene: battles and what speaks.
     TALK_SCRIPT = Regexp.union(BATTLE_SCRIPT, SPEECH_SCRIPT)
     # Script calls that set something that stays: switches, self switches, variables, rewards.
-    CHANGE_SCRIPT = /pbSetSelfSwitch|setTempSwitch|\$game_(?:switches|variables)\[[^\]]*\]\s*=(?!=)|pbReceiveItem|pbItemBall|pbAddPokemon/
+    CHANGE_SCRIPT = /pbSetSelfSwitch|pbSetEventTime|setTempSwitch|\$game_self_switches\[\[[^\]]*\]\]\s*=(?!=)|\$game_(?:switches|variables)\[[^\]]*\]\s*=(?!=)|pbReceiveItem|pbItemBall|pbAddPokemon/
     # A variable set to the answer of a question with options: "$game_variables[5] = pbMessage(..., [Yes, No])".
     CHOICE_ASSIGN = /\A\s*\$game_variables\[\s*(\d+)\s*\]\s*=\s*(?:Kernel\.)?(?:pbMessage\w*|pbShowCommands\w*)\s*\(.*\[/m
     # A move-route script that moves the character is a move the walk cannot measure: a move call of its own, bare or on
@@ -129,7 +141,7 @@ module PokeAccess
     # An outcome with nothing found yet.
     def self.blank
       Outcome.new(nil, [], nil, nil, false, false, false, false, false, false, false, false, false, false, nil, [], [], [],
-                  false, nil, {}, nil)
+                  false, nil, {}, nil, false)
     end
 
     # Runs a list on paper against the walk's state. Returns :stop when the walk is over (a transfer, the end
@@ -147,6 +159,10 @@ module PokeAccess
         if code == BRANCH
           r = condition(pars, st, ev)
           return stuck(o, list, i) if r.nil?
+          if st[:act] && pars[0] == 12
+            o.battle = true if pars[1].to_s =~ BATTLE_SCRIPT
+            o.changes = true if pars[1].to_s =~ CHANGE_SCRIPT
+          end
           branch[ind] = r
           unless r
             i = next_at(list, i, ind)
@@ -192,12 +208,14 @@ module PokeAccess
           o.battle = true if code == BATTLE
         elsif code == CONTROL_VARIABLES
           control_variables(pars, st, ev)
+        elsif code == SELF_SWITCH
+          own_switch(pars, o, st, ev)
         elsif CHANGE.include?(code)
-          unless code == SELF_SWITCH && pars[1].to_i == 0 && reset_at_once?(ev, pars[0].to_s)
-            o.changes = true
-            o.sets.concat(turned_on(code, pars))
-            (pars[0].to_i..pars[1].to_i).each { |id| o.switched[id] = pars[2].to_i == 0 } if code == 121
-          end
+          o.changes = true
+          o.sets.concat(turned_on(code, pars))
+          (pars[0].to_i..pars[1].to_i).each { |id| o.switched[id] = pars[2].to_i == 0 } if code == 121
+        elsif code == ERASE
+          o.erased = true
         elsif code == COMMON_EVENT
           sub = common_list(pars[0])
           return stuck(o, list, i) if sub.nil? || depth >= COMMON_DEPTH
@@ -206,6 +224,8 @@ module PokeAccess
           o.transfer = transfer_dest(pars, st)
           return stuck(o, list, i) if o.transfer.nil?
           return :stop
+        elsif code == MOVE_ROUTE && st[:follower]
+          st[:follower] = false
         elsif code == MOVE_ROUTE && pars[0].to_i == -1
           return stuck(o, list, i) unless route(pars[1], o, st)
           st[:moved] = true
@@ -224,10 +244,16 @@ module PokeAccess
             o.transfer = dest
             return :stop
           end
+          st[:follower] = true if s =~ FOLLOWER_ROUTE_SCRIPT
           o.bridge = ramp(s) || o.bridge
           o.talks = true if s =~ TALK_SCRIPT
           o.battle = true if s =~ BATTLE_SCRIPT
           o.heals = true if s =~ HEAL_SCRIPT
+          o.erased = true if s =~ ERASE_SCRIPT
+          o.sets.push($2) if s =~ OWN_SWITCH_SCRIPT && $1.to_i == (ev.id rescue nil)
+          o.sets.push($1) if s =~ SELF_BY_NAME_SCRIPT || s =~ SELF_BY_HAND_SCRIPT
+          o.sets.push("A") if s =~ EVENT_TIME_SCRIPT
+          o.sets.push([:temp, $1]) if s =~ TEMP_SWITCH_SCRIPT
           if st[:act] && (m = s.match(CHOICE_ASSIGN))
             st[:vars][m[1].to_i] = 0
           elsif s =~ CHANGE_SCRIPT
@@ -245,6 +271,21 @@ module PokeAccess
       elsif code == 123 && pars[1].to_i == 0 then [pars[0].to_s]
       else []
       end
+    end
+
+    # A Control Self Switch command (pars: the letter, 0 for on) of event ev as the walk runs it: a change, noted in
+    # st[:set], only where the switch is left other than it stands, as it is not once the page turns it back or its next
+    # page does at once (reset_at_once?).
+    def self.own_switch(pars, o, st, ev)
+      letter = pars[0].to_s
+      on = pars[1].to_i == 0
+      return if on && reset_at_once?(ev, letter)
+      o.sets.delete(letter)
+      o.sets.push(letter) if on
+      stands = (PokeAccess::World::Flags.self_switch([$game_map.map_id, ev.id, letter]) rescue nil) ? true : false
+      key = [:self, letter]
+      st[:set].delete(key)
+      st[:set][key] = true unless on == stands
     end
 
     # True when turning on self switch letter of event ev hands it to a page that runs at once (autorun or parallel) and
@@ -665,8 +706,8 @@ module PokeAccess
       jy < 0 ? 8 : 2
     end
 
-    # Script conditions answered without running them: comparisons, parentheses, !, && and || over live values
-    # (ATOMS) and a game's own calls (register_atom). An unknown call reads as :unknown, which && or || may still
+    # Script conditions answered without running them: sums, differences and .abs, comparisons, parentheses, !, && and ||
+    # over live values (ATOMS) and a game's own calls (register_atom). An unknown call reads as :unknown, which && or || may still
     # settle; an answer that rests on it is nil.
     module ScriptCondition
       # [pattern, value reader]; a reader gets the match and the walk's context (EventPages.context): :face, :act,
@@ -684,6 +725,9 @@ module PokeAccess
         [/\A\$game_player\.moving\?/, lambda { |_m, _c| false }],
         [/\A\$game_player\.(x|y)\b/, lambda { |m, c| c[:pos] ? c[:pos][m[1] == "x" ? 0 : 1] : :unknown }],
         [/\Aget_character\(\s*(-1|0)\s*\)\.(x|y)\b/, lambda { |m, c| ScriptCondition.character_at(m[1], m[2], c) }],
+        [/\A\$game_map\.events\[\s*@event_id\s*\]\.(x|y)\b/, lambda { |m, c| ScriptCondition.character_at("0", m[1], c) }],
+        [/\A\$(?:Trainer|player)\.gender\b/, lambda { |_m, _c| ScriptCondition.gender }],
+        [/\A\$(?:Trainer|player)\.(?:is)?(female|male)\?/i, lambda { |m, _c| ScriptCondition.of_gender(m[1]) }],
         [/\A\$PokemonGlobal\.visitedMaps\[\s*(\d+)\s*\]/, lambda { |m, _c| PokeAccess::World::Flags.visited(m[1].to_i) }],
         [/\A\$game_map\.map_id\b/, lambda { |_m, _c| $game_map.map_id }],
         [/\A(?:Kernel\.)?pbRockClimb(?:\s*\(\s*\))?(?![\w(])/, lambda { |_m, c| ScriptCondition.field_move(:ROCKCLIMB, c) }],
@@ -691,11 +735,15 @@ module PokeAccess
         [/\A-?\d+/, lambda { |m, _c| m[0].to_i }]
       ]
       OPERATORS = /\A(?:==|!=|>=|<=|&&|\|\||>|<|!|\(|\)|and\b|or\b|not\b)/
+      # What may follow a value in a sum: "-" and "+", which open a number anywhere else, and .abs.
+      ARITHMETIC = /\A(?:[-+]|\.abs\b)/
       # A call the grammar does not know: a name, a chain of methods, an argument list with no parentheses inside it.
       UNKNOWN_CALL = /\A[\$@]?[A-Za-z_]\w*(?:(?:\.|::)[A-Za-z_]\w*[?!]?)*(?:\([^()]*\))?/
       # A question put to the player, whose arguments may hold anything (a message with parentheses in it):
-      # a yes/no confirmation, or a message or menu with options, answered in a walk that says yes.
-      PROMPTS = [[/\A(?:Kernel\.)?pbConfirmMessage\w*\s*\(/, true], [/\A(?:Kernel\.)?(?:pbShowCommands\w*|pbMessage\w*)\s*\(/, 0]]
+      # a yes/no confirmation, or a message or menu with options, answered in a walk that says yes; there an item handed
+      # over is taken and a battle won too.
+      PROMPTS = [[/\A(?:Kernel\.)?pbConfirmMessage\w*\s*\(/, true], [/\A(?:Kernel\.)?(?:pbShowCommands\w*|pbMessage\w*)\s*\(/, 0],
+                 [/\A(?:Kernel\.)?(?:pbItemBall|pbReceiveItem|pb\w*Battle|TrainerBattle\.start|WildBattle\.start)\s*\(/, true]]
 
       # A coordinate of the interpreter's get_character: -1 the player (:pos), 0 the event running (:self).
       def self.character_at(who, axis, ctx)
@@ -731,7 +779,7 @@ module PokeAccess
         until s.empty?
           s = s.sub(/\A\s+/, "")
           break if s.empty?
-          if (m = s.match(OPERATORS))
+          if (m = s.match(OPERATORS)) || (after_value?(out) && (m = s.match(ARITHMETIC)))
             out.push([:op, m[0]])
             s = s[m[0].length..-1]
             next
@@ -758,6 +806,12 @@ module PokeAccess
           s = s[m[0].length..-1]
         end
         out
+      end
+
+      # Whether the tokens read so far end in a value: one, or a parenthesis closed.
+      def self.after_value?(toks)
+        last = toks.last
+        last && (last[0] == :val || last[1] == ")" || last[1] == ".abs") ? true : false
       end
 
       # The index of the parenthesis closing the one at s[open], skipping quoted text, or nil.
@@ -827,11 +881,11 @@ module PokeAccess
 
       # a == b and the other comparisons
       def self.compared
-        a = primary
+        a = added
         t = @toks[@at]
         return a unless t && t[0] == :op && ["==", "!=", ">=", "<=", ">", "<"].include?(t[1])
         @at += 1
-        b = primary
+        b = added
         return :bad if a == :bad || b == :bad
         return :unknown if a == :unknown || b == :unknown
         case t[1]
@@ -841,6 +895,33 @@ module PokeAccess
           return :bad unless a.is_a?(Integer) && b.is_a?(Integer)
           a.send(t[1], b)
         end
+      end
+
+      # a - b, a + b
+      def self.added
+        v = absolute
+        while (t = @toks[@at]) && t[0] == :op && (t[1] == "-" || t[1] == "+")
+          @at += 1
+          r = absolute
+          return :bad if v == :bad || r == :bad
+          v = v == :unknown || r == :unknown ? :unknown : summed(v, t[1], r)
+        end
+        v
+      end
+
+      # The sum or difference of two whole numbers, else :bad.
+      def self.summed(a, op, b)
+        a.is_a?(Integer) && b.is_a?(Integer) ? a.send(op, b) : :bad
+      end
+
+      # a.abs
+      def self.absolute
+        v = primary
+        t = @toks[@at]
+        return v unless t && t[0] == :op && t[1] == ".abs"
+        @at += 1
+        return v if v == :unknown
+        v.is_a?(Integer) ? v.abs : :bad
       end
 
       # a value, or a parenthesised expression
@@ -868,6 +949,18 @@ module PokeAccess
       def self.quantity(sym)
         n = PokeAccess::World::Flags.bag(sym.to_sym)
         n.nil? ? :unknown : n
+      end
+
+      # The player's gender, or :unknown when no player answers.
+      def self.gender
+        n = PokeAccess::World::Flags.gender
+        n.nil? ? :unknown : n
+      end
+
+      # Whether the player is of the gender a question names ("female", "Male"...), or :unknown when no player answers.
+      def self.of_gender(word)
+        n = gender
+        n == :unknown ? n : n == (word.downcase == "female" ? 1 : 0)
       end
 
       # Whether the bag holds an item, or :unknown when no bag answers.

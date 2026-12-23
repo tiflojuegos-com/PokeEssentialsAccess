@@ -3,6 +3,7 @@
 # names, the last-used item and back, a pocket's items under its name and page, and the use/don't-use confirmation
 # after the item's description.
 require File.expand_path("ebdx_stand_ins", File.dirname(__FILE__))
+EbdxStandIns.load_plugin
 
 class EbdxBagGdTest < PokeAccessTest
   T = PokeAccess::I18n
@@ -49,10 +50,11 @@ class EbdxBagGdTest < PokeAccessTest
       point(bag, items["0"])
       point(bag, items["1"])
       point(bag, items["6"])
+      assert_equal :item, PokeAccess::Info.instance_variable_get(:@kind), "the info key holds the item said"
       point(bag, bag.sprites["pocket5"])
       assert_equal ["Medicine, 1/2. ItemI0, x1", "ItemI1, x2", "Medicine, 2/2. ItemI6, x7", T.t(:bb_back)],
                    SpeakCapture.lines
-      assert_equal :item, PokeAccess::Info.instance_variable_get(:@kind), "the info key holds the last item said"
+      assert_equal T.t(:bb_back), PokeAccess::Info.info_text, "and on back, back"
     end
   end
 
@@ -62,6 +64,7 @@ class EbdxBagGdTest < PokeAccessTest
       items = open_pocket(bag, 2)
       point(bag, items["0"])
       point(bag, bag.sprites["pocket0"])
+      assert_equal "Medicine", PokeAccess::Info.info_text, "the info key follows to the pockets"
       items = open_pocket(bag, 2)
       SpeakCapture.clear
       point(bag, items["0"])

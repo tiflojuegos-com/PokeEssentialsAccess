@@ -1,16 +1,18 @@
 # Core load order (subsystem/module path, no .rb), evaluated by boot.rb as listed; foundation first.
 # core/<module>/ holds the engine-agnostic readers, its subfolders the per-engine parts (gated by class existence):
-#   <module>/gen6/     the gen-6 era (Ruby 1.8.7: PokeBattle_Scene, PScreen, PB* data)
-#   <module>/v21/      GameData-era Essentials v19-v21.1 (Battle::Scene, GameData, the pre-rework scenes)
+#   <module>/gen6/     the gen-6 era, Essentials v16-v18 (Ruby 1.8.7: PokeBattle_Scene, PScreen, PB* data)
+#   <module>/v21/      GameData-era Essentials v19-v21.1 (Battle::Scene from v20, the pre-rework scenes)
 #   <module>/v22/      the v22 UI:: rework (UI::BaseScreen / UI::*Visuals)
 %w[
   foundation/failures
+  foundation/declared
   sound/catalog
   foundation/config
   foundation/const
   foundation/plugins
   foundation/paths
   util/kv_file
+  util/kv_sync
   foundation/i18n
   util/grouping
   util/text
@@ -76,10 +78,12 @@
   routes/routes
   routes/effects
   routes/rides
+  routes/uses
   routes/moves
   routes/moves_terrain
   routes/moves_fast
   routes/moves_cost
+  routes/climb_walls
   routes/limits
   routes/search
   routes/jumps
@@ -89,6 +93,7 @@
   routes/regions_router
   routes/pushes
   routes/push_pairs
+  routes/push_solo
   routes/controls
   routes/planner
   routes/text
@@ -103,14 +108,13 @@
   sound/feedback
   sound/glossary
   field/contextual
-  field/hud_text
   field/field_states
   field/minigames
   field/minigames_ui
   puzzles/puzzles
   puzzles/phases
-  field/location_banner
   field/turbo
+  field/run_toggle
   menus/cursor
   menus/focus_reader
   menus/menus
@@ -179,13 +183,13 @@
   menus/v22/move_reminder_v22
   menus/v22/load_save_v22
   menus/v22/trainer_card_v22
-  menus/v22/pokegear_v22
   party/v22/party_v22
   party/v22/summary_v22
   party/v22/storage_v22
   battle/v22/pokedex_v22
   nav/v22/town_map_v22
   party/party_storage
+  party/trade_teams
   party/gen6/party_g6
   party/v21/party_v21_pause
   menus/load
@@ -193,6 +197,7 @@
   field/berry
   nav/locator_naming
   nav/sight_roles
+  nav/false_items
   nav/locator_surfaces
   party/summary
   party/gen6/summary_g6
@@ -204,6 +209,9 @@
   nav/healing_floors
   puzzles/auto
   puzzles/reach
+  puzzles/boulder_floor
+  puzzles/boulder_search
+  puzzles/boulders
   nav/guide
   nav/camera_text
   nav/camera

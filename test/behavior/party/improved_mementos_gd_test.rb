@@ -1,4 +1,4 @@
-# Improved Mementos (Royal): the ribbons page is the worn memento's, read label by value with its rank, and the grid's
+# Improved Mementos: the ribbons page is the worn memento's, read label by value with its rank, and the grid's
 # focused memento is read from what its redraw paints; a summary without the plugin keeps the core's readings.
 class ImprovedMementosGdTest < PokeAccessTest
   T = PokeAccess::I18n
@@ -23,9 +23,20 @@ class ImprovedMementosGdTest < PokeAccessTest
   end
 
   test "reads the page's own block only, from its first row and column, and leaves the key hint out" do
-    rows = [["Tipo:", X, Y], ["Cinta", X + 110, Y], ["Izquierda", X - 1, Y + 40], ["Arriba", X + 110, Y - 1],
+    rows = [["Tipo:", X, Y], ["Cinta", X + 110, Y], ["Izquierda", X - 1, Y + 40], ["Arriba", X + 110, 22],
             ["[C]: Ver Emblemas", X + 212, Y + 268]]
     assert_equal "Tipo: Cinta", MEM.page_text(wearing(:CHAMPION, 0), positions(rows))
+  end
+
+  test "reads a narrow screen's page from its first row, and leaves out its last label, whose key is a picture" do
+    x = 218
+    y = 74
+    rows = [["Type:", x + 104, y + 12], ["ID No.:", x + 104, y + 44], ["12", x + 234, y + 44], ["Rank:", x + 104, y + 76],
+            ["Name:", x + 145, y + 116], ["Champion Ribbon", x + 145, y + 148], ["Title Conferred:", x + 145, y + 190],
+            ["'The Champion'", x + 145, y + 222], ["View mementos:", x + 212, y + 268], ["Ribbon", x + 213, y + 12],
+            ["Pika", 46, 68], ["MEMENTOS", 26, 22]]
+    assert_equal "Type: Ribbon. ID No.: 12. Rank: 1. Name: Champion Ribbon. Title Conferred: 'The Champion'",
+                 MEM.page_text(wearing(:CHAMPION, 1), positions(rows))
   end
 
   test "drops the rank label the page leaves empty when none is worn" do

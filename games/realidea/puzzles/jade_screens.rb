@@ -11,6 +11,8 @@ module PokeAccess
     # The theatre's map, and the dancers' events from left to right, Oricorio 1 to 4.
     DANCE_MAP = 113
     DANCERS = [2, 3, 4, 5]
+    # Whoever asks which Oricorio went wrong: self switch A while they ask, B once told it was the third.
+    SUPERVISOR = 10
     # Move route codes of a step: down, left, right, up and jump; turns and waits are not steps.
     STEP_KEYS = { 1 => :dir_down, 2 => :dir_left, 3 => :dir_right, 4 => :dir_up, 14 => :rea_ori_jump }
 
@@ -67,12 +69,12 @@ module PokeAccess
     # The last dance told, for the info key while its question is up; nil before any.
     def self.dance; @dance; end
 
-    # True while the theatre's supervisor runs the dance and its question: event 10's self switch A, which the right
-    # answer leaves on as it turns B on for the reward.
+    # True while the theatre's supervisor runs the dance and its question: their self switch A, which the right answer
+    # leaves on as it turns B on for the reward.
     def self.dance_live?
       return false if @dance.nil? || ($game_map.map_id rescue 0) != DANCE_MAP
       sw = $game_self_switches
-      ((sw[[DANCE_MAP, 10, "A"]] rescue false) && !(sw[[DANCE_MAP, 10, "B"]] rescue false)) ? true : false
+      ((sw[[DANCE_MAP, SUPERVISOR, "A"]] rescue false) && !(sw[[DANCE_MAP, SUPERVISOR, "B"]] rescue false)) ? true : false
     end
 
     # The notes' arrows, by the names the song gives them: the direction the guide's chime sounds toward and the word.
@@ -140,6 +142,7 @@ PokeAccess::Game.define("realidea") do
   mechanic(:state, PokeAccess::ReaJade::DANCE_MAP) do
     active { PokeAccess::ReaJade.dance_live? }
     info { PokeAccess::ReaJade.dance }
+    right_choice PokeAccess::ReaJade::SUPERVISOR, :takes => { :self => "B" }
   end
 
   before("Pokemonysusgritos", :initialize, :optional => true) { |s, _a| PokeAccess::Cursor.reset(s, :rea_cry) }

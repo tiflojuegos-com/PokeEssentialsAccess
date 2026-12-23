@@ -1,6 +1,6 @@
 # Soulstones 2's raid adventures (its edited DBK Raid Battles), none of them a window: each menu box as it is
-# selected, the overlay's words as they change, and on the lair map the crossroads' paths, the free view's
-# tile and the corner counters.
+# selected, the moves the tutor offers each member, the overlay's words as they change, and on the lair map the
+# crossroads' paths, the free view's tile and the corner counters.
 module PokeAccess
   module SS2Adventure
     DIR_KEYS = [:dir_up, :dir_down, :dir_left, :dir_right]
@@ -23,6 +23,9 @@ module PokeAccess
     BOX_COLUMN_X = 166
     # The height of the bottom bar that carries a menu's key hints.
     HINT_BAR = 32
+    # The members' boxes and, in the move tutor, those of the moves the focused one is offered.
+    PARTY_BOXES = ["party_0", "party_1", "party_2"]
+    MOVE_BOXES = ["move_0", "move_1", "move_2"]
 
     # A stand-in the map's cursor reacts to, so the cursor's darkness test can be asked about a tile it would
     # never name itself: a hidden trap, which this copy of the plugin still draws.
@@ -40,6 +43,7 @@ module PokeAccess
     @extra = nil
     @route = nil
     @route_dir = nil
+    @tutor = false
 
     # Watches a menu scene's overlay from its start; its first box, selected before the heading and instruction
     # are painted, is held and said after them.
@@ -52,7 +56,8 @@ module PokeAccess
       @buttons = nil
     end
 
-    # The menu is gone, and what the info key kept of its boxes with it.
+    # The menu is gone, and what the info key kept of its boxes with it; over a crossroads (the record's, opened from its
+    # options), the key goes back to that.
     def self.leave
       @scene = nil
       @hold = false
@@ -60,13 +65,35 @@ module PokeAccess
       @pending = nil
       @extra = nil
       PokeAccess::Info.clear_text
+      note_route(@route) if @route
     end
 
-    # The step is over: what the opening held back is said, and a box selected from here on answers a key.
+    # The step is over: what the opening held back is said, then the moves the tutor offers, and a box selected from here
+    # on answers a key.
     def self.step
       flush
       @opening = false
       @hold = false
+      tutor_moves if @tutor
+    end
+
+    # Runs the move tutor, whose boxes show the focused member's moves before the player picks among them.
+    def self.tutoring
+      @tutor = true
+      yield
+    ensure
+      @tutor = false
+    end
+
+    # The moves the tutor offers the member under its cursor, as the boxes change to them, queued behind the member's row
+    # and kept with it for Ctrl+T.
+    def self.tutor_moves
+      moves = MOVE_BOXES.map { |k| PokeAccess.ivar(PokeAccess.sprite(@scene, k), :@move) }.compact.map { |m| m.name }
+      who = PARTY_BOXES.find { |k| PokeAccess.ivar(PokeAccess.sprite(@scene, k), :@selected) }
+      return if !PokeAccess::Cursor.changed?(@scene, :ss2_adv_tutor, [who, moves]) || moves.empty?
+      line = PokeAccess::I18n.t(:sm_moves, :list => moves.join(", "))
+      PokeAccess::Info.add_to_row(line, :ss2_adv_tutor)
+      PokeAccess.speak(line, false)
     end
 
     def self.flush
@@ -380,6 +407,17 @@ module PokeAccess
       @route_dir = dir
       line = ([PokeAccess.clean(rows.first.to_s)] + paths + [lit, legend]).reject { |x| x.to_s.empty? }
       PokeAccess.speak(line.join(". "), false)
+      note_route(scene)
+    end
+
+    # What the info key says at a crossroads: the path the lit arrow points down and what the corners count.
+    def self.note_route(scene)
+      path = @route_dir ? path_text(scene, @route_dir) : nil
+      line = PokeAccess.sentences([path, hearts_text(scene), held_keys(scene), floor_text(scene)])
+      PokeAccess::Info.set_info(:text, line, line)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
     # The free map view's key legend, queued as the view opens while hints are said (the viewing legend's two
@@ -415,6 +453,7 @@ module PokeAccess
       return if d.nil? || d == @route_dir
       @route_dir = d
       PokeAccess.speak(path_text(s, d), true)
+      note_route(s)
     end
 
     # The direction whose arrow the choice loop has coloured.
@@ -503,7 +542,7 @@ module PokeAccess
         raid = (scene.raid_battles[t.battle_id] rescue nil)
         rank = (raid[:rank] rescue nil)
         if rank
-          parts.push(rank == BOSS_RANK ? PokeAccess::I18n.t(:ss2_adv_boss) : PokeAccess::I18n.t(:ss2_raid_rank, :n => rank))
+          parts.push(rank == BOSS_RANK ? PokeAccess::I18n.t(:bt_mark_boss) : PokeAccess::I18n.t(:ss2_raid_rank, :n => rank))
         end
         parts.push(battle_mark(scene, t.battle_id, raid))
       end
@@ -511,10 +550,11 @@ module PokeAccess
     end
 
     # What a battle tile draws over the silhouette: one of the Pokemon's types, or its Tera type, read off
-    # the icon frame the map cut; in an Ultra lair, the Z-crystal it holds.
+    # the icon frame the map cut; in an Ultra lair, the Z-crystal it holds. Nothing while the icon is out of sight: once
+    # fought, with the Pokemon hidden in the free view, or in the teleporter's.
     def self.battle_mark(scene, id, raid)
       icon = (scene.map_sprites["pkmntype_#{id}"] rescue nil)
-      return nil unless icon
+      return nil unless icon && icon.visible && icon.opacity.to_i > 0
       style = (PokeAccess.ivar(scene, :@adventure).style rescue nil)
       return (GameData::Item.get(raid[:pokemon].item_id).name rescue nil) if style == :Ultra
       pos = (icon.src_rect.y / (style == :Tera ? TERA_ICON_ROW : TYPE_ICON_ROW) rescue nil)
@@ -528,8 +568,9 @@ module PokeAccess
       nil
     end
 
-    # The free map view's panel for the tile under the cursor, when the tile or its words change: name and
-    # unvisited tint always, coordinates from medium (or when alone), description in full; the info key keeps all.
+    # The free map view's panel for the tile under the cursor, when the tile or its words change: name, what a battle
+    # draws and unvisited tint always, coordinates from medium (or when alone), description in full; the info key keeps
+    # all.
     def self.cursor(scene)
       PokeAccess::PaintCapture.arm(:ss2_adv_cursor)
       yield
@@ -540,6 +581,7 @@ module PokeAccess
       unless named.empty?
         parts = [[named[0], named.length > 1 ? :medium : :brief]]
         named[1..-1].each { |n| parts.push([n, :brief]) }
+        parts.push([battle_mark(scene, tile.battle_id, scene.raid_battles[tile.battle_id]), :brief]) if tile.isTile?(:Battle)
         parts.push([PokeAccess::I18n.t(:ss2_adv_unvisited), :brief]) if (tile.color.alpha rescue 0).to_i > 0
         (rows[:dtex] || []).each { |d| parts.push([PokeAccess.clean(d.to_s), :full]) }
         t = PokeAccess::Verbosity.info_line(:map_square, parts)
@@ -562,12 +604,23 @@ module PokeAccess
     # The hearts -- how many knockouts the party can still take -- as the map draws them: on opening, and
     # whenever a battle or an event changes them. Queued behind whatever changed them.
     def self.hearts(scene)
-      a = PokeAccess.ivar(scene, :@adventure)
-      return unless a
-      say_counter(scene, :ss2_adv_hearts, PokeAccess::I18n.t(:ss2_adv_hearts, :n => a.hearts, :max => a.max_hearts))
+      t = hearts_text(scene)
+      say_counter(scene, :ss2_adv_hearts, t) if t
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The hearts' line, or nil with no adventure to count them.
+    def self.hearts_text(scene)
+      a = PokeAccess.ivar(scene, :@adventure)
+      a && PokeAccess::I18n.t(:ss2_adv_hearts, :n => a.hearts, :max => a.max_hearts)
+    end
+
+    # The key count's line while the map shows it, or nil.
+    def self.held_keys(scene)
+      a = PokeAccess.ivar(scene, :@adventure)
+      a && a.keys.to_i > 0 ? PokeAccess::I18n.t(:ss2_adv_keys, :n => a.keys.to_i) : nil
     end
 
     # The key count, which the map shows only while there is one: said when it changes, including to none
@@ -585,11 +638,14 @@ module PokeAccess
 
     # The Endless floor, as the window in the corner writes it.
     def self.floor(scene)
+      t = floor_text(scene)
+      say_counter(scene, :ss2_adv_floor, t) if t
+    end
+
+    # The floor's line, or nil in a lair with no floors.
+    def self.floor_text(scene)
       f = PokeAccess.clean((scene.ui_sprites["floor"].text rescue "").to_s)
-      say_counter(scene, :ss2_adv_floor, PokeAccess::I18n.t(:ss2_adv_floor, :f => f)) unless f.empty?
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
+      f.empty? ? nil : PokeAccess::I18n.t(:ss2_adv_floor, :f => f)
     end
 
     def self.say_counter(scene, slot, text)
@@ -604,6 +660,7 @@ PokeAccess::Game.define("soulstones2") do
   before("AdventureMenuScene", :pbUpdate) { |_s, _a| PokeAccess::SS2Adventure.step }
   around("AdventureMenuScene", :pbExchangeMenu) { |_s, nxt, _a| PokeAccess::SS2Adventure.showing(:offer) { nxt.call } }
   around("AdventureMenuScene", :pbRecordMenu) { |_s, nxt, _a| PokeAccess::SS2Adventure.showing(:record) { nxt.call } }
+  around("AdventureMenuScene", :pbMoveTutorMenu) { |_s, nxt, _a| PokeAccess::SS2Adventure.tutoring { nxt.call } }
   kernel("pbDrawImagePositions") { |args, _r| PokeAccess::SS2Adventure.note_buttons(args[0], args[1]) }
   kernel("pbDrawTextPositions") { |args, _r| PokeAccess::SS2Adventure.overlay_paint(args[0], args[1]) }
   info_window "AdventureMenuScene", "window", :ss2_adv_window, :optional => true, :reading => [:descriptions, :full]

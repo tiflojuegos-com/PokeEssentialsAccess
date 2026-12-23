@@ -70,10 +70,10 @@ class DarkhorizonFieldGdTest < PokeAccessTest
     assert_equal [[t(:dh_phantom_shown, :route => route([2, 8], [2, 6], [1, 8])), false]], SpeakCapture.log
   end
 
-  test "on its map the info key says the presses left from the path tile the player stands on" do
+  test "on its map, once lit, the info key says the presses left from the path tile the player stands on" do
     on_puzzle(TILES) do
       stand_at(10, 14)
-      assert_equal t(:dh_phantom_left, :route => route([1, 6], [1, 8])), PokeAccess::Info.map_text
+      assert_equal t(:dh_phantom_left, :route => route([1, 6], [1, 8])), PokeAccess::DHPhantomPath.info
     end
   end
 
@@ -119,10 +119,12 @@ class DarkhorizonFieldGdTest < PokeAccessTest
     $game_player.y = y
   end
 
-  # Runs the block on the puzzle's map with the puzzle kept in its game variable.
+  # Runs the block on the puzzle's map with the puzzle kept in its game variable and its path lit.
   def on_puzzle(tiles)
     $game_map.map_id = PUZZLE_MAP
     $game_variables[PUZZLE_VARIABLE] = PhantomPath.new(tiles)
+    stand_at(9, 16)
+    $game_variables[PUZZLE_VARIABLE].pbShowPathRoute
     yield
   ensure
     $game_variables.delete(PUZZLE_VARIABLE)

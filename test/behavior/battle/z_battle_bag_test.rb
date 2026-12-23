@@ -97,11 +97,14 @@ class ZBattleBagTest < PokeAccessTest
     assert_equal "Repel", PokeAccess::Info.info_text
   end
 
-  test "on the back button, the info key keeps the item focused last" do
+  test "on the back button and on the pockets, the info key says them, not the item focused last" do
     bag = pocket_bag(:@item => 4)
     update(bag)
     update(bag, :@item => 0, :@back => true)
-    assert_equal "Item5", PokeAccess::Info.info_text
+    assert_equal PokeAccess::I18n.t(:bb_back), PokeAccess::Info.info_text
+    update(bag, :@item => 1, :@back => false)
+    update(bag, :@selPocket => 0, :@index => 1)
+    assert_equal NewBattleBag::PocketText[1], PokeAccess::Info.info_text
   end
 
   test "the pocket's page is a position, said from the medium verbosity up" do

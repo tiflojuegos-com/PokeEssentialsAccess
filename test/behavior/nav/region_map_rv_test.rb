@@ -1,6 +1,6 @@
-# The region map of the engine Reborn, Rejuvenation and Desolation share (games/rv_common/region_map_rv.rb): a square
-# with a roaming Pokemon's icon (one RoamingSpecies entry per roamer, its icon the scene's roaming<i> sprite centred on
-# its square) names the roamer after the place.
+# The region map of the engine Reborn, Rejuvenation and Desolation share (games/rv_common/region_map_rv.rb): each roaming
+# Pokemon's icon (one RoamingSpecies entry per roamer, its icon the scene's roaming<i> sprite centred on its square) is
+# told with its place as the map opens, and named after the place of its square.
 Harness.load_common("rv_common")
 
 class RegionMapRvTest < PokeAccessTest
@@ -16,6 +16,18 @@ class RegionMapRvTest < PokeAccessTest
     SQUAREWIDTH = 16
     SQUAREHEIGHT = 16
     def initialize(sprites); @sprites = sprites; end
+    def pbGetMapLocation(x, y); { [5, 3] => "Route 1", [9, 2] => "Apophyll Beach" }[[x, y]].to_s; end
+  end
+
+  test "as the map opens each roamer it draws is said with its place, queued" do
+    { { 0 => [5, 3, 24] } => [[243, "Route 1"]], { 2 => [9, 2, 24], 1 => [5, 3, 16] } => [[244, "Route 1"], [245, "Apophyll Beach"]],
+      {} => [] }.each do |icons, at|
+      SpeakCapture.clear
+      with_roamers(ROAMERS) { PokeAccess::RegionMap.opened(roaming_map(icons)) }
+      list = at.map { |id, place| PokeAccess::I18n.t(:rmap_roamer, :name => species(id), :place => place) }
+      line = [PokeAccess::I18n.t(:rmap_roamers, :list => list.join(", ")), false]
+      assert_equal list.empty? ? [] : [line], SpeakCapture.log
+    end
   end
 
   test "a square with a roamer's icon names it after the place, whatever the size of the map and of the icon" do

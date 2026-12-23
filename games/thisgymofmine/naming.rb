@@ -1,11 +1,15 @@
 # This Gym of Mine's names for the locator where its maps' editor names and sheets would speak: the people its own
-# dialogue names, the clerks and goons its editor calls "Mart", "RR1" or "Goon_2", the construction plots (empty, with
-# their builder, or with a building of each look), the Intro room's gym type choices, the house door while it lets no
-# one in, the bed and the mailbox; the Intro's debug quick start is left out.
+# dialogue names, the challengers by the name they give, the clerks and goons its editor calls "Mart", "RR1" or "Goon_2",
+# the construction plots (empty, with their builder, or with a building of each look), the Intro room's gym type choices,
+# the house door while it lets no one in, the bed and the mailbox, and a girl whose sheet's trainer class the game has
+# given to the Rider gang; the Intro's debug quick start is left out.
 module PokeAccess
   module TgomNaming
     # A goon of the Rider gang named by its editor code ("RR3", "Goon_2"); the game calls them Goon.
     GOON_CODE = /\A(?:RR|Goon_)\d+\z/
+    # A trainer's numbered sheet, whose class says who wears it wrong: the game gave some of the numbers to other classes and
+    # draws a Bird Keeper as a Juggler.
+    TRAINER_SHEET = /\Atrchar\d+\z/
     # The Intro room's question on a gym type, capturing the type as painted.
     TYPE_CHOICE = /\ADo you chose ([A-Za-z]+)\?/
     # What a plot's builder says while no building stands there (maps 4 and 32).
@@ -25,6 +29,13 @@ module PokeAccess
     # True for a Rider gang goon named by its editor code.
     def self.goon_code?(ev)
       PokeAccess::Locator.own_name(ev) =~ GOON_CODE ? true : false
+    end
+
+    # The name someone on a trainer's sheet (TRAINER_SHEET) opens their line with where the editor gave them none, or nil.
+    def self.challenger(ev)
+      loc = PokeAccess::Locator
+      return nil unless ev.character_name.to_s =~ TRAINER_SHEET && loc.placeholder_name?(loc.own_name(ev))
+      loc.text_speaker(ev)
     end
 
     # True for the builder standing on a plot with no building yet.
@@ -58,6 +69,7 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("thisgymofmine") do
+  stock_crowd
   name_event("Desiree", :map => 32, :event => 34, :sprite => "trchar007")
   name_event("Jacob", :map => 32, :event => 35, :sprite => "NPC 19")
   name_event("Liz", :map => 32, :event => 36, :sprite => "NPC 26")
@@ -65,6 +77,7 @@ PokeAccess::Game.define("thisgymofmine") do
   name_event("Shane", :map => 45, :event => 1, :editor => "Dev")
   name_event("Lillith", :map => 77, :event => 1, :sprite => "NPC 04")
   name_event("Mr. Fish", :map => 88, :event => 1, :sprite => "NPC 12")
+  name_event(:loc_look_girl, :map => 16, :event => 3, :sprite => "trchar032")
   name_event("Rare Candy Man", :sprite => "NPC 07", :editor => "Mart")
   name_event(:loc_person, :map => 81, :event => 14, :sprite => "phone009")
   name_event(lambda { PokeAccess::TgomNaming.quest_item_name }, :map => 91, :event => 5, :sprite => "Object ball")
@@ -82,5 +95,6 @@ PokeAccess::Game.define("thisgymofmine") do
              :map => 32, :event => 27)
   event_name { |ev| PokeAccess::TgomNaming.mart_clerk?(ev) ? PokeAccess::I18n.t(:loc_shopkeeper) : nil }
   event_name { |ev| PokeAccess::TgomNaming.goon_code?(ev) ? "Goon" : nil }
+  event_name { |ev| PokeAccess::TgomNaming.challenger(ev) }
   event_hidden { |ev| PokeAccess::TgomNaming.quick_start?(ev) }
 end

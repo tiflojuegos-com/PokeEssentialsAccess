@@ -3,6 +3,13 @@
 # load screen after it lists the autosaves (selectAutosave, 0379_AutoSave), which core reads, and its language
 # entry opens a screen of its own (PokemonLanguageSelection, 0215_Idioma Selector), one row a language under a title.
 module PokeAccess
+  module VitroTitle
+    # The words of Graphics/Titles/intro1. The opening's first picture bears that name too (pictures.rb), so these stay out of
+    # picture_texts, which goes by the name.
+    CREDITS = "Pokémon Essentials BES. 2011-2024 Maruno, 2001-2009 Peter O., 2020-2024 Pira, 2022-2024 Colaboradores PL. " \
+              "Based on work by Flameguru. MKXP-Z, Roza. Based on mkxp by Ancurio et al."
+  end
+
   module VitroLanguage
     # Says the language under the cursor as updateSelection paints it, the first queued after the title and each move cutting in.
     def self.focus(scene)
@@ -22,10 +29,7 @@ end
 
 PokeAccess::Game.define("vitro") do
   after("PokemonLanguageSelection", :updateSelection, :optional => true) { |scene, _r, _a| PokeAccess::VitroLanguage.focus(scene) }
-  picture_texts(
-    "intro1" => "Pokémon Essentials BES. 2011-2024 Maruno, 2001-2009 Peter O., 2020-2024 Pira, 2022-2024 Colaboradores PL. " \
-                "Based on work by Flameguru. MKXP-Z, Roza. Based on mkxp by Ancurio et al."
-  )
+  before("Scene_Intro", :cyclePics, :optional => true) { |_scene, _a| PokeAccess.speak(PokeAccess::VitroTitle::CREDITS, false) }
   before("SplashMessage", :initialize, :optional => true) { |_scene, _a| PokeAccess::PaintCapture.arm(:vitro_splash) }
   before("SplashMessage", :pbMain, :optional => true) do |_scene, _a|
     rows = PokeAccess::PaintCapture.take(:vitro_splash) || []

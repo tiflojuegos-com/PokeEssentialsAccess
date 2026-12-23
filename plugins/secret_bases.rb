@@ -1,6 +1,6 @@
 # Secret base decorating ("Secret Bases Remade" and its fork "Granja decorable"): the category and decoration
 # lists, PlaceDecoration_Scene's free cursor and the decoration shop; the fork's can_place_here? takes a fourth
-# argument.
+# argument. On the map, the spots where a base can be made or entered, events the plugin adds as a map loads.
 module PokeAccess
   module SecretBases
     # A category row: its name and how full it is.
@@ -72,8 +72,7 @@ module PokeAccess
     def self.mart_description(scene)
       return if PokeAccess.ivar(scene, :@subscene)
       item = (PokeAccess.sprite(scene, "itemwindow").item rescue nil)
-      return unless PokeAccess::Cursor.changed?(scene, :sb_mart_desc, [item])
-      return if item.nil?
+      return if item.nil? || !PokeAccess::Cursor.changed?(scene, :sb_mart_desc, [item])
       ad = PokeAccess.ivar(scene, :@adapter)
       desc = PokeAccess.clean((ad.getDescription(item) rescue nil).to_s)
       return if desc.empty?
@@ -84,6 +83,88 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The buy list has redrawn: the line it writes on the row that leaves it, which the frame that moved to that row
+    # still shows as the last decoration's.
+    def self.mart_redrawn(scene)
+      list = PokeAccess.sprite(scene, "itemwindow")
+      return if PokeAccess.ivar(scene, :@subscene) || list.nil? || !list.item.nil?
+      return unless PokeAccess::Cursor.changed?(scene, :sb_mart_desc, [nil])
+      cancel_description((PokeAccess.sprite(scene, "itemtextwindow").text rescue nil))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # A shop's frame: its money and the focused piece's description.
+    def self.mart_frame(scene)
+      money(scene)
+      mart_description(scene)
+    end
+
+    # The line the description window keeps on the row that leaves a list, which takes the last decoration's place on
+    # the info key: said after the row while descriptions are said.
+    def self.cancel_description(text)
+      desc = PokeAccess.clean(text.to_s)
+      PokeAccess::Info.clear_text
+      return if desc.empty?
+      PokeAccess::Info.set_info(:text, desc, PokeAccess.sentences([PokeAccess::I18n.t(:pc_cancel), desc]))
+      PokeAccess.speak(desc, false, :menu) if PokeAccess::Verbosity.descriptions?
+    end
+
+    # A decoration list has written its description: said here for the row that leaves the list alone, as a decoration's
+    # own row says its own. A list taken up again on that row says the row first.
+    def self.described(scene, text)
+      list = PokeAccess.sprite(scene, "decorlistwindow")
+      return unless list && list.item.nil?
+      if PokeAccess::Cursor.pending?(list, :cmd_focus)
+        PokeAccess.speak(PokeAccess::Menus.focused_text(list), false, :menu)
+        PokeAccess::Menus.mark_read(list)
+      end
+      cancel_description(text)
+    end
+
+    # Out of the two lists' own loops the scene leaves both awake, moving with the arrows, while a message, the decorating
+    # screen or the shop's question runs over them: neither is the focus then, so neither is read.
+    def self.gate(scene)
+      lists = %w[pocketlistwindow decorlistwindow].map { |k| PokeAccess.sprite(scene, k) }
+      idle = lists.all? { |w| w && w.active }
+      lists.each { |w| PokeAccess.dedicate(w, idle) }
+    end
+
+    # Makes one of the two lists say its row again the next time it runs.
+    def self.due(scene, window)
+      win = PokeAccess.sprite(scene, window)
+      PokeAccess::Cursor.reset(win, :cmd_focus) if win
+    end
+
+    # The base an event of the map leads to, by the call the plugin gives it as the map loads; nil for any other, the
+    # mapper's own empty copies of those events included.
+    ENTRANCE = /\bpbSecretBase\(\s*:(\w+)\s*\)/
+    def self.base_id(ev)
+      return nil unless ev.name.to_s =~ /\ASecretBase\(/
+      call = PokeAccess::Locator.script_call_find(ev) { |s| s[ENTRANCE, 1] }
+      call ? call.to_sym : nil
+    end
+
+    # What an event of a base is said as: a spot where one can be made, the way into one already made, its PC, or its
+    # owner by the sheet they wear.
+    def self.event_name(ev)
+      id = base_id(ev)
+      return PokeAccess::I18n.t(open?(id) ? :sb_entrance : :sb_spot) if id
+      case ev.name.to_s
+      when "SecretPC" then PokeAccess::I18n.t(:loc_pc)
+      when "BaseOwner" then PokeAccess::Locator.sprite_trainer_class(ev.character_name.to_s) || PokeAccess::I18n.t(:loc_person)
+      end
+    end
+
+    # Whether someone's base stands at id now.
+    def self.open?(id)
+      SecretBaseMethods.is_active_secret_base?(id) ? true : false
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
     end
 
     # The names of the placed decorations over a tile, from the base's [id, x, y] entries without calling the
@@ -176,22 +257,76 @@ PokeAccess::Hooks.after_hook("PlaceDecoration_Scene", :pbUpdate, :optional => tr
   PokeAccess::SecretBases.focus(scene)
 end
 
+# A tile refused, or a No, leaves the cursor on it: said again.
+PokeAccess::Hooks.around_hook("PlaceDecoration_Scene", :pbSelectTile, :optional => true) do |scene, nxt, _a|
+  PokeAccess::MenuReturn.over(lambda { PokeAccess::Cursor.again(scene, :sb_place) }) { nxt.call }
+end
+
+# The row that leaves a decoration list has a line of its own.
+PokeAccess::Hooks.after_hook("SecretBag_Scene", :pbShowDescription, :optional => true) do |scene, _r, args|
+  PokeAccess::SecretBases.described(scene, args[0])
+end
+PokeAccess::Hooks.after_hook("SecretBagParedSuelo_Scene", :pbShowDescription, :optional => true) do |scene, _r, args|
+  PokeAccess::SecretBases.described(scene, args[0])
+end
+
+# The two lists keep their windows and cursors for as long as the screen is open. The decorations are due again whenever
+# their category's window shows, as a category is chosen or placing, tossing or selling one ends; the categories, as that
+# window goes and after the message an empty one gives.
+["SecretBag_Scene", "SecretBagParedSuelo_Scene"].each do |cname|
+  PokeAccess::Hooks.before_hook(cname, :pbUpdate, :optional => true) { |scene, _a| PokeAccess::SecretBases.gate(scene) }
+  PokeAccess::Hooks.before_hook(cname, :pbShowPocket, :optional => true) do |scene, _a|
+    PokeAccess::SecretBases.due(scene, "decorlistwindow")
+  end
+  PokeAccess::Hooks.before_hook(cname, :pbHidePocket, :optional => true) do |scene, _a|
+    PokeAccess::SecretBases.due(scene, "pocketlistwindow")
+  end
+  PokeAccess::Hooks.around_hook(cname, :pbDisplay, :optional => true) do |scene, nxt, _a|
+    ret = nxt.call
+    PokeAccess::SecretBases.due(scene, "pocketlistwindow")
+    ret
+  end
+end
+
 # Closing a decoration list takes its description off the info key.
 ["SecretBag_Scene", "SecretBagParedSuelo_Scene"].each do |cname|
   PokeAccess::Hooks.after_hook(cname, :pbEndScene, :optional => true) { |_s, _r, _a| PokeAccess::Info.clear_text }
 end
 
-# The decoration shop (SecretBaseMart_Scene) writes its prompts in its own help window, outside pbMessageDisplay: each
-# is said as shown, a yes/no's question before its choices; the money and the focused decoration's description are
-# read on its frame update, after the list's own update has read the row.
-[:pbDisplay, :pbDisplayPaused, :pbConfirm].each do |meth|
-  PokeAccess::Hooks.before_hook("SecretBaseMart_Scene", meth, :optional => true) do |_s, args|
-    PokeAccess.say_screen_message(args)
+# The decoration shop (SecretBaseMart_Scene) and the fork's copy of it for walls and floors write their prompts in their
+# own help window, outside pbMessageDisplay: each is said as shown, a yes/no's question before its choices; the money and
+# the focused piece's description are read on their frame update, after the list's own update has read the row. The list
+# says its row again as each of them gives it the keys back.
+%w[SecretBaseMart_Scene SecretBaseMartParedSuelo_Scene].each do |mart|
+  [:pbDisplay, :pbDisplayPaused, :pbConfirm].each do |meth|
+    PokeAccess::Hooks.before_hook(mart, meth, :optional => true) { |_s, args| PokeAccess.say_screen_message(args) }
+  end
+  PokeAccess::Hooks.before_hook(mart, :pbChooseBuyItem, :optional => true) do |scene, _a|
+    PokeAccess::Shops.row_again(scene)
   end
 end
 PokeAccess::Hooks.after_hook("SecretBaseMart_Scene", :update, :optional => true) do |scene, _r, _a|
-  PokeAccess::SecretBases.money(scene)
-  PokeAccess::SecretBases.mart_description(scene)
+  PokeAccess::SecretBases.mart_frame(scene)
+end
+PokeAccess::Hooks.after_hook("SecretBaseMartParedSuelo_Scene", :update, :optional => true) do |scene, _r, _a|
+  PokeAccess::SecretBases.mart_frame(scene)
+end
+PokeAccess::Hooks.after_hook("SecretBaseMart_Scene", :pbRefresh, :optional => true) do |scene, _r, _a|
+  PokeAccess::SecretBases.mart_redrawn(scene)
+end
+PokeAccess::Hooks.after_hook("SecretBaseMartParedSuelo_Scene", :pbRefresh, :optional => true) do |scene, _r, _a|
+  PokeAccess::SecretBases.mart_redrawn(scene)
 end
 
 PokeAccess::Verbosity.define_reading(:map_square, :vb_map_square, :vbh_map_square, :map)
+
+# The spots go in the lists as what they are: a thing to use where a base can be made, a way in once one stands there.
+PokeAccess::Locator.register_transfer_script(PokeAccess::SecretBases::ENTRANCE) do |_m|
+  PokeAccess.const_at("SecretBaseSettings::SECRET_BASE_MAP")
+end
+PokeAccess::Locator.register_rule(:name) { |ev| PokeAccess::SecretBases.event_name(ev) }
+PokeAccess::Locator.register_rule(:category, :objects) do |ev|
+  id = PokeAccess::SecretBases.base_id(ev)
+  id && !PokeAccess::SecretBases.open?(id)
+end
+PokeAccess::Locator.register_rule(:hidden) { |ev| ev.name.to_s == "BaseOwner" && ev.character_name.to_s.empty? }

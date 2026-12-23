@@ -122,6 +122,10 @@ class ContextualInfoTest < PokeAccessTest
     assert_nil Info.info_text, "and nothing is kept for the info key"
   end
 
+  test "a move whose id is a symbol, as Reborn keeps them, is named" do
+    assert_equal PokeAccess::Data.move_name(:SURF), Info.move_info_by_id(:SURF)
+  end
+
   test "no move id, or id 0, has no line" do
     assert_equal [nil, nil], [Info.move_info_by_id(nil), Info.move_info_by_id(0)]
   end

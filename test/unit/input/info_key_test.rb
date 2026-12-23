@@ -1,6 +1,6 @@
 # The info key says the focused thing's sheet; with Ctrl, the focused row whole with the windows that belong to it,
-# where the screen published one, else the same sheet; Shift goes before both. A battle's sheets go when it ends, and
-# a ready line when its screen closes.
+# where the screen published one, else the same sheet, or that there is nothing; Shift goes before both. A battle's sheets
+# go when it ends, and a ready line when its screen closes.
 class InfoKeyTest < PokeAccessTest
   Info = PokeAccess::Info
   SHEET = "Poción. Restaura 20 PS."
@@ -66,27 +66,33 @@ class InfoKeyTest < PokeAccessTest
     assert_equal [["Bienvenido a Ciudad Luz.", true]], said
   end
 
-  test "with nothing published, the key says nothing" do
-    assert_equal [], pressing
+  test "with nothing published, or a blank line, the key says there is nothing" do
+    assert_equal nothing, pressing
+    assert_equal nothing, pressing(:ctrl)
+    Info.set_info(:text, "  ")
+    assert_equal nothing, pressing
   end
 
   test "as the battle ends, the key lets go of a ready line or a move and keeps a trainer's sheet" do
-    assert_equal [[["Placaje", true]], []], said_around(:text, "Placaje") { $game_temp.in_battle = false }
+    assert_equal [[["Placaje", true]], nothing], said_around(:text, "Placaje") { $game_temp.in_battle = false }
     { :move => [Object.new, false], :trainer => [nil, true] }.each do |kind, (data, kept)|
       before, after = said_around(kind, data) { $game_temp.in_battle = false }
       refute_empty before, "the #{kind}'s sheet is said in battle"
-      assert_equal(kept ? before : [], after, "the #{kind} after it")
+      assert_equal(kept ? before : nothing, after, "the #{kind} after it")
     end
   end
 
   test "a ready line goes as the screen that published it closes, and a trainer's sheet stays" do
-    assert_equal [[["Una pantalla", true]], []], said_around(:text, "Una pantalla") { Info.clear_text }
+    assert_equal [[["Una pantalla", true]], nothing], said_around(:text, "Una pantalla") { Info.clear_text }
     before, after = said_around(:trainer, nil) { Info.clear_text }
     refute_empty before, "the trainer's sheet is said while the screen is open"
     assert_equal before, after, "the trainer's sheet after the screen closes"
   end
 
   private
+
+  # What the key says with nothing to tell.
+  def nothing; [[PokeAccess::I18n.t(:no_info), true]]; end
 
   # What the info key says with the given modifiers held (:ctrl, :shift), as [text, interrupt] pairs.
   def pressing(*held)

@@ -12,18 +12,30 @@ class Battle::Scene
     :shown
   end
 
-  # The plate selector opening, and its repaint of the plate at index as the cursor moves.
-  def pbActivateArcyPlates; :picked; end
-  def rewriteArcyPlates(_plates, _index); :drawn; end
+  # The plate selector, its cursor going over @cursor's places before it closes; with none, its uses are spent.
+  def pbActivateArcyPlates
+    (@cursor || []).each { |index| rewriteArcyPlates(PLATE_TYPES.keys, index) }
+    :picked
+  end
+
+  # The fight menu's extra keys, the selector's among them: @opens_plates presses it.
+  def pbFightMenu_Extra(_battler, _action, _menu)
+    pbActivateArcyPlates if @opens_plates
+    :extra
+  end
+
+  # The plate at index repainted as the cursor moves, under the line that closes the selector.
+  def rewriteArcyPlates(plates, index)
+    pbDrawTextPositions(nil, [["[Cancelar: X]", 84, 4], [plates.to_a[index.to_i].to_s, 84, 68]])
+    :drawn
+  end
 end
 
 # The game's plate table (ArcyPlateChange.rb), each plate with the type it gives; two plates are enough here.
 PLATE_TYPES = { :FLAMEPLATE => :FIRE, :SPLASHPLATE => :WATER } unless defined?(PLATE_TYPES)
 
-unless defined?(PokeAccess::RelictPlates)
-  relict_plates = File.join(Harness::ROOT, "games", "relict", "plates.rb")
-  eval(Harness.source(relict_plates), TOPLEVEL_BINDING, relict_plates)
-end
+relict_plates = File.join(Harness::ROOT, "games", "relict", "plates.rb")
+eval(Harness.source(relict_plates), TOPLEVEL_BINDING, relict_plates)
 
 class RelictPlatesGdTest < PokeAccessTest
   # The prompt's plate icon: shown with the prompts, drawn transparent while the bag holds no plate.
@@ -122,11 +134,59 @@ class RelictPlatesGdTest < PokeAccessTest
 
   test "says the focused plate again once the selector opens anew" do
     scene = plate_scene
-    scene.rewriteArcyPlates(PLATES, 1)
-    SpeakCapture.clear
+    2.times do
+      SpeakCapture.clear
+      open_plates(scene, 0)
+      assert_equal [plate_line(:FLAMEPLATE, :FIRE), "Cancelar: X"], SpeakCapture.lines
+    end
+  end
+
+  test "the selector opening says its first plate, then the key that closes it, once" do
+    open_plates(plate_scene, 0, 1)
+    assert_equal [[plate_line(:FLAMEPLATE, :FIRE), true], ["Cancelar: X", false],
+                  [plate_line(:SPLASHPLATE, :WATER), true]], SpeakCapture.log
+  end
+
+  test "a selector whose uses are spent, which never shows, leaves no key for a later plate" do
+    scene = plate_scene
     scene.pbActivateArcyPlates
-    scene.rewriteArcyPlates(PLATES, 1)
-    assert_equal [plate_line(:SPLASHPLATE, :WATER)], SpeakCapture.lines
+    scene.rewriteArcyPlates(PLATES, 0)
+    assert_equal [plate_line(:FLAMEPLATE, :FIRE)], SpeakCapture.lines
+  end
+
+  test "the key that closes the selector is the one the player gave it, and left out with the hints" do
+    PokeAccess::Config.rebinds = { :b => 0x46 }
+    open_plates(plate_scene, 0)
+    assert_equal "Cancelar: #{PokeAccess::ConfigMenu.keyname(0x46)}", SpeakCapture.last
+    PokeAccess::Config.verbosity = :brief
+    SpeakCapture.clear
+    open_plates(plate_scene, 0)
+    assert_equal [plate_line(:FLAMEPLATE, :FIRE)], SpeakCapture.lines
+  end
+
+  test "back on the fight menu from the selector, its move is said again, queued, and only then" do
+    scene = plate_scene
+    menu = fight_menu
+    SpeakCapture.clear
+    assert_equal :extra, scene.pbFightMenu_Extra(nil, nil, menu), "the game's own key handling runs"
+    assert_nothing_spoken "a frame with no selector"
+    scene.instance_variable_set(:@opens_plates, true)
+    scene.pbFightMenu_Extra(nil, nil, menu)
+    assert_equal [false], SpeakCapture.log.map { |_t, cut| cut }
+    assert_match(/\ASurf\b/, SpeakCapture.last)
+    SpeakCapture.clear
+    scene.instance_variable_set(:@opens_plates, false)
+    scene.pbFightMenu_Extra(nil, nil, menu)
+    assert_nothing_spoken "the frame after"
+  end
+
+  test "the selector opened from the command menu leaves nothing due on the fight menu" do
+    scene = plate_scene
+    scene.pbActivateArcyPlates
+    menu = fight_menu
+    SpeakCapture.clear
+    scene.pbFightMenu_Extra(nil, nil, menu)
+    assert_nothing_spoken
   end
 
   test "says a plate's name alone where the plate table gives it no type" do
@@ -152,6 +212,21 @@ class RelictPlatesGdTest < PokeAccessTest
   # A plate as the selector line says it: the item's name and the type it gives, as the game's data names them.
   def plate_line(item, type)
     "#{GameData::Item.get(item).name}, #{GameData::Type.get(type).name}"
+  end
+
+  # Opens the plate selector and takes its cursor over the given places.
+  def open_plates(scene, *cursor)
+    scene.instance_variable_set(:@cursor, cursor)
+    scene.pbActivateArcyPlates
+  end
+
+  # A fight menu with Surf under its cursor.
+  def fight_menu
+    move = Struct.new(:name, :type, :power, :accuracy, :pp, :total_pp).new("Surf", :WATER, 90, 100, 15, 15)
+    user = Struct.new(:index, :moves).new(0, [move])
+    menu = Battle::Scene::FightMenu.new
+    menu.define_singleton_method(:battler) { user }
+    menu
   end
 
   # A battle scene in its first round whose plate icon is hidden until the prompts show, at the given opacity.

@@ -29,6 +29,7 @@ module PokeAccess
       # nil); :comments, true when the copy also reads hideEvent and showEvent comments; :ends_on_events, true when any
       # event that runs puts it down, or a lambda answering it as things stand. nil forgets them.
       def self.declare(opts)
+        Declared.options("lens", opts, [:name, :usable, :comments, :ends_on_events])
         @declared = opts ? opts.dup : {}
       end
 
@@ -118,6 +119,9 @@ module PokeAccess
         PokeAccess.swallowed(e)
         false
       end
+
+      # True while the lens shows ev: a SHOW event it reaches.
+      def self.shows?(ev); kind(ev) == :show && reaches?(ev); end
 
       # The map's marked events by tile: key => [[event, kind], ...], taken again whenever the events change.
       def self.index

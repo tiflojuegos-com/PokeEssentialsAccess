@@ -22,6 +22,26 @@ takes and its effect, by the screen that lists it. To declare a new setting, fol
   removes dropped lines; when the menu closes; after Reset to defaults; when Ctrl+M steps `hide_unreachable`; when a
   verbosity scheme is put in use; and when the remap screen changes a binding.
 - Every setting is written, so a new default reaches only a file that does not hold the key yet.
+- `KVFile.write` writes the file, and those of the tags, marks, map names and verbosity schemes, into a copy beside it
+  (`<file>.tmp`) that takes its place once whole, so a cut half way leaves the file as it was. Where another program
+  holds the file open, it is written over from that copy, kept as `<file>.new` until the write ends; if it is cut, the
+  next read takes the `.new`. A file that cannot be written stays as it was, and the menu says the settings are not
+  saved. One that exists and could not be read at boot is not written during that session.
+- Two comment lines of each of these files are the mod's own: `# guardado: <n>`, the number of the save, one more than
+  the last one seen in the file, and `# fin`, the last line. The exported copies have neither.
+- Each write reads the file again first and joins what another copy of the game or an editor changed in it since
+  (`KVSync#join`), part by part: a setting, a binding, a mark, a map name, a scheme, and a tag's name, category and
+  hiding apart. A part changed here since the last write is written as it stands here. Any other is taken as the file
+  holds it, so the last change wins, whichever copy made it, except in two cases:
+  - The file's number is lower than that of the save where this session changed the part: an editor wrote back a text
+    it had opened before, and the part stays as saved here.
+  - The file has no `# fin`: it was cut short, and nothing it lacks is taken as deleted. A file of version 0.11.0 or
+    earlier has no `# fin` either, until its first save.
+- `Settings.write` checks each value of the file as at load, and counts a reset as a change of all it puts back. The
+  session goes on with its own values: those of the file apply at the next start. Of two bindings on one key, the one
+  just given it here stays. A `verbosity` scheme the mod does not know is kept while `verbosity.txt` cannot be read.
+- Where the tags, marks, map names or schemes cannot be written, `Dictionary#outcome` says so in place of the usual
+  line, and the change goes with the next write.
 
 ## Value kinds
 
@@ -101,7 +121,7 @@ Personalization and the remap screen hold no settings.
 | Key | Default | Values | Effect |
 |---|---|---|---|
 | `language` | `auto` | `auto`, or a code with a file in `lang/` | The language the mod speaks |
-| `auto_detect` | `true` | Flag | Reads menus that have no reader of their own from their option list |
+| `auto_detect` | `true` | Flag | Reads list windows that are no command window and have no reader of their own from their option list |
 | `read_help` | `true` | Flag | Says the description a menu shows for the focused option |
 | `dialogue_pages` | `false` | Flag | Reads the message box page by page instead of whole messages |
 | `history_size` | `300` | `:msgs` | Lines the message history keeps |
@@ -109,7 +129,8 @@ Personalization and the remap screen hold no settings.
 - `language`: `auto` takes the first language with a file among the system's, its shipped neighbour (Catalan to
   Spanish), the game's declared language, English and Spanish
   ([Speech and languages](../architecture/speech-and-languages.md)).
-- `auto_detect`: applies to a `SpriteWindow_Selectable` that no reader claims.
+- `auto_detect`: applies to a `SpriteWindow_Selectable` that is no command window and that no reader claims. Command
+  windows are read whatever it holds ([Readers](../architecture/readers.md#command-windows)).
 - `read_help`: the description is said only while the verbosity scheme says descriptions, as the full level does.
 - `dialogue_pages`: each page cuts the previous one; off, each message is read whole and queued.
 - `history_size`: the oldest lines go first; the history lasts the session.
@@ -132,9 +153,9 @@ scheme, not in `settings.ini`. Core declares its readings in `core/speech/verbos
   says. Brief says what stands on the tile, what the player's move there does (a jump, a slide, a teleport) and that a
   crossed tile cannot be stood on; medium adds the ground where it changes; full adds that the player cannot get there
   on foot.
-- `:if_bubble_place`, declared by `games/infinitefusion_common/speech_bubbles.rb` for both Infinite Fusion profiles:
-  where the character a speech bubble points at speaks from, said before its line from medium on. The player's own
-  label for that character is said at every level.
+- `:if_bubble_place`, declared by `plugins/speech_bubbles.rb` and, for both Infinite Fusion profiles, by
+  `games/infinitefusion_common/speech_bubbles.rb`: where the character a speech bubble points at speaks from, said
+  before its line from medium on. The player's own label for that character is said at every level.
 
 ## Navigation and pathfinder options
 
@@ -173,11 +194,14 @@ scheme, not in `settings.ini`. Core declares its readings in `core/speech/verbos
   while the player stays on the map.
 - `target_numbering`: `off` says the place in the list; `dynamic` keeps each target's number while the player stays
   on the map; `static` also counts the targets the hide settings leave out, so numbers can skip.
+- `name_items`: on a map where something drawn as an item is a wild Pokemon, all of that look are said as an object, since
+  the names would give the false one away. An item nobody sees drawn, in a bin or a drawer of the map's own, is said as an
+  object too (`Locator.item_told?`). With `puzzle_assist` on, each says what it is.
 - `puzzle_assist`: on, the mod says what each control would change and how far a piece is from its goal, and routes
   may push several boulders or go first to the control that opens the way. In the Tile Puzzle minigame it also says
   where each piece goes and the next move toward the solution
-  ([World and routes](../architecture/world-and-routes.md#the-tile-puzzles-next-move)). Off, it says positions and
-  states only.
+  ([World and routes](../architecture/world-and-routes.md#the-tile-puzzles-next-move)), and the map's hidden items
+  and the areas only the Lens of Truth shows are listed. Off, it says positions and states only.
 
 ## Advanced navigation
 
@@ -186,7 +210,7 @@ scheme, not in `settings.ini`. Core declares its readings in `core/speech/verbos
 | `route_style` | `shortest` | `shortest`, `balanced`, `straightest` | Which route is chosen among several |
 | `avoid_grass` | `false` | Flag | Routes go round grass where wild Pokémon appear while the way round is not much longer |
 | `avoid_trainers` | `false` | Flag | Routes go round the tiles seen by the trainers still to battle while another way exists |
-| `route_reach` | `128` | `:reach` | The farthest target, in Manhattan tiles, that a route is searched for |
+| `route_reach` | `128` | `:reach` | The farthest target, in Manhattan tiles, that a route is searched for; with `path_algorithm` at `regions`, a map explored whole gives the way however far, and until then the target is told as the map still being worked out |
 | `route_limit` | `effort` | `effort`, `time`, `none` | When a search gives up |
 | `astar_max` | `2500` | `:astar` | Tiles a search may examine; four times that for the one that moves boulders |
 | `route_budget_ms` | `12` | `:ms` | Milliseconds a route operation may take |

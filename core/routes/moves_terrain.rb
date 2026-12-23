@@ -11,9 +11,18 @@ module PokeAccess
       def self.departure(x, y, dir)
         @leave_rules.each do |rule|
           next unless owns?(rule.owner, x, y)
-          r = (rule.body.call(x, y, dir) rescue nil)
+          r = ruled(rule, x, y, dir)
           return r unless r.nil?
         end
+        nil
+      end
+
+      # What a registered rule answers for (x,y) and way d; one that fails says nothing of the tile (nil), as one that has
+      # nothing to say.
+      def self.ruled(rule, x, y, d)
+        rule.body.call(x, y, d)
+      rescue StandardError => e
+        PokeAccess.swallowed(e)
         nil
       end
 
@@ -25,19 +34,34 @@ module PokeAccess
         return (r ? r : nil) unless r.nil?
         @arrival_rules.each do |rule|
           next unless owns?(rule.owner, x, y)
-          r = (rule.body.call(x, y, d) rescue nil)
+          r = ruled(rule, x, y, d)
           next if r.nil?
           return r ? r : nil
         end
         [x, y]
       end
 
-      # Falling water: a surfer who moves down onto the crest of a waterfall is carried down it to the first tile below
-      # that is neither the crest nor the fall (pbDescendWaterfall in both eras). nil anywhere else.
+      # True where the engine moves a player who slides or falls as forced steps of its own, checking nothing till they
+      # end ($PokemonGlobal.forced_movement?, from Essentials 21.1); before it a loop walks them there, and an ice
+      # slide's looks for trainers on every tile.
+      def self.forced_steps?
+        PokeAccess::Engine.has?("PokemonGlobalMetadata#forced_movement?")
+      end
+
+      # Falling water: a surfer who moves down onto it where it carries (carries_down?) goes down to the first tile below
+      # that is neither the crest nor the fall. nil anywhere else.
       def self.waterfall_descent(x, y, d)
-        return nil unless d == 2 && ($PokemonGlobal.surfing rescue false)
-        return nil unless PokeAccess::World::Terrain.kind(x, y) == :waterfall_crest
+        return nil unless d == 2 && ($PokemonGlobal.surfing rescue false) && carries_down?(x, y)
         fall_end(x, y, 1) || false
+      end
+
+      # True where a surfer who moves down onto (x,y) is carried on down: on any tile of a waterfall where the engine
+      # forces the steps; before it (pbDescendWaterfall) with more of the fall below, on its crest, or on any of its
+      # tiles in a game that says so (crestless_falls!).
+      def self.carries_down?(x, y)
+        return false unless falling_water?(x, y)
+        return true if forced_steps?
+        falling_water?(x, y + 1) && (@crestless || PokeAccess::World::Terrain.kind(x, y) == :waterfall_crest)
       end
 
       # Climbing a waterfall with Waterfall, from the water below it facing up: to the first tile above that is
@@ -65,8 +89,8 @@ module PokeAccess
 
       # Where a water current carries a step that arrives on (x,y) facing d (Essentials 22's pbRideWaterCurrent): on
       # along each tile's own way while the step that way is open, to the first tile off the current or the one whose way
-      # is shut, so no step goes against it; a touch event ridden over decides it (slid_over). nil off a current, false
-      # for a ride the game would never end.
+      # is shut, so no step goes against it; a touch event it meets (met_sliding) decides it (slid_over). nil off a
+      # current, false for a ride the game would never end.
       def self.current_ride(x, y, d)
         terrain = PokeAccess::World::Terrain
         k = terrain.current(x, y)
@@ -76,8 +100,8 @@ module PokeAccess
         while k
           dd = PokeAccess::DIR_DELTA[k]
           break unless PokeAccess::World::Probe.step?(x, y, k) && !obstacle_at?(x + dd[0], y + dd[1])
-          e = Effects.touch_at(x, y, face, true)
-          return slid_over(x, y, e) if e && e[0] != :ramp && !IN_PLACE.include?(e[0])
+          e = met_sliding(x, y, face)
+          return slid_over(x, y, e) if e
           guard += 1
           return false if guard > ARRIVAL_CAP
           x += dd[0]; y += dd[1]
@@ -121,15 +145,16 @@ module PokeAccess
         nil
       end
 
-      # Where an ice slide from (x,y) stops: off the ice, before a blocked step or after ARRIVAL_CAP moves; a touch
-      # event slid over decides it (slid_over), and a ledge ahead is hopped, or stops it when the hop cannot land.
+      # Where an ice slide from (x,y) stops, whatever set it off (a step, a hop, a landing ashore, a push): off the ice,
+      # before a blocked step or after ARRIVAL_CAP moves; a touch event it meets (met_sliding) decides it (slid_over), and
+      # a ledge ahead is hopped, or stops it when the hop cannot land.
       def self.ice_slide(x, y, dx, dy, d)
         guard = 0
         while PokeAccess::World::Terrain.ice?(x, y) && guard < ARRIVAL_CAP
           guard += 1
           break unless PokeAccess::World::Probe.step?(x, y, d) && !obstacle_at?(x + dx, y + dy)
-          e = Effects.touch_at(x, y, d, true)
-          return slid_over(x, y, e) if e && e[0] != :ramp && !IN_PLACE.include?(e[0])
+          e = met_sliding(x, y, d)
+          return slid_over(x, y, e) if e
           hop = ledge_jump(x, y, dx, dy, d)
           return [x, y] if hop == false
           if hop
@@ -139,6 +164,14 @@ module PokeAccess
           end
         end
         [x, y]
+      end
+
+      # The touch event that takes a slide facing d over at (x,y), or nil: any it passes, its first tile's included, but none
+      # where the engine forces the steps, which looks for events once they end.
+      def self.met_sliding(x, y, d)
+        return nil if forced_steps?
+        e = Effects.touch_at(x, y, d, true)
+        takes_over?(e) ? e : nil
       end
 
       # Where a slide that passes over a touch event at (x,y) ends up, as [x, y, nil, entry, kind, warp] for the Step it
@@ -171,41 +204,53 @@ module PokeAccess
 
       # A surfing move walking cannot make, as a Step or nil: pushing off a shore onto water or water to water (then its
       # current and touch event; falls too), or coming ashore onto an open tile with nothing solid on it where the engine
-      # lets the surfer step that way, as the step afloat that a route by water lands with is.
+      # lets the surfer step that way, sliding on over ice, as the step afloat that a route by water lands with is.
       def self.water_step(cx, cy, dir, lvl, wet)
         nx = cx + dir[0]; ny = cy + dir[1]; d = dir[2]
         return nil unless ($game_map.valid?(nx, ny) rescue false)
         return falls_step(nx, ny, d, lvl) if wet && falling_water?(nx, ny)
+        probe = PokeAccess::World::Probe
         if surf_water?(nx, ny)
-          probe = PokeAccess::World::Probe
           open = if wet then probe.afloat { probe.step?(cx, cy, d) }
-                 else ($game_map.passable?(cx, cy, d) rescue false) && probe.afloat { probe.lands?(cx, cy, d, nx, ny) }
+                 else probe.surfs_from?(cx, cy, d) && probe.afloat { probe.lands?(cx, cy, d, nx, ny) }
                  end
           return nil unless open
           return probe.afloat { (a = arrive(nx, ny, d)) && landed(a, lvl, d, :walk, 0) }
         end
-        return nil unless wet
-        return nil unless ($game_map.passable?(nx, ny, 10 - d) rescue false)
+        return nil unless wet && probe.open?(nx, ny, 10 - d)
         return nil if solid_event_at?(nx, ny) || Effects.exit_step?(nx, ny, d)
-        probe = PokeAccess::World::Probe
-        probe.afloat { probe.step?(cx, cy, d) } ? Step.new(nx, ny, lvl) : nil
+        return nil unless probe.afloat { probe.step?(cx, cy, d) }
+        return Step.new(nx, ny, lvl) unless PokeAccess::World::Terrain.ice?(nx, ny)
+        (l = ice_slide(nx, ny, dir[0], dir[1], d)) && landed(l, lvl, d, :walk, 0)
       end
 
-      # Falling water met afloat: carried down from its crest (from any of its tiles in a game whose falls have none,
-      # crestless_falls!), and climbed with Waterfall when the party may be able to, each to the water past it.
+      # Falling water met afloat: gone down where the surfer can move onto it, in one press where it carries
+      # (carries_down?), in two over a tile of it alone, which holds nobody; and climbed with Waterfall when the party may
+      # be able to, each to the water past it.
       def self.falls_step(x, y, d, lvl)
+        n = 1
         l = if d == 2
-              k = PokeAccess::World::Terrain.kind(x, y)
-              k == :waterfall_crest || (@crestless && k == :waterfall) ? fall_end(x, y, 1) : nil
-            elsif d == 8 && PokeAccess::FieldMoves.can?(:WATERFALL) != false
-              waterfall_ascent(x, y)
+              n = 2 unless carries_down?(x, y)
+              dropped?(x, y, n) ? fall_end(x, y, 1) : nil
+            elsif d == 8 && PokeAccess::FieldMoves.can?(:WATERFALL) != false then waterfall_ascent(x, y)
             end
-        (l && surf_water?(l[0], l[1])) ? Step.new(l[0], l[1], lvl) : nil
+        (l && surf_water?(l[0], l[1])) ? Step.new(l[0], l[1], lvl, n) : nil
       end
 
-      # Declares the game's waterfalls have no crest tile (no map carries one): a surfer moving down into a fall is
-      # carried past it from any of its tiles (Insurgence, onStepTakenFieldMovement).
+      # True when a surfer moves down onto the falling water of (x,y), and with n 2, where it does not carry, on off it: a
+      # tile with none above nor below.
+      def self.dropped?(x, y, n)
+        probe = PokeAccess::World::Probe
+        return false if n == 2 && (falling_water?(x, y + 1) || falling_water?(x, y - 1))
+        probe.afloat { probe.step?(x, y - 1, 2) && (n == 1 || probe.step?(x, y, 2)) }
+      end
+
+      # Declares that the game's own step check carries a surfer down from any tile of a fall, not its crest alone, on an
+      # engine before the forced steps (carries_down?).
       def self.crestless_falls!; @crestless = true; end
+
+      # Declares that in this game a step on foot onto water starts the surf by itself, so that none is waded (wades?).
+      def self.steps_surf!; @steps_surf = true; end
 
       # True if an event the player cannot walk through stands on (x,y).
       def self.solid_event_at?(x, y)

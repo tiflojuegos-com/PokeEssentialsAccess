@@ -3,6 +3,8 @@ module PokeAccess
   # index, then left to this reader alone): after each hooked call it says the focused entry when the focus moves, the
   # first read queued and the next ones interrupting. The dedup lives on the scene, so a reopened screen starts fresh.
   module FocusReader
+    OPTIONS = [:on, :index, :items, :slot, :queue, :key, :close, :optional, :hook_container]
+
     # Declares the reader for class cname. opts: :on, the method hooked (:update); :index, an ivar symbol or a @sprites
     # key; :items, the ivar holding the list the index points into; :slot, the dedup slot; :queue false to let the first
     # read interrupt too; :key, a proc of scene, index and entry giving what has to change for a new read; :close, the
@@ -10,6 +12,7 @@ module PokeAccess
     # passed to the hook. The block gets the entry and the index with :items, else the index and the scene, and returns
     # the line; nil says nothing.
     def self.define(cname, opts = {}, &text)
+      Declared.options("focus_reader #{cname}", opts, OPTIONS)
       meth = opts[:on] || :update
       source = opts[:index] || :@index
       slot = opts[:slot] || :"focus_#{cname}"

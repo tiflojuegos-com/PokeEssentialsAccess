@@ -14,7 +14,6 @@ class PluginsSmokeTest < PokeAccessTest
   HOOK_CALL = /(after_hook|before_hook|around_hook|on_paint|SceneWatcher\.(reader|wire)|MenuReturn\.bare|read_on_open)\s*\(\s*"/
 
   # Module#name, which a plugin module may shadow with a function of its own (SkyBag.name).
-  MODULE_NAME = Module.instance_method(:name)
 
   # What evaluating every plugin file twice and driving each hooked method found: the load errors of each pass, the
   # hooks each file registered in the first, the methods hooked per class, the hooked methods that did not bind,
@@ -28,7 +27,11 @@ class PluginsSmokeTest < PokeAccessTest
     "ItemCraft_Scene" => lambda {
       Class.new do
         def pbRedrawItem(_index, _volume); :item_drawn; end
-        def pbRedrawMenu(_index, _volume); :menu_drawn; end
+        def pbRedrawMenu(_index, _volume)
+          pbDrawTextPositions(nil, @foot) if @foot
+          :menu_drawn
+        end
+
         def refreshNumbers(_index, _volume); :numbers_drawn; end
       end
     },
@@ -40,8 +43,22 @@ class PluginsSmokeTest < PokeAccessTest
     },
     "WindowTextEntryKeyboardPerKey" => lambda {
       Class.new do
-        def insert(_ch); :inserted; end
+        attr_accessor :on_input, :passwordChar
+        attr_accessor :full
+        def insert(_ch); @on_input.call if @on_input; @full ? nil : :inserted; end
         def delete; :deleted; end
+      end
+    },
+    "PokedexSearcher" => lambda {
+      Class.new do
+        def initialize(scene); @dex_instance = scene; end
+        def search_by_name(row); @dex_instance.list.index = row; end
+      end
+    },
+    "BagSearcher" => lambda {
+      Class.new do
+        def initialize(list); @itemwindow = list; end
+        def search_by_name(row, list); list.index = row; end
       end
     },
     "HallOfFameViewerScene" => lambda { Class.new { def update_display; :redrawn; end } },
@@ -181,6 +198,15 @@ class PluginsSmokeTest < PokeAccessTest
     assert_equal [:menu_drawn, [["Poción", true]]], [ret, SpeakCapture.log]
   end
 
+  test "says the keys the workbench's list paints along its foot, after its first recipe" do
+    with_plugin("item_crafting", "ItemCraft_Scene") do |k|
+      craft = workbench(k)
+      craft.instance_variable_set(:@foot, [["C: Abrir receta", 508, Graphics.height - 32, 1]])
+      2.times { craft.pbRedrawMenu(0, 1) }
+    end
+    assert_equal [["Poción", true], ["C: Abrir receta", false]], SpeakCapture.log
+  end
+
   test "puts the item the focused recipe makes on the info key" do
     info = with_plugin("item_crafting", "ItemCraft_Scene") do |k|
       workbench(k).pbRedrawMenu(0, 1)
@@ -308,12 +334,67 @@ class PluginsSmokeTest < PokeAccessTest
       box = k.new
       [box.insert("q"), box.insert(" "), box.insert("")]
     end
-    assert_equal [[:inserted] * 3, [["q", true], [t(:key_space), true]]], [rets, SpeakCapture.log]
+    assert_equal [[:inserted] * 3, [["q", true], [t(:te_space), true]]], [rets, SpeakCapture.log]
+  end
+
+  test "says no character a full bag searcher turned away" do
+    with_plugin("bag_search_entry", "WindowTextEntryKeyboardPerKey") do |k|
+      box = k.new
+      box.full = true
+      box.insert("q")
+    end
+    assert_nothing_spoken
+  end
+
+  test "says an asterisk for each character typed in the bag searcher's window while it masks its text" do
+    with_plugin("bag_search_entry", "WindowTextEntryKeyboardPerKey") do |k|
+      box = k.new
+      box.passwordChar = "*"
+      box.insert("q")
+    end
+    assert_equal [[t(:key_asterisk), true]], SpeakCapture.log
   end
 
   test "says a deletion in the bag searcher, handing back the delete's value" do
     ret = with_plugin("bag_search_entry", "WindowTextEntryKeyboardPerKey") { |k| k.new.delete }
     assert_equal [:deleted, [[t(:te_deleted), true]]], [ret, SpeakCapture.log]
+  end
+
+  test "says the row the Pokedex search moves its list to, on the next frame behind the key's echo, and once" do
+    list = searched_list
+    scene = Object.new
+    scene.define_singleton_method(:list) { list }
+    scene.instance_variable_set(:@sprites, { "pokedex" => list })
+    with_plugin("bag_search_entry", "PokedexSearcher") do |k|
+      search = k.new(scene)
+      assert_equal 1, search.search_by_name(1)
+      assert_nothing_spoken
+      PokeAccess.speak("p", true)
+      PokeAccess::SearchedList.flush
+      search.search_by_name(1)
+      PokeAccess::SearchedList.flush
+    end
+    assert_equal [["p", true], ["Pokéball", false]], SpeakCapture.log
+  end
+
+  test "says the row a letter typed moves the list to, as the field runs the search from inside its insert" do
+    list = searched_list
+    with_plugin("bag_search_entry", "WindowTextEntryKeyboardPerKey", "BagSearcher") do |field, searcher|
+      typed = field.new
+      typed.on_input = lambda { searcher.new(list).search_by_name(2, list) }
+      typed.insert("s")
+      PokeAccess::SearchedList.flush
+    end
+    assert_equal [["s", true], ["Superball", false]], SpeakCapture.log
+  end
+
+  test "says the row the bag's search moves its list to" do
+    list = searched_list
+    with_plugin("bag_search_entry", "BagSearcher") do |k|
+      k.new(list).search_by_name(2, list)
+      PokeAccess::SearchedList.flush
+    end
+    assert_equal [["Superball", false]], SpeakCapture.log
   end
 
   test "reads the focused team member as the Hall of Fame viewer redraws, handing back its value" do
@@ -326,7 +407,7 @@ class PluginsSmokeTest < PokeAccessTest
     end
     line = [t(:hofbw_entry, :n => 1), t(:list_pos, :i => 1, :n => 1), "Rocoso", "Onix", t(:hofbw_level, :n => 51),
             t(:hofbw_caught, :map => t(:hofbw_unknown_place))].join(", ")
-    assert_equal [:redrawn, [[line, true]]], [ret, SpeakCapture.log]
+    assert_equal [:redrawn, [["#{line}. #{t(:hofbw_keys)}", true]]], [ret, SpeakCapture.log]
   end
 
   test "reads the focused incubator slot as the incubator refreshes, queued as its first read" do
@@ -481,6 +562,15 @@ class PluginsSmokeTest < PokeAccessTest
     PokeAccess::I18n.t(key, args)
   end
 
+  # A list behind a search's question: a command window with its first row said.
+  def searched_list
+    list = Window_DrawableCommand.new(["Poción", "Pokéball", "Superball"])
+    list.active = true
+    list.index = 0
+    PokeAccess::Menus.mark_read(list)
+    list
+  end
+
   # The workbench's detail at an amount of three: the plural and the count, then what the two repels a craft takes
   # cost at that amount against the four held.
   def three_potions
@@ -558,7 +648,7 @@ class PluginsSmokeTest < PokeAccessTest
   # hooks bind to them; yields the stand-in classes and answers the block's value. The mod and the games' own classes
   # are put back afterwards.
   def with_plugin(file, *names)
-    keeping_the_mod do
+    Isolation.within do
       standing_in(names.map { |n| [n, STAND_INS.fetch(n).call] }) do |*classes|
         chains = PokeAccess::Hooks.instance_variable_get(:@chains)
         chains.keys.each { |key| chains.delete(key) if names.include?(key.split("#", 2)[0]) }
@@ -584,93 +674,6 @@ class PluginsSmokeTest < PokeAccessTest
     end
   end
 
-  # Runs the block, then puts the mod back as it was: every PokeAccess module's instance variables and constants (and
-  # what the containers among them held), its functions, and the methods a hook new to the block wrapped on a class
-  # that outlives it. Evaluating a plugin file again re-registers everything it registers, which this takes back.
-  def keeping_the_mod
-    state = mod_modules.map { |m| [m, ivars_of(m), consts_of(m), functions_of(m)] }
-    held = {}
-    state.each { |_m, ivars, consts, _f| (ivars.values + consts.values).each { |v| hold(v, held, 2) } }
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    keys = chains.keys
-    yield
-  ensure
-    (chains.keys - keys).each { |key| unwrap(key) } if keys
-    held.each_value { |obj, was| obj.replace(was) } if held
-    state.each { |m, ivars, consts, funcs| put_back(m, ivars, consts, funcs) } if state
-  end
-
-  # PokeAccess and every module under it.
-  def mod_modules(root = PokeAccess, seen = {})
-    return [] if seen[root]
-    seen[root] = true
-    root.constants(false).inject([root]) do |all, c|
-      v = (root.const_get(c, false) rescue nil)
-      inside = v.is_a?(Module) && MODULE_NAME.bind(v).call.to_s.start_with?("PokeAccess")
-      inside ? all.concat(mod_modules(v, seen)) : all
-    end
-  end
-
-  def ivars_of(m)
-    m.instance_variables.inject({}) { |h, iv| h.update(iv => m.instance_variable_get(iv)) }
-  end
-
-  def consts_of(m)
-    m.constants(false).inject({}) { |h, c| h.update(c => (m.const_get(c, false) rescue nil)) }
-  end
-
-  # A module's functions, each as [its method, whether it is private].
-  def functions_of(m)
-    meta = m.singleton_class
-    out = {}
-    meta.instance_methods(false).each { |f| out[f] = [meta.instance_method(f), false] }
-    meta.private_instance_methods(false).each { |f| out[f] = [meta.instance_method(f), true] }
-    out
-  end
-
-  # Records an Array or Hash and its contents, and those of the containers in it down to depth, once each.
-  def hold(v, held, depth)
-    return unless (v.is_a?(Array) || v.is_a?(Hash)) && !v.frozen? && !held.key?(v.object_id)
-    held[v.object_id] = [v, v.dup]
-    return if depth <= 1
-    (v.is_a?(Hash) ? v.values : v).each { |x| hold(x, held, depth - 1) }
-  end
-
-  # Puts a module's instance variables, constants and functions back as recorded, dropping the ones added since.
-  def put_back(m, ivars, consts, funcs)
-    (m.instance_variables - ivars.keys).each { |iv| m.send(:remove_instance_variable, iv) }
-    ivars.each { |iv, v| m.instance_variable_set(iv, v) }
-    (m.constants(false) - consts.keys).each { |c| m.send(:remove_const, c) }
-    consts.each do |c, v|
-      next if m.const_defined?(c, false) && m.const_get(c, false).equal?(v)
-      m.send(:remove_const, c) if m.const_defined?(c, false)
-      m.const_set(c, v)
-    end
-    meta = m.singleton_class
-    added = meta.instance_methods(false) + meta.private_instance_methods(false) - funcs.keys
-    added.each { |f| meta.send(:remove_method, f) }
-    verbose = $VERBOSE
-    begin
-      $VERBOSE = nil
-      funcs.each do |f, (um, priv)|
-        next if meta.instance_method(f) == um
-        meta.send(:define_method, f, um)
-        meta.send(:private, f) if priv
-      end
-    ensure
-      $VERBOSE = verbose
-    end
-  end
-
-  # Puts back the method a hook wrapped on a class under key ("Class#method"), where the hook was the first there.
-  def unwrap(key)
-    cname, meth = key.split("#", 2)
-    k = meth && PokeAccess.const_at(cname)
-    return unless k.is_a?(Module)
-    orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-    k.send(:alias_method, meth, orig) if k.method_defined?(orig) || k.private_method_defined?(orig)
-  end
-
   # What derive_and_drive found, worked out by the first test that asks: the same for every test, as the drive puts
   # the mod back as it found it.
   def derived_drive
@@ -678,41 +681,48 @@ class PluginsSmokeTest < PokeAccessTest
   end
 
   # Evaluates every file twice, first with only the probes standing in, then with stand-ins for every class and
-  # method the first pass hooked, and drives each hooked method of a stand-in; the mod is put back afterwards.
-  # Answers what each step found.
+  # method the first pass hooked, and drives each hooked method of a stand-in. Answers what each step found.
   # param probes { plugin => "Class" or "Class#method" }, the manifest's by default
   def derive_and_drive(files = plugin_files, probes = manifest_probes)
     found = Drive.new([], [], Hash.new { |h, k| h[k] = [] }, Hash.new { |h, k| h[k] = {} }, [], [], [], [])
-    keeping_the_mod do
-      made = []
-      owned = {}
-      file = nil
-      begin
-        PokeAccess::Hooks.singleton_class.send(:alias_method, :pa_smoke_wrap, :wrap)
-        PokeAccess::Hooks.define_singleton_method(:wrap) do |cname, meth, *rest, &mw|
-          found.hooked[cname.to_s][meth.to_s] = true
-          found.per_file[file].push("#{cname}##{meth}") if file
-          pa_smoke_wrap(cname, meth, *rest, &mw)
-        end
-        probes.each_value do |probe|
-          cname, meth = probe.to_s.split("#", 2)
-          owned[cname] = stand_in(cname, meth ? [meth] : [], made)
-        end
-        reported = PokeAccess::Hooks.missing.dup
-        files.each do |f|
-          file = File.basename(f, ".rb")
-          found.probe_errors.concat(evaluate(f))
-          file = nil
-        end
-        found.missing.concat(PokeAccess::Hooks.missing - reported)
-        found.hooked.each { |cname, meths| owned[cname] = stand_in(cname, meths.keys, made) }
-        files.each { |f| found.stand_in_errors.concat(evaluate(f)) }
-        drive_hooked(found, owned)
-      ensure
-        made.reverse_each { |parent, name| parent.send(:remove_const, name) if parent.const_defined?(name, false) }
+    probed = Hash.new { |h, k| h[k] = {} }
+    probes.each_value do |probe|
+      cname, meth = probe.to_s.split("#", 2)
+      meth ? probed[cname][meth] = true : probed[cname]
+    end
+    over_stand_ins(probed) do
+      reported = PokeAccess::Hooks.missing.dup
+      files.each do |f|
+        noting_hooks(found, File.basename(f, ".rb"))
+        found.probe_errors.concat(evaluate(f))
       end
+      found.missing.concat(PokeAccess::Hooks.missing - reported)
+    end
+    over_stand_ins(probed.merge(found.hooked) { |_c, probe, hooks| probe.merge(hooks) }) do |owned|
+      files.each { |f| found.stand_in_errors.concat(evaluate(f)) }
+      drive_hooked(found, owned)
     end
     found
+  end
+
+  # Runs the block over a stand-in for each class of wanted ({ class => { method => true } }) the game lacks, an outer
+  # class before those in it, yielding them by name; then takes away the stand-ins and what the block changed of the mod.
+  def over_stand_ins(wanted)
+    made = []
+    owned = wanted.sort.to_h { |cname, meths| [cname, stand_in(cname, meths.keys, made)] }
+    Isolation.within { yield owned }
+  ensure
+    made.reverse_each { |parent, name| parent.send(:remove_const, name) if parent.const_defined?(name, false) }
+  end
+
+  # Has every hook wrapped from here on noted in found, as file's.
+  def noting_hooks(found, file)
+    wrap = @plain_wrap ||= PokeAccess::Hooks.method(:wrap)
+    PokeAccess::Hooks.define_singleton_method(:wrap) do |cname, meth, *rest, &mw|
+      found.hooked[cname.to_s][meth.to_s] = true
+      found.per_file[file].push("#{cname}##{meth}")
+      wrap.call(cname, meth, *rest, &mw)
+    end
   end
 
   # The class under name, made (with any namespace missing) when absent; a class made here gets each method in meths
@@ -740,8 +750,18 @@ class PluginsSmokeTest < PokeAccessTest
     parent
   end
 
+  # Runs the block with an around body's failure let out, as Hooks.shielded keeps it from the game.
+  def unshielded
+    hooks = PokeAccess::Hooks
+    kept = hooks.method(:shielded)
+    hooks.define_singleton_method(:shielded) { |_key, nxt, &body| body.call(nxt) }
+    yield
+  ensure
+    hooks.define_singleton_method(:shielded, kept)
+  end
+
   # Drives each hooked method of a class made here on a bare instance, recording in found the hooks that did not
-  # bind, the methods that handed back another value than their own, and those that raised.
+  # bind, the methods that handed back another value than their own, and those whose around body raised.
   def drive_hooked(found, owned)
     chains = PokeAccess::Hooks.instance_variable_get(:@chains)
     found.hooked.each do |cname, meths|
@@ -752,7 +772,7 @@ class PluginsSmokeTest < PokeAccessTest
         found.unbound.push(key) unless chains.has_key?(key)
         next if m == "initialize"
         begin
-          r = k.allocate.send(m)
+          r = unshielded { k.allocate.send(m) }
           found.wrong.push("#{key} -> #{r.inspect}") unless r == :pa_smoke
         rescue Exception => e
           found.raised.push("#{key}: #{e.class}: #{e.message[0, 80]}")

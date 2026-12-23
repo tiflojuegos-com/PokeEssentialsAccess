@@ -118,6 +118,7 @@ module PokeAccess
         return nil if @closed && @closed[Routes.pkey(nx, ny)]
         k = klass(nx, ny)
         return SPECIAL if (k & INTO_SPECIAL) != 0
+        return nil if wades?(cx, cy, nx, ny)
         return SPECIAL if (k & C_FALL) != 0 && ($PokemonGlobal.surfing rescue false)
         assist = (mode & ASSIST) != 0
         return SPECIAL if assist && ((aklass(nx, ny) & (A_GATE | A_ACT | A_FRONT)) != 0 || (aklass(cx, cy) & A_ACT) != 0)
@@ -182,11 +183,15 @@ module PokeAccess
         k.nil? ? (row[x] = assisted_class(x, y)) : k
       end
 
+      # True when something on (x,y) could assist a step onto it or from it: an obstacle, what goes away once used, an
+      # action-button event or a tile a registered assisted step owns.
+      def self.assisted_tile?(x, y); aklass(x, y) != 0; end
+
       # The assisted class bits of (x,y) as they stand now (see aklass).
       def self.assisted_class(x, y)
         key = Routes.pkey(x, y)
         k = 0
-        k |= A_GATE if Effects.gate_index[key] || PokeAccess::World::Lens.marked_at?(x, y)
+        k |= A_GATE if Effects.gate_index[key] || Uses.marked?(key) || PokeAccess::World::Lens.marked_at?(x, y)
         k |= A_ACT if Effects.act_index[key]
         k |= A_FRONT if @assist_sources.any? { |r| r.owner && owns?(r.owner, x, y) }
         k

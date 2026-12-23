@@ -1,9 +1,10 @@
 # FL's Roulette in its multiversion release (plugins/fl_roulette_bridge.rb), over a stand-in of its Roulette module
-# bound under the game's name: the bet under the cursor with the multiplier drawMultiplier paints, the cells come up
-# for the info key, the coins once their box stops counting, and the cell each spin's ball falls on.
+# bound under the game's name: the bet under the cursor with the multiplier drawMultiplier paints, the cells come up and
+# the balls left for the info key, the coins once their box stops counting, and the cell each spin's ball falls on.
 module RouletteBridgeStandIn
   COLUMNS = 4
   ROWS = 3
+  ROUNDS = 6
 
   # The coin holder the plugin's Bridge reads.
   module Bridge
@@ -50,30 +51,49 @@ module RouletteBridgeStandIn
 end
 
 class FlRouletteBridgeGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "plugins", "fl_roulette_bridge.rb")
-
   # Evaluates the reader once per process with the stand-in under the game's module name, so its hooks bind to the
   # stand-in and stay there; the name is put back after, as the reader finds the module through the scene's class.
   def self.bind_reader
     prior = Object.const_defined?(:Roulette) ? Object.send(:remove_const, :Roulette) : nil
     Object.const_set(:Roulette, RouletteBridgeStandIn)
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
+    Harness.evaluate("plugins/fl_roulette_bridge.rb")
   ensure
     Object.send(:remove_const, :Roulette) if Object.const_defined?(:Roulette)
     Object.const_set(:Roulette, prior) if prior
   end
   bind_reader
 
-  test "the bet under the cursor is said by its row and column with the multiplier its box paints, cutting in" do
+  # Each test plays on the plugin's own table, as Consonancia's profile has it; teardown takes it back.
+  def setup
+    super
+    @table = PokeAccess::FLRouletteBridge.method(:table)
+    PokeAccess::FLRouletteBridge.define_singleton_method(:table) { stock_table }
+  end
+
+  def teardown
+    PokeAccess::FLRouletteBridge.define_singleton_method(:table, @table)
+    super
+  end
+
+  test "the bet under the cursor is said by the Pokemon and the colour painted there with the multiplier its box paints, cutting in" do
     RouletteBridgeStandIn::Scene.new.bet(2, 3, 12)
     assert_equal [["#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}", true]], SpeakCapture.log
   end
 
   test "the header column bets on a whole row, the header row on a whole column" do
-    { [0, 2] => t(:flr_row, :n => 2), [3, 0] => t(:flr_column, :n => 3) }.each do |(x, y), bet|
+    { [0, 2] => t(:flr_row_all, :name => t(:flr_green)), [3, 0] => t(:flr_column_all, :name => species(3)) }.each do |(x, y), bet|
       SpeakCapture.clear
       RouletteBridgeStandIn::Scene.new.bet(x, y, 4)
       assert_equal ["#{bet}. #{t(:flr_multiplier, :n => '4')}"], SpeakCapture.lines, "the cursor at (#{x}, #{y})"
+    end
+  end
+
+  test "a table no profile tells goes by its rows' and columns' numbers" do
+    PokeAccess::FLRouletteBridge.define_singleton_method(:table, @table)
+    { [2, 3] => t(:mg_rowcol, :row => 3, :col => 2), [0, 2] => t(:flr_row, :n => 2), [3, 0] => t(:flr_column, :n => 3) }.each do |(x, y), bet|
+      SpeakCapture.clear
+      RouletteBridgeStandIn::Scene.new.bet(x, y, 4)
+      assert_equal ["#{bet}. #{t(:flr_multiplier, :n => '4')}"], SpeakCapture.lines
     end
   end
 
@@ -96,12 +116,17 @@ class FlRouletteBridgeGdTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "the info key holds the bet and the cells come up so far, row by row" do
+  test "the info key holds the bet, the cells come up so far, row by row, and the balls left on the board" do
     scene = RouletteBridgeStandIn::Scene.new
     [6, 1].each { |i| scene.played!(i) }
     scene.bet(2, 3, 12)
     assert_equal "#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}. " \
-                 "#{t(:flr_hits, :list => "#{cell(1, 2)}, #{cell(2, 3)}")}", PokeAccess::Info.info_text
+                 "#{t(:flr_hits, :list => "#{cell(1, 2)}; #{cell(2, 3)}")}. #{t(:flr_balls, :n => 4)}", PokeAccess::Info.info_text
+  end
+
+  test "with no cell come up the info key holds the bet and the balls the board takes" do
+    RouletteBridgeStandIn::Scene.new.bet(2, 3, 12)
+    assert_equal "#{cell(3, 2)}. #{t(:flr_multiplier, :n => '12')}. #{t(:flr_balls, :n => 6)}", PokeAccess::Info.info_text
   end
 
   test "the coins are said once their box has counted to the player's, once per change, queued" do
@@ -128,6 +153,9 @@ class FlRouletteBridgeGdTest < PokeAccessTest
 
   def t(key, args = {}); PokeAccess::I18n.t(key, args); end
 
-  # A cell of the table by its row and column, as the reader names it.
-  def cell(row, col); t(:mg_rowcol, :row => row, :col => col); end
+  # The Pokemon the table paints down a column.
+  def species(col); PokeAccess::Data.species_name([:WYNAUT, :AZURILL, :SKITTY, :MAKUHITA][col - 1]); end
+
+  # A cell of the table by its row and column, as the reader names it: the Pokemon, then the colour.
+  def cell(row, col); "#{species(col)}, #{t([:flr_yellow, :flr_green, :flr_purple][row - 1])}"; end
 end

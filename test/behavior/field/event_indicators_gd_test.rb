@@ -22,6 +22,27 @@ class EventIndicatorsGdTest < PokeAccessTest
     end
   end
 
+  test "the marker of a trainer who can be fought again is said with the phone's words" do
+    trainer = World.event(:id => 3, :name => "Grunt", :sprite => "npc")
+    with_markers(3 => Marker.new("rematch", true, false)) do
+      assert_equal [PokeAccess::I18n.t(:phone_rematch)], PokeAccess::Locator.name_marks(trainer)
+    end
+  end
+
+  test "a marker that draws a type master's emblem is said by the type, and by an unknown one with question marks" do
+    npc = World.event(:id => 3, :name => "Type Master", :sprite => "npc")
+    get = GameData::Type.method(:get)
+    GameData::Type.define_singleton_method(:get) { |id| id == :UNKNOWN ? raise("no type #{id}") : get.call(id) }
+    { "questfiremaster" => PokeAccess::Data.type_name(:FIRE),
+      "questunknownmaster" => PokeAccess::I18n.t(:evind_type_unknown) }.each do |type, name|
+      with_markers(3 => Marker.new(type, true, false)) do
+        assert_equal [PokeAccess::I18n.t(:evind_type_emblem, :type => name)], PokeAccess::Locator.name_marks(npc), type
+      end
+    end
+  ensure
+    GameData::Type.define_singleton_method(:get, get)
+  end
+
   test "a marker hidden, disposed or that cannot say either is not said" do
     npc = World.event(:id => 3, :name => "Grunt", :sprite => "npc")
     { "hidden while its event talks" => Marker.new("quest", false, false),

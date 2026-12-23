@@ -24,6 +24,8 @@ module PokeAccess
     BUTTON_AT = [[12, 26], [27, 22], [24, 24], [15, 26], [23, 18], [23, 15], [33, 24]]
     ROCK_AT = [[16, 23], [22, 23], [17, 24], [24, 21], [21, 21], [26, 23], [31, 23]]
     PAD = 28
+    # The guide, whose self switch A a teleporter sets once the rocks give way: the pad (its own A) is one from then on.
+    GUIDE = 29
     PAD_AT = [9, 20]
     FOSSIL = 30
     # Region => {row => x ranges}, near the puzzle; the corridor north of it is region 2.
@@ -126,9 +128,14 @@ module PokeAccess
       @step[1]
     end
 
+    # Whether the puzzle is over: a teleporter used past the rocks, or the fossil taken.
+    def self.over?
+      $game_self_switches[[98, GUIDE, "A"]] || $game_self_switches[[98, FOSSIL, "A"]] ? true : false
+    end
+
     # The event the assist points at now.
     def self.right_event
-      s = step
+      s = over? ? nil : step
       return nil unless s
       case s[0]
       when :button then BUTTONS[s[1]]
@@ -157,9 +164,9 @@ PokeAccess::Game.define("soulstones1") do
       spot(:event => id, :label => :puzzle_right_way, :assist => true, :onto => id != jen::FOSSIL,
            :when => lambda { jen.right_event == id })
     end
-    name jen::PAD, :ss1_jenola_reset_pad
+    name jen::PAD, lambda { |ev| $game_self_switches[[98, ev.id, "A"]] ? nil : :ss1_jenola_reset_pad }
     hint lambda { jen.hint }
-    active { PokeAccess::Puzzles.assist? && !$game_self_switches[[98, 29, "A"]] }
-    solved(nil, :quiet => true) { $game_self_switches[[98, 29, "A"]] }
+    active { PokeAccess::Puzzles.assist? && !jen.over? }
+    solved(nil, :quiet => true) { jen.over? }
   end
 end

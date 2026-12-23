@@ -20,6 +20,7 @@ class BerryBlender
   def annoucement; :counted; end
   def choice_berry; :chosen; end
   def play; :played; end
+  def draw_result; :drawn; end
 
   def draw_result_one
     txtpos = [[_INTL("1. {1}", @players[0][0]), 6, 152, 0, nil, nil]]
@@ -44,11 +45,11 @@ class BerryBlender
 end
 
 class SeviiBerryBlenderTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "berry_blender.rb")
+  Harness.evaluate("games/sevii/berry_blender.rb")
+
   RED = ["Red", [3, 2, 1], "Cheri Berry"]
 
   test "the blender is named as its countdown starts, then how to play it, queued, once a blender" do
-    self.class.bind
     b = BerryBlender.new([RED])
     assert_equal :counted, b.annoucement
     b.annoucement
@@ -56,21 +57,47 @@ class SeviiBerryBlenderTest < PokeAccessTest
     assert_equal [[PokeAccess::Verbosity.with_hint(t(:sv_bb_title), hint), false]], SpeakCapture.log
   end
 
+  test "the blender names who blends with the player, painted round it, and nobody for the player alone" do
+    b = BerryBlender.new([RED])
+    { :@check_mode => 3, :@nameplayerone => "Jane", :@nameplayertwo => "James", :@nameplayerthree => "Daisy" }.each do |iv, v|
+      b.instance_variable_set(iv, v)
+    end
+    b.annoucement
+    named = PokeAccess.sentences([t(:sv_bb_title), t(:sv_bb_players, :list => "#{PokeAccess::Engine.player.name}, Jane, James")])
+    assert_equal named, SpeakCapture.log[0][0][0, named.length]
+    b.instance_variable_set(:@check_mode, 1)
+    assert_nil PokeAccess::SeviiBerryBlender.players(b)
+  end
+
+  test "the info key keeps the speed painted and the steps the time bar has filled, until the results drop" do
+    b = BerryBlender.new([RED])
+    bar = Struct.new(:x).new(52)
+    b.instance_variable_get(:@sprites)["time"] = bar
+    b.play
+    assert_equal t(:sv_bb_status, :n => 7, :done => 0, :of => 7), PokeAccess::Minigames.board
+    bar.x = 74
+    b.instance_variable_set(:@speed, 44)
+    b.play
+    assert_equal t(:sv_bb_status, :n => 44, :done => 1, :of => 7), PokeAccess::Minigames.board
+    bar.x = 188
+    b.play
+    assert_equal t(:sv_bb_status, :n => 44, :done => 7, :of => 7), PokeAccess::Minigames.board
+    assert_equal :drawn, b.draw_result
+    assert_nil PokeAccess::Minigames.board
+  end
+
   test "the spin plays the tick rising to its highest at the Perfect angle and lower past it, once per angle" do
-    self.class.bind
     ticks = spin(BerryBlender.new([RED]), [10, 10, 20, 30, 40, 40, 50, 60, 0])
     assert_equal [0.25, 0.5, 0.75, 1.0, 0.75], ticks
   end
 
   test "at the pace where the circle turns every frame, each tick sounds a step early, the highest just before 40" do
-    self.class.bind
     b = BerryBlender.new([RED])
     b.instance_variable_set(:@speed, 41)
     assert_equal [0.25, 0.5, 0.75, 1.0, 0.75], spin(b, [0, 10, 20, 30, 40, 50])
   end
 
   test "a single player's counts page, which paints no counts, is said once, queued, with the game's own counts" do
-    self.class.bind
     b = BerryBlender.new([RED])
     b.draw_result_one
     b.draw_result_one
@@ -78,7 +105,6 @@ class SeviiBerryBlenderTest < PokeAccessTest
   end
 
   test "the second page cuts in with the top speed, then the player and the berry" do
-    self.class.bind
     b = BerryBlender.new([RED])
     b.draw_result_one
     b.redraw_result_one
@@ -87,7 +113,6 @@ class SeviiBerryBlenderTest < PokeAccessTest
   end
 
   test "another blend says its counts page again, queued, though its counts are the same" do
-    self.class.bind
     b = BerryBlender.new([RED])
     b.draw_result_one
     b.redraw_result_one
@@ -98,7 +123,6 @@ class SeviiBerryBlenderTest < PokeAccessTest
   end
 
   test "with more players, the counts page says each player's painted counts as a line of their own" do
-    self.class.bind
     blue = ["Blue", [1, 4, 0], "Oran Berry"]
     BerryBlender.new([RED, blue]).draw_for_first_result(2)
     lines = [counts_cells("1. Red", RED), counts_cells("2. Blue", blue)]
@@ -140,15 +164,5 @@ class SeviiBerryBlenderTest < PokeAccessTest
     ticks
   ensure
     PokeAccess::Sound.define_singleton_method(:gauge, gauge)
-  end
-
-  # Evaluates berry_blender.rb once, the profile list put back as it was.
-  def self.bind
-    return if @bound
-    @bound = true
-    profiles = PokeAccess::Game.profiles.dup
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
   end
 end

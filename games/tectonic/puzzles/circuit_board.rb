@@ -8,8 +8,9 @@
 # whose output leaves every solution worse than a legal state, or that have no solution, with the state the chamber's
 # route needs; their presses go round every solution. IC_AVATAR_CAGE aims at its legal state 7, [0, 0, 2, 1]: it
 # powers the 3x3 tile puzzle (EV50's B, states 6 and 7) and keeps the fence of the Drifblim avatar up
-# (circuitIntegrationChamberCage drops it in states 4 to 6 and in every solution, which also lock the box). IC_WAVE
-# has none: its first state already sends the current the way on.
+# (circuitIntegrationChamberCage drops it in states 4 to 6 and in every solution, which also lock the box). IC_WAVE has
+# no solution: it aims at the position that lets the wave device turn just the currents that are the wrong way
+# (TecOasis.ic_wave_goal), and at none once they lead on.
 module PokeAccess
   module TecCircuit
     TARGETS = {
@@ -47,6 +48,10 @@ module PokeAccess
 
     # The states a board is to end in: its target, else its solutions; none when it has neither.
     def self.goals(id, defs)
+      if id == :IC_WAVE
+        pos = PokeAccess::TecOasis.ic_wave_goal
+        return pos ? [[pos]] : []
+      end
       TARGETS[id] ? [TARGETS[id]] : solutions(defs)
     end
 

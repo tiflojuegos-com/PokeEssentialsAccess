@@ -379,14 +379,57 @@ class NavMarksTest < PokeAccessTest
     end
   end
 
-  test "deleting a mark from the Ctrl+K menu selects the first mark left" do
+  test "deleting a mark from the Ctrl+K menu leaves nothing selected: L goes to the first mark left" do
     with_marks do
       Marks.set(1, 7, 5, "Tienda")
       Marks.set(1, 2, 2, "Fuente")
       select_first_mark
       choosing(1) { Locator.tag_menu }
+      assert_nil Locator.target
+      Locator.step(1)
       assert_equal [2, 2, "Fuente"], [Locator.target.x, Locator.target.y, Locator.target.name]
     end
+  end
+
+  test "deleting the mark, or hiding the person, a guide leads to says the target was lost and turns the guide off" do
+    with_marks do
+      with_guide_state do
+        ana = World.event(:id => 31, :x => 5, :y => 7, :sprite => "npc", :name => "Ana")
+        World.event(:id => 32, :x => 9, :y => 5, :sprite => "npc", :name => "Luis")
+        Marks.set(1, 7, 5, "Tienda")
+        mark = Locator.mark_targets[0]
+        said = [[mark, 1], [ana, 2]].map do |target, entry|
+          Locator.rebuild_targets
+          steps_aim(Locator, target)
+          guide_frame
+          SpeakCapture.clear
+          choosing_in_turn(entry) { Locator.tag_menu }
+          guide_frame
+          [SpeakCapture.log.last, PokeAccess::Guide.on?]
+        end
+        assert_equal [[[PokeAccess::I18n.t(:loc_target_lost), false], false]] * 2, said
+      end
+    end
+  ensure
+    PokeAccess::Tags.delete(1, 31)
+  end
+
+  test "an object the player gave a category leaves the lists, the sonar and the guides once nothing of it is left" do
+    with_marks do
+      gone = TestPage.new(:trigger => 0, :sprite => "", :list => [TestCmd.new(0)])
+      ball = World.event(:id => 33, :x => 7, :y => 5, :sprite => "itemball", :name => "Bola")
+      PokeAccess::Tags.set_category(1, 33, :people)
+      filed = lambda { [:all, :people, :objects].select { |c| Locator.in_category?(ball, c) } + [PokeAccess::Sound::Scene.family_of(ball)] }
+      Locator.instance_variable_set(:@target, ball)
+      there = [filed.call, Locator.target_valid?]
+      { :@active => gone, :@list => gone.list }.each { |iv, v| ball.instance_variable_set(iv, v) }
+      ball.character_name = ""
+      World.next_frame
+      Locator.clear_verdicts
+      assert_equal [[[:all, :people, :npc], true], [[nil], false]], [there, [filed.call, Locator.target_valid?]]
+    end
+  ensure
+    PokeAccess::Tags.delete(1, 33)
   end
 
   test "the Ctrl+K menu's rename entry edits the selected mark" do
@@ -490,6 +533,51 @@ class NavMarksTest < PokeAccessTest
       assert_equal ["", ""], [7, 5].map { |id| PokeAccess::Tags.get(1, id).to_s }
       assert_equal [PokeAccess::I18n.t(:loc_label_removed)], SpeakCapture.lines
     end
+  end
+
+  test "a mark that could not be saved, or whose deletion could not, is said so" do
+    with_marks do
+      ReadOnlyStore.with(Marks) do
+        SpeakCapture.clear
+        answering("Tienda") { Locator.mark_here }
+        assert_equal [ReadOnlyStore.line(Marks), "Tienda"], [SpeakCapture.last, Marks.get(1, 5, 5)]
+        select_first_mark
+        choosing(1) { Locator.tag_menu }
+        assert_equal ReadOnlyStore.line(Marks), SpeakCapture.last
+      end
+    end
+  end
+
+  test "a label, its removal, a category or a hiding that could not be saved is said so" do
+    with_doorway do
+      ReadOnlyStore.with(PokeAccess::Tags) do
+        unsaved = ReadOnlyStore.line(PokeAccess::Tags)
+        SpeakCapture.clear
+        answering("Porton") { Locator.rename_target }
+        assert_equal unsaved, SpeakCapture.last, "labelled"
+        { "name taken off" => [1], "category" => [1, 1], "hidden" => [2] }.each do |what, picks|
+          SpeakCapture.clear
+          choosing_in_turn(*picks) { Locator.tag_menu }
+          assert_includes SpeakCapture.lines, unsaved, what
+        end
+      end
+    end
+  end
+
+  test "a map's new name, or the game's given back, is said so when it could not be saved" do
+    names = PokeAccess::MapNames
+    with_marks do
+      ReadOnlyStore.with(names) do
+        answering("Pueblo") { Locator.rename_map }
+        assert_equal ReadOnlyStore.line(names), SpeakCapture.last, "renamed"
+        SpeakCapture.clear
+        choosing(1) { Locator.rename_map }
+        assert_equal [ReadOnlyStore.line(names)], SpeakCapture.lines, "the game's name back"
+      end
+    end
+  ensure
+    File.delete(names::FILE) if File.exist?(names::FILE)
+    names.reload!
   end
 
   private

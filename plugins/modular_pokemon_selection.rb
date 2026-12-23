@@ -30,6 +30,7 @@ module PokeAccess
       pk = PokeAccess.ivar(scene, :@pokemon)
       return if pk.nil?
       parts = parts(pk, painted)
+      scene.instance_variable_set(:@access_card, painted)
       PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.full_line(parts))
       PokeAccess::Cursor.announce(scene, :modular_selection, PokeAccess.ivar(scene, :@index), true, false) do
         PokeAccess::Verbosity.line(:pokemon_choice, parts)
@@ -43,6 +44,15 @@ end
 
 PokeAccess::Hooks.around_hook("ModularSelection_Scene", :drawPage, :optional => true) do |scene, nxt, _a|
   PokeAccess::ModularSelection.draw(scene) { nxt.call }
+end
+
+# A No to the choice repaints no card: the focused Pokemon again.
+PokeAccess::Hooks.around_hook("ModularSelection_Scene", :pbScene, :optional => true) do |scene, nxt, _a|
+  again = lambda do
+    due = PokeAccess::Cursor.again(scene, :modular_selection)
+    PokeAccess::ModularSelection.read(scene, PokeAccess.ivar(scene, :@access_card)) if due
+  end
+  PokeAccess::MenuReturn.over(again) { nxt.call }
 end
 
 PokeAccess::Verbosity.define_reading(:pokemon_choice, :vb_pokemon_choice, :vbh_pokemon_choice, :pokemon)

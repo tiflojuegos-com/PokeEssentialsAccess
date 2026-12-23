@@ -9,6 +9,7 @@ class EdasProfileTest < ProfileProcessTest
     # The boss's switch, as 0211_2 vs 1 names it.
     NO_CAPTURES_SWITCH = 99
     require File.join(Harness::ROOT, "test", "support", "tile_world")
+    require File.join(Harness::ROOT, "test", "support", "world_builder")
 
     # The maps whose water the action key does nothing on (0228_Finales).
     NO_SURF_MAPS = [7]
@@ -34,15 +35,27 @@ class EdasProfileTest < ProfileProcessTest
     def $PokemonGlobal.deuda; @deuda.to_i; end
     def $PokemonGlobal.deuda=(v); @deuda = v; end
 
-    # The pause menu: entries [icon, label, function], drawn as icons.
-    class Menu2
+    # The pause menu and the clock its entry opens with no fade, each a class of its own: entries [icon, label, function],
+    # drawn as icons; their loop, a frame, the entry chosen and the redraw.
+    module IconLoop
       def initialize(items, selected)
         @items = items
         @selected_item = selected
       end
 
       def redrawSelector; end
+
+      def pbUpdate
+        [false, true, false, false].each do |chosen|
+          Input.update
+          yield if chosen
+          redrawSelector
+        end
+      end
     end
+
+    class Menu2; include IconLoop; end
+    class ItemsM; include IconLoop; end
 
     # The command window of the load screen.
     class LoadWindow
@@ -157,7 +170,19 @@ class EdasProfileTest < ProfileProcessTest
     def field_moves_play
       probe(:cut_moves) { can_cut([:CUT, :SLASH, :LEAFBLADE, :NIGHTSLASH, :CUCHILLADAASTRAL, :TACKLE]) }
       probe(:other_move) do
-        [with_moves([:ROCKSMASH]) { PokeAccess::FieldMoves.can?(:ROCKSMASH) }, with_moves([:SLASH]) { PokeAccess::FieldMoves.can?(:ROCKSMASH) }]
+        [with_moves([:STRENGTH]) { PokeAccess::FieldMoves.can?(:STRENGTH) }, with_moves([:SLASH]) { PokeAccess::FieldMoves.can?(:STRENGTH) }]
+      end
+      probe(:rocks) do
+        rock = TestGameEvent.new(:id => 40, :name => "EV040", :x => 2, :y => 1,
+                                 :pages => [TestPage.new(:sprite => "Golpe Roca", :trigger => 0,
+                                                         :list => [TestCmd.new(101, ["Esta roca parece poder romperse."])])])
+        PokeAccess::Data.define_singleton_method(:item_id) { |id| id == :BRAZO ? [690, "Brazo bionico"] : [nil, nil] }
+        [false, true].map do |on|
+          $game_switches[74] = on
+          facet = PokeAccess::Routes::Effects.gate_facet(Struct.new(:ev, :x, :y, :trigger).new(rock, 2, 1, 0))
+          gate = { :kind => :field, :label => facet[0], :move => facet[1], :item => facet[2], :ev => rock, :x => 2, :y => 1 }
+          [facet[0], PokeAccess::Routes::Text.gate_route(gate), PokeAccess::Routes::Text.hold(gate, 1, 1)]
+        end
       end
       probe(:cut_unreadable) do
         finder = Object.instance_method(:pbCheckMove)
@@ -313,6 +338,16 @@ class EdasProfileTest < ProfileProcessTest
       end
       probe(:pause_others) { [PokeAccess::Menu2Pause.label(["otro", "Algo", "f"]), PokeAccess::Menu2Pause.label(["exit", "copia", "f"])] }
       probe(:pause_focus) { said { Menu2.new([["bag", "x", "f"], ["misiones", "x", "g"]], 1).redrawSelector } }
+      probe(:pause_clock) do
+        said do
+          Menu2.new([["bag", "x", "f"], ["reloj", "x", "reloj"]], 1).pbUpdate do
+            ItemsM.new([["", "Joya Verde", "openNoJoya"]], 0).pbUpdate do
+              PokeAccess.speak("No hay gema.", true)
+              Kernel.pbMessage("No hay gema.")
+            end
+          end
+        end
+      end
       probe(:debt_due) { [debt_line(1500, 500, true, false), debt_line(501, 500, true, false)] }
       probe(:debt_paid) { [debt_line(500, 500, true, false), debt_line(400, 500, true, false)] }
       probe(:debt_cleared) { debt_line(1500, 500, true, true) }
@@ -390,8 +425,149 @@ class EdasProfileTest < ProfileProcessTest
       end
     end
 
+    # An event of map 900 (or another) with these pages, [sheet, lines] each, its first one live.
+    def person(name, pages, opts = {})
+      built = pages.map do |sheet, lines|
+        list = (lines || []).map { |line| line.is_a?(TestCmd) ? line : TestCmd.new(101, [line]) }
+        TestPage.new(:sprite => sheet, :trigger => 0, :list => list)
+      end
+      $game_map.map_id = opts.fetch(:map, 900)
+      TestGameEvent.new(:id => opts.fetch(:id, 1), :name => name, :pages => built, :active_page => built[0], :x => 5, :y => 5)
+    end
+
+    # The locator's name and category of such an event.
+    def locate(*args)
+      ev = person(*args)
+      loc = PokeAccess::Locator
+      [loc.target_name(ev), [:people, :objects].find { |c| loc.in_category?(ev, c) }]
+    ensure
+      $game_map.map_id = 900
+    end
+
+    def naming_play
+      script = lambda { |line| TestCmd.new(355, [line]) }
+      probe(:name_copied) do
+        [locate("Carl", [["NPC_Calvo", ["\\tg[Kent]Soy el unico hombre del pueblo."]]]),
+         locate("Azul", [["Alien 2", []]]), locate("Enfermera", [["Monja", []], ["Monja", ["\\tg[Posadera]Hola."]]])]
+      end
+      probe(:name_own) do
+        [locate("Toby", [["Medium", ["\\tg[Hina]Toby, vamos."]]]), locate("Zesar", [["Cesar", ["\\tg[Z\u00E9sar]Hola."]]]),
+         locate("Bryan", [["Ryan_mostacho", ["\\tg[\u00C1mbar]Hola."]]])]
+      end
+      probe(:name_hidden) { [locate("Albina de Kyu", [["Albina_de_Kyu", ["\\tg[???]Vaya."]]]), locate("Carl", [["NPC_Calvo", []]])] }
+      probe(:name_things) do
+        [locate("EV017", [["Golpe Roca", ["Esta roca parece poder romperse."]]]), locate("Horno", [["Rotom2", ["Rotom reacciona."]]]),
+         locate("CaveMon", [["CaveMon", []]]), locate("PC", [["Capillas Dioses", ["\\tg[???]Viajera."]]])]
+      end
+      probe(:name_species) { locate("Deco", [["163", []]])[0] == PokeAccess::Data.species_name(163).to_s }
+      probe(:name_trap) { locate("Item", [["Itemset3", ["Se acerca al objeto..."]]]) }
+      sells = script.call("pbPokemonMart([:POTION])")
+      probe(:name_shop) do
+        [locate("Mart", [["Turbante", [sells]]]), locate("EV006", [["Camarera", ["\\tg[Wilny]Bienvenida.", sells]]])]
+      end
+      # The delivery man of map 6, who sells on his third page only: talked to on each of them.
+      probe(:name_carl) do
+        lines = [["\\tg[Carl]Ah, \\PN."], ["\\tg[Carl]Estamos algo alejados."], ["\\tg[Carl]Bienvenida, clienta.", sells]]
+        pages = lines.map do |list|
+          TestPage.new(:sprite => "Repartidor", :trigger => 0,
+                       :list => list.map { |line| line.is_a?(TestCmd) ? line : TestCmd.new(101, [line]) })
+        end
+        pages.map do |live|
+          PokeAccess::Locator.clear_verdicts
+          PokeAccess::Locator.target_name(TestGameEvent.new(:id => 5, :name => "Carl", :pages => pages, :active_page => live))
+        end
+      end
+      # A rock of map 4 that runs nothing, as EV29 does: its name, its category and the obstacle the routes see in it.
+      probe(:dead_rock) do
+        rock = person("EV029", [["Golpe Roca", []]], :map => 4, :id => 29)
+        $game_switches[74] = true
+        facet = PokeAccess::Routes::Effects.gate_facet(Struct.new(:ev, :x, :y, :trigger).new(rock, 5, 5, 0))
+        [PokeAccess::Locator.target_name(rock), PokeAccess::Locator.in_category?(rock, :objects), facet]
+      end
+      probe(:name_biker) do
+        ev = [["NPC_Motorista", ["\\tg[\\v[81]]Hola."]]]
+        first = locate("Motorista Acosador", [["NPC_Motorista", []]])[0]
+        before = locate("Desgraciado", ev)[0]
+        $game_variables[81] = "Paquito"
+        after = locate("Desgraciado", ev)[0]
+        $game_variables[81] = 0
+        [first, before, after]
+      end
+      probe(:name_places) do
+        [locate("EV014", [["", ["\\PN rebusca.", script.call("Kernel.pbReceiveItem(PBItems::SAL)")]]], :map => 25, :id => 14)[0],
+         locate("1", [["", ["Hola."]]], :map => 8, :id => 68)[0], locate("noShadow", [["", ["El cristal no reacciona."]]])[0]]
+      end
+      probe(:name_unseen) do
+        ["Hay un libro llamado: Vampirismo", "El caldero rezumante te da malas vibraciones.", "La extra\u00F1a estatua se impone.",
+         "<ac>\"Aqu\u00ED descansa Pralin\u00E9", "\\PN investiga el cuadro.", "Hacia Capit\u00F3polis."].map do |text|
+          locate("EV026", [["", [text]]])[0]
+        end
+      end
+      # The fairies of maps 98 and 136, the seal's unseen sides, a species' sheet at no opacity, and the satellite.
+      probe(:name_fairies) do
+        fairy = lambda { |lines| locate("Hada", [["Hadas del Caos", lines]]) }
+        [fairy.call(["\\tg[Magni]Gracias."]), fairy.call(["\\tg[\u00C1mbar]Eres...", "\\tg[Hada]Oh."]), fairy.call([])]
+      end
+      probe(:name_transparent) do
+        ev = person("Deco", [["163", ["El caldero burbujea."]]])
+        drawn = PokeAccess::Locator.target_name(ev)
+        PokeAccess::Locator.clear_verdicts
+        ev.define_singleton_method(:opacity) { 0 }
+        [drawn == PokeAccess::Data.species_name(163).to_s, PokeAccess::Locator.target_name(ev)]
+      end
+      probe(:name_satellite) { locate("Stelite", [["Satelite", []]]) }
+      probe(:name_room) do
+        ["Todos los papeles est\u00E1n en blanco...", "Un ruido de est\u00E1tica se desprende de la radio.", "Solo es un caj\u00F3n."].map do |text|
+          locate("EV011", [["", [text]]])[0]
+        end
+      end
+      probe(:name_dark_copy) { PokeAccess::Locator.hidden?(person("EV002", [["", ["El paquete."]]], :map => 85, :id => 2)) }
+      probe(:name_scenery) do
+        loc = PokeAccess::Locator
+        [person("Luz", [["light1", []]]), person("EV002", [["Antorcha", []]]), person("EV002", [["Antorcha", ["Quema."]]]),
+         person("EV023", [["", ["La alfombra."]]], :map => 46, :id => 23)].map { |ev| loc.hidden?(ev) }
+      end
+      probe(:name_lens) do
+        was = [$scene, $game_player]
+        $scene = Scene_Map.new
+        ev = person("#EOTSHOW", [["Esqueleto Elegante", ["\\tg[Monospace]Hola."]]])
+        $game_player = TileWorldPlayer.new(5, 6)
+        down = PokeAccess::Locator.hidden?(ev)
+        $scene.eye_of_truth = true
+        up = [PokeAccess::Locator.hidden?(ev), PokeAccess::Locator.target_name(ev)]
+        $game_player = TileWorldPlayer.new(5, 12)
+        away = PokeAccess::Locator.hidden?(ev)
+        $scene, $game_player = was
+        [down, up, away]
+      end
+    end
+
+    # A member of the party with these fields, caught in the ball of this number.
+    def member(opts = {})
+      pk = TestPoke.build({ :name => "Tester", :hp => 20, :totalhp => 40, :shiny => true }.merge(opts))
+      pk.define_singleton_method(:ballused) { 1 }
+      pk
+    end
+
+    def party_play
+      def Kernel.pbBallTypeToBall(_n); :GREATBALL; end
+      def pbBallTypeToBall(_n); :GREATBALL; end
+      PokeAccess::Data.define_singleton_method(:item_name) { |id| id == :GREATBALL ? "Super Ball" : nil }
+      def pbPokemonIconFile(pk); "Graphics/Icons/icon#{pk.species}"; end
+      probe(:party_row) { PokeAccess::Verbosity.whole { PokeAccess::Party.party_line([member], 0) } }
+      probe(:summary_sheet) do
+        pk = member
+        pk.define_singleton_method(:ot) { "Laura" }
+        pk.define_singleton_method(:publicID) { 12345 }
+        pk.define_singleton_method(:exp) { 777 }
+        PokeAccess::Info.summary_text(pk)
+      end
+    end
+
     field_moves_play
     world_play
+    naming_play
+    party_play
     load_play
     pause_play
     quests_play
@@ -432,6 +608,14 @@ class EdasProfileTest < ProfileProcessTest
   test "the other field moves are asked as ever, and Cut with no finder is not a no" do
     assert_equal [true, false], played(:other_move)
     assert_nil played(:cut_unreadable)
+  end
+
+  test "a breakable rock is an obstacle the bionic arm clears with the action button, and asks for the arm before it" do
+    before, after = played(:rocks)
+    assert_equal [:loc_rock_smash, t(:loc_gate_route_need, :what => t(:loc_rock_smash), :move => "Brazo bionico"),
+                  t(:loc_gate_need, :what => t(:loc_rock_smash), :dir => PokeAccess::Routes::Text.side(6), :move => "Brazo bionico")], before
+    assert_equal [:loc_rock_smash, "#{t(:loc_gate_route_bare, :what => t(:loc_rock_smash))}, #{t(:loc_act_route)}",
+                  "#{t(:loc_gate_bare, :what => t(:loc_rock_smash), :dir => PokeAccess::Routes::Text.side(6))}, #{t(:loc_act_route)}"], after
   end
 
   test "water can be taken with the Blood Medallion or a Pokemon that knows Surf" do
@@ -508,6 +692,86 @@ class EdasProfileTest < ProfileProcessTest
     assert_equal [["¿Fin?", true]], played(:picture_shown)
   end
 
+  test "people copied under one label go by their name box, their sheet's cast or another page's box" do
+    assert_equal [["Kent", :people], ["Violeta", :people], ["Posadera", :people]], played(:name_copied)
+  end
+
+  test "a name of the editor's own stands whoever speaks first, spelled as the box writes it" do
+    assert_equal [["Toby", :people], ["Zésar", :people], ["Bryan", :people]], played(:name_own)
+  end
+
+  test "someone whose box hides the name is unknown, and one under a copied label with no box just a person" do
+    assert_equal [[t(:msg_speaker_unknown), :people]] * 2, played(:name_hidden)
+  end
+
+  test "things are named by what their sheet draws and filed as objects" do
+    assert_equal [:loc_rock_smash, :rea_ev_fridge, :rea_ev_dust, :edas_ev_shrine].map { |k| [t(k), :objects] }, played(:name_things)
+    assert_equal true, played(:name_species)
+  end
+
+  test "a ball that is no item is an object like any other, and a shop's keeper a shopkeeper" do
+    assert_equal [t(:loc_object), :objects], played(:name_trap)
+    assert_equal [["tendero", :people]] * 2, played(:name_shop)
+  end
+
+  test "a shopkeeper whose box writes the name the editor gives him goes by it, selling or not" do
+    assert_equal %w[Carl Carl Carl], played(:name_carl)
+  end
+
+  test "a rock that never breaks is just a rock, and no way for the routes" do
+    assert_equal ["Roca", true, nil], played(:dead_rock)
+  end
+
+  test "the biker goes by the name the player gives him" do
+    assert_equal [t(:msg_speaker_unknown), "Desgraciado", "Paquito"], played(:name_biker)
+  end
+
+  test "an altar with a hidden button is an altar, a talking tree a tree with a face, and the Tower's dead crystal a crystal" do
+    assert_equal [t(:ss2_pz_altar), t(:edas_ev_face_tree), t(:rea_ev_crystal)], played(:name_places)
+  end
+
+  test "what the map's tiles draw goes by how its text opens, and a sign stays a sign" do
+    assert_equal [:rea_ev_book, :edas_ev_cauldron, :arm_n_statue, :anil_tomb, :rea_painting, :loc_sign].map { |k| t(k) },
+                 played(:name_unseen)
+  end
+
+  test "a fairy goes by the name in her box, and is a fairy while no box names her" do
+    assert_equal [["Magni", :people], ["Hada", :people], ["Hada", :people]], played(:name_fairies)
+  end
+
+  test "a sheet drawn at no opacity names nobody: the event goes by its text" do
+    assert_equal [true, t(:edas_ev_cauldron)], played(:name_transparent)
+  end
+
+  test "the satellite is a satellite, and the last room's papers, radio and drawer go by their text" do
+    assert_equal [t(:edas_ev_satellite), :objects], played(:name_satellite)
+    assert_equal [t(:rbn_papers), t(:edas_ev_radio), t(:edas_mansion_drawer)], played(:name_room)
+  end
+
+  test "glows, torches that do nothing, the rug over the club's key and the parcel table's copy out of the room stay out of the lists" do
+    assert_equal [true, true, false, true], played(:name_scenery)
+    assert_equal true, played(:name_dark_copy)
+  end
+
+  test "who only the Eye of Truth shows is listed and named only while it shows them" do
+    assert_equal [true, [false, "Monospace"], true], played(:name_lens)
+  end
+
+  test "the party panel says its bar with no figures, the ball and no star, as it draws them" do
+    row = played(:party_row)
+    assert_includes row, t(:bt_hp_pct, :n => 50)
+    assert_includes row, t(:sum_ball, :b => "Super Ball")
+    refute_includes row, "20"
+    refute_includes row, t(:pk_shiny)
+  end
+
+  test "the summary's sheet leaves out the original trainer and the ID, which no page paints" do
+    sheet = played(:summary_sheet)
+    assert_includes sheet, "777"
+    refute_includes sheet, "Laura"
+    refute_includes sheet, "12345"
+  end
+
   test "the load screen names its Continue row as it opens, queued, and only once" do
     assert_equal [[[t(:msv_continue), false]], []], played(:load_opening)
   end
@@ -528,6 +792,11 @@ class EdasProfileTest < ProfileProcessTest
   test "the pause menu's icons are said by the word each carries" do
     assert_equal ["Bolsa", "Equipo", "Guardar", "Opciones", "Misiones", "Reloj Arcano"], played(:pause_words)
     assert_equal [["Misiones", true]], played(:pause_focus)
+  end
+
+  test "a message on the clock opened from the pause menu gives the clock's slot again, not the menu's entry" do
+    slot = [PokeAccess::Verbosity.list_entry(t(:clara_gem_empty), 1, 1), false]
+    assert_equal [["Reloj Arcano", true], slot, ["No hay gema.", true], slot], played(:pause_clock)
   end
 
   test "an icon it does not paint falls to the shared reader" do

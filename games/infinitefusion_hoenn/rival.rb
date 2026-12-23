@@ -8,7 +8,11 @@ module PokeAccess
 
     # The rival's name for one of its events; nil for any other event, or while the game gives none.
     def self.name_of(ev)
-      return nil unless EVENT.match(ev.name.to_s)
+      EVENT.match(ev.name.to_s) ? current_name : nil
+    end
+
+    # The rival's name now, or nil while the game gives none.
+    def self.current_name
       chosen = $game_variables[NAME_VAR]
       return chosen.strip if chosen.is_a?(String) && !chosen.strip.empty?
       default = respond_to?(:get_default_rival_name, true) ? get_default_rival_name : nil

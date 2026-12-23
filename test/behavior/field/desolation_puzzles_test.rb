@@ -2,29 +2,20 @@
 # of Vejyr, the crystals of Silver Rise, the Black Fox Base, the Power Plant, the candy store, the Weeping Depths and the
 # slabs of Redcliff's cave. Without the assist, what the screen shows; with it, the way.
 class DesolationPuzzlesTest < PokeAccessTest
-  SWITCHES = (235..253).to_a + [112, 113, 133, 151, 165, 172, 231, 233, 299, 303, 304, 384, 385, 388, 389, 396, 585, 781]
-  VARS = [32, 33, 35, 45, 46, 78, 109, 125, 203, 210]
+  SWITCHES = (235..253).to_a + [112, 113, 133, 151, 165, 172, 231, 233, 384, 385, 388, 389, 396, 585, 586, 683, 707, 781] +
+             (299..305).to_a
+  VARS = [32, 33, 35, 45, 46, 78, 106, 109, 125, 203, 210]
 
   def setup
     super
     keyed
     Harness.load_puzzles("desolation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
     PokeAccess::DesolationCelesteGym.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -77,10 +68,11 @@ class DesolationPuzzlesTest < PokeAccessTest
     assert_includes info_key, "2"
   end
 
-  test "the pillars of Vejyr go by one name per pair" do
+  test "the pillars of Vejyr, two events that turn the same switch, go by one name per pair" do
     on_map(118, 14, 27)
-    left = place(3, 13, 26, "Pillar")
-    place(4, 12, 26, "Pillar")
+    turn = [TestCmd.new(121, [172, 172, 0]), TestCmd.new(0, [])]
+    left = place(3, 13, 26, "Pillar", 0, turn)
+    place(4, 12, 26, "Pillar", 0, turn)
     frame
     assert_equal "{deso_vejyr_pillar}", PokeAccess::Puzzles.piece_name(left)
     assert_equal 1, listed.length
@@ -106,8 +98,10 @@ class DesolationPuzzlesTest < PokeAccessTest
     assert_equal "{deso_cave_parchment dir={deso_cave_dir_origin}}", PokeAccess::Puzzles.label_of(cave.parchment(nw))
     $game_variables[35] = 2
     assert_equal "{deso_cave_next name={deso_cave_slab_south_west}}", PokeAccess::Puzzles.label_of(cave.hint)
+    $game_variables[35] = 0
+    assert_equal "{deso_cave_first name={deso_cave_slab_middle}}", PokeAccess::Puzzles.label_of(cave.hint)
     $game_variables[35] = 9
-    assert_equal "{deso_cave_next name={deso_cave_slab_middle}}", PokeAccess::Puzzles.label_of(cave.hint)
+    assert_equal "{deso_cave_last name={deso_cave_slab_middle}}", PokeAccess::Puzzles.label_of(cave.hint)
     middle = place(3, 17, 17, "EV003")
     assert_nil cave.parchment(middle), "the middle one opening the ways shows no parchment"
   end
@@ -162,15 +156,38 @@ class DesolationPuzzlesTest < PokeAccessTest
     assert_equal [[56, 45, "{deso_skitty_step}"]], scares.call
   end
 
-  test "Silver Rise's hint follows the bridges formed, and the Black Fox chair holds until the stairway is there" do
+  test "Silver Rise's hint goes step by step to the great bridge of the exit, and is over only then" do
     rise = PokeAccess::DesolationSilverRise
     on_map(31, 40, 40)
-    $game_switches[303] = true
-    assert_equal :deso_silver_hint_peak, rise.hint
-    $game_switches[304] = true
-    assert_equal :deso_silver_hint_room, rise.hint
-    $game_switches[299] = true
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal :deso_silver_hint_pair, rise.hint
+    [[303, :deso_silver_hint_pair], [304, :deso_silver_hint_west], [299, :deso_silver_hint_south], [302, :deso_silver_hint_south],
+     [305, :deso_silver_hint_last]].each do |switch, key|
+      $game_switches[switch] = true
+      assert_equal key, rise.hint, "after #{switch}"
+      assert PokeAccess::Puzzles.active?, "still a puzzle after #{switch}"
+    end
+    $game_switches[301] = true
     assert_nil rise.hint
+    refute PokeAccess::Puzzles.active?
+  end
+
+  test "Silver Rise marks with the assist alone the crystals its step waits for, and the door to their cave" do
+    rise = PokeAccess::DesolationSilverRise
+    on_map(31, 40, 40)
+    doors = [[35, 20, 35], [103, 75, 54], [113, 81, 61]].map { |id, x, y| place(id, x, y, format("EV%03d", id)) }
+    marked = lambda { (299..305).select { |s| rise.label(s) == :deso_silver_crystal_next } }
+    shown = lambda { doors.select { |e| PokeAccess::Puzzles.piece_name(e) }.map { |e| e.id } }
+    assert_equal [[], []], [marked.call, shown.call], "no mark without the assist"
+    PokeAccess::Config.puzzle_assist = true
+    [[nil, [303, 304], []], [304, [303], []], [303, [299], [35]], [299, [305], [103]], [305, [301], [113]],
+     [301, [], []]].each do |switch, crystals, door|
+      $game_switches[switch] = true if switch
+      assert_equal [crystals, door], [marked.call, shown.call], "after #{switch.inspect}"
+    end
+  end
+
+  test "the Black Fox chair holds until the stairway is there" do
     on_map(287, 13, 6)
     $game_variables[125] = 9
     assert PokeAccess::Puzzles.active?
@@ -178,19 +195,30 @@ class DesolationPuzzlesTest < PokeAccessTest
     refute PokeAccess::Puzzles.active?
   end
 
-  test "Silver Rise marks with the assist both crystals of the peak, in any order, and then the one of the way out" do
-    rise = PokeAccess::DesolationSilverRise
-    on_map(31, 40, 40)
-    marked = lambda { [303, 304, 299].select { |s| rise.label(s) == :deso_silver_crystal_next } }
-    assert_empty marked.call, "no mark without the assist"
+  test "the candy store's hint goes on to Garret at the jammed door, until he opens it" do
+    on_map(289, 10, 10)
+    refute PokeAccess::Puzzles.active?, "nothing without the assist"
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [303, 304], marked.call
-    $game_switches[304] = true
-    assert_equal [303], marked.call
-    $game_switches[303] = true
-    assert_equal [299], marked.call
-    $game_switches[299] = true
-    assert_empty marked.call
+    assert_equal "{deso_candy_hint}", PokeAccess::Puzzles.state_line(PokeAccess::World::Mechanics.instances[0].spec)
+    $game_switches[585] = true
+    assert_equal "{deso_candy_garret_hint}", PokeAccess::Puzzles.state_line(PokeAccess::World::Mechanics.instances[0].spec)
+    $game_switches[586] = true
+    refute PokeAccess::Puzzles.active?
+  end
+
+  test "the Suspicious House's hint goes from the bin to the laptop to the phone, and is over once the way opens" do
+    on_map(353, 8, 8)
+    PokeAccess::Config.puzzle_assist = true
+    line = lambda { PokeAccess::Puzzles.state_line(PokeAccess::World::Mechanics.instances[0].spec) }
+    assert_equal "{deso_house_bin_hint}", line.call
+    $game_switches[707] = true
+    assert_equal "{deso_house_laptop_hint}", line.call
+    $game_switches[683] = true
+    $game_variables[106] = 3
+    assert_equal "{deso_house_phone_hint}", line.call
+    assert PokeAccess::Puzzles.active?
+    $game_variables[106] = 4
+    refute PokeAccess::Puzzles.active?
   end
 
   test "the Pyrulean Lab's hint follows the diaries, the chip and the terminal" do
@@ -267,8 +295,8 @@ class DesolationPuzzlesTest < PokeAccessTest
     World.next_frame
   end
 
-  def place(id, x, y, name, trigger = 0)
-    page = TestPage.new(:trigger => trigger, :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
+  def place(id, x, y, name, trigger = 0, list = [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
+    page = TestPage.new(:trigger => trigger, :list => list)
     ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
     $game_map.events[id] = ev
     World.next_frame

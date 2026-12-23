@@ -24,6 +24,8 @@ module PokeAccess
       @in_battle = false
       @battle_ref = nil
       @field_announced_for = nil
+      @commanding = nil
+      @contest_balls = nil
       PokeAccess::Info.clear_combat
     end
 
@@ -65,10 +67,11 @@ module PokeAccess
       PokeAccess::I18n.t(:bt_hp_exact, :hp => hp.to_i, :tot => tot.to_i)
     end
 
-    # Hit points as the floored percentage of the total that hp_phrase says, 0 with no total.
+    # Hit points as the percentage of the total that hp_phrase says, rounded up as the boxes that paint one do, so only
+    # a fainted battler has 0; 0 with no total.
     def self.percent_of(hp, tot)
       t = tot.to_i
-      t > 0 ? hp.to_i * 100 / t : 0
+      t > 0 ? (hp.to_i * 100 + t - 1) / t : 0
     end
 
     # The sex sign the databox draws beside a battler's name, as a " sign" suffix, or ""; displayGender, so Illusion
@@ -150,14 +153,18 @@ module PokeAccess
       ret
     end
 
+    # The words for the icons a battler's box drew; a profile that words one by the battler overrides this.
+    def self.drawn_marks(_b, icons); marks_of(icons); end
+
     # Keeps a databox's marks on its battler; a foe's first marks are said as it enters, queued, from the battle
     # marks reading's medium level. Later changes are left to the battle's own messages.
     def self.note_marks(box, icons)
       b = PokeAccess.ivar(box, :@battler)
       return unless b
-      marks = marks_of(icons)
+      marks = drawn_marks(b, icons)
       pk = (b.pokemon rescue nil)
       entering = !PokeAccess.ivar(b, :@pa_marks_for).equal?(pk)
+      marks.unshift(PokeAccess::I18n.t(:bt_mark_boss)) if boss_box?(b, box)
       b.instance_variable_set(:@pa_marks, marks)
       b.instance_variable_set(:@pa_marks_for, pk)
       b.instance_variable_set(:@pa_exp_bar, exp_bar?(box))
@@ -168,6 +175,10 @@ module PokeAccess
       PokeAccess.swallowed(e)
       nil
     end
+
+    # Whether a battler's databox is the one its game paints for a boss, which its marks then say first: never the stock
+    # box; a profile or plugin whose boxes tell a boss apart says when.
+    def self.boss_box?(_b, _box); false; end
 
     # The ivars a databox keeps whether it paints the Exp bar in: up to v18, in v19 and v20, and from v21 on.
     EXP_BAR_FLAGS = [:@showexp, :@showExp, :@show_exp_bar]
@@ -181,8 +192,12 @@ module PokeAccess
     # The Exp bar of a battler's databox as the share of its level's Exp it fills, where the box paints one; nil
     # elsewhere, a foe's box among them.
     def self.shown_exp(b)
-      return nil unless PokeAccess.ivar(b, :@pa_exp_bar) == true
-      f = exp_fraction((b.pokemon rescue nil))
+      PokeAccess.ivar(b, :@pa_exp_bar) == true ? exp_share((b.pokemon rescue nil)) : nil
+    end
+
+    # An Exp bar as the share of its level's Exp it fills, or nil where that cannot be told.
+    def self.exp_share(pk)
+      f = exp_fraction(pk)
       f ? PokeAccess::I18n.t(:bt_exp_bar, :n => [[(f * 100).floor, 0].max, 100].min) : nil
     end
 
@@ -205,7 +220,17 @@ module PokeAccess
       PokeAccess.ivar(b, :@pa_marks) || []
     end
 
-    # Describes a battler's name, level, hp, status, the Exp bar its box paints, the marks it draws and its stat
+    # The types the box of the player's own battler draws, as a phrase in a list; none in the stock box, which draws none:
+    # a profile or plugin whose box does overrides it with types_phrase.
+    def self.own_types(_b); []; end
+
+    # A battler's types as its box shows them, as a phrase in a list; empty with none to name.
+    def self.types_phrase(b)
+      types = shown_types(b)
+      types.empty? ? [] : [PokeAccess::I18n.t(:bt_type, :t => types.join(" "))]
+    end
+
+    # Describes a battler's name, level, hp, status, the Exp bar its box paints, the marks and types it draws and its stat
     # changes; hide_exact reads hp as a percentage.
     def self.battler_state(b, hide_exact = false)
       return nil unless b
@@ -222,14 +247,22 @@ module PokeAccess
       exp = shown_exp(b)
       t += ", " + exp if exp
       marks = shown_marks(b)
+      marks = marks.dup.concat(own_types(b))
       t += ", " + marks.join(", ") if !marks.empty? && PokeAccess::Verbosity.keep?(:battle_marks, :medium)
       t += stat_changes(b)
       t
     end
 
+    # Whether a battler's box draws the icon of a bad poisoning apart from the plain one, as it does from v20 on; v19's
+    # compares the status's number with its symbol and always draws the plain one.
+    def self.badly_poisoned?(b)
+      PokeAccess::Engine.has?(:battle_scene) && (b.status rescue nil) == :POISON && (b.statusCount rescue 0).to_i > 0
+    end
+
     # The status a battler's box draws, as its word, or nil for none; a box that draws more overrides this.
     def self.shown_status(b)
       sv = (b.status rescue nil)
+      return PokeAccess::I18n.t(:st_toxic) if badly_poisoned?(b)
       if sv.is_a?(Symbol)
         st = (sv == :NONE ? nil : (PokeAccess::Data.status_name(sv) rescue nil))
         return st.to_s if st && !st.to_s.empty?
@@ -241,8 +274,8 @@ module PokeAccess
     end
 
     # Speaks the state of every active battler on a side: even indices are the player's, odd the foes'; foe true
-    # reads the foes, hp as a percentage. In the Safari Zone the player's side is the Safari Balls its box counts. Out
-    # of battle it speaks the party's HP (Party.team_hp_line).
+    # reads the foes, hp as a percentage. In the Safari Zone the player's side is the Safari Balls its box counts, and in a
+    # Bug Catching Contest it ends with the balls left. Out of battle it speaks the party's HP (Party.team_hp_line).
     def self.announce_hp(foe)
       return PokeAccess.speak(PokeAccess::Party.team_hp_line, true) unless @battle_ref || in_battle?
       return unless @battle_ref
@@ -257,6 +290,7 @@ module PokeAccess
         s = (battler_state(b, foe) rescue nil)
         parts.push(s) if s
       end
+      parts.push(@contest_balls) if @contest_balls && !foe
       PokeAccess.speak(parts.empty? ? PokeAccess::I18n.t(:bt_no_pokemon) : parts.join(". "), true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -357,13 +391,70 @@ module PokeAccess
       nil
     end
 
+    # Keeps whose orders the command menu about to open asks for, until its box is written (say_commanded).
+    def self.commanding(scene, index)
+      @commanding = [PokeAccess.ivar(scene, :@battle), index]
+    end
+
+    # Whether battle is one of a Bug Catching Contest, whose command box counts the balls left ("Sport Balls: 12") in place
+    # of its question.
+    def self.contest?(battle)
+      (battle.respond_to?(:ballCount) || battle.respond_to?(:ballcount)) && !safari?(battle)
+    end
+
+    # Says, queued, whose orders the menu asks for where the player's side fields several: the question its box is given
+    # ("What will X do?") when it names the battler, else the name, which the databox that bobs shows. In a Bug Catching
+    # Contest, the balls the box counts, as they change; the player's HP key says them too.
+    # param question the box's text, or nil for a menu without one
+    def self.say_commanded(question = nil)
+      battle, index = @commanding
+      @commanding = nil
+      return unless battle
+      question = PokeAccess.clean(question.to_s)
+      return say_contest_balls(question) if contest?(battle)
+      return unless doubles?(battle)
+      name = PokeAccess.clean((battle.battlers[index].name rescue nil).to_s)
+      return if name.empty?
+      PokeAccess.speak(question.include?(name) ? question : name, false, :menu)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # Keeps and says, queued, the count of balls a contest's command box paints, when it is not the one last said.
+    def self.say_contest_balls(count)
+      return if count.empty? || count == @contest_balls
+      @contest_balls = count
+      PokeAccess.speak(count, false, :menu)
+    end
+
     # Speaks the focused battle command from the command window's list or, for a display that draws buttons
     # (USE_GRAPHICS), the labels stash_command_texts kept; nothing when neither has it.
     def self.read_command(disp, index, interrupt)
       w = command_window(disp)
       cmds = (w ? PokeAccess.ivar(w, :@commands) : nil) || PokeAccess.ivar(disp, :@access_cmd_texts)
       return unless cmds && cmds[index].is_a?(String)
-      PokeAccess.speak_clean(cmds[index], interrupt, :menu)
+      PokeAccess.speak_clean(painted_command(cmds[index]), interrupt, :menu)
+    end
+
+    # The word a command's button paints, by the text its menu was given for it: the one the game's profile declares for
+    # that text (Config.command_names), else the text.
+    def self.painted_command(text)
+      key = PokeAccess::Config.command_names[text]
+      key ? PokeAccess::I18n.t(key) : text
+    end
+
+    # A screen opened over the battle menu closed: says the focused option of the menu under it, gen 6's fight or command
+    # window, whose cursor did not move, and the info key goes back to the foe over the commands.
+    def self.back_to_menu(scene)
+      fight = PokeAccess.sprite(scene, "fightwindow")
+      if fight && fight.visible
+        PokeAccess::Cursor.reset(fight, :fight_move)
+        return read_fight_move(fight, false)
+      end
+      menu = PokeAccess.sprite(scene, "commandwindow")
+      PokeAccess::Info.set_info(:battle_foe, nil)
+      read_command(menu, menu.index, false) if menu
     end
 
     # Speaks the focused gen-6 fight move once per change, at the battle_move level (fight_parts). An empty slot
@@ -413,26 +504,31 @@ module PokeAccess
     end
 
     # A fight line's [text, level] parts, from the name and type name the move's button paints and its PP (nil for a
-    # move that paints none): brief the name and the PP, medium the type, full the category.
+    # move that paints none): brief the name and the PP, medium the type, full the category. The type and the category are
+    # kept for the move's sheet (MoveInfo.keep_shown).
     def self.fight_parts(m, name, type_name, pp)
+      category = PokeAccess::MoveInfo.category_word(PokeAccess::MoveInfo.category_of(m))
+      PokeAccess::MoveInfo.keep_shown(m, type_name, category)
       [[name.to_s, :brief],
        [(type_name && !type_name.to_s.empty?) ? PokeAccess::I18n.t(:mv_type, :t => type_name) : nil, :medium],
-       [PokeAccess::MoveInfo.category_word(PokeAccess::MoveInfo.category_of(m)), :full],
+       [category, :full],
        [pp, :brief]]
     end
 
     # levelup_text from the raw pbLevelUp arguments, whose old stats come as hp, atk, def, speed, spatk, spdef in
-    # v16-17 and as hp, atk, def, spatk, spdef, speed in the v18 hybrids (modern).
+    # v16-17 and as hp, atk, def, spatk, spdef, speed from v18 on (modern).
     def self.levelup_from_args(a, modern)
       spatk, spdef, speed = modern ? [a[5], a[6], a[7]] : [a[6], a[7], a[5]]
       levelup_text(a[0], a[2], a[3], a[4], spatk, spdef, speed)
     end
 
-    # Whether this is a double battle: the doublebattle flag in gen 6, pbSideSize(0) from v18 on.
-    def self.doubles?(battle)
+    # Whether a side of the battle fields several battlers: the doublebattle flag in gen 6, which holds for both, and
+    # pbSideSize from v18 on, whose sides may differ (one against two).
+    # param side 0 the player's, 1 the foes'
+    def self.doubles?(battle, side = 0)
       d = (battle.doublebattle rescue nil)
       return (d ? true : false) unless d.nil?
-      (battle.pbSideSize(0) rescue 1).to_i > 1
+      (battle.pbSideSize(side) rescue 1).to_i > 1
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
@@ -459,7 +555,8 @@ module PokeAccess
       nil
     end
 
-    # Announces the battler under the target cursor in doubles; a negative index resets, an array is a spread move.
+    # Announces the battler under the target cursor where either side fields several; a negative index resets, an array
+    # is a spread move.
     def self.announce_target(scene, index)
       return announce_targets(scene, index) if index.is_a?(Array)
       if index.nil? || index < 0
@@ -468,7 +565,7 @@ module PokeAccess
       end
       battle = PokeAccess.ivar(scene, :@battle)
       return unless battle
-      return unless doubles?(battle)
+      return unless doubles?(battle) || doubles?(battle, 1)
       return if index == @last_target
       @last_target = index
       b = (battle.battlers ? battle.battlers[index] : nil) rescue nil
@@ -480,27 +577,56 @@ module PokeAccess
       nil
     end
 
+    # Runs a target choice (the block). Cancelled, it goes back to the move menu it was opened from, which from v18 on is
+    # shown again as it was: its focused move is said again, queued. Up to v17 the game opens that menu anew.
+    def self.choosing_target(scene)
+      menu = PokeAccess.sprite(scene, "fightWindow")
+      menu = nil unless menu && (menu.visible rescue false)
+      ret = yield
+      reread_move(menu) if menu && ret.is_a?(Integer) && ret < 0
+      ret
+    end
+
+    # Says a move menu's focused move again, queued.
+    def self.reread_move(menu)
+      return PokeAccess::BattleScene.read_menu(menu, false) if PokeAccess::BattleScene.scene_kind?(menu, "FightMenu")
+      PokeAccess::Cursor.reset(menu, :fight_move)
+      read_fight_move(menu, false)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
     # Modern weather and terrain symbols => the i18n keys the gen-6 integer path uses; the last row is the weather of
     # the engine Reborn and Rejuvenation share, named after the moves that set it.
     WEATHER_SYMS = { :Sun => :w_sun, :Rain => :w_rain, :Sandstorm => :w_sandstorm, :Hail => :w_hail,
                      :Snow => :w_snow, :HarshSun => :w_harsh_sun, :HeavyRain => :w_heavy_rain,
                      :StrongWinds => :w_strong_winds, :ShadowSky => :w_shadow_sky,
                      :SUNNYDAY => :w_sun, :RAINDANCE => :w_rain, :SANDSTORM => :w_sandstorm, :HAIL => :w_hail,
-                     :STRONGWINDS => :w_strong_winds, :SHADOWSKY => :w_shadow_sky }
+                     :STRONGWINDS => :w_strong_winds, :SHADOWSKY => :w_shadow_sky, :Snowstorm => :w_snow }
     TERRAIN_SYMS = { :Electric => :bt_electric, :Grassy => :bt_grassy, :Misty => :bt_misty,
                      :Psychic => :bt_psychic }
     # Modern overworld weathers with no battle weather of their own => i18n key.
-    FIELD_WEATHER_SYMS = { :Fog => :w_fog }
+    FIELD_WEATHER_SYMS = { :Fog => :w_fog, :Storm => :w_storm, :Blizzard => :w_blizzard }
     # Gen-6 overworld weather (PBFieldWeather) => i18n key; its layout differs from the battle weather's.
     FIELD_WEATHER = { 1 => :w_rain, 2 => :w_storm, 3 => :w_snow, 4 => :w_blizzard,
                       5 => :w_sandstorm, 6 => :w_heavy_rain, 7 => :w_sun }
 
-    # The localized weather name for a weather id, dual-shape: an integer (gen-6) via the config table,
-    # or a symbol (modern) via the symbol map. nil for none/unknown.
+    # The localized weather name for a weather id, dual-shape: an integer (gen-6) via the config table, or a symbol
+    # (modern) via the symbol map, hail as snow where the Gen 9 Pack makes it so, else the game's own name (own_name_of).
+    # nil for none/unknown.
     def self.weather_name(wid)
       return nil if wid.nil? || wid == 0 || wid == :None
-      key = (PokeAccess::Config.weather_names[wid] rescue nil) || WEATHER_SYMS[wid]
-      key ? PokeAccess::I18n.t(key) : nil
+      snow = wid == :Hail && PokeAccess.const_at("Settings::HAIL_WEATHER_TYPE") == 1
+      key = (PokeAccess::Config.weather_names[wid] rescue nil) || WEATHER_SYMS[snow ? :Snow : wid] || FIELD_WEATHER_SYMS[wid]
+      key ? PokeAccess::I18n.t(key) : own_name_of(:BattleWeather, wid)
+    end
+
+    # The name a GameData kind of the battlefield (:BattleWeather, :BattleTerrain) gives an id the mod has no word for;
+    # nil on gen 6 or for an id it lacks.
+    def self.own_name_of(kind, id)
+      name = (GameData.const_get(kind).get(id).name rescue nil)
+      name.nil? || name.to_s.empty? ? nil : PokeAccess.clean(name.to_s)
     end
 
     # The localized overworld weather name for a symbol (modern) or a PBFieldWeather integer (gen 6); nil for none,
@@ -678,18 +804,40 @@ module PokeAccess
         out.push(PokeAccess::I18n.t(key)) if c && c > 0
       end
       if field.respond_to?(:terrain)
-        tk = TERRAIN_SYMS[(field.terrain rescue nil)]
-        out.push(PokeAccess::I18n.t(tk)) if tk
+        name = terrain_name((field.terrain rescue nil))
+        out.push(name) if name
       else
-        [[:GrassyTerrain, :bt_grassy], [:MistyTerrain, :bt_misty],
-         [:ElectricTerrain, :bt_electric], [:PsychicTerrain, :bt_psychic]].each do |k, key|
-          c = (field.effects[PBEffects.const_get(k)] rescue 0)
-          out.push(PokeAccess::I18n.t(key)) if c && c > 0
-        end
+        gen6_terrains(out, field.effects)
       end
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The terrains gen 6 keeps among the field's effects, [PBEffects constant, i18n key].
+    GEN6_TERRAINS = [["GrassyTerrain", :bt_grassy], ["MistyTerrain", :bt_misty],
+                     ["ElectricTerrain", :bt_electric], ["PsychicTerrain", :bt_psychic]]
+    # The PBEffects constant of a terrain, one the game adds included.
+    TERRAIN_EFFECT = /\A[A-Z][a-z]+Terrain\z/
+
+    # Gen 6's terrains in play: the mod's words, and one the game adds by the name of the move that lays it.
+    def self.gen6_terrains(out, effects)
+      on = lambda { |k| (effects[PBEffects.const_get(k)] rescue 0).to_i > 0 }
+      GEN6_TERRAINS.each { |k, key| out.push(PokeAccess::I18n.t(key)) if on.call(k) }
+      own = PBEffects.constants.map { |c| c.to_s }.select { |c| c =~ TERRAIN_EFFECT && !GEN6_TERRAINS.assoc(c) }
+      own.sort.each do |k|
+        id = on.call(k) ? PokeAccess::Data.move_id(k.upcase.to_sym) : nil
+        name = PokeAccess::MoveInfo.real_id?(id) ? PokeAccess::Data.move_name(id) : nil
+        out.push(PokeAccess::I18n.t(:bt_field_effect, :f => name)) unless name.to_s.empty?
+      end
+    end
+
+    # A terrain of the modern field as said: the mod's word, else the game's own name for one it adds; nil for none.
+    def self.terrain_name(id)
+      return nil if id.nil? || id == :None
+      return PokeAccess::I18n.t(TERRAIN_SYMS[id]) if TERRAIN_SYMS[id]
+      own = own_name_of(:BattleTerrain, id)
+      own ? PokeAccess::I18n.t(:bt_field_effect, :f => own) : nil
     end
 
     # The Reborn engine's rooms and terrains: Trick Room on the battle itself, Gravity (negative while permanent) and
@@ -742,8 +890,21 @@ module PokeAccess
       first.each { |pair| announce_hp_change(pair[0], pair[1]) if pair.is_a?(Array) }
     end
 
-    # Speaks the hp delta of a battler when it changes (damage or healing): in hit points on the player's side, and on
-    # a foe's, whose box paints only its bar, as the change of the percentage left unless the game paints the figures.
+    # Speaks what each target of a move's hit lost, from the [battler, old hp, effectiveness] rows v18 and v19 animate
+    # it with (pbHitAndHPLossAnimation).
+    def self.hits_taken(rows)
+      (rows || []).each { |b, old, _effectiveness| announce_hp_change(b, old) unless doll_hit?(b, old) }
+    end
+
+    # Whether a hit's row stands for what its battler's Substitute lost, the battler's own hit points left as they were.
+    def self.doll_hit?(b, oldhp)
+      state = (b.damageState rescue nil)
+      state && state.substitute && oldhp == b.hp + state.hpLost ? true : false
+    end
+
+    # Speaks the hp delta of a battler when it changes (damage or healing), queued: in hit points on the player's side,
+    # and on a foe's, whose box paints only its bar, as the change of the percentage left unless the game paints the
+    # figures.
     def self.announce_hp_change(pkmn, oldhp)
       return unless pkmn && oldhp
       diff = (pkmn.hp - oldhp rescue 0)
@@ -755,7 +916,7 @@ module PokeAccess
       PokeAccess.speak(percent_change_text(oldhp, pkmn.hp, pkmn.totalhp, vars), false)
     end
 
-    # A foe's hp change from oldhp to hp as the change of its bar's floored percentage, or as less than 1 percent
+    # A foe's hp change from oldhp to hp as the change of its bar's percentage (percent_of), or as less than 1 percent
     # where the hit points moved and that percentage did not.
     # param vars bt_hp_change's variables (name, verb, rest); its :n is set here
     def self.percent_change_text(oldhp, hp, tot, vars)

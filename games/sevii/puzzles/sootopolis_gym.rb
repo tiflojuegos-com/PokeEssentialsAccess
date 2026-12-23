@@ -25,6 +25,11 @@ module PokeAccess
       FIELDS.find { |_var, ids, _first, _plan| !fixed?(ids[0]) }
     end
 
+    # A field's cracked tiles while it is being crossed, by its counter; 0 once fixed, its counter kept by the game.
+    def self.crossed(var, ids)
+      fixed?(ids[0]) ? 0 : $game_variables[var].to_i
+    end
+
     # A field's cracked tiles as its plan's bits.
     def self.bits(ids)
       n = 0
@@ -80,7 +85,8 @@ PokeAccess::Game.define("sevii") do
     name soot::TILES, lambda { |ev| soot.tile_name(ev) }, :when => false
     arrival_hint :sevii_soot_rule, :once => true
     soot::FIELDS.each do |var, ids, _first, _plan|
-      count :sevii_soot_count, :var => var, :of => ids.length, :assist => true, :hide_zero => true
+      count :sevii_soot_count, :value => lambda { soot.crossed(var, ids) }, :of => ids.length, :assist => true,
+            :hide_zero => true, :reset => false
       ids.each do |tile|
         spot :event => tile, :label => :sevii_soot_next, :assist => true, :onto => true,
              :when => lambda { soot.next_tile == tile }

@@ -7,7 +7,7 @@ PokeAccess::Game.define("infinitefusion") do
   floors.each do |map, (hidden, bells)|
     mechanic(:state, map) do
       name hidden, :ifo_bt_switch
-      name bells, :ifo_bt_bell
+      name bells, :ifo_bell
       count :ifo_bt_switches, :value => switches, :of => 2, :announce => false, :assist => true
       if map == 650
         auto

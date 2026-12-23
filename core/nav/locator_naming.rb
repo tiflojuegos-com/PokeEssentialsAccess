@@ -19,6 +19,7 @@ module PokeAccess
 
     # Registers a rule of kind (see @rules), with the category it forces for :category.
     def self.register_rule(kind, value = nil, &blk)
+      Declared.word("event_category", value, TCAT_KEYS.keys) if kind == :category
       @rules[kind].push([value, blk])
     end
 
@@ -33,6 +34,8 @@ module PokeAccess
     # editor name) guard a place against an update that moves its event, :when (a lambda, handed the event if it takes
     # one) must hold, and :category files the events named under it. An entry with neither place nor sheet is refused.
     def self.name_event(label, opts)
+      Declared.options("name_event", opts, [:map, :event, :sprite, :editor, :when, :category])
+      Declared.word("name_event :category", opts[:category], TCAT_KEYS.keys.dup.push(nil))
       entry = NamedEvent.new(label, opts[:sprite], opts[:editor], opts[:when], opts[:category])
       if opts[:map] && !opts[:event].nil?
         ids = opts[:event].respond_to?(:each) ? opts[:event] : [opts[:event]]
@@ -40,7 +43,7 @@ module PokeAccess
       elsif opts[:map].nil? && !opts[:sprite].to_s.empty?
         (@named[:sheets][opts[:sprite].to_s] ||= []).push(entry)
       else
-        PokeAccess.write_marker("name_event #{label.inspect}: needs :map with :event, or :sprite alone\n")
+        Declared.note("name_event #{label.inspect} without :map and :event, or :sprite alone")
       end
     end
 
@@ -80,10 +83,11 @@ module PokeAccess
       label.nil? || label.to_s.empty? ? nil : label.to_s
     end
 
-    # The name name_event or else the newest :name rule gives ev, or nil.
+    # The name name_event, what an item that may be a false one is said as (doubtful_item) or else the newest :name rule
+    # gives ev, or nil.
     def self.ruled_name(ev)
       hit = named_entry(ev)
-      n = hit && (named_label(hit, ev) rescue nil)
+      n = (hit && (named_label(hit, ev) rescue nil)) || doubtful_item(ev)
       return n if n
       @rules[:name].reverse_each do |_v, blk|
         n = (blk.call(ev) rescue nil)
@@ -279,10 +283,11 @@ module PokeAccess
     end
 
     # Script calls that transfer the player, each a pattern and the block that answers where the match leads, if any: a
-    # map id or [map, x, y]. With no block, a first group of digits is the map id. A call that names no map still
-    # transfers, somewhere only the game knows as it runs. A game whose doors call its own function registers it from
-    # its profile (register_transfer_script).
-    TRANSFER_SCRIPTS = [[/\bpbTransfer\w*\(\s*(\d+)/, nil], [/player_new_map_id\s*=\s*(\d+)/, nil]]
+    # map id or [map, x, y]. With no block, a first group of digits is the map id, and a second and a third the tile. A
+    # call that names no map still transfers, somewhere only the game knows as it runs. A game whose doors call its own
+    # function registers it from its profile (register_transfer_script).
+    TRANSFER_SCRIPTS = [[/\bpbTransfer\w*\(\s*(\d+|\$game_map\.map_id\b)(?:\s*,\s*(\d+)\s*,\s*(\d+))?/, nil],
+                        [/player_new_map_id\s*=\s*(\d+|\$game_map\.map_id\b)/, nil]]
 
     # Registers an extra script-transfer pattern (see TRANSFER_SCRIPTS).
     def self.register_transfer_script(re, &dest); TRANSFER_SCRIPTS.push([re, dest]); end
@@ -326,14 +331,14 @@ module PokeAccess
       unnamed
     end
 
-    # The [map, x, y] of a pattern's match: its block's answer, else its group of digits with the coordinates of
-    # pbTransfer*(map, x, y) or player_new_x/y.
+    # The [map, x, y] of a pattern's match: its block's answer, else its groups of digits, the player's map for
+    # $game_map.map_id, the tile of player_new_x/y where it has none.
     def self.matched_transfer(s, m, dest)
       return Array(dest.call(m)).values_at(0, 1, 2) if dest
-      return [nil, nil, nil] unless m[1].to_s =~ /\A\d+\z/
-      map = m[1].to_i
-      c = s.to_s.match(/\bpbTransfer\w*\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-      return [map, c[2].to_i, c[3].to_i] if c && c[1].to_i == map
+      here = m[1].to_s =~ /\A\$game_map/
+      return [nil, nil, nil] unless here || m[1].to_s =~ /\A\d+\z/
+      map = here ? $game_map.map_id : m[1].to_i
+      return [map, m[2].to_i, m[3].to_i] if m[2] && m[3]
       x = s.to_s[/player_new_x\s*=\s*(\d+)/, 1]
       y = s.to_s[/player_new_y\s*=\s*(\d+)/, 1]
       (x && y) ? [map, x.to_i, y.to_i] : [map, nil, nil]
@@ -383,9 +388,11 @@ module PokeAccess
     end
 
     # The [map, x, y] the live page's walk (EventPages, its branches taken by live state) transfers the player to, when
-    # every facing that transfers lands on the same map, or nil.
+    # every facing that transfers lands on the same map, or nil; a page with none of the commands that can carry the
+    # player off (CARRY_CODES) is not walked.
     def self.walked_transfer(ev)
-      return nil unless PokeAccess.ivar(ev, :@list).is_a?(Array)
+      list = PokeAccess.ivar(ev, :@list)
+      return nil unless list.is_a?(Array) && list.any? { |c| CARRY_CODES.include?((c.code rescue 0)) }
       found = [2, 4, 6, 8].map { |d| (o = PokeAccess::EventPages.outcome(ev, d)) && o.transfer }.compact
       found = found.select { |t| t[1].is_a?(Integer) && t[2].is_a?(Integer) }
       return nil if found.empty? || found.map { |t| t[0] }.uniq.length > 1
@@ -407,27 +414,38 @@ module PokeAccess
       false
     end
 
-    # True if an event is a sign: no sprite, examined with the action button, shows text and does not transfer; one
-    # whose live page gives an item is that item until it is taken, and a PC drawn on the map is that PC.
+    # True if an event is a sign: no sprite seen, examined with the action button, shows text or a picture to look at
+    # (shows_picture?) and does not transfer; one whose live page gives an item is that item until it is taken, a PC
+    # drawn on the map is that PC and a counter that sells is its shop.
     def self.sign_event?(ev)
       verdict(ev, :sign) { sign_event_uncached?(ev) }
     end
 
+    # The sheet an event is drawn with, empty for one with none or drawn at opacity 0 (shown?).
+    def self.seen_sheet(ev)
+      shown?(ev) ? ev.character_name.to_s : ""
+    end
+
     # The uncached sign test (see sign_event?).
     def self.sign_event_uncached?(ev)
-      return false unless ev.character_name.to_s.empty?
-      return false unless examinable?(ev)
+      return false unless seen_sheet(ev).empty? && examinable?(ev)
       return false if transfers?(ev)
       return false if gives_item?(PokeAccess.ivar(ev, :@list))
-      shows_text?(ev) && !pc_terminal?(ev)
+      (shows_text?(ev) || shows_picture?(PokeAccess.ivar(ev, :@list))) && !pc_terminal?(ev) && !unseen_keeper?(ev)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
     end
 
-    # True when an event is a door or exit: by name, command 201 or a script transfer; never a sign or an autorun or
-    # parallel event. An action-button transfer with any sprite but a doorway or a warp pad is a person, and so is a
-    # touch one that transfer_person? takes for someone.
+    # True for an unseen event whose live page sells, as a counter's, unless its text tells what sells (a machine).
+    def self.unseen_keeper?(ev)
+      sells = script_call_find(ev, [PokeAccess.ivar(ev, :@list) || []]) { |s| s =~ SHOP_CALL }
+      sells && sign_kind_of(live_text(ev)).nil? ? true : false
+    end
+
+    # True when an event is a door or exit: by name, command 201 or a script transfer; never a sign, a moving trap
+    # (moving_trap?) or an autorun or parallel event. An action-button transfer with any sprite but a doorway or a warp
+    # pad is a person, and so is a touch one that transfer_person? takes for someone.
     def self.transfer_event?(ev)
       verdict(ev, :transfer) { transfer_event_uncached?(ev) }
     end
@@ -435,7 +453,7 @@ module PokeAccess
     # The uncached transfer test (see transfer_event?); the by-name rule needs no sprite or a doorway one, and some
     # command to run.
     def self.transfer_event_uncached?(ev)
-      return false if sign_event?(ev)
+      return false if sign_event?(ev) || moving_trap?(ev)
       trig = PokeAccess.ivar_i(ev, :@trigger)
       return false if trig == 3 || trig == 4
       name = ev.name.to_s
@@ -448,6 +466,12 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
+    end
+
+    # True for an obstacle that moves of the map's mechanic, whose touch sends the player away: no way out.
+    def self.moving_trap?(ev)
+      piece = PokeAccess::World::Mechanics.piece_of(ev)
+      piece && piece.role == :obstacle && piece.moving ? true : false
     end
 
     # True for an unseen watcher (marked_role) whose live page talks and whose every transfer, editor commands only,
@@ -588,7 +612,11 @@ module PokeAccess
 
     # True if the event's active page runs anything besides empty rows and comments.
     def self.has_commands?(ev)
-      list = PokeAccess.ivar(ev, :@list)
+      runs_commands?(PokeAccess.ivar(ev, :@list))
+    end
+
+    # True if a command list runs anything besides empty rows and comments.
+    def self.runs_commands?(list)
       list.is_a?(Array) && list.any? { |c| !NO_OP_CODES.include?((c.code rescue 0)) }
     end
 
@@ -741,7 +769,7 @@ module PokeAccess
       code = (c.code rescue 0)
       return true if code == TRANSFER_CODE
       return false unless SCRIPT_CODES.include?(code)
-      (c.parameters[0] rescue "").to_s =~ BATTLE_SCRIPT_RE ? true : false
+      (c.parameters[0] rescue "").to_s =~ PokeAccess::EventPages::BATTLE_SCRIPT ? true : false
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
@@ -807,7 +835,7 @@ module PokeAccess
 
     # Whether a command list starts a battle from a script, a Conditional Branch's included.
     def self.fights?(list)
-      list.is_a?(Array) && script_calls(list).any? { |s| s =~ BATTLE_SCRIPT_RE }
+      list.is_a?(Array) && script_calls(list).any? { |s| s =~ PokeAccess::EventPages::BATTLE_SCRIPT }
     end
 
     # The words a command list shows, each as UTF-8 (Util.utf8): each Show Text and its lines (101, 401) and each
@@ -855,7 +883,7 @@ module PokeAccess
       return "#{n}, #{state}" unless placeholder_name?(n)
       sheet = (ev.instance_variable_get(:@event).pages[0].graphic.character_name.to_s rescue "")
       return "#{PokeAccess::I18n.t(:loc_chest)}, #{state}" if [sheet, ev.name.to_s].any? { |s| s =~ CHEST_WORDS_RE }
-      it = item_name(ev)
+      it = item_told?(ev) ? item_name(ev) : nil
       state = PokeAccess::I18n.t(open ? :loc_object_open : :loc_object_closed)
       "#{it ? PokeAccess::I18n.t(:loc_object_named, :name => it) : PokeAccess::I18n.t(:loc_object)}, #{state}"
     end
@@ -913,6 +941,94 @@ module PokeAccess
       false
     end
 
+    # True for a lens tile the player may be told of: one the lens in use reaches while there is something of it
+    # (lens_holds?), or, with the puzzle assist, any with something yet to find (lens_left?).
+    def self.lens_told?(ev)
+      return false unless lens_tile?(ev)
+      return lens_left?(ev) if PokeAccess::Puzzles.assist?
+      PokeAccess::World::Lens.reaches?(ev) && lens_holds?(ev)
+    end
+
+    # True while a lens tile's live page draws or runs something: not once what it hid was picked up or left.
+    def self.lens_holds?(ev)
+      has_graphic?(ev) || has_commands?(ev)
+    end
+
+    # True while a lens tile holds something or one of the pages after its live one, all of them with none live, will once
+    # its conditions hold: the engine takes the last page it can. Not of one erased.
+    def self.lens_left?(ev)
+      return true if lens_holds?(ev)
+      return false if PokeAccess.ivar(ev, :@erased)
+      pages = (PokeAccess.ivar(ev, :@event).pages rescue nil) || []
+      live = pages.index { |pg| pg.equal?(PokeAccess.ivar(ev, :@page)) } || -1
+      pages[(live + 1)..-1].any? do |pg|
+        !pg.graphic.character_name.to_s.empty? || pg.graphic.tile_id.to_i > 0 || runs_commands?(pg.list)
+      end
+    end
+
+    # True for a lens tile told by what it is and not as the hidden area: what the lens in use shows, once drawn on a sheet
+    # or where it leads somewhere.
+    def self.lens_revealed?(ev)
+      PokeAccess::World::Lens.shows?(ev) && (!seen_sheet(ev).empty? || transfer_event?(ev))
+    end
+
+    # True for what the game keeps from sight and the puzzle assist is off for: a lens tile not told (lens_told?), but for
+    # a HIDE one in sight (lifted_seen?); and an item nobody sees drawn (hidden_item?). Not one the player has named or
+    # filed.
+    def self.kept_secret?(ev)
+      return false if PokeAccess::Puzzles.assist? || tag_name(ev) || tag_override(ev)
+      return !lens_told?(ev) && !lifted_seen?(ev) if lens_tile?(ev)
+      hidden_item?(ev)
+    end
+
+    # True for a HIDE lens tile that is more than a piece of wall while the lens is down: it does something, or wears a
+    # sheet that draws no wall.
+    def self.lifted_seen?(ev)
+      return false unless PokeAccess::World::Lens.kind(ev) == :hide
+      sheet = ev.character_name.to_s
+      has_commands?(ev) || (!sheet.empty? && visible?(ev) && sheet !~ WALL_SHEET)
+    end
+
+    # True for an event nobody sees drawn that a profile or its editor name calls a hidden item.
+    def self.hidden_item?(ev)
+      return false if ever_drawn?(ev)
+      verdict(ev, :hidden_item) do
+        ruled = ruled_name(ev)
+        ruled ? ruled == PokeAccess::I18n.t(:loc_hidden_item) : fieldmove_label(ev) == :loc_hidden_item || unseen_find?(ev)
+      end
+    end
+
+    # True for an event under the engine's name for an unseen item whose live page hands one over with no word before it, or
+    # some coins, whatever another page of it says; not a sign or a bin a mapper left under that name.
+    def self.unseen_find?(ev)
+      return false unless ev.name.to_s =~ HIDDEN_NAME_RE
+      list = PokeAccess.ivar(ev, :@list)
+      hands_silently?(list) || (list.is_a?(Array) && script_call_find(ev, [list]) { |s| s =~ COINS_RE }) ? true : false
+    end
+
+    # Whether what an event hands over may be told: drawn, as an item ball is, or with the puzzle assist; an item in a bin, a
+    # drawer or a rock of the map's own shows nothing until it is taken, and is an object alone.
+    def self.item_told?(ev); PokeAccess::Puzzles.assist? || ever_drawn?(ev); end
+
+    # True for an editor name that is the item an event hands over where it may not be told (item_told?).
+    def self.gives_away?(ev, name)
+      return false if item_told?(ev)
+      it = item_name(ev)
+      !it.nil? && said_name(unnumbered(name)).downcase == it.downcase
+    end
+
+    # True for an event drawn at some opacity by a tile or by any frame of its sheet: a glint that blinks has blank ones.
+    def self.ever_drawn?(ev)
+      return false unless shown?(ev)
+      sheet = ev.character_name.to_s
+      return (ev.tile_id rescue 0).to_i > 0 if sheet.empty?
+      @sheets_drawn ||= {}
+      unless @sheets_drawn.key?(sheet)
+        @sheets_drawn[sheet] = [2, 4, 6, 8].any? { |dir| (0..3).any? { |pattern| frame_drawn?(sheet, dir, pattern) } }
+      end
+      @sheets_drawn[sheet]
+    end
+
     # The destination map name of a transfer event (command or script), or nil.
     def self.transfer_dest_name(ev)
       d = transfer_command_dest(ev) || transfer_script_dest(ev)
@@ -951,35 +1067,56 @@ module PokeAccess
       PokeAccess::I18n.t(:loc_passage)
     end
 
-    # A map's name: the player's rename, else the game's own (game_map_name), else the MapInfos one (loaded once; a
-    # failure is kept until the next map change, clear_targets), cleaned for speech.
+    # A map's name: the player's rename, else the one its data gives it (data_map_name); nil for a scene's map
+    # (scene_map?).
     def self.map_name(mapid)
       ov = (PokeAccess::MapNames.get(mapid) rescue nil)
       return ov if ov && !ov.to_s.empty?
+      scene_map?(mapid) ? nil : data_map_name(mapid)
+    end
+
+    # The game's own name of a map (game_map_name), else the MapInfos one, cleaned for speech; nil without either.
+    def self.data_map_name(mapid)
       game = game_map_name(mapid)
       return game if game
-      if @mapinfos.nil?
-        @mapinfos = load_mapinfos
-        if @mapinfos.nil?
-          PokeAccess.log_once("mapinfos", "Data/MapInfos no cargable")
-          @mapinfos = {}
-        end
-      end
-      return nil unless @mapinfos && @mapinfos[mapid]
-      nm = (@mapinfos[mapid].name rescue nil)
+      nm = (map_infos[mapid].name rescue nil)
       nm.nil? ? nil : PokeAccess.clean(nm)
     end
 
-    # The name the game gives a map from v19 where it says one (pbGetMapNameFromId, which its load screen and Escape
-    # Rope use: the metadata's name from v21, the translation in the language chosen), cleaned and kept per map id
-    # until the next map change; nil where it gives none, and on gen-6, whose function reads MapInfos as map_name does.
+    # True for a map named for its mappers alone (SCENE_MAP_RE), a scene's or a test's, unless the game shows its sign.
+    def self.scene_map?(mapid)
+      data_map_name(mapid).to_s =~ SCENE_MAP_RE && !PokeAccess::MapMeta.signed?(mapid) ? true : false
+    end
+
+    # The MapInfos (id => RPG::MapInfo), read once; a failure is kept, empty, until the next map change (clear_targets).
+    def self.map_infos
+      return @mapinfos if @mapinfos
+      @mapinfos = load_mapinfos
+      return @mapinfos if @mapinfos
+      PokeAccess.log_once("mapinfos", "Data/MapInfos no cargable")
+      @mapinfos = {}
+    end
+
+    # The name the game gives a map where it says one (given_map_name), cleaned and kept per map id until the next map
+    # change; nil where it gives none.
     def self.game_map_name(mapid)
-      return nil if PokeAccess::Engine.gen6? || !respond_to?(:pbGetMapNameFromId, true)
       @game_names ||= {}
       return @game_names[mapid][0] if @game_names.key?(mapid)
-      nm = (pbGetMapNameFromId(mapid) rescue nil).to_s
+      nm = given_map_name(mapid).to_s
       @game_names[mapid] = [nm.strip.empty? ? nil : PokeAccess.clean(nm)]
       @game_names[mapid][0]
+    end
+
+    # That name as the game writes it, in the language chosen: on gen-6 as its map signs paint it, from the message
+    # table (MapNames) with the player's name for \PN, but for an engine whose signs paint the MapInfos it keeps loaded
+    # (Reborn's family); from v19 pbGetMapNameFromId, which its load screen and Escape Rope use (the metadata's name
+    # from v21). nil without one.
+    def self.given_map_name(mapid)
+      unless PokeAccess::Engine.gen6?
+        return respond_to?(:pbGetMapNameFromId, true) ? (pbGetMapNameFromId(mapid) rescue nil) : nil
+      end
+      return nil if PokeAccess::Data.optional(:map_infos)
+      (pbGetMessage(::MessageTypes::MapNames, mapid).gsub(/\\PN/) { PokeAccess::Engine.player.name } rescue nil)
     end
 
     # MapInfos (id => RPG::MapInfo) through the engine's loader: those an engine's data provider keeps loaded,
@@ -992,24 +1129,26 @@ module PokeAccess
       got || (load_data("Data/MapInfos.rxdata") rescue nil)
     end
 
-    # An event's name as said: less the editor's flags after a slash and its notes (EDITOR_NOTE_RE), a trainer's sight
-    # range and doubled spaces.
+    # An event's name as said: less the editor's flags after a slash and its notes (EDITOR_NOTE_RE) with the comma that
+    # parts them from it, a trainer's sight range and doubled spaces.
     def self.own_name(ev)
-      ev.name.to_s.sub(/\/.*$/, "").gsub(EDITOR_NOTE_RE, " ").gsub(TRAINER_RANGE_RE, '\1').strip.gsub(/\s{2,}/, " ")
+      ev.name.to_s.sub(/\/.*$/, "").gsub(EDITOR_NOTE_RE, " ").gsub(TRAINER_RANGE_RE, '\1').sub(/[\s,]+\z/, "").strip.
+        gsub(/\s{2,}/, " ")
     end
 
-    # True for a name a mapper leaves as none: empty, the editor's EV###, punctuation alone, a filler word
-    # (FILLER_NAME_RE: "NPC", "Person") or a label marked as standing in for one (PLACEHOLDER_RE); a profile may add
-    # its own.
+    # True for a name a mapper leaves as none: empty, the number the editor or a copy gives (COUNTED_NAME_RE), punctuation
+    # and digits alone (SYMBOL_NAME_RE), a filler word (FILLER_NAME_RE: "NPC", "Person"), the engine's own for an unseen
+    # item (HIDDEN_NAME_RE) or a label marked as standing in for one (PLACEHOLDER_RE); a profile may add its own.
     def self.placeholder_name?(name)
       n = name.to_s
-      n.empty? || n =~ /\AEV\d+/i || n =~ SYMBOL_NAME_RE || n =~ FILLER_NAME_RE || n =~ PLACEHOLDER_RE ? true : false
+      n.empty? || n =~ COUNTED_NAME_RE || n =~ SYMBOL_NAME_RE || n =~ FILLER_NAME_RE || n =~ HIDDEN_NAME_RE || n =~ PLACEHOLDER_RE ? true : false
     end
 
     # Builds the spoken name for an event: a user tag wins, then a profile's or plugin's (ruled_name), then its own
-    # (event_name), with where it takes the player for someone who does (transfer_person?); a synthetic target is
+    # (event_name), these two with where it takes the player for someone who does (transfer_person?); a synthetic target is
     # named as synthetic_name says. One named for its sight alone (marked_role) says that it watches or blocks the way
-    # (sight_named), and where unseen it talks and takes the player elsewhere, it is a scene's trigger.
+    # (sight_named), and where unseen it talks and takes the player elsewhere, it is a scene's trigger. Someone who opens
+    # the PC says so (pc_keeper?).
     def self.target_name(ev)
       return synthetic_name(ev) if ev.is_a?(SurfaceTarget)
       tag = tag_name(ev)
@@ -1017,13 +1156,14 @@ module PokeAccess
       role = marked_role(ev)
       return sight_named(ev, role) if role == :watch || role == :block
       ruled = ruled_name(ev)
-      return ruled if ruled
+      return transfer_person?(ev) ? taken_to(ev, ruled) : ruled if ruled
       name = event_name(ev)
       return taken_to(ev, PokeAccess::I18n.t(:loc_scene_trigger)) if role == :unseen && transfers?(ev) && live_talks?(ev)
+      name = "#{name}, #{PokeAccess::I18n.t(:loc_pc)}" if pc_keeper?(ev) && name !~ /\bPC\b/
       transfer_person?(ev) ? taken_to(ev, name) : name
     end
 
-    # What an event is called without what its role adds to it (a watcher's facing, where it takes the player): the
+    # What an event is called without what its role adds to it (a watcher's facing, the PC, where it takes the player): the
     # player's tag, a profile's or plugin's name (ruled_name), else its own (event_name).
     def self.plain_name(ev)
       tag_name(ev) || ruled_name(ev) || event_name(ev)
@@ -1036,22 +1176,25 @@ module PokeAccess
     end
 
     # A name and where its event takes the player ("<name>, leads to <map>"), toward a map named like this one what it
-    # leads to (same_place_taken); the name alone toward a map with no name or the one the player is on.
-    # A fighting page keeps the name alone because its transfer may be battle recovery.
+    # leads to (same_place_taken); the name alone toward a map with no name or the one the player is on, and one that says
+    # it already. A fighting page keeps the name alone because its transfer may be battle recovery.
     def self.taken_to(ev, name)
       return name if fights?(PokeAccess.ivar(ev, :@list))
       dmap = (transfer_command_dest(ev) || transfer_script_dest(ev) rescue nil)
       return name if dmap.nil? || dmap == ($game_map.map_id rescue nil)
       d = transfer_dest_name(ev)
       return name if d.nil? || d.to_s.empty?
-      "#{name}, #{same_place?(d) ? same_place_taken(dmap, d) : PokeAccess::I18n.t(:loc_takes_to, :map => d)}"
+      place = same_place?(d) ? same_place_taken(dmap, d) : PokeAccess::I18n.t(:loc_takes_to, :map => d)
+      name.to_s.include?(place) ? name : "#{name}, #{place}"
     end
 
     # The name an event's own data gives it: the one the map's mechanic declares for it (Puzzles.piece_name), a wild
     # Pokemon's, a hazard's or obstacle's, its editor name (said_name), a trainer's or a wild battle's by its role
-    # (sight_role), a door's by where it leads or as locked (locked_door?), a lever's or container's, who someone named
-    # for sight alone is (sight_identity), a sign's, an item's, else its sprite's (sheet_name). An item word names no
-    # item ball nor anything on an object's sheet.
+    # (sight_role) while its page is no way out, unless who it shows does not fight yet (fights_later?), a door's by where
+    # it leads or as locked (locked_door?), a lever's or container's, who someone named for sight alone is
+    # (sight_identity), a sign's, an item's, else its sprite's (sheet_name). An item word names no item ball nor anything
+    # on an object's sheet; the species drawn stands in for a name that only tells one (names_species?), and someone the
+    # game has not named keeps the editor's name unsaid (stranger?).
     def self.event_name(ev)
       declared = PokeAccess::Puzzles.piece_name(ev)
       return declared if declared
@@ -1059,19 +1202,25 @@ module PokeAccess
       return w if w
       hz = hazard_label(ev)
       return PokeAccess::I18n.t(hz) if hz
-      return PokeAccess::I18n.t(:loc_lens) if lens_tile?(ev)
+      return PokeAccess::I18n.t(:loc_lens) if lens_told?(ev) && !lens_revealed?(ev)
       fm = fieldmove_label(ev)
-      return PokeAccess::I18n.t(fm) + PokeAccess::Berry.state_suffix(ev) if fm == :loc_berry_plant
-      return PokeAccess::I18n.t(said_label(fm)) if fm
-      n = own_name(ev)
-      g = ev.character_name.to_s
+      return PokeAccess::Berry.label(ev) if fm == :loc_berry_plant
+      drawn_item = fm == :loc_hidden_item && ever_drawn?(ev)
+      return PokeAccess::I18n.t(said_label(fm)) if fm && !drawn_item
+      n = drawn_item || lens_tile?(ev) ? "" : own_name(ev)
+      g = seen_sheet(ev)
       n = "" if n =~ SYMBOL_NAME_RE || (n =~ ITEM_BALL_NAME_RE && item_ball?(ev)) ||
                 (n =~ ITEM_WORD_RE && g =~ OBJECT_SPRITE_RE)
+      n = drawn_species(g) if names_species?(n, g)
       role = trainer_named?(n) ? sight_role(ev) : nil
-      return trainer_name(ev) if role == :trainer
-      return wild_trainer_name(ev, g) || trainer_name(ev) if role == :wild
+      fighter = role && !transfer_event?(ev) ? role : nil
+      return trainer_name(ev) if fighter == :trainer && !fights_later?(ev)
+      return wild_trainer_name(ev, g) || trainer_name(ev) if fighter == :wild
       n = "" if role
-      return PokeAccess::I18n.t(:loc_pc) if pc_event?(ev)
+      if pc_event?(ev)
+        return PokeAccess::I18n.t(:loc_pc) unless pc_keeper?(ev)
+        n = "" if n =~ PC_NAME_RE
+      end
       return PokeAccess::I18n.t(:loc_sign_locked) if (placeholder_name?(n) || n =~ EXIT_NAME_RE) && locked_door?(ev)
       if transfer_event?(ev)
         dmap = (transfer_command_dest(ev) || transfer_script_dest(ev) rescue nil)
@@ -1079,37 +1228,46 @@ module PokeAccess
         d = transfer_dest_name(ev)
         return same_place_door(ev, dmap, d) if d && same_place?(d)
         return PokeAccess::I18n.t(entrance?(dmap) ? :loc_entrance_to : :loc_exit_to, :map => d) if d
-        return said_name(n) unless n.empty? || n =~ EXIT_NAME_RE || n =~ /^EV\d+$/i
+        return said_name(n) unless placeholder_name?(n) || n =~ EXIT_NAME_RE || scene_map?(dmap)
         return PokeAccess::I18n.t(:loc_exit)
       end
       kind = toggle_kind(ev)
       return lever_name(ev, said_name(n)) if kind == :lever
       return container_name(ev, said_name(n)) if kind == :container
+      return stranger_name(g) if stranger?(ev, g)
       who = role ? sight_identity(ev, g) : nil
       return who if who
-      return said_name(unnumbered(n)) unless placeholder_name?(n) || n =~ /\Asize\(/i
+      return said_name(unnumbered(n)) unless placeholder_name?(n) || gives_away?(ev, n)
       return PokeAccess::I18n.t(:loc_healing_attendant) if healing_attendant?(ev)
+      return PokeAccess::I18n.t(:loc_hidden_item) if g.empty? && unseen_find?(ev) && item_name(ev).nil?
       return sign_name(ev) if sign_event?(ev)
+      told = g.empty? ? told_kind(ev) : nil
+      return PokeAccess::I18n.t(told) if told && !(told == :loc_sign_bin && PokeAccess::Puzzles.assist? && item_name(ev))
       if (PokeAccess::Config.name_items rescue true) && (g.empty? || !live_talks?(ev) || item_ball?(ev))
         it = item_name(ev)
+        return PokeAccess::I18n.t(:loc_object) if it && !item_told?(ev)
         return PokeAccess::I18n.t(:loc_object_named, :name => it) if it
       end
-      sp = sprite_species(g) || ((PokeAccess::Config.name_species rescue true) ? sprite_species_named(g) : nil)
+      return PokeAccess::Berry.label(ev) if !live_talks?(ev) && PokeAccess::Berry.sheet_berry(g)
+      sp = drawn_species(g)
       return sp if sp
-      return PokeAccess::I18n.t(:loc_shopkeeper) if shop_event?(ev)
+      return keeper_name(ev) if shop_event?(ev)
       return PokeAccess::I18n.t(:loc_object) if g.empty? || g =~ /^\d+$/ || g =~ OBJECT_SPRITE_RE || item_ball?(ev)
       sprite_trainer_class(g) || sheet_name(ev, g)
     end
 
     # An editor name as said, as UTF-8 (Util.utf8): CamelCase and underscores split into words ("ItemChest",
     # "Sleeping_Event"), a Mc or Mac name kept whole, and each word in capitals with a vowel capitalized: of four
-    # letters or more ("GYARADOS"), or of three beside one of those in a name all in capitals ("NURSE JOY"). A run of
+    # letters or more ("GYARADOS"), or of three beside one of those in a name all in capitals ("NURSE JOY"); a word typed
+    # with the capitals reversed ("mOM", "bIRCH", CAPS_LOCK_RE) put right first, with its name's others. A run of
     # capitals before a lowercase word stays whole ("MACHOKEmudanza"), and so does an acronym (TV, ATM, HTTP).
     def self.said_name(n)
       s = PokeAccess::Util.utf8(n)
+      reversed = s =~ CAPS_LOCK_RE
+      s = s.gsub(CAPS_LOCK_RE) { |w| PokeAccess::Util.capitalized(w) } if reversed
       s = s.gsub(/([a-z])([A-Z])/, '\1 \2') unless s =~ /\bMa?c[A-Z]/
       words = s.tr("_", " ").split(" ")
-      least = s !~ /[a-z]/ && words.any? { |w| capitals_word?(w, 4) } ? 3 : 4
+      least = reversed || (s !~ /[a-z]/ && words.any? { |w| capitals_word?(w, 4) }) ? 3 : 4
       words.map { |w| capitals_word?(w, least) && w =~ /[AEIOUY]/ ? PokeAccess::Util.capitalized(w) : w }.join(" ")
     end
 
@@ -1127,27 +1285,57 @@ module PokeAccess
 
     # What an event with no name of its own is called after its sheet g: the speaker its live text names
     # (text_speaker), else the words the sheet's file name keeps (sheet_words), else a person or an object, as it is
-    # filed (event_category).
+    # filed (event_category). An object goes first by the words the profile gives its sheet (declared_words): whoever
+    # speaks beside it is someone else.
     def self.sheet_name(ev, g)
-      said = text_speaker(ev) || sheet_words(g)
-      return said if said
-      PokeAccess::I18n.t(event_category(ev) == :objects ? :loc_object : :loc_person)
+      thing = event_category(ev) == :objects
+      said = (thing ? declared_words(g) : nil) || text_speaker(ev) || sheet_words(g)
+      said || PokeAccess::I18n.t(thing ? :loc_object : :loc_person)
     end
 
-    # The speaker the live page's first message names: its name box (NAME_CODES: \xn[Name], \js[Name], \tg[Name], its
-    # first field), else a name before a colon ("MELIA: ...", "Nurse Joy: ..."), as said_name says it; nil for none, one
-    # the game fills in (\xn[\PN]), a hidden one ("???") and the player's own.
+    # The speaker the live page's first message names (first_speaker), as said_name says it; nil for none, a hidden one
+    # ("???") and the player's own.
     def self.text_speaker(ev)
-      list = PokeAccess.ivar(ev, :@list)
-      return nil unless list.is_a?(Array)
-      first = list.find { |c| (c.code rescue 0) == TEXT_CODES[0] }
-      return nil unless first
-      text = PokeAccess::Util.utf8((first.parameters[0] rescue "").to_s)
-      box = text =~ PokeAccess::NAME_CODES ? $1.split(",")[0].to_s : nil
-      box = nil if box && box.include?("\\")
-      name = box || (sign_head(text) =~ SPEAKER_RE ? $1 : nil)
-      name = name.to_s.strip
+      name = first_speaker(ev)
       name.empty? || name =~ SYMBOL_NAME_RE || player_named?(name) ? nil : said_name(name)
+    end
+
+    # The speaker of the live page's first message as it is written: its name box (NAME_CODES: \xn[Name], \js[Name],
+    # \tg[Name], its first field), else a name or question marks before a colon ("MELIA: ...", "Nurse Joy: ...",
+    # "???: ..."); "" for none and for one the game fills in (\xn[\PN]).
+    def self.first_speaker(ev)
+      list = PokeAccess.ivar(ev, :@list)
+      first = list.is_a?(Array) ? list.find { |c| (c.code rescue 0) == TEXT_CODES[0] } : nil
+      return "" unless first
+      text = PokeAccess::Util.utf8((first.parameters[0] rescue "").to_s)
+      box = text =~ PokeAccess::NAME_CODES ? $1.gsub(PokeAccess::FORMAT_TAG, "").split(",")[0].to_s : nil
+      box = nil if box && box.include?("\\")
+      head = sign_head(text)
+      (box || head[SPEAKER_RE, 1] || head[HIDDEN_SPEAKER_RE, 1]).to_s.strip
+    end
+
+    # Whether the live page's first message hides who speaks it: its speaker (first_speaker) is all question marks.
+    def self.hidden_speaker?(ev)
+      first_speaker(ev) =~ /\A\?+\z/ ? true : false
+    end
+
+    # Whether an event drawn with sheet g is a person the game has not named yet (hidden_speaker?): not a thing nor a
+    # Pokemon, which are not who speaks.
+    def self.stranger?(ev, g)
+      !g.empty? && hidden_speaker?(ev) && event_category(ev) == :people && drawn_species(g).nil?
+    end
+
+    # What a person the game has not named yet is called: what their sheet g shows of them, the trainer class it is named
+    # after alone (CLASS_SHEET_RE) or the lang/ word the profile gives it (sheet_names), else unknown.
+    def self.stranger_name(g)
+      looks = declared_sheet(g)
+      (g =~ CLASS_SHEET_RE ? sprite_trainer_class(g) : nil) ||
+        PokeAccess::I18n.t(looks.is_a?(Symbol) ? looks : :msg_speaker_unknown)
+    end
+
+    # What someone with no name of their own who keeps a shop is called: a shopkeeper, after who speaks (text_speaker).
+    def self.keeper_name(ev)
+      [text_speaker(ev), PokeAccess::I18n.t(:loc_shopkeeper)].compact.join(", ")
     end
 
     # Whether a name is the player's, whatever its case.
@@ -1156,9 +1344,19 @@ module PokeAccess
       !own.empty? && PokeAccess::Util.utf8(own).downcase == name.downcase
     end
 
-    # Declares the words some of a game's sheets are said by in place of their file names' (see sheet_words).
+    # Declares the words some of a game's sheets are said by in place of their file names' (see sheet_words), or the
+    # lang/ key that holds them.
     def self.sheet_names(map)
       map.each { |file, words| SHEET_WORDS[file.to_s.downcase] = words }
+    end
+
+    # Names those who wear a set of townsfolk's sheets many games carry by what each draws, for a game that has those
+    # files. opts: :set, which (CROWDS), Essentials' own unless told; :except, the numbers of the ones it drew anew.
+    def self.stock_crowd(opts = {})
+      Declared.options("stock_crowd", opts, [:set, :except])
+      own = opts[:except] || []
+      file, crowd = CROWDS[opts[:set] || :stock]
+      crowd.each { |number, key| SHEET_WORDS[file % number] ||= key unless own.include?(number) }
     end
 
     # The words a sheet's file name says (the game's own for it first, sheet_names), CamelCase and underscores split
@@ -1168,15 +1366,33 @@ module PokeAccess
     # numbers, copy marks (" (2)", " - Copy") and single letters ("Machine_A", "NPCz"); none for a family's numbered
     # sheet (NUMBERED_SHEET_RE: "NPC 01", "Hoenn NPC 01", "HGSS_094", "NPC GC 10", "trainer084").
     def self.sheet_words(g)
-      base = PokeAccess::Util.utf8(g).sub(/\A.*\//, "").sub(SHEET_COPY_RE, "")
-      own = SHEET_WORDS[base.sub(/\d+\z/, "").downcase]
+      own = declared_words(g)
       return own if own
+      base = sheet_base(g)
       return nil if base =~ NUMBERED_SHEET_RE
       base = base.sub(SHEET_CODE_PREFIX_RE, '\1 ').sub(/\Atrainer(?=[\s_]|[A-Z])/i, "")
       base = base.gsub(/([a-z])([A-Z])/, '\1 \2').gsub(/(\A|[\s_])([A-Z])(?=[A-Z][a-z])/, '\1\2 ')
       words = base.split(SHEET_SPLIT_RE)
       words = words.reject { |w| w.length < 2 || SHEET_FAMILY_WORDS.include?(w.downcase) }
       words.empty? ? nil : said_name(words.join(" "))
+    end
+
+    # The words the profile gives a sheet (declared_sheet), as said, or nil.
+    def self.declared_words(g)
+      own = declared_sheet(g)
+      own.is_a?(Symbol) ? PokeAccess::I18n.t(own) : own
+    end
+
+    # What the profile declares a sheet by (sheet_names), its words or their lang/ key, by its whole file name or less
+    # its number, or nil.
+    def self.declared_sheet(g)
+      base = sheet_base(g).downcase
+      SHEET_WORDS[base] || SHEET_WORDS[base.sub(/\d+\z/, "")]
+    end
+
+    # A sheet's file name less its folder and its copy mark.
+    def self.sheet_base(g)
+      PokeAccess::Util.utf8(g).sub(/\A.*\//, "").sub(SHEET_COPY_RE, "")
     end
 
     # True if the live page speaks or starts a battle, by event text or a recognized script call.
@@ -1263,7 +1479,9 @@ module PokeAccess
     # The one outdoor map other than here, and not named like it, that map dmap's doors lead to, else nil.
     def self.gate_far_side(here, dmap)
       far = map_transfers(dmap).uniq.select do |m|
-        m != here && m != dmap && PokeAccess::MapMeta.outdoor?(m) == true && !same_place?(map_name(m))
+        next false unless m != here && m != dmap && PokeAccess::MapMeta.outdoor?(m) == true
+        name = map_name(m)
+        !name.nil? && !same_place?(name)
       end
       far.length == 1 ? far[0] : nil
     rescue StandardError => e
@@ -1298,19 +1516,42 @@ module PokeAccess
       false
     end
 
-    # The species an overworld sprite named by national number shows, in the engine's file names ("025", then "f" for a
-    # female, "s" for a shiny and "_1" for a form), or nil; on GameData only where the data tells the number's species
-    # (DataV21.national_species), and where only the load order tells it (a symbol), only if the game has that sheet:
-    # Revival keeps numbered names whose sheets it no longer ships.
+    # The species an overworld sprite named by national number shows, in the engine's file names ("025" or "1007", then
+    # "f" for a female, "s" for a shiny and "_1" for a form), or nil; on GameData only where the data tells the number's
+    # species (DataV21.national_species), and where only the load order tells it (a symbol), only if the game has that
+    # sheet: Revival keeps numbered names whose sheets it no longer ships. A species the game's table fills with question
+    # marks is none.
     def self.sprite_species(g)
-      return nil unless g.to_s =~ /\A(\d{3})f?s?(?:_\d+)?\z/
+      return nil unless g.to_s =~ /\A(\d{3}|[1-9]\d{3})f?s?(?:_\d+)?\z/
       n = $1.to_i
       return nil if n <= 0
       id = PokeAccess::Engine.gen6? ? n : PokeAccess::Data.optional(:national_species, n)
       return nil if id.nil? || (id.is_a?(Symbol) && !sheet_file?(g.to_s))
       nm = (PokeAccess::Data.species_name(id) rescue nil)
-      (nm && !nm.to_s.strip.empty?) ? nm.to_s : nil
+      nm.to_s =~ /[^\s?]/ ? nm.to_s : nil
     end
+
+    # The species an overworld sheet draws, by its number (sprite_species) or, with name_species, by its constant
+    # (sprite_species_named); nil for a sheet whose events go by their own names (own_named_sheets).
+    def self.drawn_species(g)
+      return nil if OWN_NAMED_SHEETS.any? { |re| re =~ sheet_base(g) }
+      sprite_species(g) || ((PokeAccess::Config.name_species rescue true) ? sprite_species_named(g) : nil)
+    end
+
+    # Declares sheets of a game whose events go by their own names, as a Regexp of the file name: no species is read from
+    # them (drawn_species), as they draw another Pokemon than it tells or the game calls that one by another's name.
+    def self.own_named_sheets(re); OWN_NAMED_SHEETS.push(re); end
+
+    # Whether the name n of an event only tells a species where its sheet g draws one, which is then the one to say: that
+    # one's, another's, as an event copied from another keeps its name, or the start of it ("poli" on Politoed).
+    def self.names_species?(n, g)
+      shown = n.empty? || g.empty? ? nil : drawn_species(g)
+      word = shown ? species_word(unnumbered(n)) : ""
+      word =~ /\A[A-Z]/ && (species_key(word) || species_word(shown).index(word) == 0) ? true : false
+    end
+
+    # A name as a species' constant spells it: its letters and digits alone, in capitals ("Mr. Mime" as "MRMIME").
+    def self.species_word(name); name.gsub(/[^A-Za-z0-9]/, "").upcase; end
 
     # Whether the game has the character sheet named g, as one it lacks draws nothing (Revival's numbered ones); true
     # where the engine has no pbResolveBitmap to ask. Kept per sheet.
@@ -1342,35 +1583,116 @@ module PokeAccess
     end
 
     # A trainer battle's call in a script ("pbTrainerBattle(:HIKER", "TrainerBattle.start(PBTrainers::HIKER", a game's
-    # customTrainerBattle, EBDX's TrainerBattle.dx_start), the class it fights as captured.
-    BATTLE_CALL_RE = /\b(?:pb\w*TrainerBattle\w*|customTrainerBattle|TrainerBattle\.(?:start|dx_start)\w*)\s*\(\s*
-                      (?:PBTrainers::|:)([A-Z]\w*)/x
+    # customTrainerBattle, EBDX's TrainerBattle.dx_start) or the createTrainer(15, "Horacio", party) that BES builds its
+    # opponent with: the class it fights as captured, a constant or a number, and the trainer's name when the call gives
+    # it as a string.
+    BATTLE_CALL_RE = /\b(?:pb\w*TrainerBattle\w*|customTrainerBattle|createTrainer|TrainerBattle\.(?:start|dx_start)\w*)\s*
+                      \(\s*\[?\s*(?:(?:PBTrainers::|:)(?=[A-Z])|(?=\d))(\w+)
+                      (?:\s*,\s*(?:_I(?:NTL)?\s*\(\s*)?["']([^"']+)["'])?/x
 
-    # What a trainer named for its sight alone ("Trainer(3)") is called: with name_trainers, its class as the game
-    # names it, the one its battle call fights as, else its sprite's, and beaten once trainer_beaten?; else a trainer.
+    # What a trainer named for its sight alone ("Trainer(3)") is called: with name_trainers, its class as the game names
+    # it, the one its battle call fights as, else its sprite's, then the name its own line and its battle both give
+    # (self_named), and beaten once trainer_beaten?; else a trainer.
     def self.trainer_name(ev)
       return PokeAccess::I18n.t(:loc_trainer) unless (PokeAccess::Config.name_trainers rescue true)
-      nm = battle_class(ev) || sprite_trainer_class(ev.character_name.to_s) || PokeAccess::I18n.t(:loc_trainer)
+      kind = battle_class(ev) || sprite_trainer_class(ev.character_name.to_s)
+      own = self_named(ev)
+      own = nil if own && kind && kind.downcase.include?(own.downcase)
+      nm = [kind, own].compact.join(" ")
+      nm = PokeAccess::I18n.t(:loc_trainer) if nm.empty?
       trainer_beaten?(ev) ? PokeAccess::I18n.t(:loc_trainer_beaten, :name => nm) : nm
     end
 
-    # The game's name for the class the first battle call among an event's pages fights as, or nil.
+    # The game's name for the class of the battle call nearest an event's live page (battle_lists), or nil.
     def self.battle_class(ev)
-      script_call_find(ev) do |s|
+      script_call_find(ev, battle_lists(ev)) do |s|
         key = s =~ BATTLE_CALL_RE ? $1 : nil
-        key && trainer_class_name(key)
+        key && trainer_class_name(key =~ /\A\d/ ? key.to_i : key)
+      end
+    end
+
+    # The name of a trainer whose live page opens with it as the speaker ("Saturn: ...") and whose nearest battle call
+    # fights under it, or nil.
+    def self.self_named(ev)
+      speaker = text_speaker(ev)
+      return nil unless speaker
+      fought = script_call_find(ev, battle_lists(ev)) { |s| s =~ BATTLE_CALL_RE ? $2.to_s : nil }
+      fought && PokeAccess::Util.utf8(fought).downcase == speaker.downcase ? speaker : nil
+    end
+
+    # An event's command lists as a battle on its live page is looked for: the live one, those of the pages that wear its
+    # sheet, the ones before it first and the nearest of them, then those of the pages before it that wear another, as a
+    # trainer may change clothes once beaten. A page still to come in another sheet is left out: it is someone the player
+    # has not met, or who has not shown who they are.
+    def self.battle_lists(ev)
+      live = PokeAccess.ivar(ev, :@list)
+      pages = (PokeAccess.ivar(ev, :@event).pages rescue nil) || []
+      at = pages.index { |pg| pg.equal?(PokeAccess.ivar(ev, :@page)) } || 0
+      sheet = page_sheet(pages[at])
+      before, other = pages[0..at].reverse.partition { |pg| page_sheet(pg) == sheet }
+      later = (pages[(at + 1)..-1] || []).select { |pg| page_sheet(pg) == sheet }
+      order = before.concat(later).concat(other)
+      lists = order.map { |pg| (pg.list rescue nil) }.unshift(live)
+      lists.select { |l| l.is_a?(Array) }
+    end
+
+    # The sheet a page of an event wears, "" for none.
+    def self.page_sheet(page); (page.graphic.character_name rescue nil).to_s; end
+
+    # Whether an event fights a trainer's battle only on a page still to come in another sheet (battle_lists), so that who
+    # its live page shows is no trainer; kept per page.
+    def self.fights_later?(ev)
+      call = lambda { |s| s =~ BATTLE_CALL_RE }
+      verdict(ev, :fights_later) do
+        script_call_find(ev, &call) && !script_call_find(ev, battle_lists(ev), &call) ? true : false
       end
     end
 
     # True once a trainer's live page is the one its battle leaves: a page on a self switch with no battle call, while
-    # another of its pages holds one.
+    # another of its pages holds one; never the page the battle leaves when the player loses (lost_switch?).
     def self.trainer_beaten?(ev)
       cond = (PokeAccess.ivar(ev, :@page).condition rescue nil)
       return false unless cond && (cond.self_switch_valid rescue false)
       live = PokeAccess.ivar(ev, :@list)
       return false unless live.is_a?(Array)
       return false if script_call_find(ev, [live]) { |s| s =~ BATTLE_CALL_RE }
+      return false if lost_switch?(ev, cond.self_switch_ch.to_s)
       !!script_call_find(ev) { |s| s =~ BATTLE_CALL_RE }
+    end
+
+    # Whether an event sets a self switch only where the player loses its battle (lost_commands).
+    def self.lost_switch?(ev, letter)
+      verdict(ev, :lost_switch) do
+        found = []
+        event_command_lists(ev).each do |list|
+          lost = lost_commands(list)
+          list.each_with_index do |c, i|
+            pars = (c.parameters rescue nil) || []
+            next unless (c.code rescue 0) == SELF_SWITCH_CODE && pars[0].to_s == letter && pars[1].to_i == 0
+            found.push(lost.include?(i))
+          end
+        end
+        !found.empty? && !found.include?(false)
+      end
+    end
+
+    # The indexes of a list's commands that run where the player loses: in the else of a Conditional Branch on a trainer
+    # battle's call, or in its own branch when the call is negated ("!pbTrainerBattle(...)").
+    def self.lost_commands(list)
+      pages = PokeAccess::EventPages
+      out = []
+      list.each_with_index do |c, i|
+        pars = (c.parameters rescue nil) || []
+        next unless (c.code rescue 0) == CONDITION_CODE && pars[0] == SCRIPT_CONDITION && pars[1].to_s =~ BATTLE_CALL_RE
+        ind = (c.indent rescue 0)
+        other = pages.next_at(list, i, ind)
+        if pars[1].to_s =~ /\A\s*(?:!|not\b)/
+          out.concat((i...other).to_a)
+        elsif (list[other].code rescue 0) == pages::ELSE
+          out.concat((other...pages.next_at(list, other, ind)).to_a)
+        end
+      end
+      out
     end
 
     # The species constants an overworld sprite may be named after, the most specific first: its name less a folder
@@ -1433,13 +1755,16 @@ module PokeAccess
     # Ruby 1.8 matches bytes.
     SIGN_KINDS = [
       [/\A\W*(?:(?:it|this|that)(?:'s| is) |(?:the|this|that) (?:door|gate)(?:'s| is) )?(?:still )?locked\b/i, :loc_sign_locked],
-      [/\b(?:door|gate)\b[^.!?]{0,40}\blocked\b|\bpuerta\b[^.!?]{0,40}\bcerrad|\bcerrad(?:o|a) con llave/i, :loc_sign_locked],
+      [/\b(?:door|gate)\b[^.!?]{0,40}\blocked\b|\bpuerta\b[^.!?]{0,40}\b(?:cerrad|bloquead)|\bcerrad(?:o|a) con llave/i, :loc_sign_locked],
       [/\A\W*(?:est(?:á|a) )?cerrad(?:o|a)\b|\bporte\b[^.!?]{0,40}\b(?:ferm|verrouill)|verrouill(?:é|e)/i, :loc_sign_locked],
       [/ferm(?:é|e)e? (?:à|a) cl(?:é|e)|\bporta\b[^.!?]{0,40}\bchius|\bchius[ao] a chiave\b/i, :loc_sign_locked],
       [/\b(?:basura|papeleras?|trash|garbage|rubbish|wastebaskets?|poubelles?|ordures)\b/i, :loc_sign_bin],
+      [/\b(?:cestin[oi]|spazzatura|immondizia|pattumier[ae]|papierk(?:ö|o)rbe?|m(?:ü|u)ll(?:eimer|tonnen?)|müll)\b/i, :loc_sign_bin],
       [/\b(?:estanter(?:í|i)as?|libros|bookshel(?:f|ves)|bookcases?|shel(?:f|ves)|books|livres)\b/i, :loc_sign_shelf],
       [/(?:é|e)tag(?:è|e)res?(?![a-z])|biblioth(?:è|e)ques?(?![a-z])/i, :loc_sign_shelf],
+      [/\b(?:scaffal[ei]|b(?:ü|u)cherregale?|(?:im|das|dem|ein) regale?)\b/i, :loc_sign_shelf],
       [/\b(?:computer|ordenador|computadora|ordinateur|pc)s?\b/i, :loc_sign_computer],
+      [/\bm(?:á|a)quinas? expendedoras?\b|\bvending machines?\b|\bdistributeurs? automatiques?\b/i, :loc_sign_vending],
       [/\b(?:tv|televisor|television)\b|\btelevisi(?:ó|o)n|\bt(?:é|e)l(?:é|e)(?:viseur)?(?![a-z])/i, :loc_sign_tv],
       [/\b(?:ventanas?|windows?)\b|fen(?:ê|e)tres?(?![a-z])/i, :loc_sign_window]
     ]
@@ -1449,13 +1774,14 @@ module PokeAccess
     NOT_DESCRIBED_RE = /\A(?:"|'|«|“|[A-Z][A-Z .'-]*:)/
     # Words that say a door is shut anywhere in its text's opening, whoever says them: read of doors alone
     # (locked_door?), where a sign's description would not be.
-    SHUT_DOOR_RE = /\b(?:locked|closed|cerrad[oa]|chius[oa])\b/i
+    SHUT_DOOR_RE = /\b(?:locked|closed|cerrad[oa]|bloquead[oa]|chius[oa])\b/i
 
-    # What an invisible event with text is called: with name_signs, the kind its live page's text tells
-    # (sign_kind_of), else a sign.
-    def self.sign_name(ev)
-      kind = (PokeAccess::Config.name_signs rescue true) ? sign_kind_of(live_text(ev)) : nil
-      PokeAccess::I18n.t(kind || :loc_sign)
+    # What an invisible event with text is called: the kind its live page's text tells (told_kind), else a sign.
+    def self.sign_name(ev); PokeAccess::I18n.t(told_kind(ev) || :loc_sign); end
+
+    # With name_signs, the kind of thing an event's live text tells it is (sign_kind_of), or nil.
+    def self.told_kind(ev)
+      (PokeAccess::Config.name_signs rescue true) ? sign_kind_of(live_text(ev)) : nil
     end
 
     # The text the live page shows, its lines joined, each as UTF-8 (Util.utf8): a map may hold binary and UTF-8 lines
@@ -1480,17 +1806,20 @@ module PokeAccess
       PokeAccess::Util.utf8(text).gsub(TEXT_CODE_RE, " ").strip[0, SIGN_REACH]
     end
 
-    # The name of a visible overworld encounter (the VOE plugin's Game_PokeEvent), see wild_name; else nil.
+    # The name of a visible overworld encounter (the VOE plugin's Game_PokeEvent), see wild_name; else nil. The species
+    # its sheet draws names it, as the plugin's Ditto Transform dresses one Pokemon as another.
     def self.wild_pokemon_name(ev)
       return nil unless defined?(Game_PokeEvent) && ev.is_a?(Game_PokeEvent)
-      wild_name((ev.pokemon rescue nil))
+      sheet = ev.character_name.to_s.sub(/\A.*\//, "")
+      wild_name((ev.pokemon rescue nil), sprite_species(sheet) || sprite_species_named(sheet))
     end
 
     # "Wild <species>" for a Pokemon walking the map, with the shiny word (Party.shiny_word) for a shiny one, which its
     # sprite shows; nil with no Pokemon or name.
-    def self.wild_name(pk)
+    # param shown the species its sprite shows, or nil to go by the Pokemon's own
+    def self.wild_name(pk, shown = nil)
       return nil unless pk
-      nm = (pk.name rescue nil); nm = (pk.speciesName rescue nil) if nm.nil? || nm.to_s.empty?
+      nm = shown || (pk.name rescue nil); nm = (pk.speciesName rescue nil) if nm.nil? || nm.to_s.empty?
       return nil if nm.nil? || nm.to_s.empty?
       wild = PokeAccess::I18n.t(:loc_wild, :name => nm)
       PokeAccess::Party.shiny?(pk) ? "#{wild}, #{PokeAccess::Party.shiny_word(pk)}" : wild
@@ -1499,18 +1828,49 @@ module PokeAccess
       nil
     end
 
-    # The name of the item a pickup event's live page gives (PICKUP_ID_RE, or ITEM_GIFT_ID_RE with no sprite), or nil;
-    # its id looked up as the game writes it, then upper-cased.
+    # The name of the item a pickup event's live page gives (PICKUP_ID_RE, or ITEM_GIFT_ID_RE with no sprite), or nil.
     def self.item_name(ev)
       list = PokeAccess.ivar(ev, :@list)
       return nil unless list.is_a?(Array)
-      re = ev.character_name.to_s.empty? ? ITEM_GIFT_ID_RE : PICKUP_ID_RE
+      sheet = ev.character_name.to_s
+      re = sheet.empty? ? ITEM_GIFT_ID_RE : PICKUP_ID_RE
       script_calls(list).each do |s|
         next unless s =~ re
         sym = $1
-        nm = [sym, sym.upcase].uniq.map { |k| (PokeAccess::Data.item_id(k)[1] rescue nil) }.find { |x| x && !x.to_s.empty? }
-        return nm if nm
-        return PokeAccess::Util.capitalized(sym)
+        return known_item(sym) || PokeAccess::Util.capitalized(sym)
+      end
+      sheet =~ OBJECT_SPRITE_RE && item_ball?(ev) ? received_item(list) : nil
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The first item a page hands over with pbReceiveItem, as some games' item balls do; nil for one the game does not know,
+    # and for one of several by what the page checks.
+    def self.received_item(list)
+      ids = script_calls(list).map { |s| s[ITEM_GIFT_ID_RE, 1] }.compact.uniq
+      return nil if ids.empty? || (ids.length > 1 && list.any? { |c| (c.code rescue 0) == 411 })
+      known_item(ids[0])
+    end
+
+    # A page's commands up to its first text.
+    def self.before_words(list)
+      list[0, list.index { |c| TEXT_CODES.include?((c.code rescue 0)) } || list.length]
+    end
+
+    # An item's name by its id in a script, looked up as written, then upper-cased; nil for none the game knows.
+    def self.known_item(sym)
+      [sym, sym.upcase].uniq.map { |k| (PokeAccess::Data.item_id(k)[1] rescue nil) }.find { |x| x && !x.to_s.empty? }
+    end
+
+    # An item ball's line by the first known item its live page hands over, pbReceiveItem too (ITEM_GIFT_ID_RE), for the
+    # games whose balls do; nil with none and while items are not named.
+    def self.gift_line(ev)
+      list = PokeAccess.ivar(ev, :@list)
+      return nil unless PokeAccess::Config.name_items && list.is_a?(Array)
+      script_calls(list).each do |s|
+        item = s =~ ITEM_GIFT_ID_RE ? known_item($1) : nil
+        return PokeAccess::I18n.t(:loc_object_named, :name => item) if item
       end
       nil
     rescue StandardError => e
@@ -1518,8 +1878,9 @@ module PokeAccess
       nil
     end
 
-    # True if the event's live page hands over an item ball (pbItemBall, pbEventItem) with no word of its own first,
-    # whatever its sprite; not pbReceiveItem, nor a person who talks and then hands one over with pbItemBall.
+    # True if the event's live page hands over an item ball (pbItemBall, pbEventItem) and has no word of its own, whatever
+    # its sprite; or, drawn as an object (OBJECT_SPRITE_RE), hands over anything, with pbReceiveItem too, before its words.
+    # Not a person who talks and hands one over.
     def self.item_ball?(ev)
       verdict(ev, :item_ball) { item_ball_uncached?(ev) }
     end
@@ -1528,19 +1889,22 @@ module PokeAccess
     def self.item_ball_uncached?(ev)
       list = PokeAccess.ivar(ev, :@list)
       return false unless list.is_a?(Array)
-      return false if list.any? { |c| TEXT_CODES.include?((c.code rescue 0)) }
-      script_call_find(ev, [list]) { |s| item_or_word(s) } == :item
+      object = ev.character_name.to_s =~ OBJECT_SPRITE_RE
+      head = before_words(list)
+      return false unless object || head.length == list.length
+      script_call_find(ev, [head]) { |s| item_or_word(s, object ? ITEM_GIFT_CALL : ITEM_BALL_CALL) } == :item
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
     end
 
     ITEM_BALL_CALL = /pbItemBall|pbEventItem/
+    ITEM_GIFT_CALL = /pbItemBall|pbEventItem|pbReceiveItem/
 
-    # Which a script call does first, hand over an item ball (:item) or say something (:word), or nil for neither: a
-    # pickup's own message after it, or a battle before it, is no word of a giver's.
-    def self.item_or_word(script)
-      item = script.index(ITEM_BALL_CALL)
+    # Which a script call does first, hand over an item (:item), by the calls given, or say something (:word), or nil for
+    # neither: a pickup's own message after it, or a battle before it, is no word of a giver's.
+    def self.item_or_word(script, call = ITEM_BALL_CALL)
+      item = script.index(call)
       word = script.index(PokeAccess::EventPages::SPEECH_SCRIPT)
       return nil unless item || word
       word && (item.nil? || word < item) ? :word : :item
@@ -1549,18 +1913,18 @@ module PokeAccess
     # Classifies a graphic event: the category a profile or plugin forces (ruled_category); else a hazard, an item
     # ball, a field-move obstacle or pickup (fieldmove_label), a lever or a container is :objects, someone who takes
     # the player elsewhere (transfer_person?) :people, and by its sprite a tile, a numbered, object (OBJECT_SPRITE_RE),
-    # thing (THING_SHEET_RE) or doorway one is :objects and a named person :people, but for any other toggle that does
-    # not read as a person (toggle_person?) and for scenery that does nothing (interactable?, scenery_sheet?). A
-    # sheet's name cannot tell scenery from someone standing still ("meliaow", "ZZCIRA"), so doing nothing alone moves
-    # no one.
+    # thing (THING_SHEET_RE), wall (WALL_SHEET) or doorway one is :objects and a named person :people, but for any other
+    # toggle that does not read as a person (toggle_person?) and for scenery that does nothing (interactable?,
+    # scenery_sheet?). A sheet's name cannot tell scenery from someone standing still ("meliaow", "ZZCIRA"), so doing
+    # nothing alone moves no one.
     def self.event_category(ev)
       ruled = ruled_category(ev)
       return ruled if ruled
       kind = toggle_kind(ev)
-      return :objects if hazard?(ev) || item_ball?(ev) || fieldmove_label(ev) || kind == :lever || kind == :container
+      return :objects if hazard?(ev) || item_ball?(ev) || fieldmove_label(ev) || kind == :lever || kind == :container || doubtful_item(ev)
       return :people if transfer_person?(ev)
       g = (ev.character_name.to_s rescue "")
-      return :objects if g.empty? || g =~ /^\d+$/ || g =~ OBJECT_SPRITE_RE || g =~ THING_SHEET_RE || doorway_sprite?(g)
+      return :objects if g.empty? || g =~ /^\d+$/ || g =~ OBJECT_SPRITE_RE || g =~ THING_SHEET_RE || g =~ WALL_SHEET || doorway_sprite?(g)
       return :objects if kind == :rest && !toggle_person?(ev)
       !interactable?(ev) && scenery_sheet?(g) ? :objects : :people
     end
@@ -1580,11 +1944,19 @@ module PokeAccess
       verdict(ev, :pc) { !!script_call_find(ev) { |s| s =~ PC_CALL_RE } }
     end
 
+    # Whether an event that opens the PC is not the machine: it talks and is a person, or a thing with a name of its own
+    # ("Breloom 9000").
+    def self.pc_keeper?(ev)
+      return false unless pc_event?(ev) && live_talks?(ev) && !seen_sheet(ev).empty?
+      own = own_name(ev)
+      event_category(ev) == :people || !(placeholder_name?(own) || own =~ PC_NAME_RE)
+    end
+
     # True if a PC the map's tiles draw stands at this event: it has no sprite, the player uses it with the action key,
     # its page does something, and one of its pages opens the PC before it says anything (the counter of a person, who
     # talks first, is not one).
     def self.pc_terminal?(ev)
-      return false unless ev.character_name.to_s.empty? && PokeAccess.ivar(ev, :@trigger) == 0
+      return false unless seen_sheet(ev).empty? && PokeAccess.ivar(ev, :@trigger) == 0
       verdict(ev, :pc_terminal) { has_commands?(ev) && event_command_lists(ev).any? { |l| opens_pc_first?(l) } }
     end
 
@@ -1635,6 +2007,8 @@ module PokeAccess
     SCRIPT_CONDITION = 12
     # RPG Maker XP event-command code for a Transfer Player command (a door/warp).
     TRANSFER_CODE = 201
+    # The commands a page's walk (EventPages) can leave the map by: Transfer Player, a script and a common event.
+    CARRY_CODES = [TRANSFER_CODE, SCRIPT_CODES[0], 117]
     # RPG Maker XP event-command codes for Show Text (101) and Show Choices (102).
     TEXT_CODES = [101, 102]
     # RPG Maker XP event-command codes for Show Text (101) and the lines it goes on with (401).
@@ -1644,6 +2018,9 @@ module PokeAccess
     # RPG Maker XP event-command codes of a hidden item or reward event: Change Gold (125), Items (126), Weapons
     # (127), Armor (128) and Call Common Event (117).
     GOODS_CODES = [125, 126, 127, 128, 117]
+    # A map its mappers named for the scene it stages or as a test ("Escena Crisanto", "Route 1 (SCENE)", "cutscene_1",
+    # "TEST MAP"), or left with the number the editor gives it ("MAP574").
+    SCENE_MAP_RE = /\b(?:escenas?|scenes?|cutscenes?|cinem(?:á|a)ticas?|cinematics?)(?:[\d_]|\b)|\Atest map\b|\Amap ?\d+\z/i
     # Door words in an event's name or sprite, bounded: as substrings they match "outdoor" or "puertaventana".
     EXIT_NAME_RE = /\b(door|puerta|salida|exit)\b/i
     # The doorway vocabulary of sprite file names, unbounded (doors3, FlechaSalida, beatvilleporte); never applied to
@@ -1663,25 +2040,38 @@ module PokeAccess
                          \bflashlight\b(?:\s*\(\s*\d+\s*\))?)/ix
     # A trainer's sight range in its name ("Cultist Trainer(3)"), where the word stays and the number goes.
     TRAINER_RANGE_RE = /\b(trainer)\s*\(\s*\d+\s*\)/i
-    # A name of punctuation alone (an apostrophe, a dot), which is how some mappers leave an event unnamed.
-    SYMBOL_NAME_RE = /\A[\x20-\x2F\x3A-\x40\x5B-\x60\x7B-\x7E]+\z/
+    # A name of punctuation and digits alone (an apostrophe, a dot, "1"), which is how some mappers leave an event unnamed.
+    SYMBOL_NAME_RE = /\A[\x20-\x40\x5B-\x60\x7B-\x7E]+\z/
+    # The number that stands in for an event's name ("EV012", "NAME020", "Event 7").
+    COUNTED_NAME_RE = /\A(?:EV|NAME|Event )\d+/i
     # The words mappers leave on someone they did not name ("NPC", "Person", "ppl 2", "generic"), which say no more than
     # a sprite would.
     FILLER_NAME_RE = /\A(?:npc|ppl|people|person|persona|generic|citizen)[\s_-]*\d*\z/i
+    # The machine's name, which says nothing of who opens it ("PC", "PC (Money)").
+    PC_NAME_RE = /\APC\b/i
     # A label the mapper marks as standing in for a name to come ("MOM(Placeholder)", "Placeholder for Victor").
     PLACEHOLDER_RE = /placeholder/i
+    HIDDEN_NAME_RE = /\Ahidden[\s_]*item/i
+
+    # A script that adds to the player's coins.
+    COINS_RE = /\bcoins\s*\+=/i
     # The names mappers leave on a floor item ball ("Item", "ItemBall", "item.shadowless", "ball1", "Pokeball"), which
     # say nothing the item does not. The accent of Pokéball is any one or two bytes: an accent written here would fail
     # on a name the map keeps binary.
-    ITEM_BALL_NAME_RE = /\A(?:item|ball|pok.{1,2} ?ball)/i
+    ITEM_BALL_NAME_RE = /\A(?:item|ball|pok.{1,2} ?ball|objeto)/i
     # The same names as the whole name ("Item", "Pokeballs"), for a loot event on an object's sheet that is no item
     # ball: "Balloon" or "ItemChest" stay.
     ITEM_WORD_RE = /\A(?:items?|balls?|item ?balls?|pok.{1,2} ?balls?)[\s_-]*\d*\z/i
     # A copy number stuck to the end of a word of three letters or more ("Bambo36", "copy12_"), the letters kept in $1.
     GLUED_NUMBER_RE = /([A-Za-z]{3})\d+(?![A-Za-z0-9])/
-    # A message that opens with its speaker's name, a colon and a space ("MELIA: ...", "Nurse Joy: ..."): up to three
-    # words each opening in a capital, the name in $1.
-    SPEAKER_RE = /\A([A-Z][A-Za-z.'-]*(?: [A-Z][A-Za-z.'-]*){0,2}) ?:(?:\s|\z)/
+    # A message that opens with its speaker's name, a colon and a space ("MELIA: ...", "Nurse Joy: ...", "Capitan Cid:"
+    # with its accent): up to three words each opening in a capital, the name in $1. An accented letter is any character
+    # past ASCII, as Ruby 1.8 matches bytes.
+    SPEAKER_RE = /\A([A-Z](?:[A-Za-z.'-]|[^\x00-\x7F])*(?: [A-Z](?:[A-Za-z.'-]|[^\x00-\x7F])*){0,2}) ?:(?:\s|\z)/
+    # The same of a speaker the game still hides ("???: ...").
+    HIDDEN_SPEAKER_RE = /\A(\?+) ?:/
+    # A sheet named after a trainer class and no one in particular ("trchar065", "trainer_SCIENTIST", "trainer_LASS_F").
+    CLASS_SHEET_RE = /\A(?:trchar\d+|trainer_[A-Z0-9]+(?:_[MF])?)\z/
     # The words that name a family of sheets ("NPC 01", "HGSS_094", "BW (40)", "trchar065", "OBJ_Rueda", "PU-fire"),
     # not what the sheet shows.
     SHEET_FAMILY_WORDS = %w(npc npcs hgss frlg rse bw bwow dp dppt gc gsc hg jv ow pu rby sm xy zp trchar pkmn obj
@@ -1690,6 +2080,58 @@ module PokeAccess
     # ("burguesaow", "triariisincresta"): file name less folder, copy mark and trailing number, downcased => words
     # (sheet_names).
     SHEET_WORDS = {}
+    # What Essentials' own sheets of townsfolk ("NPC 01" to "NPC 28") draw, by their number (stock_crowd).
+    STOCK_CROWD = {
+      1 => :loc_look_officer, 2 => :loc_look_little_boy, 3 => :loc_look_little_girl, 4 => :loc_look_woman,
+      5 => :loc_look_boy, 6 => :loc_look_man, 7 => :loc_look_man, 8 => :loc_look_girl, 9 => :loc_look_cook,
+      10 => :loc_look_old_man, 11 => :loc_look_old_woman, 12 => :loc_look_captain, 13 => :loc_look_man,
+      14 => :loc_look_woman, 15 => :loc_look_man, 16 => :loc_look_nurse, 17 => :loc_look_man, 18 => :loc_look_old_man,
+      19 => :loc_look_man, 20 => :loc_look_guard, 21 => :loc_look_man, 22 => :loc_look_woman, 23 => :loc_look_woman,
+      24 => :loc_look_man, 25 => :loc_look_man, 26 => :loc_look_girl, 27 => :loc_look_man, 28 => :loc_look_woman
+    }
+    # What the set in the style of the fourth generation draws, which some games carry under the same names ("NPC 01" to
+    # "NPC 88"), by its number (stock_crowd); a sheet that leaves it in doubt is not listed.
+    REDRAWN_CROWD = {
+      1 => :loc_look_guard, 2 => :loc_look_little_boy, 4 => :loc_look_woman, 5 => :loc_look_boy, 6 => :loc_look_man,
+      7 => :loc_look_man, 8 => :loc_look_woman, 9 => :loc_look_woman, 10 => :loc_look_old_man, 11 => :loc_look_old_woman,
+      12 => :loc_look_captain, 13 => :loc_look_man, 14 => :loc_look_woman, 15 => :loc_look_man, 16 => :loc_look_nurse,
+      17 => :loc_look_man, 18 => :loc_look_old_man, 19 => :loc_look_man, 20 => :loc_look_guard, 21 => :loc_look_man,
+      22 => :loc_look_woman, 23 => :loc_look_woman, 24 => :loc_look_woman, 25 => :loc_look_man, 26 => :loc_look_girl,
+      27 => :loc_look_man, 28 => :loc_look_woman, 29 => :loc_look_woman, 31 => :loc_look_woman, 32 => :loc_look_woman,
+      34 => :loc_look_girl, 41 => :loc_look_girl, 43 => :loc_look_man, 51 => :loc_look_man, 76 => :loc_look_girl,
+      77 => :loc_look_man, 85 => :loc_look_man, 86 => :loc_look_man, 87 => :loc_look_woman
+    }
+    # What the sheets taken from HeartGold and SoulSilver ("HGSS_000" on) draw, by their number (stock_crowd); one that
+    # leaves it in doubt, or draws someone with a name, is not listed.
+    HGSS_CROWD = {
+      0 => :loc_look_little_boy, 1 => :loc_look_little_girl, 2 => :loc_look_boy, 3 => :loc_look_boy,
+      5 => :loc_look_girl, 6 => :loc_look_girl, 7 => :loc_look_girl, 8 => :loc_look_boy, 9 => :loc_look_man,
+      10 => :loc_look_man, 11 => :loc_look_man, 12 => :loc_look_woman, 13 => :loc_look_woman, 14 => :loc_look_woman,
+      15 => :loc_look_woman, 16 => :loc_look_man, 17 => :loc_look_woman, 18 => :loc_look_old_man,
+      19 => :loc_look_old_woman, 20 => :loc_look_man, 21 => :loc_look_woman, 23 => :loc_look_man,
+      24 => :loc_look_woman, 25 => :loc_look_man, 26 => :loc_look_woman, 27 => :loc_look_woman, 28 => :loc_look_girl,
+      29 => :loc_look_man, 30 => :loc_look_woman, 31 => :loc_look_woman, 32 => :loc_look_man, 33 => :loc_look_boy,
+      34 => :loc_look_man, 35 => :loc_look_man, 36 => :loc_look_man, 37 => :loc_look_officer, 38 => :loc_look_girl,
+      39 => :loc_look_old_man, 40 => :loc_look_old_woman, 41 => :loc_look_man, 42 => :loc_look_man,
+      43 => :loc_look_girl, 45 => :loc_look_man, 46 => :loc_look_man, 47 => :loc_look_man, 48 => :loc_look_man,
+      49 => :loc_look_boy, 50 => :loc_look_girl, 51 => :loc_look_man, 53 => :loc_look_man, 55 => :loc_look_woman,
+      56 => :loc_look_man, 57 => :loc_look_man, 67 => :loc_look_boy, 84 => :loc_look_old_woman, 101 => :loc_look_boy,
+      102 => :loc_look_girl, 108 => :loc_look_woman, 109 => :loc_look_woman, 110 => :loc_look_woman,
+      113 => :loc_look_little_boy, 114 => :loc_look_little_girl, 115 => :loc_look_boy, 118 => :loc_look_girl,
+      119 => :loc_look_woman, 120 => :loc_look_boy, 121 => :loc_look_woman, 122 => :loc_look_man,
+      123 => :loc_look_woman, 124 => :loc_look_woman, 125 => :loc_look_woman, 126 => :loc_look_man,
+      127 => :loc_look_woman, 128 => :loc_look_old_man, 129 => :loc_look_old_woman, 130 => :loc_look_man,
+      131 => :loc_look_man, 133 => :loc_look_nurse, 135 => :loc_look_girl, 137 => :loc_look_old_man,
+      138 => :loc_look_man, 140 => :loc_look_man, 141 => :loc_look_boy, 142 => :loc_look_girl, 143 => :loc_look_man,
+      145 => :loc_look_boy, 161 => :loc_look_boy, 171 => :loc_look_man, 172 => :loc_look_man, 178 => :loc_look_man,
+      180 => :loc_look_woman, 182 => :loc_look_captain, 189 => :loc_look_man, 191 => :loc_look_girl,
+      193 => :loc_look_guard, 212 => :loc_look_woman, 226 => :loc_look_man, 227 => :loc_look_old_man,
+      280 => :loc_look_little_boy, 281 => :loc_look_little_girl, 282 => :loc_look_man, 283 => :loc_look_man
+    }
+    # The sets of townsfolk's sheets, by name: how a file of it is named by its number, and what each draws.
+    CROWDS = { :stock => ["npc %02d", STOCK_CROWD], :redrawn => ["npc %02d", REDRAWN_CROWD], :hgss => ["hgss_%03d", HGSS_CROWD] }
+    # The sheets whose events go by their own names, as Regexps of the file name (own_named_sheets).
+    OWN_NAMED_SHEETS = []
 
     # A family's code in capitals glued to the start of what the sheet shows ("NPCMarinero", "BWBalneario").
     SHEET_CODE_PREFIX_RE = /\A(BWOW|BW|NPC|HGSS|GSC|FRLG|RSE|RBY)(?=[A-Za-z])/
@@ -1703,20 +2145,31 @@ module PokeAccess
                                    "[\\s_(-]*\\d+[a-z]?\\)?(?:\\s*\\(\\d+\\)|_\\d+)*\\z", Regexp::IGNORECASE)
     # A copy mark Windows leaves on a sheet copied by hand (" - Copy", " - copia (2)").
     SHEET_COPY_RE = /\s*-\s*(?:copy|copia)(?:\s*\(\d+\))?\z/i
+    # A word typed with caps lock on: one small letter, then two capitals or more.
+    CAPS_LOCK_RE = /\b[a-z][A-Z]{2,}\b/
     # What splits a sheet's file name into words: separators and numbers.
     SHEET_SPLIT_RE = /[\s_.,()\[\]\/\\+-]+|\d+/
     # An object's sprite file, said as an object: Spanish "objeto" anywhere, English "Object" leading, as Essentials
     # names its boulders, rocks, trees and item balls, and an item ball's anywhere.
     OBJECT_SPRITE_RE = /objeto|\Aobject|itemball/i
+    # Sheets drawn as a wall ("elevatorwall", "muros", "Paredes2"), not someone's ("Wallace", "trainer_WALLY"): one that
+    # opens is a secret to whoever looks at it.
+    WALL_SHEET = /(?:[Ww]alls?|[Mm]uros?|[Pp]ared(?:es)?)(?![a-z])/
     # Essentials' berry trees and Pokemon Centre balls: things, filed with objects but said by their sheet's words.
     THING_SHEET_RE = /\Aberrytree|\Ahealing balls/i
     # Codes that make an action-button event do something: text, script, goods (a dup, to leave TEXT_CODES alone).
     EXAMINE_CODES = TEXT_CODES.dup.concat(SCRIPT_CODES).concat(GOODS_CODES)
+    # Input Number (103) and Name Input (303), which ask the player for something.
+    ASK_CODES = [103, 303]
+    # Show Picture (231), and Move Picture (232) and Erase Picture (235), which take one away.
+    SHOW_PICTURE = 231
+    PICTURE_GONE = [232, 235]
     # Control Switches (121), Control Variables (122) and Control Self Switch (123): on a drawn event, a lever or
     # button the player works; on an invisible one, a setup helper.
     STATE_CODES = [121, 122, 123]
-    # RPG Maker XP event-command codes for Control Switches (121) and Control Self Switch (123).
+    # RPG Maker XP event-command codes for Control Switches (121), Control Variables (122) and Control Self Switch (123).
     SWITCH_CODE = 121
+    VARIABLE_CODE = 122
     SELF_SWITCH_CODE = 123
     # RPG Maker XP event-command codes for Change Items (126) and Show Choices (102).
     ITEMS_CODE = 126
@@ -1732,11 +2185,9 @@ module PokeAccess
     ITEM_GIFT_RE = /\bpb(?:ReceiveItem|ItemBall|StoreItem|EventItem|GetItem|GiveItem|AddItem)\w*\s*\(|
                     \$(?:PokemonBag|bag)\.(?:pbStoreItem|add)\s*\(/x
     # A script that hands over a floor item, capturing its id (pbItemBall, pbStoreItem); where no sprite shows who
-    # gives it, pbReceiveItem too (ITEM_GIFT_ID_RE).
+    # gives it, or the sprite is an item ball's (gift_line), pbReceiveItem too (ITEM_GIFT_ID_RE).
     PICKUP_ID_RE = /pb(?:ItemBall|StoreItem)\(\s*(?:PBItems::)?:?([A-Z0-9_]+)/i
     ITEM_GIFT_ID_RE = /pb(?:ItemBall|StoreItem|ReceiveItem)\(\s*(?:PBItems::)?:?([A-Z0-9_]+)/i
-    # A script that starts a battle.
-    BATTLE_SCRIPT_RE = /pb\w*Battle|TrainerBattle|WildBattle/
     # The words for a lever in a sheet, a name or a text: loc_lever in the six languages (the Polish one with any
     # letter in place of its accented z, so the pattern stays ASCII), switch, and interruptor or interrupteur.
     LEVER_WORDS_RE = /palanca|lever|levier|hebel|alavanca|d.{1,2}wignia|switch|interrupt/i
@@ -1747,8 +2198,9 @@ module PokeAccess
     # The widest and tallest frame of a scenery sheet (scenery_sheet?): one map tile.
     SCENERY_FRAME = 32
 
-    # True if the event is used with the action button (trigger 0) and does something: text, a script, goods, an item
-    # ball in a Conditional Branch, or, when drawn, a switch or variable change.
+    # True if the event is used with the action button (trigger 0) and does something: text, a script, goods, a question
+    # (ASK_CODES), a picture to look at (shows_picture?), an item ball in a Conditional Branch, words another of its pages
+    # says (hands_over?), or, when drawn, a switch or variable change.
     def self.examinable?(ev)
       verdict(ev, :exam) { examinable_uncached?(ev) }
     end
@@ -1759,9 +2211,60 @@ module PokeAccess
       list = PokeAccess.ivar(ev, :@list)
       return false unless list.is_a?(Array)
       codes = list.map { |c| (c.code rescue 0) }
-      return true if codes.any? { |c| EXAMINE_CODES.include?(c) }
+      return true if codes.any? { |c| EXAMINE_CODES.include?(c) || ASK_CODES.include?(c) } || shows_picture?(list)
       return true if script_calls(list).any? { |sc| sc =~ /pbItemBall|pbEventItem/ }
+      return true if hands_over?(ev)
       has_graphic?(ev) && codes.any? { |c| STATE_CODES.include?(c) }
+    end
+
+    # True if a list moves or erases the last picture it shows, as one to look at; one left on the screen dresses a scene.
+    def self.shows_picture?(list)
+      gone = []
+      list.reverse.each do |c|
+        code = (c.code rescue 0)
+        gone.push(c.parameters[0]) if PICTURE_GONE.include?(code)
+        return gone.include?(c.parameters[0]) if code == SHOW_PICTURE
+      end
+      false
+    end
+
+    # True if the live page turns on what a later page of its event waits for, and that one runs by itself and says
+    # something: a board whose words are on the next page.
+    def self.hands_over?(ev)
+      pages = (PokeAccess.ivar(ev, :@event).pages rescue nil)
+      at = pages.is_a?(Array) ? pages.index(PokeAccess.ivar(ev, :@page)) : nil
+      return false if at.nil?
+      set = PokeAccess.ivar(ev, :@list).select { |c| STATE_CODES.include?((c.code rescue 0)) }
+      return false if set.empty?
+      pages[(at + 1)..-1].any? do |pg|
+        PokeAccess::EventPages::AT_ONCE.include?(pg.trigger) && says_something?(pg.list) && waits_for?(pg.condition, set)
+      end
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
+    end
+
+    # Whether a list shows text, of its own or of a common event it calls.
+    def self.says_something?(list)
+      list.any? do |c|
+        next true if TEXT_CODES.include?(c.code)
+        c.code == PokeAccess::EventPages::COMMON_EVENT &&
+          (PokeAccess::EventPages.common_list(c.parameters[0]) || []).any? { |k| TEXT_CODES.include?(k.code) }
+      end
+    end
+
+    # Whether a page's condition waits for a switch, a self switch or a variable's value that one of the commands sets.
+    def self.waits_for?(cond, commands)
+      commands.any? do |c|
+        pars = c.parameters
+        if c.code == VARIABLE_CODE
+          next cond.variable_valid && (pars[0]..pars[1]).include?(cond.variable_id) && pars[2] == 0 && pars[3] == 0 &&
+               pars[4].to_i >= cond.variable_value.to_i
+        end
+        on = PokeAccess::EventPages.turned_on(c.code, pars)
+        (cond.self_switch_valid && on.include?(cond.self_switch_ch.to_s)) ||
+          (cond.switch1_valid && on.include?(cond.switch1_id)) || (cond.switch2_valid && on.include?(cond.switch2_id))
+      end
     end
 
     # True if the player can do something with this event: a transfer, an examinable event, a container (an open one
@@ -1777,6 +2280,12 @@ module PokeAccess
       PokeAccess.swallowed(e)
       true
     end
+
+    # Whether a bump, the radar or the camera may tell that something is to be used there: interactable, and not kept
+    # from sight (kept_secret?).
+    def self.usable_in_sight?(ev)
+      interactable?(ev) && !kept_secret?(ev)
+    end
   end
 end
 
@@ -1786,3 +2295,5 @@ PokeAccess::Caches.register(:sheet_bitmaps) { PokeAccess::Locator.forget_sheets 
 
 # And on any settings change: a verdict may depend on one (the hide mode, active-page-only transfers).
 PokeAccess::Events.on(:config_changed) { |_key| PokeAccess::Locator.clear_verdicts }
+# What the game keeps from sight stays out of the lists and the sonar without the puzzle assist.
+PokeAccess::Locator.register_rule(:hidden) { |ev| PokeAccess::Locator.kept_secret?(ev) }

@@ -27,11 +27,12 @@ module PokeAccess
     end
 
     # Says the legend once the first card has been read (a reset repaints it after its cards), else keeps it for the
-    # card reader to say after the opening card.
+    # card reader to say after the opening card. It ends the card's own reading.
     def self.note(scene, text)
       return if text.nil? || text.empty?
       if PokeAccess.ivar(scene, :@access_bless_read)
         PokeAccess.speak(text, false)
+        PokeAccess::Cursor.said(scene, :bless)
       else
         scene.instance_variable_set(:@access_bless_legend, text)
       end
@@ -41,9 +42,9 @@ module PokeAccess
     def self.card_read(scene)
       scene.instance_variable_set(:@access_bless_read, true)
       legend = PokeAccess.ivar(scene, :@access_bless_legend)
-      return unless legend
       scene.instance_variable_set(:@access_bless_legend, nil)
-      PokeAccess.speak(legend, false)
+      PokeAccess.speak(legend, false) if legend
+      PokeAccess::Cursor.said(scene, :bless)
     end
   end
 end
@@ -60,6 +61,7 @@ PokeAccess::Game.define("reminiscencia") do
     idx  = PokeAccess.ivar(scene, :@index)
     list = PokeAccess.ivar(scene, :@blessings)
     next unless list.is_a?(Array) && idx && idx >= 0 && idx < list.length
+    again = PokeAccess::Cursor.again?(scene, :bless)
     next unless PokeAccess::Cursor.changed?(scene, :bless, idx)
     data = (BLESSINGS_HASH[list[idx]] rescue nil)
     next unless data.is_a?(Array)
@@ -68,7 +70,7 @@ PokeAccess::Game.define("reminiscencia") do
     rar  = data[1].is_a?(Integer) ? PokeAccess::I18n.t(:bless_rarity, :n => data[1] + 1) : ""
     desc = PokeAccess.clean((_INTL(data[3].to_s) rescue data[3].to_s))
     parts = [[cat, :full], [rar, :medium], [desc, :brief]]
-    PokeAccess.speak(PokeAccess::Verbosity.info_line(:rem_blessing, parts, ". "), true)
+    PokeAccess.speak(PokeAccess::Verbosity.info_line(:rem_blessing, parts, ". "), !again)
     PokeAccess::ReminBlessings.card_read(scene)
   end
 
@@ -76,6 +78,13 @@ PokeAccess::Game.define("reminiscencia") do
   after("PickBlessing", :swapCard) do |scene, _r, _a|
     PokeAccess::Cursor.reset(scene, :bless)
     read.call(scene)
+  end
+  # Back on the keys from a question, a refusal or the percentages, the cards stay as they were: the lit one again. A
+  # re-roll runs its question's closing on, so the loop is not back until its cards are down.
+  PokeAccess::MenuReturn.bare("PickBlessing", :resetCards, :optional => true)
+  around("PickBlessing", :looping, :optional => true) do |scene, nxt, _a|
+    again = lambda { read.call(scene) if PokeAccess::Cursor.again(scene, :bless) }
+    PokeAccess::MenuReturn.over(again) { nxt.call }
   end
   around("PickBlessing", :drawMaintext, :optional => true) do |scene, nxt, _a|
     icons = nil

@@ -22,4 +22,8 @@ PokeAccess::Game.define("perseida") do
   names(:status_names, 6 => :perseida_st_overload)
   names(:weather_names, 9 => :w_storm, 10 => :perseida_w_toxic, 11 => :w_fog, 12 => :w_snow)
   names(:field_weather_names, 8 => :w_shadow_sky, 9 => :w_storm, 10 => :perseida_w_toxic, 11 => :w_fog)
+  # Its battle button for the bag, a picture (battleCommandButtons.png), says "Bolsa" where the menu is given "Mochila".
+  names(:command_names, "Mochila" => :rem_menu_bag)
+  # Its roulette keeps the plugin's own table.
+  override("PokeAccess::FLRoulette", :table) { |mod, _original, _args| mod.stock_table }
 end

@@ -254,33 +254,33 @@ class AwakeningEquipTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "a section's text says each page it turns to with its title and number, and nothing more as it closes" do
+  test "a section's text says each page it turns to with its title and number, and the list's section as it closes" do
     story_text([["Despertar", 0], ["Despertar", 1]])
     assert_equal [[diary_page("El despertar", 1, 2, "Despierta en el bosque."), true],
-                  [diary_page("El despertar", 2, 2, "Sigue el río."), true]], SpeakCapture.log
+                  [diary_page("El despertar", 2, 2, "Sigue el río."), true], back_on_section], SpeakCapture.log
   end
 
   test "a section page painted again on the next frame is not said again" do
     story_text([["Despertar", 0], ["Despertar", 0]])
-    assert_equal [[diary_page("El despertar", 1, 2, "Despierta en el bosque."), true]], SpeakCapture.log
+    assert_equal [[diary_page("El despertar", 1, 2, "Despierta en el bosque."), true]], pages_said
   end
 
   test "paging past a section's last page reads the next section by the title it paints" do
     story_text([["Despertar", 1], ["La caida", 0]])
     assert_equal [[diary_page("El despertar", 2, 2, "Sigue el río."), true],
-                  [diary_page("La caida", 1, 1, "Cae la noche."), true]], SpeakCapture.log
+                  [diary_page("La caida", 1, 1, "Cae la noche."), true]], pages_said
   end
 
   test "paging past a one-page section reads the next section's first page" do
     story_text([["La caida", 0], ["Pacto", 0]])
     assert_equal [[diary_page("La caida", 1, 1, "Cae la noche."), true],
-                  [diary_page("Pacto", 1, 1, "Se sella el pacto."), true]], SpeakCapture.log
+                  [diary_page("Pacto", 1, 1, "Se sella el pacto."), true]], pages_said
   end
 
   test "below medium, a section page is said without its number" do
     PokeAccess::Config.verbosity = :brief
     story_text([["Despertar", 0]])
-    assert_equal [["El despertar. Despierta en el bosque.", true]], SpeakCapture.log
+    assert_equal [["El despertar. Despierta en el bosque.", true]], pages_said
   end
 
   test "a section's page past either end reads as its first" do
@@ -323,12 +323,13 @@ class AwakeningEquipTest < PokeAccessTest
     assert_nil PokeAccess::Info.info_text, "once it ends"
   end
 
-  test "opening the screen says the cursed energy and the talisman in each slot, queued" do
+  test "opening the screen says the cursed energy, the talisman in each slot and the painted keys, queued" do
     $game_variables[399] = 45
     $game_variables[397] = 7
     $game_variables[398] = 1
     EquipScreen.new([SUN, MOON]).main_loop
-    assert_equal [[summary(45, "Talismán del Sol", "Talismán de la Luna"), false]], SpeakCapture.log
+    said = [summary(45, "Talismán del Sol", "Talismán de la Luna"), T.t(:awk_talisman_keys)].join(". ")
+    assert_equal [[said, false]], SpeakCapture.log
   end
 
   test "opening the lore window says the whole lore at once" do
@@ -408,34 +409,40 @@ class AwakeningEquipTest < PokeAccessTest
   test "a biography's first page says the character with its affinity and place, the page and its text" do
     $game_switches[81] = true
     biography("Holly" => [0])
-    assert_equal [[first_holly_page, true]], SpeakCapture.log
+    assert_equal [[first_holly_page, true]], pages_said
   end
 
   test "turning a biography's page says the next page without the headings" do
     $game_switches[81] = true
     biography("Holly" => [0, 1])
     second = diary_page("Holly", 2, 2, "Segunda.")
-    assert_equal [[first_holly_page, true], [second, true]], SpeakCapture.log
+    assert_equal [[first_holly_page, true], [second, true]], pages_said
   end
 
   test "a biography page painted again on the next frame is not said again" do
     $game_switches[81] = true
     biography("Holly" => [0, 0])
-    assert_equal [[first_holly_page, true]], SpeakCapture.log
+    assert_equal [[first_holly_page, true]], pages_said
   end
 
   test "moving on to the next character reads its first page with its headings" do
     $game_switches[81] = true
     biography("Holly" => [0, [:next, "Liam"]], "Liam" => [0])
     liam = diary_page("Liam. #{T.t(:awk_glos_loc, :name => 'Pueblo')}", 1, 1, "Hermano.")
-    assert_equal [[first_holly_page, true], [liam, true]], SpeakCapture.log
+    assert_equal [[first_holly_page, true], [liam, true]], pages_said
+  end
+
+  test "a biography closed says the character the list is left on, once, whoever's was the last one read" do
+    $game_switches[81] = true
+    biography("Holly" => [0, [:next, "Liam"]], "Liam" => [0])
+    assert_equal [back_on_holly], SpeakCapture.log[2..-1]
   end
 
   test "below medium, a biography page is said without its number" do
     $game_switches[81] = true
     PokeAccess::Config.verbosity = :brief
     biography("Holly" => [0])
-    assert_equal [["#{holly_headings}. Lana y Holly.", true]], SpeakCapture.log
+    assert_equal [["#{holly_headings}. Lana y Holly.", true]], pages_said
   end
 
   test "a biography's page past either end reads as its first, with no headings unless asked" do
@@ -503,6 +510,13 @@ class AwakeningEquipTest < PokeAccessTest
     SpeakCapture.clear
     scene.mostrar_texto("Holly")
   end
+
+  # The first section of the list, said as a text closes back onto it, and the first character of theirs.
+  def back_on_section; [T.t(:list_entry, :name => "El despertar", :n => 1, :tot => 5), true]; end
+  def back_on_holly; ["Holly", true]; end
+
+  # The pages a text said, less the line of the list it closes back onto.
+  def pages_said; SpeakCapture.log[0..-2]; end
 
   # The talisman screen's opening line: the cursed energy and what each slot holds.
   def summary(energy, first, second)

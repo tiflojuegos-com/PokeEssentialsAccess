@@ -4,10 +4,10 @@
 # call an exit. A Holed boulder shows where a boulder fell from above (puzzles/rock_holes.rb). A torch with glowswitch(A) in its name is
 # lit by common event 31, which turns its self switch A on through pbUseEmber (0318_MO Mejoradas), and nothing but its light
 # depends on it (0338_Dark Maps). A CaveMon is a dust cloud that fights when touched, turned into a Pokemon as the scene starts
-# while the options show Pokemon on the map (wild_map.rb). A Poke 0 or Poke 1, in the Day Care and its yard, wears the sprite of the Pokemon left there (pbDaycareGraphic in
-# 0360_Poke Ranch, with each event's slot as the map's script calls it). The rest wear names the scripts read to draw them: aspas
-# (0035_Spriteset_Map) says nothing, so they go by their sprite, and the lights and decoration, with nothing to run, stay out of
-# the list.
+# while the options show Pokemon on the map (wild_map.rb). A Poke 0 or Poke 1, in the Day Care and its yard, wears the sprite of
+# the Pokemon left there (pbDaycareGraphic in 0360_Poke Ranch, with each event's slot as the map's script calls it). The lights
+# and decoration, with nothing to run, stay out of the list, and so does whoever waits on the map's outermost ring for a scene to
+# bring them in (the three beasts and Silver at Azalea, the hideout's grunts); anything else goes by its sheet (naming.rb).
 module PokeAccess
   module VitroMapObjects
     # What an event is, by its name less the editor's flags.
@@ -16,9 +16,9 @@ module PokeAccess
     # The Day Care's slot each of its Pokemon events shows.
     DAY_CARE = { "Poke 1" => 0, "Poke 0" => 1 }
     # The sprites of what only stands there.
-    OBJECT_SPRITES = /\A(?:Torbellino|Antorcha Madera|Fuego Vela|Turbina|Cartel giratorio|Pilar|Tuberia|Peluches|Armario|barril|CaveMon)/
+    OBJECT_SPRITES = /\A(?:Torbellino|Antorcha Madera|Peluches|barril|CaveMon|gym_spider)/
     # The editor names of lights and decoration.
-    DECOR = /\A(?:RegularLight|Deco|Healing balls|Ojos|Wall (?:left|middle|right))\z/
+    DECOR = /\A(?:RegularLight|Deco|Healing balls|Ojos|Viento\s*|Wall (?:left|middle|right))\z/
     # The dark maps' metadata (MetadataDarkMap, 0071_MiscData): the Dark Cave's two, Morty's gym and the Whirl Islands' three.
     DARK_MAPS = [29, 32, 35, 98, 100, 101]
 
@@ -55,15 +55,19 @@ module PokeAccess
     def self.decor?(ev)
       own(ev) =~ DECOR && !PokeAccess::Locator.has_commands?(ev) ? true : false
     end
+
+    # True for an event drawn on the map's outermost ring, where nobody gets and every one of them is parked: no map of Vitro's
+    # joins another.
+    def self.parked?(ev)
+      return false if ev.character_name.to_s.empty?
+      ev.x == 0 || ev.y == 0 || ev.x == $game_map.width - 1 || ev.y == $game_map.height - 1
+    end
   end
 end
 
 PokeAccess::Game.define("vitro") do
   event_name { |ev| PokeAccess::VitroMapObjects.name(ev) }
   event_category(:objects) { |ev| ev.character_name.to_s =~ PokeAccess::VitroMapObjects::OBJECT_SPRITES }
-  event_hidden { |ev| PokeAccess::VitroMapObjects.decor?(ev) }
-  override("PokeAccess::Locator", :placeholder_name?) do |_mod, original, args|
-    args[0].to_s =~ /\A(?:aspas|noShadowBoulder)\z/ ? true : original.call
-  end
+  event_hidden { |ev| PokeAccess::VitroMapObjects.decor?(ev) || PokeAccess::VitroMapObjects.parked?(ev) }
   mechanic(:state, PokeAccess::VitroMapObjects::DARK_MAPS) { arrival_hint :vitro_dark_area }
 end

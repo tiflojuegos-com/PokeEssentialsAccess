@@ -25,18 +25,11 @@ class DependentEvents
 end
 
 class RealideaPassabilityTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "realidea", "passability.rb")
   BURNED = 3
   CURED = 0
   Lead = Struct.new(:status)
   Trainer = Struct.new(:party)
   Temp = Struct.new(:dependentEvents)
-
-  class << self
-    # Whether the profile was loaded, and the swim reader it registered, kept aside between tests: the profile loads
-    # once per process.
-    attr_accessor :loaded, :swim_reader
-  end
 
   test "asked by the probe, the step is answered from the map" do
     on_water_floor do
@@ -149,34 +142,13 @@ class RealideaPassabilityTest < PokeAccessTest
     $game_player.singleton_class.send(:remove_method, :passable?)
   end
 
-  # Runs the block with the profile on: loaded once per process (its hooks bind once by name), its swim reader
-  # registered for the block only, the probe's answers dropped on the way in and out.
+  # Runs the block with the profile evaluated, the probe's answers dropped on the way in and out.
   def with_realidea
-    readers = probe.instance_variable_get(:@readers)
-    unless self.class.loaded
-      self.class.loaded = true
-      self.class.swim_reader = load_profile(readers)
+    with_files("games/realidea/passability.rb") do
+      probe.forget
+      yield
     end
-    reader = self.class.swim_reader
-    readers.push(reader) if reader
-    probe.forget
-    yield
   ensure
-    readers.reject! { |r| r.equal?(reader) } if reader
     probe.forget
-  end
-
-  # Evaluates the profile as the harness loads a file and takes back what it declares beyond its hooks: the profile's
-  # name, its plain passability and its swim reader, which it returns.
-  def load_profile(readers)
-    game = PokeAccess::Game
-    kept = [readers.length, game.profiles.dup, game.instance_variable_get(:@profile_name), probe.plain?]
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    reader = readers[kept[0]]
-    readers.slice!(kept[0]..-1)
-    game.profiles.replace(kept[1])
-    game.instance_variable_set(:@profile_name, kept[2])
-    probe.instance_variable_set(:@plain, kept[3])
-    reader
   end
 end

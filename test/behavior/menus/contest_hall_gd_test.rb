@@ -1,6 +1,6 @@
 # bo4p5687's Pokemon Contests Script (plugins/contest_hall.rb): the judge's lines from the plugin's own message box,
-# the move menu's data, the running order, the heart meters, the applause, the audience's votes, the oblivious marks
-# and the results' bars, which the stage shows only as pictures.
+# the move menu's data, the running order, the heart meters, the stars, the applause, the audience's votes, the oblivious
+# marks and the results' bars, which the stage shows only as pictures.
 
 # The contest's move data as SetContestMoves reads it from its text file: one array per field, a move per index.
 module SetContestMoves
@@ -46,6 +46,20 @@ module ContestHall
       @sprites["oblivioustwo"] = :mark if @marked
       :marks
     end
+
+    # The stars' picture, put on the row it is first asked for and moved by none after, a file a step and a step more than
+    # the change.
+    def change_star_f(number, graphic, change, decrease, position)
+      (change + 1).times do
+        number -= 1 if decrease && number > 0
+        number += 1 unless decrease
+        @sprites[graphic] ||= StarIcon.new(78 + 94 * position)
+        @sprites[graphic].name = "Graphics/Pictures/Contest/stars#{number}"
+        break if number == 0
+      end
+      :starred
+    end
+    StarIcon = Struct.new(:y, :name)
 
     # The results: four labels on the text strip, the bars grown to their preliminary lengths between the second and
     # the third, and to their final ones before the winner's.
@@ -160,6 +174,22 @@ class ContestHallGdTest < PokeAccessTest
       stage.show_heart_vote(eevee, 690)
     end
     assert_equal [3, 6, 0].map { |n| [t(:if2_ct_crowd, :name => "Eevee", :n => n), false] }, SpeakCapture.log
+  end
+
+  test "a combo's stars are said by the contestant of the row they are painted on, with the ones left when they are taken" do
+    stage = show
+    kept = stage.change_star_f(0, "firstpokestars", 1, false, 2)
+    stage.change_star_f(2, "firstpokestars", 1, true, 2)
+    assert_equal [:starred, [[t(:sv_ct_stars, :name => "Ditto", :n => 2), false], [t(:sv_ct_stars, :name => "Ditto", :n => 0), false]]],
+                 [kept, SpeakCapture.log]
+  end
+
+  test "a second combo that paints over the first one's stars says nothing, as nothing changes on the stage" do
+    stage = show
+    stage.change_star_f(0, "firstpokestars", 1, false, 0)
+    SpeakCapture.clear
+    stage.change_star_f(0, "firstpokestars", 1, false, 3)
+    assert_nothing_spoken
   end
 
   test "an oblivious mark that appears is said by the contestant in its place; one already up is not" do

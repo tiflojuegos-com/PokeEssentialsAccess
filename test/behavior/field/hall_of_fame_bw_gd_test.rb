@@ -117,32 +117,14 @@ class HallOfFameBwGdTest < PokeAccessTest
   def level(n); PokeAccess::I18n.t(:hofbw_level, :n => n); end
   def champion(region); PokeAccess::I18n.t(:hofbw_champion, :region => region); end
 
-  # The block's value with the common's and Royal's own files evaluated over the plugin; the plugin's own readers put
-  # back after.
-  def with_royal
-    sex = Hof.method(:sex_suffix)
-    bar = Hof.method(:species_bar)
-    %w[royal_common royal].each do |dir|
-      path = File.join(Harness::ROOT, "games", dir, "hall_of_fame.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    end
-    yield
-  ensure
-    Hof.define_singleton_method(:sex_suffix, sex)
-    Hof.define_singleton_method(:species_bar, bar)
+  # The block's value with the common's and Royal's own files evaluated over the plugin.
+  def with_royal(&blk)
+    with_files("games/royal_common/hall_of_fame.rb", "games/royal/hall_of_fame.rb", &blk)
   end
 
-  # The block's value with the common's and World Frontier's own files evaluated over the plugin; the plugin's own
-  # readers put back after.
-  def with_worldfrontier
-    kept = [:sex_suffix, :card, :finale].map { |m| [m, Hof.method(m)] }
-    %w[royal_common worldfrontier].each do |dir|
-      path = File.join(Harness::ROOT, "games", dir, "hall_of_fame.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    end
-    yield
-  ensure
-    kept.each { |m, original| Hof.define_singleton_method(m, original) }
+  # The block's value with the common's and World Frontier's own files evaluated over the plugin.
+  def with_worldfrontier(&blk)
+    with_files("games/royal_common/hall_of_fame.rb", "games/worldfrontier/hall_of_fame.rb", &blk)
   end
 
   # The block's value with the plugin's region constant set to region, or not defined for nil; whatever was there put

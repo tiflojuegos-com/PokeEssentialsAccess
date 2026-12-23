@@ -705,6 +705,17 @@ class PausePanelsTest < PokeAccessTest
     assert_nil PokeAccess::ReminMenu.pause_label(5), "no sixth button"
   end
 
+  test "Reminiscencia's title says the name each mode's bubble opens onto, and nothing for a way back" do
+    6.times do |i|
+      SpeakCapture.clear
+      PokeAccess::ReminMenu.logo(i)
+      assert_equal [[t("rem_logo_#{i}".to_sym), true]], SpeakCapture.log, "bubble #{i}"
+    end
+    SpeakCapture.clear
+    [-1, 6, nil].each { |i| PokeAccess::ReminMenu.logo(i) }
+    assert_nothing_spoken
+  end
+
   test "on a dungeon map Reminiscencia's save button is the Abandonar picture" do
     unreadable = Object.new
     def unreadable.include?(_id); raise IOError, "no dungeon list"; end
@@ -774,12 +785,6 @@ class PausePanelsTest < PokeAccessTest
     assert_equal false, PokeAccess::ReminMenu.active?, "closed"
   end
 
-  test "files a line with no category said in Reminiscencia's pause menu as a menu's, and on the map as navigation after" do
-    filed = nil
-    with_remin_pause_rule { PokeAccess::ReminMenu.pause_run { filed = PokeAccess::Speech.category_of(nil) } }
-    assert_equal [:menu, :nav], [filed, PokeAccess::Speech.category_of(nil)]
-  end
-
   test "opening a Reminiscencia menu over none forgets a subscreen left without its end" do
     PokeAccess::MenuReturn.enter!
     with_remin_menu(remin_scene({}, :@index => 0), :pause) do
@@ -830,7 +835,7 @@ class PausePanelsTest < PokeAccessTest
         PokeAccess::ReminMenu.poll
         worldmap.instance_variable_set(:@menu, 0)
         PokeAccess::ReminMenu.poll
-        assert_equal [["Isla Glauco", true], ["Isla Glauco", true]], SpeakCapture.log
+        assert_equal [["Isla Glauco", false], ["Isla Glauco", true]], SpeakCapture.log
       end
     end
   end
@@ -842,10 +847,10 @@ class PausePanelsTest < PokeAccessTest
 
   # The world map paints each island only as a drawing; the game names them elsewhere (getIslaName, by one of their
   # maps).
-  test "Reminiscencia's world map says an island by the name the game gives it" do
+  test "Reminiscencia's world map says an island by the name the game gives it, behind the map's own instruction" do
     with_island_names do
       with_remin_menu(World.stub_scene(:@menu => 0, :@currentisla => 3), :worldmap) do
-        assert_equal [["Isla Glauco", true]], SpeakCapture.log
+        assert_equal [["Isla Glauco", false]], SpeakCapture.log
       end
     end
   end
@@ -1012,7 +1017,7 @@ class PausePanelsTest < PokeAccessTest
     line
   end
 
-  # Evaluates, once per process, the first module block of a profile file at its own line numbers: its hooks are left
+  # Evaluates, once, the first module block of a profile file at its own line numbers: its hooks are left
   # out so none binds to the stubs, and it is read through the harness so a mutant of it applies.
   def load_profile(game, file, name)
     return if PokeAccess.const_defined?(name, false)
@@ -1020,26 +1025,6 @@ class PausePanelsTest < PokeAccessTest
     src = Harness.source(path)
     block = src.match(/^module PokeAccess\r?\n.*?^end\r?\n/m)
     eval(block[0], TOPLEVEL_BINDING, path, src[0, block.begin(0)].count("\n") + 1)
-  end
-
-  # Runs the block with Reminiscencia's pause-menu block evaluated (its callMenuNuevo wrapper, absent here, and its
-  # on_map? override); on_map?, the overrides listed, the absent functions and the profiles declared are put back.
-  def with_remin_pause_rule
-    ctl = PokeAccess::Control
-    plain = ctl.method(:on_map?)
-    hooks = PokeAccess::Hooks
-    kept = [hooks.overrides.length, hooks.fn_absent.dup, PokeAccess::Game.profiles.dup,
-            PokeAccess::Game.instance_variable_get(:@profile_name)]
-    path = File.join(Harness::ROOT, "games", "reminiscencia", "menus.rb")
-    found = Harness.source(path).match(/^PokeAccess::Game\.define\("reminiscencia"\) do\r?\n  kernel\("callMenuNuevo".*?^end\r?\n/m)
-    eval(found[0], TOPLEVEL_BINDING, path, found.pre_match.count("\n") + 1)
-    yield
-  ensure
-    ctl.define_singleton_method(:on_map?, plain)
-    hooks.overrides.slice!(kept[0]..-1)
-    hooks.fn_absent.replace(kept[1])
-    PokeAccess::Game.profiles.replace(kept[2])
-    PokeAccess::Game.instance_variable_set(:@profile_name, kept[3])
   end
 
   # [module, ivar, value] for each piece of KEPT state as it stands, arrays copied.

@@ -43,6 +43,11 @@ module PokeAccess
       ($PokemonGlobal.dependentEvents || []).all? { |ev| ev.nil? || ev[8] == FOLLOW_EVENTNAME }
     end
 
+    # Whether an event is a bush its mapper called an apricorn tree, which gives berries (pbPickBerry, pbBerryPlant).
+    def self.berry_bush?(ev)
+      ev.name.to_s == "Apricorn tree" && ev.character_name.to_s =~ /\A(?:berrytree|invisible\z)/i ? true : false
+    end
+
     # Whether an event is one of the trees the orange gem clears, still standing.
     def self.thorn_tree?(ev)
       (ev.name.to_s rescue "") == "Arbol" && !PokeAccess::Locator.pageless?(ev)
@@ -63,6 +68,8 @@ PokeAccess::Game.define("perseida") do
     PokeAccess::PerseidaFieldMoves.clearer(args[0]) || original.call
   end
   override("PokeAccess::Locator", :fieldmove_label) do |_mod, original, args|
-    PokeAccess::PerseidaFieldMoves.thorn_tree?(args[0]) ? :loc_cut_tree : original.call
+    next :loc_cut_tree if PokeAccess::PerseidaFieldMoves.thorn_tree?(args[0])
+    next nil if PokeAccess::PerseidaNaming.trap_ball?(args[0])
+    PokeAccess::PerseidaFieldMoves.berry_bush?(args[0]) ? :loc_berry_plant : original.call
   end
 end

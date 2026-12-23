@@ -1,6 +1,7 @@
 module PokeAccess
-  # Text Sevii paints only in pictures, said from transcriptions of them: the load screen's background (loadbg_*) and
-  # the credits roll (HGSS_CreditsScene, credits.png), a section at a time as it rises into view, then THE END.
+  # Text Sevii paints only in pictures, said from transcriptions of them: the load screen's background (loadbg_*), the
+  # story's title cards and the credits roll (HGSS_CreditsScene, credits.png), a section at a time as it rises into
+  # view, then THE END.
   module SeviiPictures
     # What every loadbg_* paints: the title on its top band, the version on its bottom one.
     LOAD_BACKGROUND = "Pokémon HGSS: Sevii Islands. Version: Final 1.2.0"
@@ -97,8 +98,27 @@ module PokeAccess
       [12646, ["A special thank you to everyone from the Relic Castle/Eevee Expo community!"]],
       [12868, ["And thank YOU for playing!"]]
     ]
+    # The title cards the story's events show, each by the picture that completes it: the epilogue's grows over four.
+    # Most fade away unerased, so they are no picture_texts, which would hold the locator.
+    CARDS = {
+      "chapter 1" => "Chapter 1. Trouble at Mt. Ember", "chapter 2" => "Chapter 2. The Escape",
+      "chapter 3" => "Chapter 3. Old Foes and New Friends", "chapter 4" => "Chapter 4. The Shipwreck",
+      "chapter 5" => "Chapter 5. The Takeover", "chapter 6" => "Chapter 6. The Chase",
+      "chapter 7" => "Chapter 7. The Awakening", "chapter 8" => "Chapter 8. Giovanni's Final Stand",
+      "chapter epilogue_3" => "Epilogue. Hoenn Adventures + The Church of Arceus",
+      "final_cutscene" => "One Year Ago. Route 27"
+    }
+    # The first of the four photos that end Drake's quest, shown one after another.
+    PHOTOS = "Drake1"
     # What the_end3 and the_end4 paint between them once the roll is over.
     THE_END = "THE END"
+
+    # A picture an event shows: a title card's words, or Drake's photos described with their first one; queued.
+    def self.shown(name)
+      PokeAccess.speak(CARDS[name], false) if CARDS.key?(name)
+      return unless name == PHOTOS && PokeAccess::Verbosity.descriptions?
+      PokeAccess.speak(PokeAccess::I18n.t(:sv_drake_photos), false)
+    end
 
     # A section's lines as one reading: its title, then each heading running into the names under it, listed.
     def self.reading(lines)
@@ -134,6 +154,8 @@ PokeAccess::Game.define("sevii") do
   before("PokemonLoadScene", :pbStartScene) do |_s, _a|
     PokeAccess.speak(PokeAccess::SeviiPictures::LOAD_BACKGROUND, false)
   end
+
+  on_picture { |name, _args| PokeAccess::SeviiPictures.shown(name) }
 
   # The credits are a user sprite of the map, updated every frame; the roll rises a little on each one.
   before("HGSS_CreditsScene", :update) { |scene, _a| PokeAccess::SeviiPictures.tick(scene) }

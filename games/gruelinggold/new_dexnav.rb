@@ -23,26 +23,19 @@ module PokeAccess
       PokeAccess::Info.clear_text
     end
 
-    # The species under the arrow as its window names it, seen or caught as the Pokedex reading marks it, with its
-    # place among the area's encounters; the info key keeps it.
+    # The species under the arrow as its window names it, with its place among the area's encounters; the info key keeps
+    # it. Every icon is drawn in colour, seen or not, so nothing is said of the Pokedex.
     def self.cell(scene)
       win = PokeAccess.sprite(scene, "navMon")
       return nil if win.nil? || (win.disposed? rescue true)
       list = PokeAccess.ivar(scene, :@encarray) || []
       idx = PokeAccess.ivar_i(scene, :@navChoice)
-      t = PokeAccess::Verbosity.list_entry(label(PokeAccess.clean(win.text), list[idx]), idx + 1, list.length)
+      t = PokeAccess::Verbosity.list_entry(PokeAccess.clean(win.text), idx + 1, list.length)
       PokeAccess::Info.set_info(:text, t, t)
       t
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
-    end
-
-    # A species' name with its Pokedex mark while the Pokedex reading says marks (medium and up).
-    def self.label(name, species)
-      return name if species.nil? || !PokeAccess::Verbosity.keep?(:dex_entry, :medium)
-      return "#{name}, #{PokeAccess::I18n.t(:dex_caught)}" if PokeAccess::Util.dex_owned?(species)
-      PokeAccess::Util.dex_seen?(species) ? "#{name}, #{PokeAccess::I18n.t(:dex_seen)}" : name
     end
 
     # A frame while the DexNav is open: the species under the arrow when it changed, the first one queued.
@@ -74,6 +67,11 @@ module PokeAccess
       PokeAccess.swallowed(e)
     end
   end
+end
+
+# The menu key closes a search's panel in place of opening the menu, with a sound alone.
+PokeAccess::Hooks.before_hook("PokemonPauseMenu_Scene", :pbStartScene) do |_s, _a|
+  PokeAccess.speak(PokeAccess::I18n.t(:gg_dexnav_closed), true) if defined?(::NavNums) && $game_switches[::NavNums::Dispose]
 end
 
 PokeAccess::Hooks.around_hook("NewDexNav", :main) do |scene, nxt, _a|

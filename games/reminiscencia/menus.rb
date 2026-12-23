@@ -8,17 +8,37 @@ module PokeAccess
     # said as a word, since a screen reader drops a run of question marks.
     LOAD_MODES = [:rem_mode_story, :rem_mode_extra, :rem_mode_dungeon,
                   :rem_mode_infinite, :rem_mode_simulator, :rem_mode_unknown]
+    # The title each bubble opens onto (big_bubble_0..5), drawn beside it while its own options are chosen.
+    LOGOS = [:rem_logo_0, :rem_logo_1, :rem_logo_2, :rem_logo_3, :rem_logo_4, :rem_logo_5]
     @stack = []
 
-    # Pushes a menu as active and announces its focused option, and the panel for the pause menu; the control check
-    # sees it at once, so the soundscape falls silent under it.
+    # Says the title of the bubble picked, before its options.
+    def self.logo(bubble)
+      key = bubble.is_a?(Integer) && bubble >= 0 ? LOGOS[bubble] : nil
+      PokeAccess.speak(word(key), true) if key
+    end
+
+    # Pushes a menu as active and announces its focused option, behind the world map's own instruction, and the panel for
+    # the pause menu; the control check sees it at once, so the soundscape falls silent under it.
     # param kind which menu: :load_main, :load_modes, :pause or :worldmap
     def self.open(scene, kind)
       PokeAccess::MenuReturn.reset_nesting if @stack.empty?
       @stack.push({ :scene => scene, :kind => kind, :last => nil })
       PokeAccess::Control.changed!
-      poll
+      poll(kind != :worldmap)
       PokeAccess::PausePanel.say(pause_panel(scene)) if kind == :pause
+      say_corner if kind == :load_main
+    end
+
+    # Keeps what the title writes in its corner as it is drawn: the game's version.
+    def self.corner(rows)
+      @corner = PokeAccess::PaintCapture.lines(rows).join(", ")
+    end
+
+    # Says the title's corner once, queued behind the button it opens on.
+    def self.say_corner
+      text, @corner = @corner, nil
+      PokeAccess.speak(text, false) unless text.to_s.empty?
     end
 
     # Pops the top menu; the one underneath re-announces its option on the next poll.
@@ -42,22 +62,9 @@ module PokeAccess
     # True while any of these menus is open: the control condition that holds the cues under these overlays.
     def self.active?; !@stack.empty?; end
 
-    # Whether the pause menu (callMenuNuevo), or a screen opened from it, is up.
-    def self.pause_open?
-      @pause_open ? true : false
-    end
-
-    # Runs the pause menu with pause_open? true, put back however it ends.
-    def self.pause_run
-      was = @pause_open
-      @pause_open = true
-      yield
-    ensure
-      @pause_open = was
-    end
-
     # Reads the top menu's focused option when it changes and holds the menu lock; nothing while the bag is in front.
-    def self.poll
+    # param interrupt false to queue it
+    def self.poll(interrupt = true)
       top = @stack.last
       return if top.nil? || top[:ended]
       return if (defined?(PokeAccess::ReminBag) && PokeAccess::ReminBag.watching? rescue false)
@@ -67,7 +74,7 @@ module PokeAccess
       key, label = st
       return if key.nil? || key == top[:last]
       top[:last] = key
-      PokeAccess.speak(label, true)
+      PokeAccess.speak(label, interrupt)
     end
 
     # The [change-key, spoken label] of a menu entry: the key drives change detection, the label is spoken.
@@ -202,6 +209,8 @@ PokeAccess::Game.define("reminiscencia") do
   poll_each_frame { PokeAccess::ReminMenu.poll }
 
   before("PokemonMenuNuevo", :pbEndScene) { |_s, _a| PokeAccess::ReminMenu.ended }
+  on_paint("PokemonLoadScene", :pbStartScene) { |_s, rows, _a| PokeAccess::ReminMenu.corner(rows) }
+  before("PokemonLoadScene", :pbHideBubbleScenePick) { |_s, args| PokeAccess::ReminMenu.logo(args[0]) }
 end
 
 # On the shared return signal (a message box or fade over the menu closing), the top menu re-announces once.
@@ -217,11 +226,7 @@ end
 # These overlays never set in_menu: while one is open the cues and the soundscape hold.
 PokeAccess::Control.condition(:remin_menu, :hold) { PokeAccess::ReminMenu.active? }
 
-# The pause menu (callMenuNuevo, from Scene_Map#call_menu) never sets in_menu either: the map counts as covered while
-# it runs, so the lines said in it with no category are filed as a menu's.
+# The options write nothing but the focused row's help in their text box, so its first text is already help.
 PokeAccess::Game.define("reminiscencia") do
-  kernel("callMenuNuevo", :around) { |_args, nxt| PokeAccess::ReminMenu.pause_run { nxt.call } }
-  override("PokeAccess::Control", :on_map?) do |_m, original, _a|
-    original.call && !PokeAccess::ReminMenu.pause_open?
-  end
+  before("PokemonOptionScene", :pbStartScene) { |scene, _a| scene.instance_variable_set(:@access_help_ok, true) }
 end

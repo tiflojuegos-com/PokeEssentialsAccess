@@ -74,6 +74,13 @@ class IberiaProfileTest < ProfileProcessTest
     probe(:key_letters) { PokeAccess::KeyHints.table }
     probe(:plain_passability) { PokeAccess::World::Probe.plain? }
 
+    # The game's type table, in the engine's English.
+    def PBTypes.getName(id); ["Normal", "Fighting", "Poison", "???", "FAIRY"][id]; end
+    probe(:types) { (0..4).map { |id| PokeAccess::Data.type_name(id) } }
+
+    # The words of the sheets that are not the mod's own.
+    probe(:sheet_strings) { PokeAccess::Locator::SHEET_WORDS.values.grep(String).uniq }
+
     probe(:stars) { [31, 30, 21, 20, 6, 5, 0].map { |iv| PokeAccess::IVStars.star(iv) } }
     probe(:stats_extras) { PokeAccess::SummaryGen6.stats_extras(TestPoke.build(:iv => [31, 21, 20, 30, 6, 5])) }
 
@@ -120,7 +127,7 @@ class IberiaProfileTest < ProfileProcessTest
        locate("EV004", "a", talk), locate("Trader - Basic", "cani", talk), locate("Lottery", "cropa", talk),
        locate("Move Deleter", "cienta", talk), locate("Day Care Lady", "aa", talk),
        locate("Horno", "microondas", talk), locate("EV007", "felix", talk), locate("l1", "caelisow", talk),
-       locate("magaow", "magaow", talk), locate("sofía2", "sofia", talk), locate("rajoy", "rajoy", talk)]
+       locate("EV020", "magaow", talk), locate("sofía2", "sofia", talk), locate("rajoy", "rajoy", talk)]
     end
     probe(:objects) do
       [locate("EV013", "noShadow//Luz2"), locate("EV005", "noShadow//vela"), locate("EV004", "cono"),
@@ -213,6 +220,16 @@ class IberiaProfileTest < ProfileProcessTest
     assert_equal true, played(:plain_passability)
   end
 
+  test "the types are said as their icons write them, in Spanish" do
+    assert_equal ["Normal", "Lucha", "Veneno", "???", "Hada"], played(:types)
+  end
+
+  test "the sheets hold no word of the mod's in the code: only names and classes the game writes" do
+    classes = ["científico", "científica", "guiri playero", "torero", "miembro Logia", "recluta Gaviota",
+               "recluta Talante", "recluta Imparapla"]
+    assert_empty played(:sheet_strings).select { |word| word =~ /\A[[:lower:]]/ } - classes
+  end
+
   test "a stat earns its star past 30, 20 and 5, as its stats page draws them" do
     assert_equal [:iv_star_perfect, :iv_star_high, :iv_star_high, :iv_star_low, :iv_star_low, :iv_star_empty,
                   :iv_star_empty], played(:stars)
@@ -259,32 +276,32 @@ class IberiaProfileTest < ProfileProcessTest
   end
 
   test "editor codes and stock labels give way to the speaker or the sheet, said in the game's words" do
-    assert_equal [["mozo de San Fermín", :people], ["hombre", :people], ["chica", :people], ["anciano", :people],
-                  ["cani", :people], ["dependienta", :people], [t(:ib_move_deleter), :people],
-                  [t(:ib_daycare_lady), :people], ["microondas", :objects], ["Profesor Félix", :people],
+    assert_equal [[t(:ib_san_fermin), :people], [t(:zn_man), :people], [t(:loc_look_girl), :people],
+                  [t(:zn_old_man), :people], ["cani", :people], [t(:ib_shop_clerk), :people], [t(:ib_move_deleter), :people],
+                  [t(:ib_daycare_lady), :people], [t(:deso_rotom_microwave), :objects], ["Profesor Félix", :people],
                   ["Mens", :people], ["Magan", :people], ["sofía", :people], ["rajoy", :people]], played(:names)
   end
 
   test "lights, candles, cones and statues are objects, and smoke walked through is left out" do
     assert_equal [["Luz", :objects], ["vela", :objects], ["cono", :objects], ["Humo", :objects],
-                  ["estatua de Quagsire", :objects]], played(:objects)
+                  [t(:ib_barcelona_statue), :objects]], played(:objects)
     assert_equal [true, false], played(:smoke_hidden)
   end
 
   test "a wall the climbing gear scales is named so on each of its pages, any other plain event as before" do
     names = played(:climb_wall).map(&:first)
-    assert_equal [t(:ib_climb_wall)] * 3, names[0, 3]
-    refute_equal t(:ib_climb_wall), names[3]
+    assert_equal [t(:lo_climb_wall)] * 3, names[0, 3]
+    refute_equal t(:lo_climb_wall), names[3]
   end
 
   test "a gatehouse is said by the place it hangs from, unless that is one too" do
-    assert_equal [t(:ib_gatehouse, :place => "Murcia"), t(:ib_gatehouse, :place => "Zaragoza"), "Transición", "Murcia"],
+    assert_equal [t(:lo_gatehouse, :place => "Murcia"), t(:lo_gatehouse, :place => "Zaragoza"), "Transición", "Murcia"],
                  played(:gatehouses)
   end
 
   test "a rock wall routes across as a gate that asks for the gear and the badge the game asks, until both are there" do
     seen, gear, sideways, elsewhere = played(:climbing)
-    wall = t(:ib_climb_wall)
+    wall = t(:lo_climb_wall)
     need = lambda { |what| t(:loc_gate_route_need, :what => wall, :move => what) }
     both = t(:list_and, :rest => gear, :last => "Medalla Seny")
     assert_equal [[2, 4, :field, false, both, need.call(both)], [2, 4, :field, false, gear, need.call(gear)],

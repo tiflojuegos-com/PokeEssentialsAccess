@@ -5,22 +5,36 @@ module PokeAccess
   module BagParty
     @scene = nil
     @depth = 0
+    @read_at = nil
 
     # Holds the scene while any selection loop runs (they nest, hence the depth), clearing the dedup on entry
     # and exit, where the screen puts @activecmd back to 0.
     def self.watch(scene)
       @scene = scene
       @depth += 1
+      @read_at = nil
       PokeAccess::UIV21.reset(:party)
     end
 
+    # Back in an outer loop the panel is read again where the inner one left the cursor.
     def self.unwatch
       @depth = [@depth - 1, 0].max
+      @read_at = PokeAccess.ivar(@scene, :@activecmd)
       @scene = nil if @depth == 0
       PokeAccess::UIV21.reset(:party)
     end
 
-    # The focused member with its annotation (whether the item can be used on it).
+    # Runs a selection loop (the block) with its scene held; after the member's menu, or a message over the screen, the
+    # panel under the cursor is read again.
+    def self.selecting(scene)
+      watch(scene)
+      PokeAccess::MenuReturn.over(lambda { PokeAccess::Cursor.again(nil, :party) }) { yield }
+    ensure
+      unwatch
+    end
+
+    # The focused member with its annotation (whether the item can be used on it): a cursor move cuts in, a panel that
+    # changes under the cursor (an item used on it, given or taken) waits for the message that tells it.
     def self.poll
       s = @scene
       return unless s
@@ -33,7 +47,9 @@ module PokeAccess
       ann = PokeAccess.ivar(panel, :@text)
       chosen = PokeAccess.ivar(panel, :@preselected) ? true : false
       PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { member(pk, ann, chosen) })
-      PokeAccess::UIV21.speak_changed(:party, member(pk, ann, chosen), i)
+      moved = i != @read_at
+      @read_at = i
+      PokeAccess::UIV21.speak_changed(:party, member(pk, ann, chosen), i, moved)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -123,12 +139,15 @@ end
 # Both selection loops, one poller: pbChoosePoke (Use, Give, Teach, Select) and pbChoosePokemon (the DNA
 # splicers' fusion picker).
 PokeAccess::Hooks.around_hook("PokemonBag_Scene", :pbChoosePoke, :optional => true) do |scene, nxt, _a|
-  PokeAccess::BagParty.watch(scene)
-  begin; nxt.call; ensure; PokeAccess::BagParty.unwatch; end
+  PokeAccess::BagParty.selecting(scene) { nxt.call }
 end
 PokeAccess::Hooks.around_hook("PokemonBag_Scene", :pbChoosePokemon, :optional => true) do |scene, nxt, _a|
-  PokeAccess::BagParty.watch(scene)
-  begin; nxt.call; ensure; PokeAccess::BagParty.unwatch; end
+  PokeAccess::BagParty.selecting(scene) { nxt.call }
+end
+
+# What the scene opens over its panels by itself, past the game's own messages and fades.
+[:pbShowCommands, :pbConfirm, :pbDisplay, :pbChooseNumber, :pbSummary].each do |meth|
+  PokeAccess::MenuReturn.bare("PokemonBag_Scene", meth, :optional => true)
 end
 
 PokeAccess::Frame.each_pulse { PokeAccess::BagParty.poll }

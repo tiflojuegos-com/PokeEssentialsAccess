@@ -3,6 +3,8 @@
 # Theatre's torches, Wispy Tower's statue, Keta's stone, Blacksteeple's notes, the Three Trials' statues, Aquamarine's
 # marks and the Kakori gym. Without the assist, what the screen shows; with it, the way.
 class RejuvenationPuzzlesATest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [476, 501, 669, 816, 951, 952, 953, 1039, 1040, 1041, 1042, 1437, 1558, 1559, 1560, 1561]
   VARS = [49, 96, 214, 232, 325, 359, 363, 370, 406, 525, 659, 682, 720, 721, 722]
 
@@ -10,21 +12,11 @@ class RejuvenationPuzzlesATest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -330,20 +322,6 @@ class RejuvenationPuzzlesATest < PokeAccessTest
 
   def fire(ev)
     PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar(ev, :@list), ev.id)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, trigger = 0)

@@ -10,7 +10,9 @@ module PokeAccess
   end
 end
 
-# Sky's base paints RPG Maker XP's default letters in its hints ("[D]: Descripción", the summary's SPECIAL).
+# Sky's base paints RPG Maker XP's default letters in its hints ("[D]: Descripción", the summary's SPECIAL). The
+# summary's page with the move cursor (BetterSummary.rb) draws no types of the Pokemon's own.
 PokeAccess::Game.define("revival") do
   key_hints PokeAccess::KeyHints::RGSS_LETTERS
+  override("PokeAccess::Summary", :detail_types) { |_mod, _original, _args| [] }
 end

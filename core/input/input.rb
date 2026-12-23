@@ -30,13 +30,16 @@ module PokeAccess
       kb.chord_pressed?(kb::VK_CONTROL, kb::VK_ALT, fkey)
     end
 
-    # Toggles the whole mod with Ctrl+Alt+F8, polled even while disabled; re-enabling retries a failed speech init, and
-    # disabling shuts the free camera.
+    # Toggles the whole mod with Ctrl+Alt+F8, polled even while disabled, what it says included (Speech.muted?);
+    # re-enabling retries a failed speech init, and disabling shuts the free camera and the configuration menu.
     def self.toggle_poll
       return unless hotkey?(PokeAccess::Keyboard::VK_F8)
       @enabled = !@enabled
       (PokeAccess.retry_init! rescue nil) if @enabled
-      PokeAccess::Camera.close(nil) unless @enabled
+      unless @enabled
+        PokeAccess::Camera.close(nil)
+        PokeAccess::ConfigMenu.close if PokeAccess::ConfigMenu.active?
+      end
       PokeAccess.speak(PokeAccess::I18n.t(@enabled ? :mod_on : :mod_off), true, :system)
     end
 
@@ -81,9 +84,11 @@ module PokeAccess
     # out of battle; each answer is filed under its category.
     def self.global_poll
       PokeAccess::Speech.as(:system) do
-        toggle_poll
-        diag_poll
-        spoken_diag_poll
+        PokeAccess::Speech.aloud do
+          toggle_poll
+          diag_poll
+          spoken_diag_poll
+        end
       end
       return unless @enabled
       return unless focused?
@@ -116,7 +121,8 @@ module PokeAccess
     end
 
     # The info key: the last dialogue with shift, the focused row whole with ctrl, else what the screen published (on
-    # the map, its owners' line: Info.map_text). Ctrl on a screen with no row says what the key alone says.
+    # the map, its owners' line: Info.map_text), or that there is nothing. Ctrl on a screen with no row says what the key
+    # alone says.
     def self.info_key
       row = ctrl_down? ? PokeAccess::Info.row_text : nil
       if shift_down?
@@ -125,7 +131,8 @@ module PokeAccess
       elsif row
         PokeAccess.speak(row, true)
       else
-        PokeAccess.speak(PokeAccess::Info.info_text, true)
+        text = PokeAccess::Info.info_text.to_s
+        PokeAccess.speak(text.strip.empty? ? PokeAccess::I18n.t(:no_info) : text, true)
       end
     end
 

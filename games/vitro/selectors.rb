@@ -37,8 +37,9 @@ module PokeAccess
     end
 
     # The option under the cursor as [key, line], given the watcher that said the last one: a change of its tick says just the
-    # new state.
+    # new state; nil under a message, whose question a tick may open.
     def self.focus(scene, holder)
+      return nil if PokeAccess.message_depth > 0
       rows = PokeAccess.ivar(scene, :@access_rows)
       sel = PokeAccess.ivar(scene, :@selected)
       return nil unless rows.is_a?(Array) && sel.is_a?(Integer) && rows[sel]
@@ -59,14 +60,9 @@ module PokeAccess
 
     READERS = {}
     %w[AdvSelector SandboxSelector LockeSelector RandomConfig].each do |cname|
-      READERS[cname] = PokeAccess::SceneWatcher.reader(cname, :show, :vitro_selector, :optional => true) do |scene|
+      READERS[cname] = PokeAccess::SceneWatcher.reader(cname, :show, :vitro_selector, :again => true, :optional => true) do |scene|
         PokeAccess::VitroSelectors.focus(scene, READERS[cname])
       end
-    end
-
-    # Back from a question: the option is said again.
-    def self.returned
-      READERS.each_value { |reader| PokeAccess::Cursor.reset(reader, :vitro_selector) }
     end
   end
 end
@@ -76,10 +72,6 @@ PokeAccess::Game.define("vitro") do
     on_paint(cname, :initialize, :optional => true) do |scene, pairs, _a|
       PokeAccess::VitroSelectors.built(scene, pairs)
     end
-    # A fade holds the last two whole: their questions count from their loop.
-    before(cname, :show, :optional => true) { |_scene, _a| PokeAccess::MenuReturn.reset_nesting }
     after(cname, :show, :optional => true, :hook_container => true) { |_scene, _r, _a| PokeAccess::Info.clear_text }
   end
 end
-
-PokeAccess::MenuReturn.on_return { PokeAccess::VitroSelectors.returned }

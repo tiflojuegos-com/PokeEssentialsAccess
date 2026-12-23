@@ -185,7 +185,9 @@ class MinigamesTest < PokeAccessTest
     SlotMachineScene.new(slot_sprites(120, false), 0, 0).pbMain
     keys = t(:mg_slot_keys, :wager => t(:key_arrow_down), :spin => "C", :quit => "X")
     assert_equal [["#{t(:mg_slot_credit, :n => 120)}. #{keys}", false]], SpeakCapture.log
-    assert_equal "#{t(:mg_slot_credit, :n => 120)}. #{t(:mg_slot_paytable)}", PokeAccess::Info.info_text
+    table = t(:mg_slot_paytable, :a => t(:mg_slot_magnemite), :b => t(:mg_slot_shellder), :c => t(:mg_slot_pikachu),
+                                 :d => t(:mg_slot_psyduck))
+    assert_equal "#{t(:mg_slot_credit, :n => 120)}. #{table}", PokeAccess::Info.info_text
   end
 
   test "the reels starting to spin say so once, queued, with the key that stops them" do

@@ -59,9 +59,20 @@ module PokeAccess
       [lx, y]
     end
 
-    # The first map's hint: the rock's tile while it walls the landing, then the waterfall.
+    # True in the first map's corner over the waterfall, where the exit is.
+    def self.past_fall?
+      $game_player.x >= 54 && $game_player.y <= 14
+    end
+
+    # The first map's hint: the rock's tile while it walls the landing, then the waterfall until it is climbed.
     def self.first_hint
+      return nil if past_fall?
       rock_up? && $game_player.x >= ROCK_TILE[0] ? :sevii_dw_rock_hint : :sevii_dw_fall_hint
+    end
+
+    # True north and east of the floating island, once crossed.
+    def self.crossed?
+      $game_player.y <= 2 || $game_player.x >= 16
     end
   end
 end
@@ -89,9 +100,9 @@ PokeAccess::Game.define("sevii") do
     avoid dw::ISLAND_DROPS
     spot :at => dw::ISLAND_TILE, :label => :sevii_dw_island_tile, :assist => true, :onto => true,
          :when => lambda { !dw.island_up? }
-    phase(lambda { dw.island_up? }, :title => :sevii_dw_island_up)
-    phase(lambda { true }, :title => :sevii_dw_island_down)
-    hint :sevii_dw_island_hint
+    phase(lambda { dw.island_up? }, :title => :sevii_dw_island_up,
+          :hint => lambda { dw.crossed? ? nil : :sevii_dw_island_cross })
+    phase(lambda { true }, :title => :sevii_dw_island_down, :hint => lambda { dw.crossed? ? nil : :sevii_dw_island_hint })
     solved(nil, :quiet => true) { $game_switches[dw::DONE] }
   end
 

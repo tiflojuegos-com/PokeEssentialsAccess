@@ -162,6 +162,12 @@ class ProviderModernGdTest < PokeAccessTest
     end
   end
 
+  test "a sheet numbered with four digits names its species too, one padded with a zero none" do
+    with_registry(:Species, species_table([:PIKACHU, 1007])) do
+      assert_equal ["Mon1007", "Mon1007", nil], %w[1007 1007s_1 0007].map { |g| PokeAccess::Locator.sprite_species(g) }
+    end
+  end
+
   test "a sheet the game lacks names no species by the load order, while a table keyed by number still names it" do
     loc = PokeAccess::Locator
     loc.define_singleton_method(:pbResolveBitmap) { |path| path =~ /025\z/ ? "#{path}.png" : nil }

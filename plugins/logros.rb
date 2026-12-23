@@ -1,24 +1,16 @@
-# Achievements (Logros_Scene) in its two shapes: this hook reads the showTexts one, and stands down while
-# LogrosIndexed (the indexed pbUpdate loop, below) owns the scene.
-PokeAccess::Hooks.after_hook("Logros_Scene", :showTexts, :optional => true) do |scene, _r, args|
-  next if (PokeAccess::LogrosIndexed.watching? rescue false)
-  logros = scene.instance_variable_get(:@logros)
-  i = args[0]
-  if logros && i && i >= 0 && i < logros.size
-    t = PokeAccess.logro_indexed_text(logros[i])
-    PokeAccess.speak(t, true)
-  end
-end
-
 module PokeAccess
-  # The indexed Logros screen: a pbUpdate loop moves @indexSel over @logros (LogroIcon name/desc/status).
+  # Achievements (Logros_Scene): its pbUpdate loop moves @indexSel over @logros (LogroIcon: name, desc, status).
   module LogrosIndexed
     @scene = nil; @last = nil
     def self.watch(s); @scene = s; @last = nil; end
     def self.unwatch; @scene = nil; @last = nil; end
 
-    # True while this variant owns the scene, so the showTexts hook stands down.
-    def self.watching?; !@scene.nil?; end
+    # What a game's copy paints beside an achievement's name, as its progress, or nil; a profile overrides it.
+    def self.note(_l); nil; end
+
+    # Whether this copy paints an achievement not yet available apart from a pending one; a profile whose copy draws both
+    # alike overrides this.
+    def self.locked_shown?; true; end
 
     # The focused entry's dedup key: cursor, description scroll (only while descriptions are said) and status.
     def self.key_of(s)
@@ -58,10 +50,10 @@ module PokeAccess
     earned = !logro_reward_state.nil? && st == logro_reward_state
     status = if st == comp then I18n.t(:ach_done)
              elsif earned then I18n.t(:ach_earned)
-             elsif st == ocul then I18n.t(:ach_locked)
+             elsif st == ocul && LogrosIndexed.locked_shown? then I18n.t(:ach_locked)
              else I18n.t(:ach_pending)
              end
-    head = "#{nm}, #{status}"
+    head = [nm, status, LogrosIndexed.note(l)].compact.join(", ")
     PokeAccess::Info.set_info(:text, desc ? "#{head}. #{desc}" : head)
     line = desc && PokeAccess::Verbosity.descriptions? ? "#{head}. #{desc}" : head
     r = PokeAccess::Verbosity.hints? ? reward_note(st) : nil
@@ -95,18 +87,14 @@ module PokeAccess
   end
 end
 
-# Holds the scene during its pbUpdate loop, for the indexed variant only (the one with @indexSel).
+# Holds the scene during its pbUpdate loop.
 PokeAccess::Hooks.around_hook("Logros_Scene", :pbUpdate, :optional => true) do |scene, call_next, _a|
-  if !(scene.instance_variable_get(:@indexSel) rescue nil).nil?
-    PokeAccess::LogrosIndexed.watch(scene)
-    begin
-      call_next.call
-    ensure
-      PokeAccess::LogrosIndexed.unwatch
-      PokeAccess::Info.clear_text
-    end
-  else
+  PokeAccess::LogrosIndexed.watch(scene)
+  begin
     call_next.call
+  ensure
+    PokeAccess::LogrosIndexed.unwatch
+    PokeAccess::Info.clear_text
   end
 end
 

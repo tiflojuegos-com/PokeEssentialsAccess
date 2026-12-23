@@ -16,7 +16,8 @@ end
 PokeAccess::Game.define("soulstones1") do
   mechanic(:state, 377) do
     auto
-    name 50, :ss1_media_bookcase_switch, :assist => true, :when => lambda { |_ev| !$game_switches[137] }
+    name 50, lambda { |_ev| $game_switches[137] || PokeAccess::Puzzles.assist? ? :ss1_media_bookcase_switch : nil },
+         :when => lambda { |_ev| !$game_switches[137] }
     name 59, :ss1_media_terminal, :when => lambda { |_ev| !$game_switches[136] }
     hint lambda { PokeAccess::SoulstonesMediaHq.hint }
     active { PokeAccess::Puzzles.assist? && !$game_switches[136] }

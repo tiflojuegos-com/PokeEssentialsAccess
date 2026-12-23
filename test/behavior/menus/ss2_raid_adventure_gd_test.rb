@@ -1,5 +1,6 @@
-# Soulstones 2's raid adventures (games/soulstones2/raid_adventure.rb): each menu box as it becomes the selected one,
-# the overlay's new words, the crossroads' paths, the free view's tile, the corner counters and the lair's title card.
+# Soulstones 2's raid adventures (games/soulstones2/raid_adventure.rb): each menu box as it becomes the selected one, the
+# tutor's moves for each member, the overlay's new words, the crossroads' paths, the free view's tile, the corner counters
+# and the lair's title card.
 
 SS2AdvNamed = Struct.new(:name)
 SS2AdvColor = Struct.new(:alpha)
@@ -85,6 +86,7 @@ class SS2AdvBox
   end
 
   def pokemon=(pk); @pokemon = pk; end
+  def move=(mv); @move = mv; end
 end
 
 class AdventurePartyDatabox < SS2AdvBox; end
@@ -145,6 +147,27 @@ class AdventureMenuScene
     pbDrawTextPositions(overlay, rows)
   end
 
+  # The move tutor: a box per member, the first selected, and the three moves the focused one is offered, a step after each
+  # key: a member's index moves the cursor to them and refills the boxes, :pick goes to their moves and :back returns.
+  def pbMoveTutorMenu(offers, keys)
+    members.each_with_index do |mon, i|
+      @sprites["party_#{i}"] = AdventurePartyDatabox.new(mon, :style => :Basic)
+      @sprites["party_#{i}"].selected = (i == 0)
+    end
+    3.times { |i| @sprites["move_#{i}"] = AdventureMovebox.new(offers[0][i]) }
+    pbUpdate
+    keys.each do |key|
+      case key
+      when :pick then @sprites["move_0"].selected = true
+      when :back then @sprites["move_0"].selected = false
+      else
+        3.times { |i| @sprites["party_#{i}"].selected = (i == key) }
+        3.times { |i| @sprites["move_#{i}"].move = offers[key][i] }
+      end
+      2.times { pbUpdate }
+    end
+  end
+
   def add(key, sprite); @sprites[key] = sprite; end
   def overlay; @sprites["overlay"].bitmap; end
   def paint(words); pbDrawTextPositions(overlay, words.map { |w| [w, 0, 0] }); end
@@ -195,11 +218,16 @@ class SS2AdvArrow
   def color; SS2AdvColor.new(@lit ? 200 : 0); end
 end
 
-# The icon a battle tile draws over its silhouette, cut from a strip at frame height y.
+# The icon a battle tile draws over its silhouette, cut from a strip at frame height y, hidden or left clear by the views.
 class SS2AdvIcon
   attr_reader :src_rect
+  attr_accessor :visible, :opacity
 
-  def initialize(y); @src_rect = SS2AdvRect.new(y); end
+  def initialize(y)
+    @src_rect = SS2AdvRect.new(y)
+    @visible = true
+    @opacity = 255
+  end
 end
 
 # A lair's map scene: its tiles by coordinates, the four route arrows, the adventure the corner counters show, the free
@@ -293,7 +321,7 @@ class Ss2RaidAdventureGdTest < PokeAccessTest
   test "a party box says the name and sign, its share of hit points, that it holds an item and its training" do
     mon = SS2AdvMon.new("Charmander", 0, :hp => 30, :totalhp => 39, :item => "Baya Zidra", :ev => { :ATTACK => 252 })
     said = with_main_stats { in_menu { select_by_key(AdventurePartyDatabox.new(mon, :style => :Basic)) } }
-    line = ["Charmander #{MALE}", I18N.t(:bt_hp_pct, :n => 76), I18N.t(:ss2_adv_holds),
+    line = ["Charmander #{MALE}", I18N.t(:bt_hp_pct, :n => 77), I18N.t(:ss2_adv_holds),
             I18N.t(:ss2_adv_training, :s => "Ataque")].join(", ")
     assert_equal [[line, true]], said, "said as the arrow lands on it, interrupting"
   end
@@ -762,8 +790,8 @@ class Ss2RaidAdventureGdTest < PokeAccessTest
   test "a party box in brief and medium says the name and hit points, and in full its sign, item and icons" do
     mon = SS2AdvMon.new("Charmander", 0, :hp => 30, :totalhp => 39, :item => "Baya Zidra", :ev => { :ATTACK => 252 })
     said = with_main_stats { in_menu { vb_levels { select_by_key(AdventurePartyDatabox.new(mon, :style => :Tera)) } } }
-    short = "Charmander, #{I18N.t(:bt_hp_pct, :n => 76)}"
-    full = ["Charmander #{MALE}", I18N.t(:bt_hp_pct, :n => 76), I18N.t(:ss2_adv_holds),
+    short = "Charmander, #{I18N.t(:bt_hp_pct, :n => 77)}"
+    full = ["Charmander #{MALE}", I18N.t(:bt_hp_pct, :n => 77), I18N.t(:ss2_adv_holds),
             I18N.t(:ss2_adv_tera, :t => "TypeWATER"), I18N.t(:ss2_adv_training, :s => "Ataque")].join(", ")
     assert_equal [[[short, true]], [[short, true]], [[full, true]]], said
   end
@@ -773,7 +801,7 @@ class Ss2RaidAdventureGdTest < PokeAccessTest
     PokeAccess::Config.verbosity = :brief
     in_menu do
       select_by_key(AdventurePartyDatabox.new(mon, :style => :Tera))
-      full = ["Charmander #{MALE}", I18N.t(:bt_hp_pct, :n => 76), I18N.t(:ss2_adv_holds),
+      full = ["Charmander #{MALE}", I18N.t(:bt_hp_pct, :n => 77), I18N.t(:ss2_adv_holds),
               I18N.t(:ss2_adv_tera, :t => "TypeWATER")].join(", ")
       assert_equal PokeAccess::Info.pokemon_info(mon), PokeAccess::Info.info_text, "the info key"
       assert_equal full, PokeAccess::Info.row_text, "Ctrl+T"
@@ -839,6 +867,27 @@ class Ss2RaidAdventureGdTest < PokeAccessTest
       assert_equal [[["Ascuas", true]], [[typed, true]], [[full, true]]], said, "brief, medium and full"
       assert_equal full, PokeAccess::Info.row_text, "Ctrl+T in brief"
     end
+  end
+
+  test "the tutor says the moves each member is offered, queued behind their row, once and not while picking" do
+    offers = [%w[Llamarada Ascuas Giro], %w[Surf Rayo], []].map { |set| set.map { |n| SS2AdvMove.new(n, :FIRE, 10, 40, 100, 1) } }
+    scene = AdventureMenuScene.new
+    scene.pbStartScene
+    row = lambda { |i| ADV.party_row(SS2AdvMon.new("Mon#{i}", 2), :Basic) }
+    offered = lambda { |*names| [I18N.t(:sm_moves, :list => names.join(", ")), false] }
+    with_key_down(Input::DOWN) { scene.pbMoveTutorMenu(offers, [1, 2]) }
+    assert_equal [[row.call(0), false], offered.call("Llamarada", "Ascuas", "Giro"), [row.call(1), true], offered.call("Surf", "Rayo"),
+                  [row.call(2), true]], SpeakCapture.log
+    SpeakCapture.clear
+    with_key_down(Input::DOWN) { scene.pbMoveTutorMenu(offers, [1, :pick, :back]) }
+    assert_equal 1, SpeakCapture.log.count(offered.call("Surf", "Rayo"))
+  end
+
+  test "Ctrl+T says a member's row in the tutor with the moves they are offered" do
+    scene = AdventureMenuScene.new
+    scene.pbStartScene
+    scene.pbMoveTutorMenu([[SS2AdvMove.new("Surf", :WATER, 15, 90, 100, 1)]], [])
+    assert PokeAccess::Info.row_text.end_with?(I18N.t(:sm_moves, :list => "Surf")), PokeAccess::Info.row_text
   end
 
   test "a crossroads says the game's words, each path and where it leads, the lit arrow, then the key legend, queued" do
@@ -932,7 +981,7 @@ class Ss2RaidAdventureGdTest < PokeAccessTest
     fire = I18N.t(:mv_type, :t => "TypeFIRE")
     water = I18N.t(:mv_type, :t => "TypeWATER")
     { "a ranked battle" => [{ :rank => 3 }, { 0 => 0 }, "Battle, #{rank}, #{fire}"],
-      "the boss" => [{ :rank => 6 }, { 0 => 0 }, "Battle, #{I18N.t(:ss2_adv_boss)}, #{fire}"],
+      "the boss" => [{ :rank => 6 }, { 0 => 0 }, "Battle, #{I18N.t(:bt_mark_boss)}, #{fire}"],
       "a battle with no rank" => [{}, { 0 => 0 }, "Battle, #{fire}"],
       "the strip's second frame" => [{ :rank => 3 }, { 0 => 28 }, "Battle, #{rank}, #{water}"],
       "a frame no type is cut from" => [{ :rank => 3 }, { 0 => 56 }, "Battle, #{rank}"],
@@ -1049,6 +1098,74 @@ class Ss2RaidAdventureGdTest < PokeAccessTest
     map.pbUpdateControls(:viewing)
     map.point_at(map.player_tile)
     assert_equal [["[USE] Toggle Pokemon, [BACK] Return", false], ["2, 2, Crossroad", false]], SpeakCapture.log
+  end
+
+  test "the view says the type a battle's icon shows after its name, at every level and on the info key" do
+    with_type_icons do
+      map = lair([battle = SS2AdvTile.new(:Battle, 4, 1, :battle => 0)], [{ :rank => 3 }])
+      map.map_sprites["pkmntype_0"] = SS2AdvIcon.new(28)
+      said = vb_levels do
+        PokeAccess::Cursor.reset(map, :ss2_adv_cursor)
+        SpeakCapture.clear
+        map.point_at(battle)
+        SpeakCapture.lines
+      end
+      water = I18N.t(:mv_type, :t => "TypeWATER")
+      assert_equal [["Battle, #{water}"], ["4, 1, Battle, #{water}"], ["4, 1, Battle, #{water}"]], said
+      assert_equal "4, 1, Battle, #{water}", PokeAccess::Info.info_text
+    end
+  end
+
+  test "a battle whose icon is hidden, clear or gone says no type, in the view and on a path" do
+    with_type_icons do
+      { "hidden" => [false, 255], "clear" => [true, 0] }.each do |label, (visible, opacity)|
+        map = lair([battle = SS2AdvTile.new(:Battle, 2, 1, :battle => 0)], [{ :rank => 3 }])
+        icon = map.map_sprites["pkmntype_0"] = SS2AdvIcon.new(28)
+        icon.visible = visible
+        icon.opacity = opacity
+        SpeakCapture.clear
+        map.point_at(battle)
+        assert_equal ["2, 1, Battle"], SpeakCapture.lines, label
+        assert_equal way(:dir_up, "Battle, #{I18N.t(:ss2_raid_rank, :n => 3)}"), ADV.path_text(map, 0), label
+      end
+    end
+  end
+
+  test "at a crossroads the info key says the path the arrow points down, then what the corners count" do
+    map = lair([SS2AdvTile.new(:Chest, 2, 1), SS2AdvTile.new(:Warp, 1, 2, :warp => [7, 3])])
+    heard = []
+    map.on_route = lambda do
+      heard.push(PokeAccess::Info.info_text)
+      map.light(2)
+      ADV.poll_route
+      heard.push(PokeAccess::Info.info_text)
+    end
+    map.pbSelectRoute(0, [0, 2])
+    hearts = I18N.t(:ss2_adv_hearts, :n => 3, :max => 3)
+    warp = I18N.t(:ss2_adv_warp, :name => "Warp", :x => 7, :y => 3)
+    assert_equal [PokeAccess.sentences([way(:dir_up, "Chest"), hearts]), PokeAccess.sentences([way(:dir_left, warp), hearts])], heard
+    map.adventure.hearts = 1
+    map.adventure.keys = 2
+    map.pbUpdateFloor
+    map.pbSelectRoute(0, [0, 2])
+    counted = [I18N.t(:ss2_adv_hearts, :n => 1, :max => 3), I18N.t(:ss2_adv_keys, :n => 2), I18N.t(:ss2_adv_floor, :f => "B1F")]
+    assert_equal PokeAccess.sentences([way(:dir_up, "Chest")].concat(counted)), heard[2]
+    map.pbUpdateControls(:moving)
+    assert_equal "", PokeAccess::Info.info_text.to_s, "once the party walks"
+  end
+
+  test "the record closed over a crossroads leaves the info key on it" do
+    map = lair([SS2AdvTile.new(:Chest, 2, 1)])
+    heard = nil
+    map.on_route = lambda do
+      scene = AdventureMenuScene.new
+      scene.pbStartScene
+      scene.pbRecordMenu
+      scene.pbEndScene
+      heard = PokeAccess::Info.info_text
+    end
+    map.pbSelectRoute(0, [0])
+    assert_equal PokeAccess.sentences([way(:dir_up, "Chest"), I18N.t(:ss2_adv_hearts, :n => 3, :max => 3)]), heard
   end
 
   test "the same tile again says nothing, and a new tile interrupts" do

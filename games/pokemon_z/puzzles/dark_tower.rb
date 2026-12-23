@@ -65,7 +65,8 @@ PokeAccess::Game.define("pokemon_z") do
                      :z_tower_west_door, :z_tower_west_tile, :z_tower_east_door]]].each do |map, step, keys|
     mechanic(:state, map) do
       if map == 263
-        watch :switch => 455, :label => :z_tower_lever, :on => :z_tower_lever_on, :off => :z_tower_lever_off
+        watch :switch => 455, :label => :z_tower_lever, :off => :z_tower_lever_off,
+              :on => lambda { PokeAccess::Puzzles.assist? ? :z_tower_lever_on : :z_lanto_lever_on }
         controls
       end
       arrival_hint lambda { $game_switches[462] || $game_switches[468] ? nil : :z_tower_rule } if map == 264

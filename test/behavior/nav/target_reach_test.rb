@@ -40,7 +40,12 @@ class TargetReachTest < PokeAccessTest
                  [[t.x, t.y], PokeAccess::Routes::Regions.foot.presses_to([[8, 0]]), plan.kind, plan.route.length,
                   traced(1, 3, 0, plan.route).last.tile],
                  "the far opening, ten presses away, not the near one round the wall, its route ending on it"
+    PokeAccess::Camera.open
+    PokeAccess::Camera.place(2, 0, 0)
+    near = Loc.aim_connection(t)
+    assert_equal [2, 0], [near.x, near.y], "the one the free camera stands by, while it is open"
   ensure
+    PokeAccess::Camera.close
     Loc.instance_variable_set(:@conn_edges, nil)
   end
 

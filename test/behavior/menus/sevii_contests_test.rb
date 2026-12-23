@@ -87,6 +87,9 @@ class PokeContestScene < Some_methods_contest
     OBLIVIOUS.each_with_index { |k, i| @sprites[k] = @Oblivious[i] ? (@sprites[k] || Object.new) : nil }
   end
 
+  # Redraws a picture's stars, one a step, making it on the row it is first asked for.
+  def change_star_f(_number, graphic, _change, _decrease, _position); @sprites[graphic] ||= Object.new; end
+
   # Paints the results' three labels on its text strip, with a line of another bitmap between them.
   def pbResultsScene
     strip = @sprites["textbitmap"].bitmap
@@ -272,6 +275,27 @@ class SeviiContestsTest < PokeAccessTest
     s.instance_variable_get(:@Oblivious)[1] = false
     s.pbObliviousGraphic
     assert_equal [[t(:sv_ct_oblivious, :name => "Ledyba"), false]], SpeakCapture.log
+  end
+
+  test "the crowd's vote says whether the contestant shown over it is a shiny" do
+    [true, false].each do |shiny|
+      poke = Struct.new(:name) { define_method(:isShiny?) { shiny } }.new("Ledyba")
+      PokeAccess::SeviiContests.vote(poke) { PokeAccess::SeviiContests.vote_count(3) }
+    end
+    names = ["Ledyba, #{t(:pk_shiny)}", "Ledyba"]
+    assert_equal names.map { |name| t(:if2_ct_crowd, :name => name, :n => 3) }, SpeakCapture.lines
+  end
+
+  test "stars are said of the row their picture stands on, whichever row they are for, and not when none change" do
+    s = stage
+    s.change_star_f(0, "firstpokestars", 1, false, 1)
+    s.change_star_f(0, "firstpokestars", 1, false, 0)
+    s.change_star_f(0, "firstpokestars", 1, true, 0)
+    s.change_star_f(0, "firstpokestars", 1, true, 0)
+    s.instance_variable_get(:@sprites).delete("firstpokestars")
+    s.change_star_f(0, "firstpokestars", 1, false, 0)
+    assert_equal [["Ledyba", 2], ["Ledyba", 0], ["Pikachu", 2]].map { |name, n| [t(:sv_ct_stars, :name => name, :n => n), false] },
+                 SpeakCapture.log
   end
 
   test "the results say each label as painted, the first two followed by the bars row by row, the player's first" do

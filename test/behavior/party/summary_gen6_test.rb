@@ -43,11 +43,11 @@ class SummaryGen6Test < PokeAccessTest
     assert_equal [[sheet("Bulba"), false]], SpeakCapture.log
   end
 
-  test "a Shadow Pokemon's data sheet ends on the heart paragraph its page one paints" do
+  test "a Shadow Pokemon's data sheet leaves out its nature and ends on the heart paragraph its page one paints" do
     nox = Poke.build(:name => "Nox")
     def nox.shadowPokemon?; true; end
     open_painting_heart(nox)
-    assert_equal [[sheet("Nox", HEART), false]], SpeakCapture.log
+    assert_equal [[sheet("Nox", HEART).sub("#{T.t(:sum_nature, :n => 'Naturaleza0')} ", ""), false]], SpeakCapture.log
   end
 
   test "a Shadow Pokemon whose data sheet cannot be read says nothing, not its heart paragraph alone" do

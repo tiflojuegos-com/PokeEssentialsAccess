@@ -2,20 +2,32 @@
 # with no sprite (event touch) while marcianitos on fixed rounds send them back to the start on touching them. The five
 # levels of Viejo Roble Radiante add to var 114, whose teleporter (map 140) works at 5; the four of the Black Rose
 # Tower's laboratory add to var 124, which a counter on its wall (map 247) shows and its way on waits at 4.
-# With the puzzle assist, each level has stations: stopped on one, the player hears the way on to the next and, where
-# that way crosses the marcianitos' rounds, to wait until a start keeps clear of them, then to go; a tight crossing
-# says so, and walking onto a spot with a round right past it, stop.
+# The Tauros circuit (tauros_circuit.rb) is told the same way. With the puzzle assist, each level has stations: stopped
+# on one, the player hears the way on to the next and, where that way crosses the marcianitos' rounds, to wait until a
+# start keeps clear of them, then to go; a tight crossing says so, and walking onto a spot with a round right past it,
+# stop.
 module PokeAccess
   module RevivalHack
     # Level map => [the breach's event, the start the marcianitos send the player back to].
     LEVELS = { 15 => [1, [16, 22]], 16 => [1, [14, 22]], 17 => [1, [14, 22]], 158 => [1, [14, 24]],
                159 => [2, [14, 24]], 160 => [1, [20, 25]], 161 => [1, [20, 24]], 162 => [1, [19, 23]],
                248 => [1, [21, 36]], 249 => [1, [8, 38]], 250 => [1, [29, 36]], 251 => [1, [29, 36]] }
+    # The sheets that go round a level: the marcianitos and the circuit's Tauros.
+    CHASER = /marcianito|\ATAUROS/i
+    # The rules said on arriving at what has stations.
+    RULES = [:rv_hack_rule, :rv_tauros_rule]
+    # Level map => the line of its last way, for one that ends at something other than a breach.
+    LEADS = { 70 => :rv_tauros_lead }
     # Level map => its stations in walking order, from the start: [x, y, the way on to the next station (the last
     # onto the breach) as legs [direction code, tiles], the start window in seconds the go cue keeps clear, or nil for
     # a way that crosses no round], planned against each level's rounds at the pace and margins below. Each way is
     # then spelled out a direction code a step.
     STATIONS = {
+      70 => [[19, 24, [[6, 2], [8, 2]], nil], [21, 22, [[8, 2]], 0.3], [21, 20, [[8, 11], [6, 1]], nil],
+             [22, 9, [[6, 2]], 0.3], [24, 9, [[6, 10]], nil], [34, 9, [[6, 2]], 0.3], [36, 9, [[6, 5]], nil],
+             [41, 9, [[2, 2]], 0.3], [41, 11, [[2, 5]], nil], [41, 16, [[6, 2]], 0.3], [43, 16, [[6, 3]], nil],
+             [46, 16, [[6, 2]], 0.3], [48, 16, [[6, 5], [8, 2], [6, 1], [8, 4]], nil], [54, 10, [[6, 2]], 0.3],
+             [56, 10, [[6, 3], [8, 1]], nil], [59, 9, [[8, 2]], 0.3], [59, 7, [[6, 2], [8, 1]], nil]],
       15 => [[16, 22, [[8, 3]], nil], [16, 19, [[8, 1], [4, 2], [8, 10]], 0.75]],
       16 => [[14, 22, [[8, 3], [4, 2], [8, 3]], 0.75], [12, 16, [[8, 1], [6, 2], [8, 3]], 0.75],
              [14, 12, [[8, 4]], 0.75]],
@@ -61,8 +73,9 @@ module PokeAccess
     DELTA = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
     # Level map => the waiting spots with a round one step past them, the way the player walks in: on the way in,
     # stop is said in time to stop on them or on the tile before, which waits as they do.
-    BRAKES = { 15 => [[16, 19]], 16 => [[12, 16], [14, 12]], 158 => [[14, 17]], 161 => [[17, 16]],
-               248 => [[21, 32], [13, 23]], 249 => [[12, 38], [19, 26]], 251 => [[18, 27], [13, 13]] }
+    BRAKES = { 70 => [[21, 22], [22, 9], [34, 9], [41, 16], [46, 16], [59, 9]], 15 => [[16, 19]],
+               16 => [[12, 16], [14, 12]], 158 => [[14, 17]], 161 => [[17, 16]], 248 => [[21, 32], [13, 23]],
+               249 => [[12, 38], [19, 26]], 251 => [[18, 27], [13, 13]] }
     # Seconds left before the step onto a braking spot starts when stop is said: a held key let go 0.25 to 0.75
     # seconds after stops the player on the spot or on the tile before.
     BRAKE_LEAD = 0.5
@@ -169,7 +182,7 @@ module PokeAccess
     def self.station
       list = $game_map && STATIONS[$game_map.map_id]
       return nil unless list && PokeAccess::Puzzles.assist? && PokeAccess::Control.free? && !$game_player.moving?
-      return nil unless PokeAccess::World::Mechanics.instances.any? { |i| i.spec[:arrival_hint] == :rv_hack_rule }
+      return nil unless PokeAccess::World::Mechanics.instances.any? { |i| RULES.include?(i.spec[:arrival_hint]) }
       x = $game_player.x
       y = $game_player.y
       list.find { |s| s[0] == x && s[1] == y } ||
@@ -205,11 +218,12 @@ module PokeAccess
       (k - 1) * PACE + rest
     end
 
-    # Says once the way on from a station that crosses no round: to the next waiting spot, or onto the breach.
+    # Says once the way on from a station that crosses no round: to the next waiting spot, or onto the breach (LEADS).
     def self.lead(here)
       return if @stay[:state]
       @stay[:state] = :led
-      key = here.equal?(STATIONS[$game_map.map_id].last) ? :rv_hack_lead_breach : :rv_hack_lead
+      map = $game_map.map_id
+      key = here.equal?(STATIONS[map].last) ? LEADS[map] || :rv_hack_lead_breach : :rv_hack_lead
       PokeAccess.speak(PokeAccess::I18n.t(key, :way => PokeAccess::Routes::Text.steps(here[2])), false)
     end
 
@@ -253,7 +267,7 @@ module PokeAccess
       horizon = REACTION + (way.length + 1) * (PACE + TURN) + 1.0
       stays = []
       $game_map.events.each_value do |ev|
-        stays.concat(stays_of(ev, horizon)) if ev.character_name.to_s =~ /marcianito/i
+        stays.concat(stays_of(ev, horizon)) if ev.character_name.to_s =~ CHASER
       end
       x = here[0]
       y = here[1]
@@ -349,7 +363,7 @@ PokeAccess::Game.define("revival") do
   PokeAccess::RevivalHack::LEVELS.each do |map, (breach, start)|
     mechanic(:state, map) do
       spot :event => breach, :label => :rv_hack_breach, :onto => true
-      obstacle(/marcianito/i, :moving => true)
+      obstacle(/marcianito/i, :moving => true, :label => :rv_hack_marcianito)
       sent_back :rv_hack_caught, :to => start
       arrival_hint :rv_hack_rule, :once => true
       PokeAccess::RevivalHack::STATIONS[map].select { |s| s[3] }.each_with_index do |s, k|

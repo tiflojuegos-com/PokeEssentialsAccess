@@ -1,6 +1,8 @@
 # Pokemon Rejuvenation's remate A (games/rejuvenation/puzzles/): the Zorrialyn Labyrinth's floors and the Zorua room's
 # shorter plan. Without the assist, what the screen shows; with it, the way.
 class RejuvenationPuzzlesRjraTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [1028]
   VARS = [514, 559, 560, 595]
   DIRS = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
@@ -13,25 +15,15 @@ class RejuvenationPuzzlesRjraTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @trainer = defined?($Trainer) ? $Trainer : nil
     @player = defined?($player) ? $player : nil
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
     $Trainer = @trainer
     $player = @player
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -200,29 +192,6 @@ class RejuvenationPuzzlesRjraTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rjra_kept_t)
     i18n.send(:remove_method, :rjra_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def info_key

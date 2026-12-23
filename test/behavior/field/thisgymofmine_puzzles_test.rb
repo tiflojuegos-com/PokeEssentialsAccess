@@ -2,6 +2,8 @@
 # riddle signs and the rocks of the Cavern of Knowledge, Lillith's two questions and the silent man of Miser Marsh. Without
 # the puzzle assist what is heard is what the screen shows; the answers come with it.
 class ThisgymofminePuzzlesTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [112, 146, 147]
   VARS = [28, 29, 30]
 
@@ -9,21 +11,11 @@ class ThisgymofminePuzzlesTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("thisgymofmine")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     PokeAccess.take_tail
     unkeyed
     super
@@ -94,15 +86,22 @@ class ThisgymofminePuzzlesTest < PokeAccessTest
   test "the man of Miser Marsh is named by what is seen, listed once he is to be checked, and the cave is told as it opens" do
     on_map(88, 20, 42)
     man = place(23, 20, 41, [TestCmd.new(101, ["..."]), TestCmd.new(0, [])], 0, "NPC 12")
+    place(24, 15, 38, [TestCmd.new(101, ["Hey"]), TestCmd.new(0, [])], 0, "trchar042")
     frame
     assert_equal "{tgom_marsh_man}", PokeAccess::Puzzles.piece_name(man)
     refute_includes listed, [20, 41, "{tgom_marsh_man}"]
     $game_switches[112] = true
+    refute_includes info_key, "{tgom_marsh_ask}"
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, "{tgom_marsh_ask}", "whoever asks to check on him first"
+    assert_includes listed, [15, 38, "{puzzle_right_way}"]
+    PokeAccess::Config.puzzle_assist = false
     $game_switches[147] = true
     assert_includes listed, [20, 41, "{tgom_marsh_man}"]
     refute_includes info_key, "{tgom_marsh_hint}"
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, "{tgom_marsh_hint}"
+    assert_includes listed, [20, 41, "{puzzle_right_way}"]
     PokeAccess::Config.puzzle_assist = false
     frame
     $game_switches[146] = true
@@ -132,20 +131,6 @@ class ThisgymofminePuzzlesTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :tgom_kept_t)
     i18n.send(:remove_method, :tgom_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, list, tile = 0, sprite = "")

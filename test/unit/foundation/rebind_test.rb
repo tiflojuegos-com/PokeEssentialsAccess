@@ -58,6 +58,16 @@ class RebindTest < PokeAccessTest
     assert_equal [2, [:two, 6]], [put_back, seen]
   end
 
+  test "a reset empties the caches kept for the game that was, and says how many wrappers it put back" do
+    emptied = 0
+    drops = PokeAccess::Caches.instance_variable_get(:@resets)
+    was = drops.dup
+    PokeAccess::Caches.register(:rebind_test) { emptied += 1 }
+    assert_equal [0, 1], [with_own_bindings { PokeAccess::Hooks.after_reset }, emptied]
+  ensure
+    drops.replace(was) if was
+  end
+
   test "keeps the frame's pulse on Input.update and the remapped buttons among the wrappers a reset puts back" do
     rows = PokeAccess::Hooks.instance_variable_get(:@bound)
     input = (class << Input; self; end)

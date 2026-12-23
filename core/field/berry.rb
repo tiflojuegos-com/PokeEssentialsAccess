@@ -6,9 +6,35 @@ module PokeAccess
               4 => :berry_flowering, 5 => :berry_ready }
     MOIST = { 0 => :berry_dry, 1 => :berry_damp, 2 => :berry_wet }
 
-    # The suffix appended to a berry plant's name (", stage, berry, moisture"), or "" when unplanted or unreadable.
+    # The sheet of a plant drawn ripe with its berry ("berrytreeORANBERRY", "berrytree_ORANBERRY"), as the ones the
+    # maps leave ready to pick are.
+    RIPE_SHEET_RE = /\Aberrytree_?([A-Za-z]+BERRY)\z/i
+
+    # The call that plants and tends, which a berry the map leaves ready to pick has not.
+    PLANT_CALL = /\bpbBerryPlant\b/
+
+    # The sheet of an event that draws nothing: none, or the blank one some maps give theirs.
+    BLANK_SHEET_RE = /\A(?:invisible)?\z/i
+
+    # What a berry event is called, bare ground to plant in or the plant, with its state.
+    def self.label(ev)
+      PokeAccess::I18n.t(patch?(ev) ? :loc_berry_patch : :loc_berry_plant) + state_suffix(ev)
+    end
+
+    # Whether nothing grows in a berry event the player can plant: no plant drawn nor kept in its variable.
+    def self.patch?(ev)
+      return false unless ev.character_name.to_s =~ BLANK_SHEET_RE && state_parts((ev.variable rescue nil)).empty?
+      PokeAccess::Locator.script_call_find(ev) { |s| s =~ PLANT_CALL } ? true : false
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
+    end
+
+    # The suffix appended to a berry plant's name (", stage, berry, moisture", or the berry its sheet draws), or ""
+    # when unplanted or unreadable.
     def self.state_suffix(ev)
       parts = state_parts((ev.variable rescue nil))
+      parts = [sheet_berry((ev.character_name rescue nil).to_s)].compact if parts.empty?
       parts.empty? ? "" : ", " + parts.join(", ")
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -43,6 +69,13 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       [nil, nil, nil, false]
+    end
+
+    # The name of the berry a plant's sheet draws, or nil.
+    def self.sheet_berry(sheet)
+      key = sheet =~ RIPE_SHEET_RE ? $1.upcase.to_sym : nil
+      name = key ? PokeAccess::Data.item_id(key)[1] : nil
+      name && !name.to_s.empty? ? name.to_s : nil
     end
 
     # The localized berry item name, via the engine's data provider.

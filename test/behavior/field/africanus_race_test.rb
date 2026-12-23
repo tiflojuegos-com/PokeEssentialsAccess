@@ -199,13 +199,92 @@ class AfricanusRaceTest < PokeAccessTest
     q.stamina = 61.6
     held(race_scene(q, 1), :race) do
       Race.poll
-      assert_equal PokeAccess::I18n.t(:afr_race_status, :lap => 3, :total => 7, :place => 3, :hp => 94, :turbo => 62),
-                   PokeAccess::Info.info_text
+      status = PokeAccess::I18n.t(:afr_race_status, :lap => 3, :total => 7, :place => 3, :hp => 94, :turbo => 62)
+      assert_equal "#{status}. #{PokeAccess::I18n.t(:afr_race_lane, :n => 3, :total => 5)}", PokeAccess::Info.info_text
     end
   end
 
+  test "says the lane once it holds, by the Spina and by the wall, in either half, and none on a curve" do
+    { 808 => [:afr_race_lane_inner, 1], 725 => [:afr_race_lane, 2], 472 => [:afr_race_lane_outer, 5],
+      962 => [:afr_race_lane_inner, 1], 1298 => [:afr_race_lane_outer, 5] }.each do |y, (key, n)|
+      q = Chariot.new
+      held(race_scene(q, 1, {}, y), :race) do
+        Race.poll
+        SpeakCapture.clear
+        4.times { Race.poll }
+        assert_nothing_spoken "five frames at #{y}"
+        3.times { Race.poll }
+        assert_equal [[PokeAccess::I18n.t(key, :n => n, :total => 5), false]], SpeakCapture.log, "at #{y}"
+      end
+    end
+    turning = Chariot.new
+    turning.girando = true
+    held(race_scene(turning, 1), :race) do
+      Race.poll
+      SpeakCapture.clear
+      10.times { Race.poll }
+      assert_nothing_spoken "on a curve"
+    end
+  end
+
+  test "says each side a rival comes close on once, and again after it was clear" do
+    q = Chariot.new
+    q.orden = 0
+    scene = race_scene(q, 1, {}, nil)
+    near = [[], [], [], []]
+    scene.define_singleton_method(:getRivalesCercaDe) { |_q| near }
+    held(scene, :race) do
+      5.times { Race.poll }
+      SpeakCapture.clear
+      near[0] = [:rival]
+      near[1] = [:behind]
+      5.times { Race.poll }
+      near[3] = [:rival]
+      10.times { Race.poll }
+      near[0] = []
+      45.times { Race.poll }
+      near[0] = [:rival]
+      5.times { Race.poll }
+    end
+    assert_equal [:afr_race_ahead, :afr_race_outer, :afr_race_ahead].map { |key| PokeAccess::I18n.t(key) },
+                 SpeakCapture.lines
+  end
+
+  test "a rival that slips in and out of reach is said once, and another side at once" do
+    q = Chariot.new
+    q.orden = 0
+    scene = race_scene(q, 1, {}, nil)
+    near = [[], [], [], []]
+    scene.define_singleton_method(:getRivalesCercaDe) { |_q| near }
+    held(scene, :race) do
+      5.times { Race.poll }
+      SpeakCapture.clear
+      8.times do |n|
+        near[0] = n % 2 == 0 ? [:rival] : []
+        (n % 2 == 0 ? 5 : 30).times { Race.poll }
+      end
+      near[2] = [:other]
+      5.times { Race.poll }
+    end
+    assert_equal ["Rival delante", "Rival al lado, hacia la Spina"], SpeakCapture.lines
+  end
+
+  test "says when a rival's chariot is wrecked, with how many are left" do
+    q = Chariot.new
+    rivals = Array.new(4) { Chariot.new }
+    scene = race_scene(q, 1, {}, nil)
+    scene.instance_variable_set(:@cuadrigas, [q] + rivals)
+    held(scene, :race) do
+      Race.poll
+      SpeakCapture.clear
+      rivals[2].ps = 0
+      3.times { Race.poll }
+    end
+    assert_equal [PokeAccess::I18n.t(:afr_race_fallen, :n => 3)], SpeakCapture.lines
+  end
+
   test "says the place, queued, once it has held for twenty frames" do
-    held(race_scene(Chariot.new, 1), :race) do
+    held(race_scene(Chariot.new, 1, {}, nil), :race) do
       Race.poll
       SpeakCapture.clear
       18.times { Race.poll }
@@ -220,7 +299,7 @@ class AfricanusRaceTest < PokeAccessTest
 
   test "a place that flickers is not said" do
     q = Chariot.new
-    held(race_scene(q, 1), :race) do
+    held(race_scene(q, 1, {}, nil), :race) do
       Race.poll
       SpeakCapture.clear
       [2, 3, 2, 3].each { |place| q.orden = place; 5.times { Race.poll } }
@@ -245,6 +324,20 @@ class AfricanusRaceTest < PokeAccessTest
     end
     assert_equal [[PokeAccess::I18n.t(:afr_race_curve), false], [PokeAccess::I18n.t(:afr_race_bottom), false],
                   [PokeAccess::I18n.t(:afr_race_straight), false]], SpeakCapture.log
+  end
+
+  test "a half of the track met again says only where its turbo is" do
+    q = Chariot.new
+    pos = Point.new(2000, 600)
+    scene = race_scene(q, 1)
+    scene.instance_variable_set(:@cuadrigasPos, { q => pos })
+    held(scene, :race) do
+      [600, 900].each { |y| pos.y = y; Race.poll }
+      SpeakCapture.clear
+      [600, 900].each { |y| pos.y = y; Race.poll }
+    end
+    assert_equal [:afr_race_turbo_left, :afr_race_turbo_right].map { |key| [PokeAccess::I18n.t(key), false] },
+                 SpeakCapture.log
   end
 
   test "says the HP a hit leaves once its loss has drained" do

@@ -14,6 +14,12 @@ module PokeAccess
       corner = CORNERS.find { |_ev, s| !$game_switches[s] }
       corner && corner[0]
     end
+
+    # The assist's hint: the order and the next corner, or on that very tile, wiped by stepping on it, how it counts again.
+    def self.hint
+      ev = $game_map.events[next_corner]
+      ev && ev.x == $game_player.x && ev.y == $game_player.y ? :bdx_corners_again : :bdx_corners_hint
+    end
   end
 end
 
@@ -26,7 +32,7 @@ PokeAccess::Game.define("beyonddx") do
     count :bdx_corners, :switches => room::CORNERS.map { |_ev, s| s }, :assist => true, :reset => :bdx_corners_reset
     room::CORNERS.each do |corner, _s|
       phase lambda { PokeAccess::Puzzles.assist? && room.next_corner == corner }, :quiet => true,
-            :hint => :bdx_corners_hint, :hidden => right_way(corner)
+            :hint => lambda { room.hint }, :hidden => right_way(corner)
     end
     solved(nil, :quiet => true) { $game_switches[room::OPEN] }
   end

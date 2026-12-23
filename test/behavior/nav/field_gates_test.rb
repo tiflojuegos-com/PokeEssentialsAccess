@@ -102,6 +102,23 @@ class FieldGatesTest < PokeAccessTest
     end
   end
 
+  test "what clears an obstacle no item does is named as its profile says, with the puzzle assist alone where no line tells it" do
+    PokeAccess::Routes::Effects.field_gate(/\bpbQuench\b/, :loc_cut_tree, :quencher)
+    obstacle("Fire", [TestCmd.new(111, [12, "pbQuench"])])
+    got = [false, true].map do |assist|
+      able = nil
+      PokeAccess::FieldMoves.register_means(:quencher, lambda { "a Water move" }, assist) { able }
+      [false, true].map do |on|
+        PokeAccess::Config.puzzle_assist = on
+        [nil, true, false].map { |has| able = has; [text.gate_route(gate), text.hold(gate, 2, 1)] }
+      end
+    end
+    said = [[:loc_gate_route, :loc_gate_use], [:loc_gate_route, :loc_gate_use], [:loc_gate_route_need, :loc_gate_need]]
+    said = said.map { |keys| keys.map { |k| t(k, :what => "Fire", :dir => t(:side_right), :move => "a Water move") } }
+    bare = [t(:loc_gate_route_bare, :what => "Fire"), t(:loc_gate_bare, :what => "Fire", :dir => t(:side_right))]
+    assert_equal [[said, said], [[bare] * 3, said]], got
+  end
+
   test "the generic profile says the obstacle without what clears it" do
     obstacle("Tree", [])
     tree = t(:loc_cut_tree)
@@ -153,11 +170,5 @@ class FieldGatesTest < PokeAccessTest
     yield
   ensure
     $PokemonBag = was
-  end
-
-  def teardown
-    World.clear_events
-    $game_map.clear_grid
-    super
   end
 end

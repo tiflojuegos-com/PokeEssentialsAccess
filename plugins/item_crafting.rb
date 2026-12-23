@@ -131,16 +131,24 @@ module PokeAccess
       end
       vol = (volume || 1).to_i
       vol = 1 if vol < 1
+      scene.instance_variable_set(:@access_craft, [index, vol])
       ings = ingredients(scene, r[1], vol)
-      PokeAccess::Cursor.announce(scene, :craft_detail, [index, vol, ings], true) do
+      spoke = PokeAccess::Cursor.announce(scene, :craft_detail, [index, vol, ings], true) do
         line = detail_line(scene, r, index, vol, ings)
         PokeAccess::Info.set_info(:item, r[0], line) if line
         line
       end
       describe(scene, index, r[0])
+      PokeAccess::Cursor.said(scene, :craft_detail) if spoke
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Back from a question over the recipe, or from the list Perseida's copy picks one in: the recipe in view again.
+    def self.again(scene)
+      index, volume = PokeAccess.ivar(scene, :@access_craft)
+      announce_detail(scene, index, volume) if index && PokeAccess::Cursor.again(scene, :craft_detail)
     end
 
     # The detail as one line, or nil when the result has no name to say.
@@ -163,17 +171,46 @@ module PokeAccess
       return unless PokeAccess::Cursor.changed?(scene, :craft_desc, [index, desc])
       PokeAccess.speak(desc, false) if PokeAccess::Verbosity.descriptions?
     end
+
+    # The height of the bar along the foot, which every copy fills behind its keys.
+    BAR_HEIGHT = 32
+
+    # The keys a redraw paints in the bar along the foot ("C: Elaborar", "X: Salir"), left to right and as the player has
+    # them now: said once for each bar the screen shows, queued, while key hints are.
+    # param pairs what the redraw painted (PaintCapture.sample)
+    def self.key_bar(scene, pairs)
+      return unless PokeAccess::Verbosity.hints?
+      foot = pairs.select { |r| r[3].is_a?(Numeric) && r[3] >= Graphics.height - BAR_HEIGHT }
+      keys = foot.sort_by { |r| r[2] }.map { |r| PokeAccess.clean(r[0]) }.select { |t| t =~ /\A[^:]+:\s*\S/ }
+      said = PokeAccess.ivar(scene, :@access_bars) || []
+      return if keys.empty? || said.include?(keys)
+      scene.instance_variable_set(:@access_bars, said.dup.push(keys))
+      PokeAccess.speak(PokeAccess.sentences(keys.map { |t| PokeAccess::KeyHints.localize(t) }), false)
+    end
+
+    # Runs a redraw, whose own calls to the others say nothing, and reads it: the block says its recipe, then its keys.
+    def self.redrawn(scene, meth, nxt)
+      ret = nil
+      pairs = PokeAccess::PaintCapture.sample { ret = PokeAccess::Hooks.guarded(meth) { nxt.call } }
+      yield
+      key_bar(scene, pairs)
+      ret
+    end
   end
 end
 
 # One copy redraws everything through pbRedrawItem; the other splits the list (pbRedrawMenu) from the amount
 # and ingredients (refreshNumbers). All three bind :optional and dedup on their own slot.
-PokeAccess::Hooks.after_hook("ItemCraft_Scene", :pbRedrawItem, :optional => true) do |s, _r, a|
-  PokeAccess::ItemCrafting.announce_detail(s, a[0], a[1])
+PokeAccess::Hooks.around_hook("ItemCraft_Scene", :pbRedrawItem, :optional => true) do |s, nxt, a|
+  PokeAccess::ItemCrafting.redrawn(s, :pbRedrawItem, nxt) { PokeAccess::ItemCrafting.announce_detail(s, a[0], a[1]) }
 end
-PokeAccess::Hooks.after_hook("ItemCraft_Scene", :pbRedrawMenu, :optional => true) do |s, _r, a|
-  PokeAccess::ItemCrafting.announce_list(s, a[0])
+PokeAccess::Hooks.around_hook("ItemCraft_Scene", :pbRedrawMenu, :optional => true) do |s, nxt, a|
+  PokeAccess::ItemCrafting.redrawn(s, :pbRedrawMenu, nxt) { PokeAccess::ItemCrafting.announce_list(s, a[0]) }
 end
 PokeAccess::Hooks.after_hook("ItemCraft_Scene", :refreshNumbers, :optional => true) do |s, _r, a|
   PokeAccess::ItemCrafting.announce_detail(s, a[0], a[1])
+end
+# The loop, opened inside a fade, whose questions repaint nothing.
+PokeAccess::Hooks.around_hook("ItemCraft_Scene", :pbCraftItem, :optional => true) do |s, nxt, _a|
+  PokeAccess::MenuReturn.over(lambda { PokeAccess::ItemCrafting.again(s) }) { nxt.call }
 end

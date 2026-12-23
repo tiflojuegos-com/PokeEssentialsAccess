@@ -1,7 +1,7 @@
 module PokeAccess
   # Enhanced Pokemon UI (Modular UI Scenes plugin), each part where its settings turn it on: the IV ratings (stars in
   # style 0, letters F to S in style 1) and the shiny leaves or crown on the summary and in the PC panel, the happiness
-  # meter on the summary's first page, and the legacy menu.
+  # meter on the summary's first page, each Pokemon's own ball on its party panel, and the legacy menu.
   module EnhancedPokemonUI
     GRADES = %w[F D C B A S]
     STARS = [:mui_iv_star_0, :mui_iv_star_1, :mui_iv_star_2, :mui_iv_star_3, :mui_iv_star_4, :mui_iv_star_5]
@@ -47,6 +47,28 @@ module PokeAccess
       return PokeAccess::I18n.t(:mui_leaf_crown) if (pk.shiny_crown? rescue false)
       n = (pk.shiny_leaf rescue 0).to_i
       n > 0 ? PokeAccess::I18n.t(:mui_leaves, :n => n) : nil
+    end
+
+    # The Pokemon's own ball, as the icon of the party panel being read shows it (SHOW_PARTY_BALL), or nil for the stock
+    # ball and off the party screen: the ball sprite's bitmap is kept under the ball's id.
+    def self.party_ball
+      panel = PokeAccess::Party.panel
+      return nil unless shown_bitmap(panel && PokeAccess.ivar(panel, :@ballsprite)).to_s =~ /\A([A-Z]\w*)_(?:de)?sel\z/
+      name = PokeAccess::Data.item_name($1.to_sym)
+      name.to_s.empty? ? nil : PokeAccess::I18n.t(:sum_ball, :b => name)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The key of the bitmap a ChangelingSprite shows: newer versions keep it, older ones only the bitmap itself.
+    def self.shown_bitmap(sprite)
+      mode = PokeAccess.ivar(sprite, :@current_mode)
+      return mode if mode
+      shown = PokeAccess.ivar(sprite, :@currentBitmap)
+      held = shown && PokeAccess.ivar(sprite, :@bitmaps)
+      pair = held.is_a?(Hash) ? held.find { |_key, bitmap| bitmap.equal?(shown) } : nil
+      pair && pair[0]
     end
 
     # The legacy data menu (pbLegacyMenu): its pages of counts are captured as painted while its loop runs.
@@ -109,6 +131,11 @@ PokeAccess::Hooks.override(PokeAccess::SummaryGameData, :info_text, :tag => "enh
   t = original.call
   meter = PokeAccess::EnhancedPokemonUI.setting(:SUMMARY_HAPPINESS_METER) ? PokeAccess::EnhancedPokemonUI.happiness(args[0]) : nil
   (t && meter) ? "#{t.strip} #{meter}" : t
+end
+
+PokeAccess::Hooks.override(PokeAccess::Party, :panel_marks, :tag => "enhanced_pokemon_ui") do |_m, original, _args|
+  ball = PokeAccess::EnhancedPokemonUI.party_ball
+  ball ? original.call.dup.push(ball) : original.call
 end
 
 PokeAccess::Hooks.override(PokeAccess::Party, :pc_details, :tag => "enhanced_pokemon_ui") do |_m, original, args|

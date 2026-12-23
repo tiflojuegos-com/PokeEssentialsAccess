@@ -58,6 +58,23 @@ class SummaryPagesGdTest < PokeAccessTest
     end
   end
 
+  test "a page of an id or a number no reader knows is read as painted, line by line, its key hints once and last" do
+    painted = [["IVs", 26, 22], ["HP", 248, 80], ["31", 456, 80], ["Attack", 248, 112], ["30", 456, 112], ["[C]: EVs", 26, 340]]
+    [[:page_iv, 3], [nil, 6]].each do |id, page|
+      scene = opened(Poke.build(:name => "Pika", :level => 20))
+      scene.instance_variable_set(:@page_id, id)
+      scene.on_draw = lambda { |_page| pbDrawTextPositions(nil, painted) }
+      SpeakCapture.clear
+      scene.drawPage(page)
+      hint = PokeAccess::KeyHints.localize("[C]: EVs.", nil, true)
+      assert_equal [["Page #{page}. IVs. HP 31. Attack 30 #{hint}", true]], SpeakCapture.log, id.inspect
+    end
+  end
+
+  test "a page no reader knows that paints nothing is silent" do
+    assert_nil SGD.painted_page([])
+  end
+
   private
 
   # A summary opened on the first of the party, its opening read and cleared.

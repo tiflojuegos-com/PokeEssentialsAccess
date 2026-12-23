@@ -82,7 +82,7 @@ class ZDamageNumbersTest < PokeAccessTest
   test "a foe's hp change keeps its figure while Z's scene paints the numbers over it" do
     with_options(Options.new(0)) { PokeAccess::Battle.announce_hp_change(pidgey(ZDamageScene.new), 26) }
     said = PokeAccess::I18n.t(:bt_hp_change, :name => "Pidgey", :verb => PokeAccess::I18n.t(:bt_lose), :n => 7,
-                              :rest => PokeAccess::I18n.t(:bt_hp_pct, :n => 40))
+                              :rest => PokeAccess::I18n.t(:bt_hp_pct, :n => 41))
     assert_equal [said], SpeakCapture.lines
   end
 
@@ -92,7 +92,7 @@ class ZDamageNumbersTest < PokeAccessTest
       SpeakCapture.clear
       with_options(options) { PokeAccess::Battle.announce_hp_change(pidgey(scene), 26) }
       said = PokeAccess::I18n.t(:bt_hp_change_pct, :name => "Pidgey", :verb => PokeAccess::I18n.t(:bt_lose), :n => 15,
-                                :rest => PokeAccess::I18n.t(:bt_hp_pct, :n => 40))
+                                :rest => PokeAccess::I18n.t(:bt_hp_pct, :n => 41))
       assert_equal [said], SpeakCapture.lines, what
     end
   end

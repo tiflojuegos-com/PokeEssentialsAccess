@@ -11,20 +11,6 @@ module PokeAccess
       PokeAccess::Cursor.reset(self, SLOT)
     end
 
-    # The screen closed over a menu whose cursor did not move: says that menu's focused option again.
-    def self.closed(battle)
-      scene = battle.scene
-      fight = PokeAccess.sprite(scene, "fightwindow")
-      if fight && fight.visible
-        PokeAccess::Cursor.reset(fight, :fight_move)
-        PokeAccess::Battle.read_fight_move(fight, false)
-      else
-        menu = PokeAccess.sprite(scene, "commandwindow")
-        PokeAccess::Info.set_info(:battle_foe, nil)
-        PokeAccess::Battle.read_command(menu, menu.index, false) if menu
-      end
-    end
-
     # Says a panel's line once per change.
     def self.announce(key, &line)
       PokeAccess::Cursor.announce(self, SLOT, key, true, false, &line)
@@ -137,7 +123,7 @@ PokeAccess::Verbosity.define_reading(:perseida_battler, :vb_bes_battler, :vbh_be
 
 PokeAccess::Hooks.wrap_kernel("pbShowBattleInfo", "perseida_binfo_open", :before) { |_args, _r| PokeAccess::PerseidaBattleInfo.opened }
 PokeAccess::Hooks.wrap_kernel("pbShowBattleInfo", "perseida_binfo_close", :after) do |args, _r|
-  PokeAccess::PerseidaBattleInfo.closed(args[0])
+  PokeAccess::Battle.back_to_menu(args[0].scene)
 end
 PokeAccess::Hooks.frame_hook("BattleInfo_PokemonUI", :update) { |ui, _a| PokeAccess::PerseidaBattleInfo.grid(ui) }
 PokeAccess::Hooks.frame_hook("BattleInfo_BattleUI", :update) { |ui, _a| PokeAccess::PerseidaBattleInfo.sheet(ui) }

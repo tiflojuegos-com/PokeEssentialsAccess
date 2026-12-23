@@ -3,7 +3,7 @@ module PokeAccess
   module AwakeningQuests
     # The painted colours that mark a quest, as pbColor gives them (its :RED of 272 is clamped to 255), and the key
     # each is said with; the rest, white among them, mark nothing.
-    MARKS = [[[255, 160, 50], :awk_quest_gold], [[255, 67, 67], :awk_quest_red], [[139, 247, 215], :awk_quest_blue]]
+    MARKS = [[[255, 160, 50], :awk_quest_gold], [[255, 67, 67], :quest_in_red], [[139, 247, 215], :awk_quest_blue]]
 
     # The spoken mark of a quest's colour, or nil.
     def self.mark(q)

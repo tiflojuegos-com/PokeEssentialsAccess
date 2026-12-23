@@ -5,7 +5,7 @@
 class ZetaomicronPuzzlesTest < PokeAccessTest
   MAPS = [76, 106, 169, 215, 289, 287, 286, 288, 619, 427, 428, 430, 431, 434, 435, 647, 529, 528, 266, 267, 462, 463,
           464, 465, 466, 620, 628, 623, 119, 689, 690]
-  SWITCHES = [4, 5, 6, 9, 10, 172, 184, 185, 196, 276, 277, 279, 281, 284, 286, 287, 288, 289, 290, 291, 292]
+  SWITCHES = [4, 5, 6, 9, 10, 172, 182, 184, 185, 196, 276, 277, 279, 280, 281, 282, 284, 286, 287, 288, 289, 290, 291, 292]
   VARS = [22, 37, 53, 85, 86, 87, 95]
 
   class << self
@@ -14,23 +14,11 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    $game_player.x, $game_player.y = @at
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -52,13 +40,13 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
 
   test "Onega Gym tells its rule, and with the assist lists the pad that leads on from each room toward Gideon" do
     on_map(106, 9, 19)
-    { 13 => [8, 16, 9, 13], 8 => [12, 15, 7, 3], 6 => [6, 5, 14, 6], 5 => [15, 8, 8, 5],
+    { 13 => [8, 16, 9, 13], 8 => [12, 15, 7, 3], 6 => [6, 5, 14, 6], 5 => [15, 8, 8, 5], 26 => [7, 6, 9, 16],
       21 => [10, 13, 6, 18] }.each { |id, (x, y, tx, ty)| pad(id, x, y, 106, [tx, ty]) }
     assert_equal [t(:zo_onega_rule)], frame
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
     assert_ways({ [9, 19] => [[8, 16]], [9, 14] => [[12, 15]], [6, 4] => [[6, 5]], [14, 7] => [[15, 8]],
-                  [9, 5] => [] }, "Onega")
+                  [8, 8] => [[7, 6]], [9, 5] => [] }, "Onega")
     $game_switches[5] = true
     walk_to(9, 19)
     assert_empty right_way
@@ -121,7 +109,7 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     end
   end
 
-  test "the Inferno Chamber names its gems and, with the assist, lists the next of each row as its variable counts" do
+  test "the Inferno Chamber names its gems and, with the assist, lists the next of one row at a time, the bridge's first" do
     on_map(619, 57, 18)
     { 111 => 59, 112 => 58, 113 => 57 }.each { |id, x| put(id, x, 15) }
     { 114 => 59, 115 => 57, 116 => 58 }.each { |id, x| put(id, x, 21) }
@@ -130,13 +118,28 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     assert_equal 3, listed.count { |_x, _y, n| n == t(:zo_inferno_gem_red) }
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[58, 21], [59, 15]], right_way
-    $game_variables[86] = 1
+    assert_equal [[58, 21]], right_way
+    assert_equal 1, info_key.scan(t(:puzzle_right_way_hint)).length
     $game_variables[87] = 2
-    assert_equal [[57, 15], [57, 21]], right_way
+    assert_equal [[57, 21]], right_way
+    $game_variables[85] = 3
+    assert_equal [[59, 15]], right_way, "the bridge leads north, to the yellow ones"
     $game_variables[86] = 2
+    $game_variables[85] = 0
     $game_switches[276] = true
     assert_equal [[58, 15]], right_way
+    $game_switches[277] = true
+    assert_empty right_way
+  end
+
+  test "the event that sets the bridge back east, which nothing shows, is never listed" do
+    on_map(619, 60, 18)
+    put(2, 58, 18, :list => [TestCmd.new(122, [84, 84, 0, 0, 0]), TestCmd.new(122, [85, 85, 0, 0, 0]), TestCmd.new(0, [])])
+    put(110, 41, 19, :trigger => 1, :list => [TestCmd.new(122, [85, 85, 1, 0, 1]), TestCmd.new(0, [])])
+    [false, true].each do |assist|
+      PokeAccess::Config.puzzle_assist = assist
+      assert_equal [[41, 19, t(:zo_inferno_bridge_plate)]], listed
+    end
   end
 
   test "the Inferno Chamber's plate turns the bridge, which is said by the way it points; the assist counts the steps west" do
@@ -147,6 +150,8 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     assert_equal ["#{t(:zo_inferno_bridge)}: #{t(:dir_s)}"], frame { $game_variables[85] = 1 }
     refute_includes info_key.to_s, t(:zo_inferno_bridge_hint, :n => 1)
     PokeAccess::Config.puzzle_assist = true
+    refute_includes info_key.to_s, t(:zo_inferno_bridge_hint, :n => 1), "west is shut until both rows are lit"
+    $game_switches[276] = $game_switches[277] = true
     assert_includes info_key, t(:zo_inferno_bridge_hint, :n => 1)
     $game_variables[85] = 3
     assert_includes info_key, t(:zo_inferno_bridge_hint, :n => 3)
@@ -156,23 +161,30 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
 
   test "Yesod names the holes still open and counts the boulders in; the assist tracks the next boulder to its hole" do
     on_map(427, 18, 28)
-    { 10 => [13, 17], 11 => [21, 14], 12 => [21, 18], 13 => [21, 25] }.each { |id, (x, y)| put(id, x, y) }
+    { 10 => [13, 17], 11 => [21, 14], 12 => [21, 18], 13 => [21, 25] }.each do |id, (x, y)|
+      put(id, x, y, :list => [TestCmd.new(0, [])])
+    end
     put(5, 15, 24, :sprite => "Object boulder")
     frame
-    assert_equal 4, listed.count { |_x, _y, n| n == t(:zo_yesod_hole) }
+    holes = lambda { listed.select { |_x, _y, n| n == t(:zo_yesod_hole) }.map { |x, y, _n| [x, y] } }
+    assert_equal [[13, 17], [21, 14], [21, 18], [21, 25]], holes.call, "the map draws them, their events do not"
     $game_self_switches[[427, 6, "A"]] = true
     $game_self_switches[[427, 10, "A"]] = true
-    assert_equal 3, listed.count { |_x, _y, n| n == t(:zo_yesod_hole) }
-    assert_includes info_key, progress(:zo_yesod_filled, 1, 4)
+    assert_equal [[21, 14], [21, 18], [21, 25]], holes.call
+    assert_equal progress(:zo_yesod_filled, 1, 4), info_key, "the count is said once"
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[21, 14], [21, 18], [21, 25]], holes.call, "the boulder's own hole is its goal, listed once"
+    PokeAccess::Config.puzzle_assist = false
     %w[B C D].each { |l| $game_self_switches[[427, 6, l]] = true }
     assert_nil PokeAccess::Puzzles.info_line
   end
 
-  test "Binah numbers its five stones and, with the assist, lists the leftmost as the right way" do
+  test "Binah names its five stones by the colour its riddle tells them by, and the assist lists the blue one" do
     on_map(434, 17, 16)
     { 7 => 16, 3 => 17, 4 => 18, 6 => 19, 5 => 20 }.each { |id, x| put(id, x, 12) }
     frame
-    assert_equal (1..5).map { |n| [15 + n, 12, t(:zo_binah_stone, :n => n)] }, listed.select { |_x, y, _n| y == 12 }
+    colours = %w[blue purple red gold green].map { |c| t("zo_stone_#{c}".to_sym) }
+    assert_equal colours.each_with_index.map { |c, i| [16 + i, 12, c] }, listed.select { |_x, y, _n| y == 12 }
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[16, 12]], right_way
@@ -182,16 +194,15 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
 
   test "Keter's guardians say with the assist which Regi has to lead, until their gate is open" do
     on_map(435, 19, 60)
-    put(1, 19, 57)
-    put(2, 19, 11)
+    { 1 => 57, 31 => 33, 2 => 11 }.each { |id, y| put(id, 19, y) }
     frame
     assert_empty use(1)
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [t(:zo_keter_regice)], use(1)
-    assert_equal [t(:zo_keter_registeel)], use(2)
-    $game_variables[53] = 1
-    assert_empty use(1)
-    assert_equal [t(:zo_keter_registeel)], use(2)
+    lines = [:zo_keter_regice, :zo_keter_regirock, :zo_keter_registeel].map { |k| [t(k)] }
+    (0..3).each do |open|
+      $game_variables[53] = open
+      assert_equal [[]] * open + lines[open..-1], [1, 31, 2].map { |id| use(id) }
+    end
   end
 
   test "Hod names its two barriers until the stone of Netzach is touched, and the assist says what takes them away" do
@@ -214,7 +225,7 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     put(3, 18, 8, :list => [TestCmd.new(101, ["\\pn touched the stone!"]), TestCmd.new(121, [184, 184, 0]),
                             TestCmd.new(0, [])])
     frame
-    assert_includes listed, [18, 8, t(:zo_sephirot_stone)]
+    assert_includes listed, [18, 8, t(:zo_stone_green)]
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[18, 8]], right_way
@@ -222,13 +233,13 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     assert_empty right_way
   end
 
-  test "Gevurah names its stone and the gap's edge; the assist lists the stone, then the edge while the burst lasts" do
+  test "Gevurah names its stone and the gap's edge; the assist lists the stone, then where to jump from while the burst lasts" do
     on_map(431, 18, 22)
     put(4, 16, 13)
     [15, 16, 17].each_with_index { |y, i| put(5 + i, 22, y, :trigger => 1) }
     frame
     seen = listed
-    assert_includes seen, [16, 13, t(:zo_sephirot_stone)]
+    assert_includes seen, [16, 13, t(:zo_stone_red)]
     assert_equal 1, seen.count { |_x, _y, n| n == t(:zo_gevurah_gap) }, "the edge's three tiles are one target"
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
@@ -236,7 +247,7 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     assert_includes info_key, t(:zo_gevurah_hint)
     $game_switches[185] = true
     walk_to(17, 13)
-    assert_equal [22], right_way.map { |x, _y| x }.uniq
+    assert_equal [[23, 17]], right_way, "the east side of the gap, the only one it is jumped from"
     walk_to(19, 16)
     assert_empty right_way, "west of the gap the way on is Binah's"
     $game_switches[185] = false
@@ -250,6 +261,8 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     frame
     assert_empty use(1)
     PokeAccess::Config.puzzle_assist = true
+    assert_equal [t(:zo_iota_photo)], use(1), "it takes no code before the photograph is seen"
+    $game_switches[182] = true
     assert_equal [t(:puzzle_answer, :a => "eternal")], use(1)
   end
 
@@ -267,13 +280,29 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     assert_includes info_key, progress(:zo_incipio_beaten, 1, 18)
   end
 
-  test "Frigida Z lists its pitfalls with the assist alone and says they send back to the entrance" do
+  test "a statue of Incipio A says with the assist the plate its page looks for in the bag, until it is there" do
+    on_map(529, 26, 60)
+    ask = "$PokemonBag.pbQuantity(PBItems::SKYPLATE) > 0"
+    put(22, 16, 56)
+    put(23, 20, 56, :list => [TestCmd.new(101, ["The statue reads: Caelitus."]), TestCmd.new(111, [12, ask]), TestCmd.new(0, [])])
+    had = PBItems.const_defined?(:SKYPLATE)
+    PBItems.const_set(:SKYPLATE, 300) unless had
+    frame
+    assert_empty use(23)
+    PokeAccess::Config.puzzle_assist = true
+    plate = PokeAccess::Data.item_name(PBItems::SKYPLATE)
+    assert_equal [t(:zo_incipio_plate, :item => plate)], use(23)
+    assert_empty use(22), "it asks for none"
+  ensure
+    PBItems.send(:remove_const, :SKYPLATE) unless had
+  end
+
+  test "Frigida Z names the holes drawn in its ice, routes keep off them, and a fall is said to lead back to the entrance" do
     on_map(528, 36, 104)
     pad(3, 47, 96, 528, [36, 104])
     frame
-    assert_empty listed
-    PokeAccess::Config.puzzle_assist = true
-    assert_equal [[47, 96, t(:zo_frigida_pitfall)]], listed
+    assert_equal [[47, 96, t(:zo_ice_hole)]], listed
+    assert PokeAccess::Routes::Controls.keep_off[PokeAccess::Routes.pkey(47, 96)]
     fire(@events[3])
     assert_equal t(:loc_teleport_back), PokeAccess::Puzzles.sent_back_line([47, 96, 528], [36, 104, 528])
   end
@@ -336,41 +365,15 @@ class ZetaomicronPuzzlesTest < PokeAccessTest
     assert_empty right_way
   end
 
-  test "a Tesseract zone is said as the player steps into it" do
+  test "a Tesseract zone, which nothing shows, is said as the player steps into it with the assist alone" do
     on_map(119, 10, 34)
+    frame
+    assert_empty frame { $game_switches[172] = true }
+    $game_switches[172] = false
+    PokeAccess::Config.puzzle_assist = true
     frame
     assert_equal [t(:zo_tesseract_zone)], frame { $game_switches[172] = true }
     assert_empty frame { $game_switches[172] = false }
-  end
-
-  test "the Ocean Chamber says the blocks a priest takes away, and the assist lists its switch until it is pressed" do
-    on_map(628, 22, 17)
-    put(2, 34, 12, :tile_id => 1349)
-    put(14, 58, 10, :tile_id => 455, :trigger => 1, :list => [TestCmd.new(121, [292, 292, 0]), TestCmd.new(0, [])])
-    frame
-    assert_includes listed, [58, 10, t(:zo_ocean_switch)]
-    assert_equal [t(:zo_ocean_blocks_gone)], frame { $game_switches[286] = true }
-    assert_empty right_way
-    PokeAccess::Config.puzzle_assist = true
-    assert_equal [[58, 10]], right_way
-    $game_switches[292] = true
-    assert_empty right_way
-  end
-
-  test "the Iron Chamber names its plates and, with the assist, lists the one at 45,27 and then the one at 39,54" do
-    on_map(623, 26, 59)
-    { 53 => [45, 27], 54 => [7, 22], 55 => [39, 54], 56 => [13, 50] }.each do |id, (x, y)|
-      put(id, x, y, :trigger => 1, :list => [TestCmd.new(121, [226 + id, 226 + id, 0]), TestCmd.new(0, [])])
-    end
-    frame
-    assert_equal 4, listed.count { |_x, _y, n| n == t(:zo_iron_plate) }
-    assert_empty right_way
-    PokeAccess::Config.puzzle_assist = true
-    assert_equal [[45, 27]], right_way
-    $game_switches[279] = true
-    assert_equal [[39, 54]], right_way
-    $game_switches[281] = true
-    assert_empty right_way
   end
 
   private

@@ -1,8 +1,13 @@
 module PokeAccess
   # A Xenoverse screen that runs its own loop with one cursor: holds the scene while the loop runs (a stack, as the
   # Pokédex opens another Pokédex inside itself) and says the block's [key, line] whenever the key changes, the first
-  # line queued after what opened the screen.
+  # line queued after what opened the screen. One that closes over another has that one say its line again.
   class XenoverseCursorScreen
+    @showing = []
+
+    # The readers of the screens open now, the one in front last.
+    def self.showing; @showing; end
+
     # param slot the cursor's name
     def initialize(slot, &line)
       @slot, @line, @stack = slot, line, []
@@ -11,14 +16,23 @@ module PokeAccess
     # Starts reading a screen that opens over the one before.
     def watch(scene)
       @stack.push(scene)
+      XenoverseCursorScreen.showing.push(self)
       @opening = true
       PokeAccess::Cursor.reset(self, @slot)
     end
 
-    # Forgets the screen in front as it closes, and reads the one under it again.
+    # Forgets the screen in front as it closes, and has the one under it, of this reader or another, read again.
     def unwatch
       @stack.pop
+      XenoverseCursorScreen.showing.pop
       PokeAccess::Info.clear_text
+      again
+      under = XenoverseCursorScreen.showing.last
+      under.again if under
+    end
+
+    # Says the line in front again though its key has not moved, as a page or a message opened from it closes.
+    def again
       PokeAccess::Cursor.reset(self, @slot)
     end
 
@@ -27,9 +41,10 @@ module PokeAccess
       @stack.last
     end
 
-    # Says the line of the screen in front when its key changes.
+    # Says the line of the screen in front when its key changes; under a message it waits, as a field may ask two
+    # questions in a row.
     def poll
-      return if @stack.empty?
+      return if @stack.empty? || PokeAccess.message_depth > 0
       pair = @line.call(@stack.last, @opening)
       return unless pair.is_a?(Array) && !pair[0].nil? && !pair[1].to_s.empty?
       spoken = PokeAccess::Cursor.announce(self, @slot, pair[0], !@opening) do
@@ -54,29 +69,36 @@ module PokeAccess
       [index, line]
     end
 
-    # The gem under the MN cursor: its painted name, whether it was won (switches 186-190, as the scene tests them)
-    # and the description painted for it.
+    # The gem under the MN cursor: its painted name and the description painted for it, both hidden until it is won
+    # (switches 186-190, as the scene tests them), when a black shape stands in its place.
     def self.gem(scene, _opening)
       index = PokeAccess.ivar(scene, :@index)
-      return nil unless index.is_a?(Integer) && index >= 0 && index < 5
+      return nil unless index.is_a?(Integer) && index >= 0 && index < 5 && lit?(scene)
+      return [index, PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:opt_unavailable), index + 1, 5)] unless $game_switches[186 + index]
       names = [:@name, :@name1, :@name2, :@name3, :@name4].map { |iv| (PokeAccess.ivar(scene, iv)[0][0] rescue nil) }
       overlays = [:@overlay, :@overlay1, :@overlay2, :@overlay3, :@overlay4].map { |iv| PokeAccess.ivar(scene, iv) }
-      won = ($game_switches[186 + index] rescue nil)
-      parts = [PokeAccess::Verbosity.list_entry(PokeAccess.clean(names[index].to_s), index + 1, 5)]
-      parts.push(PokeAccess::I18n.t(:opt_unavailable)) if won == false
-      parts.push(PokeAccess::XenoversePainted.of(overlays[index]).last)
-      [index, PokeAccess.sentences(parts.compact)]
+      name = PokeAccess::Verbosity.list_entry(PokeAccess.clean(names[index].to_s), index + 1, 5)
+      [index, PokeAccess.sentences([name, PokeAccess::XenoversePainted.of(overlays[index]).first].compact)]
     end
 
-    # The selected achievement as its row paints it: the title or ???, the description, then the progress.
+    # False once the MN screen goes dark, or goes, for the move of a gem used from it.
+    def self.lit?(scene)
+      view = PokeAccess.ivar(scene, :@viewport)
+      return true unless view
+      !view.disposed? && view.color.alpha.to_i == 0
+    end
+
+    # The selected achievement as its row paints it: the title or ???, the description, then the progress, which its bar
+    # hides behind ??? too until the first step.
     def self.achievement(scene, opening)
       index = PokeAccess.ivar(scene, :@index)
       total = PokeAccess.ivar(scene, :@amount)
       rows = PokeAccess::XenoversePainted.of_sprite(PokeAccess.sprite(scene, "item7"))
       return nil unless index.is_a?(Integer) && total.is_a?(Integer) && !rows.empty?
       progress, words = rows.partition { |r| r =~ /\A\d+\/\d+\z/ }
-      words = words.uniq
-      parts = [PokeAccess::Verbosity.list_entry(words.shift.to_s, index + 1, total)] + words + progress
+      words, hidden = words.partition { |r| r != "???" }
+      words = hidden.uniq if words.empty?
+      parts = [PokeAccess::Verbosity.list_entry(words.shift.to_s, index + 1, total)].concat(words).concat(progress)
       title = opening ? PokeAccess::XenoversePainted.of_sprite(PokeAccess.sprite(scene, "bg")).first : nil
       [[index, rows], PokeAccess.sentences([title].compact + parts)]
     end
@@ -117,8 +139,19 @@ module PokeAccess
       end
       rows = PokeAccess::XenoversePainted.of_sprite(PokeAccess.sprite(scene, "field#{index}"))
       return nil if rows.empty?
-      text = rows.length > 1 ? PokeAccess::I18n.t(:xenoverse_named, :name => rows[0], :text => rows[1]) : rows[0]
+      text = rows.length > 1 ? PokeAccess::I18n.t(:xenoverse_named, :name => rows[0], :text => filter_word(rows[1])) : rows[0]
       [[index, text], text]
+    end
+
+    # A search value as said: the dash painted for none by its word, since a screen reader may drop it.
+    def self.filter_word(text)
+      text == "-" ? PokeAccess::I18n.t(:sum_none) : text
+    end
+
+    # Says that the search button Reset left every field without a value, as its last one is painted anew.
+    def self.reset(scene, field)
+      return unless field == 5 && PokeAccess.ivar(scene, :@fieldIndex) == 8
+      PokeAccess.speak(PokeAccess::I18n.t(:xenoverse_dex_reset), true)
     end
 
     # The option under a search choice's cursor.
@@ -126,30 +159,27 @@ module PokeAccess
       index = PokeAccess.ivar(scene, :@selectionIndex)
       options = PokeAccess.ivar(scene, :@input)
       return nil unless index.is_a?(Integer) && options.is_a?(Array) && options[index]
-      [index, PokeAccess::Verbosity.list_entry(PokeAccess.clean(options[index].to_s), index + 1, options.length)]
-    end
-
-    # Says the Pokémon's page as updatePokemonInfo paints it, its number and name first.
-    def self.info(rows)
-      texts = rows.map { |r| PokeAccess.clean(r[0].to_s) }.reject { |t| t.empty? }
-      return if texts.length < 2
-      shiny = ["Show Shiny", "Hide Shiny"].map { |s| (_INTL(s) rescue s) }
-      head = [texts[-1], texts[-2]]
-      text = PokeAccess.sentences(head + texts[0, texts.length - 2].reject { |t| shiny.include?(t) })
-      PokeAccess::Info.set_info(:text, text)
-      PokeAccess.speak(text, true)
+      option = filter_word(PokeAccess.clean(options[index].to_s))
+      [index, PokeAccess::Verbosity.list_entry(option, index + 1, options.length)]
     end
   end
 end
 
-[["PokeWES", :commands, :xenoverse_wes, :app], ["MNScene", :initialize, :xenoverse_mn, :gem],
- ["AchievementsScreen", :openScene, :xenoverse_achievements, :achievement],
- ["DexMain", :inputHandle, :xenoverse_dex, :dex], ["DexSearch", :handleInput, :xenoverse_dex_search, :search],
- ["DexSearchChoice", :selectChoice, :xenoverse_dex_choice, :choice]].each do |cls, meth, slot, line|
-  reader = PokeAccess::XenoverseCursorScreen.new(slot) { |scene, opening| PokeAccess::XenoverseWES.send(line, scene, opening) }
-  PokeAccess::SceneWatcher.wire(cls, meth, reader)
+PokeAccess::XenoverseWES::READERS = [
+  ["PokeWES", :commands, :app], ["MNScene", :initialize, :gem], ["AchievementsScreen", :openScene, :achievement],
+  ["DexMain", :inputHandle, :dex], ["DexSearch", :handleInput, :search], ["DexSearchChoice", :selectChoice, :choice]
+].inject({}) do |readers, (cls, meth, line)|
+  readers[line] = PokeAccess::XenoverseCursorScreen.new("xenoverse_wes_#{line}".to_sym) do |scene, opening|
+    PokeAccess::XenoverseWES.send(line, scene, opening)
+  end
+  PokeAccess::SceneWatcher.wire(cls, meth, readers[line])
+  readers
 end
 PokeAccess::Game.define("xenoverse") do
-  on_paint("DexInfo", :updatePokemonInfo) { |_info, rows, _a| PokeAccess::XenoverseWES.info(rows) }
-  clear_info_on("DexInfo", :close)
+  readers = PokeAccess::XenoverseWES::READERS
+  after("DexSearch", :updateField) { |scene, _r, args| PokeAccess::XenoverseWES.reset(scene, args[0]) }
+  after("DexMain", :showMainDex, :hook_container => true) { |_scene, _r, _a| readers[:dex].again }
+  kernel("pbShowMap", :after) { |_args, _r| readers[:app].again }
+  # The gems say why a move cannot be used, and the search that it found none, in a message over the cursor.
+  kernel("pbDisposeMessageWindow", :after) { |_args, _r| [:gem, :search].each { |line| readers[line].again } }
 end

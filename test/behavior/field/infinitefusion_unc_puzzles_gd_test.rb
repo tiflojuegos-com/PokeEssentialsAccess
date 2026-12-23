@@ -3,8 +3,6 @@
 # shaped like the game's. Gamedata pass.
 class InfinitefusionUncPuzzlesGdTest < PokeAccessTest
   MAPS = [345, 347, 348, 352, 353, 322, 323, 619, 806]
-  SWITCHES = [340, 548, 860, 861, 871]
-  VARS = [156, 188]
   TEMPLATES = { "ifu_alph_tablet_letter" => "tablet %{letter}", "ifu_alph_hint" => "order %{order}, next %{next}" }
 
   class << self
@@ -14,21 +12,11 @@ class InfinitefusionUncPuzzlesGdTest < PokeAccessTest
   def setup
     super
     stub_missing_keys
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    VARS.each { |i| $game_variables[i] = 0 }
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     drop_stubbed_keys
     super
   end
@@ -65,7 +53,7 @@ class InfinitefusionUncPuzzlesGdTest < PokeAccessTest
     on_map(323)
     [[5, 25, 6], [6, 8, 16], [23, 16, 25], [24, 17, 25], [25, 18, 25]].each { |id, x, y| put(id, x, y, :tile_id => 582) }
     frame
-    assert_equal [[8, 16, t(:ifu_cerulean_hole)], [17, 25, t(:ifu_cerulean_hole)], [25, 6, t(:ifu_cerulean_hole)]], listed
+    assert_equal [[8, 16, t(:if_jo_hole)], [17, 25, t(:if_jo_hole)], [25, 6, t(:if_jo_hole)]], listed
     refute_includes info_key, t(:ifu_cerulean_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_equal t(:ifu_cerulean_right_hole), listed.find { |x, y, _n| [x, y] == [8, 16] }[2]

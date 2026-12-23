@@ -1,10 +1,8 @@
 # Sevii's move detail (games/sevii/summary.rb): the contest category its icon shows under each move's type, found by
 # the move's name as the page finds it. Only the profile's module is evaluated: its override of the move line belongs
 # to the Sevii process. The categories are the contests reader's, whose module is evaluated if no test did.
-unless defined?(PokeAccess::SeviiContests)
-  sevii_contests_path = File.join(Harness::ROOT, "games", "sevii", "contests.rb")
-  eval(Harness.source(sevii_contests_path)[/^module PokeAccess\r?\n.*?^end\r?\n/m], TOPLEVEL_BINDING, sevii_contests_path)
-end
+sevii_contests_path = File.join(Harness::ROOT, "games", "sevii", "contests.rb")
+eval(Harness.source(sevii_contests_path)[/^module PokeAccess\r?\n.*?^end\r?\n/m], TOPLEVEL_BINDING, sevii_contests_path)
 sevii_summary_path = File.join(Harness::ROOT, "games", "sevii", "summary.rb")
 eval(Harness.source(sevii_summary_path)[/^module PokeAccess\r?\n.*?^end\r?\n/m], TOPLEVEL_BINDING, sevii_summary_path)
 

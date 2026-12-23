@@ -15,11 +15,7 @@ class SightRolesGdTest < PokeAccessTest
 
   def teardown
     $data_common_events = @commons
-    Loc.forget_partners
-    PokeAccess::Config.avoid_trainers = false
     Sight.clear
-    World.clear_events
-    World.next_frame
     super
   end
 
@@ -85,6 +81,116 @@ class SightRolesGdTest < PokeAccessTest
     assert_equal [:trainer, beaten, [:all, :people], true], [Loc.sight_role(ev)] + seen(ev).values_at(0, 1, 3)
   end
 
+  test "Golden Crown 110:32, a trainer whose event is the gym's door once beaten, is that way out from then on" do
+    fight = [cmd(355, ["pbTrainerIntro(:LASS)"]), cmd(101, ["Erika uses grass-type Pokemons."]),
+             cmd(111, [12, "pbTrainerBattle(:LASS,\"Cliss\")"]), cmd(123, ["A", 0], 1), cmd(0, [], 1), cmd(412), cmd(0)]
+    door = [cmd(250, [nil]), cmd(223, [nil, 6]), cmd(106, [8]), cmd(201, [0, 77, 5, 5, 0, 0]), cmd(0)]
+    pages = [TestPage.new(:trigger => 2, :sprite => "trchar072", :list => fight),
+             TestPage.new(:trigger => 1, :list => door, :condition => { :self_switch_valid => true, :self_switch_ch => "A" })]
+    with_trainer_classes(:LASS => "Lass") do
+      names = pages.map do |live|
+        Loc.clear_verdicts
+        Loc.target_name(place(TestGameEvent.new(:id => 32, :name => "Trainer(7)", :x => 5, :y => 9, :pages => pages, :active_page => live)))
+      end
+      assert_equal ["Lass", PokeAccess::I18n.t(:loc_exit)], names
+    end
+  end
+
+  # Platinum Dawn 487:90, a contest's rival: a Hiker in the first round and, from the page his defeat turns on, Jessilina,
+  # each page followed by the one its battle leaves.
+  def contest_event(live)
+    round = lambda do |sheet, line, call, letter|
+      TestPage.new(:trigger => 2, :sprite => sheet, :list => [cmd(101, [line]), cmd(111, [12, call]), cmd(0, [], 1), cmd(412), cmd(0)],
+                   :condition => letter ? { :self_switch_valid => true, :self_switch_ch => letter } : {})
+    end
+    after = lambda do |sheet, line, letter|
+      TestPage.new(:trigger => 3, :sprite => sheet, :list => [cmd(101, [line]), cmd(0)],
+                   :condition => { :self_switch_valid => true, :self_switch_ch => letter })
+    end
+    pages = [round.call("trchar026", "\\bI'll hypnotize the crowd.", "pbTrainerBattle(:HIKER,\"Seagull\",nil,false,0,false,0)", nil),
+             after.call("trchar026", "\\bThat's the battle.", "A"),
+             round.call("trchar020", "\\rJessilina: It's my time to shine!",
+                        "pbTrainerBattle(:BEAUTY,\"Jessilina\",nil,false,1,false,0)", "B"),
+             after.call("trchar006", "\\bJames: That's the battle.", "C")]
+    place(TestGameEvent.new(:id => 90, :name => "Trainer(6)", :x => 5, :y => 9, :pages => pages, :active_page => pages[live]))
+  end
+
+  test "Platinum Dawn 487:90, a rival who changes with each round, is named by the battle of the page it is on" do
+    with_trainer_classes(:HIKER => "Hiker", :BEAUTY => "Beauty") do
+      beaten = lambda { |name| PokeAccess::I18n.t(:loc_trainer_beaten, :name => name) }
+      assert_equal ["Hiker", beaten.call("Hiker"), "Beauty Jessilina", beaten.call("Beauty")],
+                   (0..3).map { |live| Loc.trainer_name(contest_event(live)) }
+    end
+  end
+
+  # An event named for its sight whose pages are each [sheet, line, battle call or nil, condition or nil], the live one by
+  # index: a page that fights is started by sight, any other by the action key.
+  def changing_event(name, pages, live)
+    built = pages.map do |sheet, line, call, cond|
+      list = [cmd(101, [line])]
+      list.concat([cmd(111, [12, call]), cmd(123, ["A", 0], 1), cmd(0, [], 1), cmd(412)]) if call
+      TestPage.new(:trigger => call ? 2 : 0, :sprite => sheet, :list => list.push(cmd(0)), :condition => cond || {})
+    end
+    place(TestGameEvent.new(:id => 22, :name => name, :x => 5, :y => 9, :pages => built, :active_page => built[live]))
+  end
+
+  # The names an event of changing_event is said by on each of its pages.
+  def names_by_page(name, pages)
+    (0...pages.length).map { |live| Loc.target_name(changing_event(name, pages, live)) }
+  end
+
+  BEATEN = { :self_switch_valid => true, :self_switch_ch => "A" }
+
+  test "Fire Ash 115:22, a waiter of the S.S. Anne who turns out a Rocket, is no trainer until he shows it" do
+    alarm = { :switch1_valid => true, :switch1_id => 37 }
+    pages = [["NPC 09", "\\bHow may I serve you?"],
+             ["trchar056", "\\bGet back in your room!", "pbTrainerBattle(:TEAMROCKET_M,\"Grunt\")", alarm],
+             ["trchar056", "\\bJust get out of here.", nil, BEATEN]]
+    with_trainer_classes(:TEAMROCKET_M => "Team Rocket") do
+      beaten = PokeAccess::I18n.t(:loc_trainer_beaten, :name => "Team Rocket")
+      assert_equal [PokeAccess::I18n.t(:loc_person), "Team Rocket", beaten], names_by_page("Trainer(4)", pages)
+    end
+  end
+
+  test "Eternal Emerald 638:30, a boy who drops his disguise once beaten, keeps the class he fought as" do
+    pages = [["Npc- Fake Tree", "Have you seen me?", "TrainerBattle.start(:NINJABOY, \"Lung\", 0)"],
+             ["NPC 01 (2)", "You know what's crummy about hiding? It's lonely.", nil, BEATEN]]
+    with_trainer_classes(:NINJABOY => "Ninja Boy") do
+      beaten = PokeAccess::I18n.t(:loc_trainer_beaten, :name => "Ninja Boy")
+      assert_equal ["Ninja Boy", beaten], names_by_page("Trainer(2)", pages)
+    end
+  end
+
+  test "Zeta 686:18, a Cipher grunt or an Aqua one by the side the player took, is each said by the battle of their own sheet" do
+    aqua = { :switch1_valid => true, :switch1_id => 269 }
+    pages = [["cipher_grunt", "\\bThis is where everything ends, hehehe.", "pbTrainerBattle(:CIPHERGRUNT,\"Grunt\")"],
+             ["grunt_m", "\\bGrr! You foolish Cipher agent!", "pbTrainerBattle(:AQUAGRUNT_M,\"Grunt\")", aqua],
+             ["cipher_grunt", "\\bDo you legitimately think you can stop us?", nil, BEATEN],
+             ["grunt_m", "\\bMy other friends won't let you get all the way!", nil, BEATEN.merge(aqua)]]
+    with_trainer_classes(:CIPHERGRUNT => "Team Cipher") do
+      aqua_name = PokeAccess::Data.trainer_type_name(:AQUAGRUNT_M)
+      beaten = ["Team Cipher", aqua_name].map { |name| PokeAccess::I18n.t(:loc_trainer_beaten, :name => name) }
+      assert_equal ["Team Cipher", aqua_name] + beaten, names_by_page("Trainer(4)", pages)
+    end
+  end
+
+  test "a trainer's own name is left out where the class already says it" do
+    with_trainer_classes(:LEADER_Koga => "Leader Koga") do
+      list = [cmd(101, ["\\bKoga: Fwahahaha!"]), cmd(111, [12, "pbTrainerBattle(:LEADER_Koga,\"Koga\")"]), cmd(0, [], 1), cmd(412)]
+      assert_equal "Leader Koga", Loc.trainer_name(sight_event(1, "Trainer(3)", 5, 8, "trchar073", list, 2))
+    end
+  end
+
+  test "a trainer whose line another speaker opens, or whose battle has another name, keeps the class" do
+    with_trainer_classes(:TEAMROCKET => "Team Rocket") do
+      said = ["\\bJames: Jessie, how much longer?", "\\bListen, is that a voice I hear?"].map do |line|
+        list = [cmd(101, [line]), cmd(111, [12, "pbTrainerBattle(:TEAMROCKET,\"Jessie and James\")"]), cmd(0, [], 1), cmd(412)]
+        Loc.trainer_name(sight_event(1, "Trainer(3)", 5, 8, "trchar073", list, 2))
+      end
+      assert_equal ["Team Rocket", "Team Rocket"], said
+    end
+  end
+
   # [name, the categories it is in, what it sounds as, whether it watches] for an event.
   def seen(ev)
     World.next_frame
@@ -111,6 +217,14 @@ class SightRolesGdTest < PokeAccessTest
   # An event command.
   def cmd(code, pars = [], indent = 0)
     TestCmd.new(code, pars, indent)
+  end
+
+  # Runs the block with these trainer classes in the game's data, by id.
+  def with_trainer_classes(names)
+    GameData::TrainerType::NAMES.merge!(names)
+    yield
+  ensure
+    names.each_key { |id| GameData::TrainerType::NAMES.delete(id) }
   end
 
   # Runs the block with only the species ids given known to GameData::Species.try_get.

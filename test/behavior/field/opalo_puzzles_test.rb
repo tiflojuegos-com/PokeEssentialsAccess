@@ -92,18 +92,29 @@ class OpaloPuzzlesTest < PokeAccessTest
 
   test "the ice gym counts the snowball's pushes and, with the assist, says the next one" do
     on_map(67)
-    place(1, 39, 63, [TestCmd.new(0, [])], "", 3955)
+    ball = place(1, 39, 63, [TestCmd.new(0, [])], "", 3955)
     PokeAccess::Config.puzzle_assist = true
-    pushes = [[:dir_up, 15], [:dir_left, 7], [:dir_down, 3], [:dir_left, 9], [:dir_down, 6], [:dir_right, 3]]
-    pushes.each_with_index do |(dir, n), step|
+    pushes = [[:dir_up, 15, 0, -1], [:dir_left, 7, -1, 0], [:dir_down, 3, 0, 1], [:dir_left, 9, -1, 0],
+              [:dir_down, 6, 0, 1], [:dir_right, 3, 1, 0]]
+    pushes.each_with_index do |(dir, n, dx, dy), step|
       $game_variables[119] = step
       assert_includes info_key, t(:op_g8_next, :dir => t(dir), :n => n), "push #{step + 1}"
+      ball.x += dx * n
+      ball.y += dy * n
     end
+    assert_equal [26, 57], [ball.x, ball.y], "the ball's goal"
     $game_variables[119] = 6
     assert_includes info_key, t(:op_g8_done)
     $game_variables[119] = 2
     tick
     assert_includes tick { $game_variables[119] = 3 }, t(:puzzle_progress, :label => t(:op_g8_push), :n => 3, :of => 6)
+  end
+
+  test "with the snowball pushed the wrong way, which counts nothing, the assist says to leave the gym and come back" do
+    on_map(67)
+    place(1, 39, 66, [TestCmd.new(0, [])], "", 3955)
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, t(:op_g8_ball_restart)
   end
 
   test "the ice gym rule is told once, for a room that reloads with each try" do
@@ -225,7 +236,8 @@ class OpaloPuzzlesTest < PokeAccessTest
     pusher = place(25, 22, 48, [TestCmd.new(209, [-1, Route.new([Move.new(44, []), Move.new(2, []), Move.new(2, []), Move.new(2, [])])]),
                                 TestCmd.new(0, [])])
     lever = place(60, 37, 5, [TestCmd.new(121, [639, 639, 0]), TestCmd.new(0, [])], "palancaTaller")
-    assert_equal [t(:op_wk_platform), t(:op_wk_pusher)], [platform, pusher].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
+    assert_equal [t(:op_wk_platform), t(:op_wk_pusher, :dir => t(:dir_left))],
+                 [platform, pusher].map { |ev| PokeAccess::Puzzles.piece_name(ev) }, "the arrow is drawn on the floor"
     assert_equal [], tick { $game_switches[639] = true }, "the tile that changed is far from the lever"
     assert_equal [], tick { fire(lever) }
     refute_includes info_key.to_s, t(:op_wk_maze_hint)
@@ -234,7 +246,108 @@ class OpaloPuzzlesTest < PokeAccessTest
                   t(:op_wk_pusher_to, :to => PokeAccess::Puzzles.offset_phrase(-3, 0))],
                  [platform, pusher].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
     assert_equal [t(:op_wk_lever_said)], tick { fire(lever) }
+    refute_includes info_key.to_s, t(:op_wk_maze_hint), "the lever is on"
+    $game_switches[639] = false
     assert_includes info_key, t(:op_wk_maze_hint)
+  end
+
+  test "the workshop annex names its pushing tiles by their arrow and its platform, and where each leads with the assist" do
+    on_map(152)
+    up = place(22, 21, 11, [TestCmd.new(209, [-1, Route.new([Move.new(44, []), Move.new(4, []), Move.new(4, [])])]),
+                            TestCmd.new(0, [])], "", 0, 1)
+    platform = place(34, 32, 11, [TestCmd.new(201, [0, 152, 31, 8, 2, 0]), TestCmd.new(0, [])], "", 0, 1)
+    assert_equal [t(:op_wk_pusher, :dir => t(:dir_up)), t(:op_wk_platform)],
+                 [up, platform].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [t(:op_wk_pusher_to, :to => PokeAccess::Puzzles.offset_phrase(0, -2)),
+                  t(:op_wk_platform_to, :to => PokeAccess::Puzzles.offset_phrase(-1, -3))],
+                 [up, platform].map { |ev| PokeAccess::Puzzles.piece_name(ev) }
+  end
+
+  test "the workshop's new floor is told no more once it has been crossed" do
+    on_map(358) do
+      $game_switches[642] = true
+      $game_variables[179] = 25
+    end
+    assert_empty @arrival
+    assert_nil PokeAccess::Puzzles.info_line
+  end
+
+  test "the ghost gym has nothing left to tell with its three levers down" do
+    on_map(110)
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, t(:op_g5_hint)
+    [216, 217, 218].each { |s| $game_switches[s] = true }
+    assert_nil PokeAccess::Puzzles.info_line
+  end
+
+  test "the dolls back at their places on coming back ask for nothing once the ritual is done" do
+    on_map(284) { [525, 526, 527, 528, 529].each { |s| $game_switches[s] = true } }
+    place(16, 30, 19, [TestCmd.new(101, ["..."])])
+    place(20, 36, 20, [TestCmd.new(0, [])], "282")
+    PokeAccess::Config.puzzle_assist = true
+    refute_includes info_key.to_s, t(:op_g10_hint_1)
+    $game_switches[529] = false
+    World.next_frame
+    assert_includes info_key, t(:op_g10_hint_1)
+  end
+
+  # The tile room of the ice gym as the map has it, by event id from 3.
+  ICE_TILES = [[4, 43], [3, 43], [2, 42], [3, 42], [4, 42], [5, 42], [6, 42], [5, 43], [6, 43], [7, 43], [8, 43], [8, 42],
+               [7, 42], [9, 41], [8, 41], [7, 41], [6, 41], [5, 41], [2, 41], [2, 40], [3, 40], [4, 40], [5, 40], [6, 40],
+               [7, 40], [8, 40], [9, 40]].freeze
+
+  # Steps on a tile of the ice gym as its event does it.
+  def step_on(tile)
+    $game_player.x, $game_player.y = tile
+    $game_variables[120] += 1
+    $game_self_switches[[67, ICE_TILES.index(tile) + 3, "A"]] = true
+    World.next_frame
+  end
+
+  test "with the assist, the ice gym's tiles are walked each once to the way out, whatever way they were begun" do
+    on_map(67)
+    ICE_TILES.each_with_index { |(x, y), i| place(i + 3, x, y, [TestCmd.new(0, [])], "", 0, 1) }
+    $game_player.x = 5
+    $game_player.y = 45
+    PokeAccess::Config.puzzle_assist = true
+    first = t(:op_g8_tile_next, :place => PokeAccess::Puzzles.offset_phrase(0, -2))
+    refute_includes info_key.to_s, first, "the ball comes first"
+    $game_switches[354] = true
+    assert_includes info_key, first
+    PokeAccess::Config.puzzle_assist = false
+    refute_includes info_key.to_s, first
+    PokeAccess::Config.puzzle_assist = true
+    [[5, 43], [6, 43], [7, 43]].each { |tile| step_on(tile) }
+    path = []
+    while path.length < 24 && (tile = PokeAccess::OpaloIceTiles.next_tile)
+      step_on(tile)
+      path.push(tile)
+    end
+    assert_equal 24, path.uniq.length
+    assert_includes [[5, 40], [6, 40]], path.last
+    assert_equal [1], [[7, 43]].concat(path).each_cons(2).map { |a, b| (a[0] - b[0]).abs + (a[1] - b[1]).abs }.uniq
+    refute_includes info_key.to_s, t(:op_g8_tile_restart)
+  end
+
+  test "with the assist, the ice gym's tiles ask to be started over when they can no longer be finished" do
+    on_map(67) { $game_switches[354] = true }
+    ICE_TILES.each_with_index { |(x, y), i| place(i + 3, x, y, [TestCmd.new(0, [])], "", 0, 1) }
+    PokeAccess::Config.puzzle_assist = true
+    step_on([5, 43])
+    refute_includes info_key, t(:op_g8_tile_restart)
+    $game_variables[120] = 0
+    World.next_frame
+    assert_includes info_key, t(:op_g8_tile_restart), "the way in took the count back to 0, not the tiles"
+    $game_variables[120] = 1
+    [[5, 42], [5, 41], [5, 40]].each { |tile| step_on(tile) }
+    assert_includes info_key, t(:op_g8_tile_restart), "the room is cut in two"
+    (3..29).each { |id| $game_self_switches[[67, id, "A"]] = false }
+    $game_player.x = 5
+    $game_player.y = 50
+    World.next_frame
+    refute_includes info_key, t(:op_g8_tile_restart), "a mistake lifts them all, the count still to be taken back"
+    assert_includes info_key, t(:op_g8_tile_next, :place => PokeAccess::Puzzles.offset_phrase(0, -7))
   end
 
   test "the workshop messages room lists its terminals, says which are read and counts them" do

@@ -11,24 +11,12 @@ class InsurgencePuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     PokeAccess::Puzzles.instance_variable_set(:@told, nil)
   end
 
   def teardown
-    World.clear_events
-    [5, 7, 158, 161, 435, 437, 439].each { |i| $game_switches[i] = false }
-    $game_variables[41] = 0
-    $game_variables[42] = 0
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Puzzles::Auto.instance_variable_set(:@last_used, nil)
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -52,7 +40,7 @@ class InsurgencePuzzlesTest < PokeAccessTest
     on_map(225)
     assert_equal [], frame, "coming back out of a trunk does not say the rule again"
     assert_equal t(:ins_tree_out), PokeAccess::Puzzles.sent_back_line([13, 75, 226], [38, 44], :map)
-    assert_equal t(:ins_vipik_rule), info_key
+    assert_equal t(:ins_vipik_rule), PokeAccess::Puzzles.info_line
     PokeAccess::Config.puzzle_assist = true
     assert_equal "#{t(:ins_vipik_hint)}. #{t(:ins_vipik_rule)}", info_key
     on_map(226)
@@ -196,7 +184,7 @@ class InsurgencePuzzlesTest < PokeAccessTest
     assert_equal [], frame, "coming back to the town does not say the rule again"
     [[1, 33, 27], [2, 41, 19], [3, 12, 39]].each { |id, x, y| silent(id, x, y, "Particle effect - aura") }
     assert_equal [[12, 39, t(:ins_hekate_orb)], [33, 27, t(:ins_hekate_orb)], [41, 19, t(:ins_hekate_orb)]], listed
-    assert_equal t(:ins_hekate_rule), info_key
+    assert_equal t(:ins_hekate_rule), PokeAccess::Puzzles.info_line
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:ins_hekate_hint)
     PokeAccess::Puzzles::Auto.instance_variable_set(:@last_used, 2)

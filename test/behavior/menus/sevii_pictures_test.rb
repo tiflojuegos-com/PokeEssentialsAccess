@@ -23,10 +23,8 @@ class SeviiRollSprite
 end
 
 class SeviiPicturesTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "pictures.rb")
-  CONSTANTS = File.join(Harness::ROOT, "games", "sevii", "constants.rb")
-  # The scene classes pictures.rb hooks, bound afresh for each test.
-  SCENES = { "PokemonLoadScene" => SeviiLoadStandIn, "HGSS_CreditsScene" => SeviiCreditsStandIn }
+  # The scene classes pictures.rb hooks.
+  SCENES = { :PokemonLoadScene => SeviiLoadStandIn, :HGSS_CreditsScene => SeviiCreditsStandIn }
   BETA_TESTERS = "Beta Testers: TechSkylander1518, Fst, AlolanIvysaur, Foxowl, NocTurn, Brysoon, madmanjr, Trillzys, " \
                  "ADP9295"
 
@@ -40,6 +38,24 @@ class SeviiPicturesTest < PokeAccessTest
       assert_equal :built, PokemonLoadScene.new.pbStartScene([], false, nil, 0, 1), "the screen is built as it would"
     end
     assert_equal [["Pokémon HGSS: Sevii Islands. Version: Final 1.2.0", false]], SpeakCapture.log
+  end
+
+  test "a chapter's title card is said as its picture is shown, the bars that lead to it and the locator left alone" do
+    with_pictures do
+      ["chapter_8", "chapter 2", "chapter epilogue_0", "chapter epilogue_3"].each { |n| PokeAccess::PictureCues.on_picture(n, [n]) }
+    end
+    assert_equal [["Chapter 2. The Escape", false], ["Epilogue. Hoenn Adventures + The Church of Arceus", false]],
+                 SpeakCapture.log
+    refute PokeAccess::PictureCues::TEXTS.key?("chapter 2"), "a card left faded would hold the locator"
+  end
+
+  test "Drake's photos are described once, with the first, while descriptions are said" do
+    with_pictures { %w[Drake1 Drake2].each { |n| PokeAccess::PictureCues.on_picture(n, [n]) } }
+    assert_equal [[PokeAccess::I18n.t(:sv_drake_photos), false]], SpeakCapture.log
+    SpeakCapture.clear
+    PokeAccess::Config.verbosity = :brief
+    with_pictures { PokeAccess::PictureCues.on_picture("Drake1", ["Drake1"]) }
+    assert_nothing_spoken
   end
 
   test "the credits say nothing before the roll comes into view" do
@@ -102,46 +118,11 @@ class SeviiPicturesTest < PokeAccessTest
 
   private
 
-  # Runs the block with constants.rb evaluated, then puts back the transcriptions, the rule on surfing with company and
-  # the profile list it changed.
-  def with_constants
-    texts = PokeAccess::PictureCues::TEXTS.dup
-    company = PokeAccess::Pathfinder.instance_variable_get(:@surf_company)
-    profiles = PokeAccess::Game.profiles.dup
-    eval(Harness.source(CONSTANTS), TOPLEVEL_BINDING, CONSTANTS)
-    yield
-  ensure
-    PokeAccess::PictureCues::TEXTS.replace(texts)
-    PokeAccess::Pathfinder.instance_variable_set(:@surf_company, company)
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-  end
+  # Runs the block with the profile's constants.rb evaluated.
+  def with_constants(&blk); with_files("games/sevii/constants.rb", &blk); end
 
-  # Runs the block with a fresh subclass of each stand-in under its game name and pictures.rb evaluated over them; the
-  # classes, their hook chains and the profile list are put back after.
-  def with_pictures
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    ours = lambda { |key| SCENES.key?(key.split("#", 2)[0]) }
-    kept_chains = chains.select { |key, _v| ours.call(key) }
-    kept = SCENES.keys.map { |n| [n, Object.const_defined?(n, false) ? Object.const_get(n, false) : nil] }
-    profiles = PokeAccess::Game.profiles.dup
-    chains.delete_if { |key, _v| ours.call(key) }
-    SCENES.each do |n, base|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, Class.new(base))
-    end
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    yield
-  ensure
-    if kept_chains
-      chains.delete_if { |key, _v| ours.call(key) }
-      chains.update(kept_chains)
-    end
-    (kept || []).each do |n, k|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, k) if k
-    end
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles) if profiles
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
+  # Runs the block with the stand-ins under their game names and pictures.rb evaluated over them.
+  def with_pictures(&blk)
+    Harness.named(SCENES) { with_files("games/sevii/pictures.rb", &blk) }
   end
 end

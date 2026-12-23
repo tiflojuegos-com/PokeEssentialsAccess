@@ -3,6 +3,8 @@
 # trains, Once Upon a Somewhere, Tower Corybantia, Fiore Gym and the Glass Workstation's channels. Without the assist, what
 # the screen shows; with it, the way.
 class RebornPuzzlesBTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [432, 528, 428, 429, 430, 431, 2034, 443, 439, 446, 452, 453, 454, 463, 464, 469, 470, 471, 472, 493, 507,
               508, 509, 510, 511, 512, 513, 514, 515, 519, 746, 747, 748, 749, 830, 831, 833, 834, 874, 878, 907, 910,
               941, 943, 946, 953, 957, 964, 748, 761, 762, 764, 753, 754, 755, 756, 410]
@@ -20,23 +22,13 @@ class RebornPuzzlesBTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @bag = $PokemonBag
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
     $PokemonBag = @bag
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -60,6 +52,14 @@ class RebornPuzzlesBTest < PokeAccessTest
     guard.direction = 6
     assert_equal "{rbb_s7_guard dir=#{PokeAccess::Puzzles.face_name(6)}}", PokeAccess::Puzzles.piece_name(guard)
     PokeAccess::Config.puzzle_assist = true
+    frame
+    guard.direction = 8
+    assert_includes frame, "{rbb_s7_now}"
+    $game_player.x = 45
+    frame
+    $game_player.x = 46
+    refute_includes frame, "{rbb_s7_now}", "a window already open on arriving may be about to close"
+    guard.direction = 6
     frame
     guard.direction = 8
     assert_includes frame, "{rbb_s7_now}"
@@ -251,6 +251,82 @@ class RebornPuzzlesBTest < PokeAccessTest
     assert_equal :rbb_wtc_h11, wtc.hint
   end
 
+  test "Route 2's north half names its powder trees, nests and Crustles, and lists the holes still open" do
+    on_map(358, 30, 30)
+    tree = place(354, 23, 41, "EV354")
+    rage = place(331, 41, 37, "EV331")
+    nest = place(253, 35, 16, "Nest1")
+    crustle = place(252, 35, 15, "Crustle3", 0, "pkmn_crustle")
+    piece = lambda { |ev| PokeAccess::Puzzles.piece_name(ev) }
+    assert_equal %w[{rbb_r2_sleep_tree} {rbb_r2_rage_tree} {rbb_r2_nest} {rbb_r2_crustle_awake}],
+                 [tree, rage, nest, crustle].map { |ev| piece.call(ev) }
+    $game_self_switches[[358, 252, "B"]] = true
+    assert_equal "{rbb_r2_crustle_asleep}", piece.call(crustle)
+    assert_includes info_key, "rbb_r2_holes"
+    rocks = [[307, 25, 31], [308, 27, 31], [309, 26, 32], [310, 26, 31], [417, 31, 61], [418, 31, 62]]
+            .map { |id, x, y| place(id, x, y, "EV#{id}") }
+    assert_equal [], rocks.map { |ev| piece.call(ev) }.compact, "without the assist an unstable rock is not told"
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal ["{rbb_r2_unstable_rock}"] * 6, rocks.map { |ev| piece.call(ev) }
+    PokeAccess::Config.puzzle_assist = false
+    holes = lambda { listed.select { |t| t[2] == "{rbb_r2_hole}" }.map { |t| t[0, 2] }.sort }
+    assert_equal [[24, 12], [39, 12], [49, 31]], holes.call
+    $game_switches[468] = true
+    World.next_frame
+    assert_equal [[24, 12], [49, 31]], holes.call
+  ensure
+    [465, 467, 468].each { |s| $game_switches[s] = false }
+    $game_self_switches.delete([358, 252, "B"])
+  end
+
+  test "shut in Beryl, each garbage pile is told push by push, then the hops over them to the west door" do
+    beryl = PokeAccess::RebornBeryl
+    told = lambda { |x, y, dir, n, way| "{rbn_be_push dir={toward_#{dir}} n=#{n} x=#{x} y=#{y}}. {#{way}}" }
+    on_map(476, 29, 19)
+    { 16 => [8, 11], 17 => [13, 15], 18 => [17, 23], 19 => [17, 21] }.each { |id, (x, y)| place(id, x, y, "block") }
+    at = lambda { |id, x, y| $game_map.events[id].x = x; $game_map.events[id].y = y }
+    stand = lambda { |x, y, floor| $game_player.x = x; $game_player.y = y; $game_switches[410] = floor == 1 }
+    $game_variables[276] = 22
+    assert_equal told.call(17, 23, "down", 1, "rbn_be_south"), beryl.hint
+    at.call(18, 17, 24)
+    assert_equal told.call(17, 24, "left", 2, "rbn_be_south"), beryl.hint
+    at.call(18, 15, 24)
+    assert_equal told.call(17, 21, "up", 1, "rbn_be_south"), beryl.hint
+    at.call(19, 15, 20)
+    stand.call(16, 20, 1)
+    assert_equal told.call(15, 20, "left", 2, "rbn_be_south"), beryl.hint, "in place, with the player shut behind it"
+    at.call(19, 14, 20)
+    stand.call(15, 20, 1)
+    assert_equal told.call(14, 20, "left", 1, "rbn_be_south"), beryl.hint, "still behind it after three of the pushes"
+    at.call(19, 13, 20)
+    stand.call(12, 20, 1)
+    assert_equal told.call(13, 20, "right", 2, "rbn_be_south"), beryl.hint
+    at.call(19, 16, 20)
+    assert_equal :rbn_be_lost, beryl.hint, "a push too many, with the east side shut"
+    at.call(19, 15, 20)
+    stand.call(12, 23, 0)
+    assert_equal :rbn_be_cross, beryl.hint
+    stand.call(19, 16, 1)
+    assert_equal told.call(13, 15, "up", 3, "rbn_be_north"), beryl.hint
+    at.call(17, 13, 12)
+    assert_equal told.call(8, 11, "down", 4, "rbn_be_north"), beryl.hint
+    at.call(16, 8, 15)
+    assert_equal :rbn_be_raise, beryl.hint
+    $game_map.map_id = 496
+    stand.call(14, 11, 0)
+    { 16 => [8, 14], 17 => [13, 11], 18 => [15, 19], 19 => [15, 23] }.each { |id, (x, y)| at.call(id, x, y) }
+    assert_equal :rbn_be_west, beryl.hint, "a tile higher, and the south piles the other way round"
+    stand.call(13, 23, 0)
+    at.call(16, 8, 10)
+    assert_equal :rbn_be_cross, beryl.hint
+    at.call(18, 17, 20)
+    assert_equal :rbn_be_lower, beryl.hint
+    at.call(18, 12, 19)
+    assert_equal :rbn_be_lost, beryl.hint
+    $game_map.map_id = 475
+    assert_equal :rbb_wtc_h22, PokeAccess::RebornWTC.hint
+  end
+
   test "Devon's spinners carry the player round as their page moves them, and the shock floors go by their page" do
     devon = PokeAccess::RebornDevon
     route = TestCmd.new(209, [-1, TestMoveRoute.new([TestMoveCmd.new(5), TestMoveCmd.new(2), TestMoveCmd.new(44)])])
@@ -263,24 +339,47 @@ class RebornPuzzlesBTest < PokeAccessTest
     shock = TestPage.new(:trigger => 1, :list => [TestCmd.new(355, ["pbFieldDamage"]), TestCmd.new(0, [])])
     panel = TestGameEvent.new(:id => 8, :name => "Buzzy", :pages => [shock], :active_page => shock)
     assert devon.shocks?(panel)
-    on_map(630, 24, 23)
-    assert_equal :rbb_devon630_a, devon.hint
-    [747, 749].each { |s| $game_switches[s] = true }
-    assert_equal :rbb_devon630_c, devon.hint
-    $game_switches[749] = false
-    $game_switches[746] = true
-    assert_equal :rb1_devon630_off, devon.hint, "the belt at 23, 23 runs up while 746 is on"
-    [748, 749].each { |s| $game_switches[s] = true }
-    assert_equal "{rbb_devon630_d}. {rb1_devon_spin_back}", devon.hint
-    on_map(629, 5, 27)
-    assert_equal "{rbb_devon629_a}. {rb1_devon_spin_back}", devon.hint
-    [753, 755, 754, 756].each { |s| $game_switches[s] = true }
-    assert_equal :rbb_devon629_e, devon.hint
     on_map(631, 9, 26)
     [764, 762, 761].each { |s| $game_switches[s] = true }
     assert_equal :rb1_devon631_off, devon.step_key, "the belt at 29, 24 pushes into the computer while 761 is on"
     $game_switches[761] = false
     assert_equal :rbb_devon631_c, devon.step_key
+  end
+
+  test "Devon's first two sub-puzzles give the next move alone, by the tile and how the belts and spinners stand" do
+    devon = PokeAccess::RebornDevon
+    on_map(630, 26, 26)
+    assert_equal [:rbrj_devon_use, { :x => 24, :y => 23, :cx => 24, :cy => 22, :dir => "{dir_n}" }], devon.hint
+    $game_switches[746] = true
+    assert_equal ride(24, 24, "o", 23, 22), devon.hint, "the belt runs up while 746 is on"
+    [746, 747, 748, 749].each { |s| $game_switches[s] = s != 746 }
+    $game_player.x, $game_player.y = 4, 4
+    assert_equal ride(4, 4, "s", 2, 6), devon.hint
+    $game_switches[750] = true
+    assert_equal ride(4, 4, "s", 6, 6), devon.hint, "the same way in, the spinner turned round"
+    $game_player.x, $game_player.y = 0, 0
+    assert_equal :rbb_devon_panels_assist, devon.hint, "no move from a tile nobody walks"
+    on_map(629, 5, 27)
+    assert_equal ride(6, 16, "o", 4, 14), devon.hint
+    $game_switches[757] = true
+    assert_equal ride(6, 16, "o", 4, 18), devon.hint
+    $game_player.x, $game_player.y = 9, 3
+    assert_equal [:rbrj_devon_exit, { :x => 12, :y => 3, :dir => "{dir_n}" }], devon.hint
+    on_map(623, 5, 5)
+    assert_equal :rbb_devon_panels_assist, devon.hint
+  end
+
+  test "every tile of Devon's move tables is in one area alone, and each area has a move whatever the switches" do
+    PokeAccess::RebornDevonMoves::AREAS.each do |map, areas|
+      tiles = areas.map { |row| row[0] }.flatten
+      assert_equal tiles.uniq, tiles, "map #{map}"
+      areas.each { |row| assert_equal [], row[-1][0], "map #{map}, #{row[0][0]}" }
+    end
+  end
+
+  # What the assist says for a step from (x, y) that rides to (lx, ly).
+  def ride(x, y, way, lx, ly)
+    [:rbrj_devon_ride, { :x => x, :y => y, :dir => "{dir_#{way}}", :lx => lx, :ly => ly }]
   end
 
   test "the Scrapyard's assist walks the engines in order, by the part of the yard the player is in" do
@@ -411,20 +510,6 @@ class RebornPuzzlesBTest < PokeAccessTest
     i18n.send(:remove_method, :rbb_kept_t)
   end
 
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
   # The tiles of the holes the locator lists as spots, from its puzzle targets.
   def hole_spots
     locator = PokeAccess::Locator
@@ -436,13 +521,9 @@ class RebornPuzzlesBTest < PokeAccessTest
     spots.map { |t| [t.x, t.y] }
   end
 
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
+  def listed
+    PokeAccess::Puzzles.category_targets.select { |tg| tg.is_a?(PokeAccess::Locator::SurfaceTarget) }
+                       .map { |tg| [tg.x, tg.y, tg.name] }
   end
 
   def frame

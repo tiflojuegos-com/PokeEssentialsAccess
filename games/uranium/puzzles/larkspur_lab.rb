@@ -1,7 +1,7 @@
 # Larkspur's lab (map 75), the cell escape of Garlikid's mission: variable 117 stays at 2 from the capture (the team and the
 # bag taken) until the two bundles (events 30 and 31) are picked up. The bed (11) gives a note and turns switch 120 on, the
 # wall behind it (12, self switch A once thumped) opens to the console room, and the console (20, self switch A once the
-# door is released) frees the cage.
+# door is released) frees the caged Garlikid, who pries the cell's bars apart (17, self switch A) on the way back.
 module PokeAccess
   module UraniumCell
     # Whether the player is still in the escape, between the capture and the pick-up of the bundles.
@@ -29,6 +29,8 @@ PokeAccess::Game.define("uranium") do
           :hint => :ura_po_cell_hint_wall
     phase lambda { PokeAccess::UraniumCell.captive? && !PokeAccess::UraniumCell.on?(20) }, :quiet => true,
           :hint => :ura_po_cell_hint_console
+    phase lambda { PokeAccess::UraniumCell.captive? && !PokeAccess::UraniumCell.on?(17) }, :quiet => true,
+          :hint => lambda { [:ura_po_cell_hint_back, { :name => PokeAccess::Data.species_name(:GARLIKID) }] }
     phase lambda { PokeAccess::UraniumCell.captive? }, :quiet => true, :hint => :ura_po_cell_hint_stuff
   end
 end

@@ -20,13 +20,10 @@ module PokeAccess
       return nil unless enc.is_a?(Array)
       user_names = (PokeAccess.const_at("EncounterListSettings::USER_DEFINED_NAMES") ||
                     PokeAccess.const_at("USER_DEFINED_NAMES"))
-      type_name = ((user_names[key] rescue nil) || (GameData::EncounterType.get(key).real_name rescue nil) || key.to_s)
+      type_name = painted_type(s, (user_names[key] rescue nil) || (GameData::EncounterType.get(key).real_name rescue nil) || key.to_s)
       el = PokeAccess::EncounterList
       bases = enc.map { |sp| el.base_species(sp) }
-      entries = []
-      enc.each_with_index do |sp, i|
-        entries.push(shown_entry(s, i, el.entry(sp, bases.select { |b| b == el.base_species(sp) }.length > 1)))
-      end
+      entries = shown_entries(s, enc.map { |sp| el.entry(sp, bases.select { |b| b == el.base_species(sp) }.length > 1) })
       PokeAccess::Info.set_info(:text, el.summary(type_name, entries, true))
       el.summary(type_name, entries)
     rescue StandardError => e
@@ -34,13 +31,25 @@ module PokeAccess
       nil
     end
 
-    # An entry as the screen's icon for it shows it (icon_state); the Pokedex's state where no icon says one.
-    def self.shown_entry(s, i, e)
-      st = icon_state(PokeAccess.sprite(s, "icon_#{i}"))
-      st ? [e[0], st] : e
+    # An encounter type as the screen's heading writes it: in the game's language where the copy translates it (Hero
+    # Legacy's), else as the plugin has it.
+    def self.painted_type(scene, name)
+      heading = PokeAccess.clean((PokeAccess.sprite(scene, "locwindow").text rescue nil).to_s)
+      shown = (_INTL(name) rescue name).to_s
+      !heading.include?(name) && heading.include?(shown) ? shown : name
     end
 
-    # The Pokedex state an encounter icon paints, the same in every copy of the plugin: unknown for the "?"
+    # The entries as the screen's icons show them (icon_state), each in the Pokedex's state where no icon says one. With
+    # an icon in colour of a species not caught, or in grey of one not just seen, the copy's icons tell no such state
+    # (Grueling Gold and Ancient Platinum paint every one in colour, Revival greys what no region's list has), nor does
+    # any entry. A black icon says nothing of the kind: it may be an unseen form of a caught species.
+    def self.shown_entries(s, entries)
+      states = (0...entries.length).map { |i| icon_state(PokeAccess.sprite(s, "icon_#{i}")) }
+      told = (0...entries.length).all? { |i| [nil, :dex_unknown, entries[i][1]].include?(states[i]) }
+      (0...entries.length).map { |i| [entries[i][0], told ? states[i] || entries[i][1] : nil] }
+    end
+
+    # The Pokedex state an encounter icon paints, the same in every copy that paints one: unknown for the "?"
     # placeholder (species 0) or a black shadow, seen for a greyed icon, caught in colour; nil without an icon.
     def self.icon_state(icon)
       return nil unless icon

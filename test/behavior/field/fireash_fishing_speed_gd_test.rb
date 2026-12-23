@@ -1,4 +1,4 @@
-# Fire Ash (games/fireash/fishing_speed.rb) drops the game speed to normal inside pbFishing and restores it after: the
+# Fire Ash (games/fireash_common/fishing_speed.rb) drops the game speed to normal inside pbFishing and restores it after: the
 # speed announcer says neither move, and a real press of the speed key afterwards is still said.
 
 # The game's pbFishing cut down to its speed handling: it lowers the speed, runs a frame, restores it, runs a frame.
@@ -11,7 +11,7 @@ def pbFishing(_has_encounter, _rod = 1)
   true
 end
 
-path = File.join(Harness::ROOT, "games", "fireash", "fishing_speed.rb")
+path = File.join(Harness::ROOT, "games", "fireash_common", "fishing_speed.rb")
 eval(Harness.source(path), TOPLEVEL_BINDING, path)
 
 class FireashFishingSpeedGdTest < PokeAccessTest

@@ -29,7 +29,8 @@ module PokeAccess
       end
     end
 
-    # The modal loop: drives Graphics and Input itself, so the map scene stays paused, until closed or off the map.
+    # The modal loop: drives Graphics and Input itself, so the map scene stays paused, until closed or off the map. An F12
+    # reset leaves through it too, raised as no StandardError.
     def self.run_modal
       PokeAccess::Speech.as(:system) do
         loop do
@@ -40,10 +41,10 @@ module PokeAccess
           step
         end
       end
-      @active = false
     rescue StandardError => e
-      @active = false
       PokeAccess.write_marker("config_menu: #{e.class}: #{e.message}\n")
+    ensure
+      @active = false
     end
 
     # Closes the menu and saves the settings, saying whether settings.ini could be written.

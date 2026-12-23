@@ -17,37 +17,14 @@ module PokeAccess
       tag = PokeAccess::MoveList.focused_tag(scene)
       full = PokeAccess::MoveInfo.by_id_via_data(id)
       PokeAccess::Info.set_info(:text, tag.empty? || full.nil? ? full : "#{tag}. #{full}")
-      s = placed(scene, id, PokeAccess::MoveInfo.by_id_via_data(id, :learn_move))
+      s = PokeAccess::MoveInfo.by_id_via_data(id, :learn_move)
+      s = PokeAccess::MoveList.placed(s, PokeAccess::Data.move_name(id), *PokeAccess::MoveList.focused_row(scene)[1, 2])
       tag = "" unless PokeAccess::Verbosity.keep?(:learn_move, :medium)
       s = "#{tag}. #{s}" unless tag.empty? || s.nil?
-      head = pokemon_head(scene)
-      s = "#{head}. #{s}" if s && head && PokeAccess::Cursor.changed?(scene, :relearn_pokemon, head)
-      PokeAccess.speak(s, !PokeAccess::Menus.read_queued?(scene))
+      PokeAccess.speak(PokeAccess::MoveList.led(scene, s), !PokeAccess::Menus.read_queued?(scene))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
-    end
-
-    # The move's line with the row's place in the list after its name ("Placaje, 3 de 7. ..."), while positions are
-    # said; the line as it is when it does not open with that name.
-    def self.placed(scene, id, line)
-      moves = PokeAccess.ivar(scene, :@moves)
-      idx = (PokeAccess.sprite(scene, "commands").index rescue nil)
-      nm = (PokeAccess::Data.move_name(id) rescue nil).to_s
-      return line unless line && moves.is_a?(Array) && idx.is_a?(Integer) && !nm.empty? && line[0, nm.length] == nm
-      PokeAccess::Verbosity.list_entry(nm, idx + 1, moves.length) + line[nm.length..-1]
-    end
-
-    # What the stock screen paints of its Pokemon above the list: the species its icon shows and its types; nil
-    # with no Pokemon.
-    def self.pokemon_head(scene)
-      pk = PokeAccess.ivar(scene, :@pokemon)
-      return nil if pk.nil?
-      types = PokeAccess::Data.pokemon_types(pk)
-      parts = [(PokeAccess::Data.species_name(pk.species) rescue nil).to_s]
-      parts.push(PokeAccess::I18n.t(:pc_types, :t => types.join(" "))) unless types.empty?
-      t = parts.reject { |p| p.empty? }.join(", ")
-      t.empty? ? nil : t
     end
 
     # The list the generic reader would read: the older screen's "list", the stock screen's "commands".
@@ -55,12 +32,23 @@ module PokeAccess
       PokeAccess.sprite(scene, scene.respond_to?(:pbRefreshInfo) ? "list" : "commands")
     end
 
+    # A move as the older screen paints it, with no category, at a reading's level or whole; nil when it has no name.
+    def self.painted(move, reading = nil)
+      data = PokeAccess::Data
+      name = data.move_name(move).to_s
+      return nil if name.empty?
+      total = data.move_total_pp(move)
+      PokeAccess::MoveInfo.leveled(reading, name, data.move_type_name(move), data.move_power(move),
+                                   data.move_accuracy(move), :pp => total, :total_pp => total,
+                                   :desc => data.move_description(move))
+    end
+
     # The older screen's focused row: the move's data at the learn move reading's level (the info key keeps it
     # whole), or the list's own caption for CANCEL (move 0).
     def self.row_text(scene, move)
       if move.to_i > 0
-        PokeAccess::Info.set_info(:text, PokeAccess::MoveInfo.by_id_via_data(move))
-        return PokeAccess::MoveInfo.by_id_via_data(move, :learn_move)
+        PokeAccess::Info.set_info(:text, painted(move))
+        return painted(move, :learn_move)
       end
       list = PokeAccess.sprite(scene, "list")
       list ? PokeAccess::Menus.focused_text(list) : nil
@@ -99,7 +87,10 @@ module PokeAccess
     def self.again(scene)
       return unless PokeAccess.ivar(scene, :@access_relearn_again)
       scene.instance_variable_set(:@access_relearn_again, false)
-      return detail(scene) unless scene.respond_to?(:pbRefreshInfo)
+      unless scene.respond_to?(:pbRefreshInfo)
+        PokeAccess::Menus.queue_next_read(scene)
+        return detail(scene)
+      end
       list = PokeAccess.sprite(scene, "list")
       moves = PokeAccess.ivar(scene, :@moves)
       row = (list && moves.is_a?(Array)) ? row_text(scene, moves[list.index]).to_s : nil

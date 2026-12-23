@@ -3,7 +3,6 @@
 # the Sealed Chamber, on the shipped profile over events shaped like the game's. Gamedata pass.
 class InfinitefusionOpt2PuzzlesGdTest < PokeAccessTest
   MAPS = [645, 638, 335, 694, 811, 812, 815, 813]
-  SWITCHES = [470, 521, 684, 685, 686, 729, 742, 745]
 
   class << self
     attr_accessor :declared
@@ -11,21 +10,11 @@ class InfinitefusionOpt2PuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    $game_variables[1122] = 0
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -36,7 +25,10 @@ class InfinitefusionOpt2PuzzlesGdTest < PokeAccessTest
     assert_equal [t(:ifp_lake_thaw_stone)], listed.map { |_x, _y, n| n }
     refute_includes info_key, t(:ifp_lake_frozen_hint)
     PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, PokeAccess.sentences([t(:ifp_lake_frozen_hint), t(:ifp_lake_frozen_left)])
+    $game_switches[423] = true
     assert_includes info_key, t(:ifp_lake_frozen_hint)
+    refute_includes info_key, t(:ifp_lake_frozen_left), "Kyurem is gone"
   end
 
   test "the thawed lake's stones are named alike and one object per group" do

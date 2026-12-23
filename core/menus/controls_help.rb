@@ -3,6 +3,10 @@
 # from the same screen lead the paragraphs drawn beside them.
 module PokeAccess
   module ControlsHelp
+    # The modern help's pictures of a button by its name ("USE"), and the button's action and default key.
+    BUTTONS = { "help_usekey" => [:c, "C"], "help_backkey" => [:b, "X"], "help_actionkey" => [:a, "Z"],
+                "help_specialkey" => [:z, "D"], "help_jumpup" => [:x, "A"], "help_aux1" => [:l, "Q"] }
+
     # Stores one paragraph on the scene, under the screen it belongs to, with the height it is drawn at.
     def self.note(scene, number, text, y = nil)
       labels = (PokeAccess.ivar(scene, :@access_labels) || {})
@@ -25,13 +29,15 @@ module PokeAccess
       nil
     end
 
-    # The key a help picture shows, as the player has it now: the arrows, or the letter its file is named after, through
-    # KeyHints for a standard button the player may have moved; nil for any other picture.
+    # The key a help picture stands for, as the player has it now: the arrows, or that of the letter or button its file is
+    # named after, through KeyHints for a standard button the player may have moved; nil for any other picture.
     def self.picture_key(file)
       base = File.basename(file.to_s)
       return PokeAccess::I18n.t(:ctl_arrows) if base =~ /\AhelpArrowKeys\z/i
       return $1.upcase if base =~ /\Ahelp_(f(?:[1-9]|1[0-2]))\z/i
-      return nil unless base =~ /\Ahelp([A-Z]\d*)key\z/i
+      button = BUTTONS[base.downcase]
+      return PokeAccess::KeyHints.key(button[0], button[1]) if button
+      return nil unless base =~ /\Ahelp([A-Z]\d*)key\z/i || base =~ /\Ahelp_([A-Z])\z/i
       letter = $1.upcase
       PokeAccess::KeyHints.key(PokeAccess::KeyHints::RGSS_LETTERS[letter], letter)
     end

@@ -1,6 +1,6 @@
 # The EV allocator of the Level Based Mixed EV System, a mode of the summary's stats page while $evalloc is up: the
-# poll says where the selector sprite's index went, the page repaint a value or pool change. In the mixed mode the
-# Sp. Atk row edits Attack, hence MIXED's fourth entry.
+# poll says where the selector sprite's index went, the page repaint a value or pool change, and the info key the whole
+# page as it stands. In the mixed mode the Sp. Atk row edits Attack, hence MIXED's fourth entry.
 module PokeAccess
   module EVAllocator
     FULL = [:HP, :ATTACK, :DEFENSE, :SPECIAL_ATTACK, :SPECIAL_DEFENSE, :SPEED] unless const_defined?(:FULL)
@@ -21,6 +21,7 @@ module PokeAccess
       i = pos.index(POOL_LABEL)
       return unless i
       pool = pos[i + 1]
+      keep_table(PokeAccess.ivar(scene, :@pokemon), pool)
       focus = focused(scene)
       value = focus ? [focus[0], focus[2], pool] : nil
       unless PokeAccess.ivar(scene, :@access_ev_open)
@@ -34,6 +35,20 @@ module PokeAccess
       end
       return unless focus && PokeAccess::Cursor.changed?(scene, :ev_value, value)
       PokeAccess.speak("#{row(focus)}, #{PokeAccess::I18n.t(:ev_pool_left, :n => pool)}", true)
+    end
+
+    # Points the info key at the page: the stats as they stand, each row's EVs and the pool, all painted at once.
+    def self.keep_table(pk, pool)
+      values = PokeAccess::I18n.t(:sum_stats, :hp => pk.hp, :tot => pk.totalhp, :atk => pk.attack, :def => pk.defense,
+                                              :spa => pk.spatk, :spd => pk.spdef, :spe => pk.speed)
+      rows = (0...FULL.length).map do |i|
+        PokeAccess::I18n.t(:ev_row, :stat => PokeAccess::Data.stat_name(FULL[i]), :n => pk.ev[stats[i]].to_i)
+      end
+      rows.push(PokeAccess::I18n.t(:ev_pool_left, :n => pool))
+      PokeAccess::Info.set_info(:text, PokeAccess.sentences([values, rows.join(", ")]))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
     # The stat under the selector and its effort value, as [row, stat, value], or nil.

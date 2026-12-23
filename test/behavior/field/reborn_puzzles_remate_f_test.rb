@@ -1,6 +1,8 @@
 # Pokemon Reborn's Citae Prisma mirror room (games/reborn/puzzles/citae_prisma.rb): what each light did, the room's
 # pieces by what they show and, with the assist, the step of the plan worked out off the game.
 class RebornPuzzlesRemateFTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [1882, 1883, 1884, 1885, 1886, 1887, 1888, 1889, 1890, 1891, 1892, 1893, 1895, 1897, 1898, 1899, 1900, 1902]
   VARS = [725, 731, 732, 737, 738]
 
@@ -8,22 +10,12 @@ class RebornPuzzlesRemateFTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     pr.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -309,15 +301,6 @@ class RebornPuzzlesRemateFTest < PokeAccessTest
     PokeAccess::World::Mechanics.forget
     pr.forget
     World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def info_key

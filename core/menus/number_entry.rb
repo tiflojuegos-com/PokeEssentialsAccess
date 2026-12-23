@@ -2,10 +2,12 @@ module PokeAccess
   # Number choosers: a quantity text window (starting with "x" or v22's "×", which keeps it apart from dialogue) is
   # read on change with its price, and the digit-column entry by column.
   module NumberEntry
-    # LAYOUT: the alignment and break tags, turned into spaces. LINE: a quantity line, "x" or "×" and the amount,
-    # then an optional price (with separators; "$" before or a unit word after, as the BP shop's "x1<r>100 PB").
+    # LAYOUT: the alignment and break tags, turned into spaces; the first one of a quantity line parts its amount from
+    # its price. AMOUNT: "x" or "×" and the amount. PRICE: a figure with its separators, "$" before it or a unit after,
+    # in as many words as the shop paints ("$ 600", "100 PB", "2.5 Coronas").
     LAYOUT = /<\s*\/?\s*(?:r|br)\s*\/?\s*>/i
-    LINE = /\A(?:x|\303\227)\s*(\d+)(?:(?:\s*\$\s*|\s+)([\d.,]+)(?:\s*([A-Za-z]{1,3}))?)?\s*\z/
+    AMOUNT = /\A(?:x|\303\227)\s*(\d+)\s*\z/
+    PRICE = /\A\$?\s*(\d[\d.,]*)\s*(.*)\z/
 
     # Drops the module-wide last amount, so reopening a prompt on the same amount speaks again.
     def self.forget; @last = nil; end
@@ -14,22 +16,34 @@ module PokeAccess
     # amount; nil drops it.
     def self.aside=(t); @aside = t; end
 
-    # Speaks a quantity line's amount and price, deduped on [window, text] (every prompt builds a fresh window), the
-    # first amount of a window queued behind its question and the next ones interrupting, then the aside the prompt
-    # left; the window itself is held, since 1.8.7 recycles object ids.
+    # A quantity line as it is said, its amount and the price beside it, or nil for any other text.
+    def self.line(raw)
+      amount, price = raw.to_s.split(LAYOUT, 2)
+      return nil unless PokeAccess.clean(amount.to_s) =~ AMOUNT
+      n = $1.to_i.to_s
+      cost = price_text(PokeAccess.clean(price.to_s.gsub(LAYOUT, " ")))
+      cost.empty? ? n : "#{n}, #{cost}"
+    end
+
+    # A price as said: a figure alone or with "$" in the game's money, one with a unit with that unit, its thousands
+    # unparted; a price in words ("Free") as painted.
+    def self.price_text(t)
+      return t unless t =~ PRICE
+      figure, unit = $1, $2
+      figure = figure.gsub(/[.,](?=\d{3}(?!\d))/, "")
+      return "#{figure} #{unit}" unless unit.empty?
+      PokeAccess::I18n.t(PokeAccess::Config.money_label, :n => figure.to_i)
+    end
+
+    # Speaks a quantity line, deduped on [window, line] (every prompt builds a fresh window), the first amount of a
+    # window queued behind its question and the next ones interrupting, then the aside the prompt left; the window
+    # itself is held, since 1.8.7 recycles object ids.
     def self.on_text(win, raw)
-      t = PokeAccess.clean(raw.to_s.gsub(LAYOUT, " "))
-      return unless t =~ LINE
-      amount = $1.to_i; price = $2; unit = $3
-      price = price.gsub(/[.,]/, "") if price
+      msg = line(raw)
+      return if msg.nil?
       same = @last && @last[0].equal?(win)
-      return if same && @last[1] == t
-      @last = [win, t]
-      msg = amount.to_s
-      if price
-        msg += ", " + (unit ? "#{price.to_i} #{unit}" :
-                              PokeAccess::I18n.t(PokeAccess::Config.money_label, :n => price.to_i))
-      end
+      return if same && @last[1] == msg
+      @last = [win, msg]
       PokeAccess.speak(msg, same ? true : false)
       return unless @aside
       PokeAccess.speak(@aside, false)

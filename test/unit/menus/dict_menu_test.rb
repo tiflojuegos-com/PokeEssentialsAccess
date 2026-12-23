@@ -6,7 +6,9 @@ class DictMenuTest < PokeAccessTest
   # The shareable stores, whose files every test starts and ends without.
   STORES = [PokeAccess::Tags, PokeAccess::Marks, PokeAccess::MapNames, PokeAccess::VerbositySchemes]
   # The menu's own state, put back after each test.
-  STATE = [:@active, :@mode, :@index, :@stack, :@armed, :@items, :@items_key, :@entry]
+  STATE = [:@active, :@mode, :@index, :@stack, :@armed, :@items, :@items_key, :@entry, :@row_tiles]
+  # An event of a map's data, by its tile.
+  Placed = Struct.new(:x, :y, :pages)
 
   test "enters verbosity, the three lists, import and export from Personalization, then back" do
     on_dicts do
@@ -91,6 +93,51 @@ class DictMenuTest < PokeAccessTest
       PokeAccess::Tags.set_hidden(1, 7, true)
       assert_equal "#{T.t(:entry_tag, :map => 'Mapa 1', :name => T.t(:loc_object))}, #{T.t(:entry_hidden)}",
                    said_entry(:list_tags)
+    end
+  end
+
+  test "lists the tags of a wide doorway's tiles as one row, and those of doors apart or that lead elsewhere each on its own" do
+    on_dicts do
+      PokeAccess::Tags.set(1, [5, 7, 8, 9], "Puerta")
+      with_map_events(5 => [7, 2, 40], 7 => [6, 2, 40], 8 => [8, 2, 41], 9 => [6, 5, 40]) do
+        assert_equal [[1, [5, 7]], [1, [8]], [1, [9]], nil], items_of(:list_tags).map { |i| i[:key] }
+      end
+    end
+  end
+
+  test "lists two hidden objects without a name side by side each on its own, as well as the tags of a map not read" do
+    on_dicts do
+      PokeAccess::Tags.set_hidden(1, [2, 3], true)
+      with_map_events(2 => [1, 1], 3 => [2, 2]) { assert_equal [[1, [2]], [1, [3]], nil], items_of(:list_tags).map { |i| i[:key] } }
+      Menu.instance_variable_set(:@row_tiles, nil)
+      assert_equal [[1, [2]], [1, [3]], nil], items_of(:list_tags).map { |i| i[:key] }
+    end
+  end
+
+  test "a doorway by script, a scene's tiles and a healing spot's make one row each; two alike things side by side, two" do
+    on_dicts do
+      pages = alike_pairs
+      PokeAccess::Tags.set(1, pages.keys, "Cosa")
+      with_map_pages(pages) do
+        assert_equal [[11, 13], [21, 22], [31, 32], [41], [42], [51], [52]], items_of(:list_tags).map { |i| i[:key] }.compact.map { |k| k[1] }
+      end
+    end
+  end
+
+  test "renames, shows again and forgets every tile of a wide doorway from its one row" do
+    on_dicts do
+      PokeAccess::Tags.set(1, [5, 7], "Puerta")
+      PokeAccess::Tags.set_hidden(1, [5, 7], true)
+      with_map_events(5 => [7, 2, 40], 7 => [6, 2, 40]) do
+        asked = []
+        GameFunctions.with(:pbEnterText => lambda { |*args| asked.push(args[3]); "Portón" }) { run_on_entry(:list_tags, :rename) }
+        assert_equal [["Puerta"], ["Portón"] * 2], [asked, [5, 7].map { |id| PokeAccess::Tags.get(1, id) }]
+        run_on_entry(:list_tags, :show)
+        assert_equal [false] * 2, [5, 7].map { |id| PokeAccess::Tags.hidden?(1, id) }
+        run_on_entry(:list_tags, :forget)
+        assert_equal [nil] * 2, [5, 7].map { |id| PokeAccess::Tags.rec(1, id) }
+        assert_equal T.t(:list_empty), SpeakCapture.last
+      end
     end
   end
 
@@ -313,6 +360,38 @@ class DictMenuTest < PokeAccessTest
     end
   end
 
+  test "says as imported, once, the file a store merged by itself as it was first read" do
+    on_dicts do
+      write_import(PokeAccess::Marks, "1:9,9=Ajena")
+      assert_equal "Ajena", PokeAccess::Marks.get(1, 9, 9), "the first read of the session"
+      2.times { transfer(:import, :marks) }
+      assert_equal [T.t(:act_import_none, :file => "marks_import.txt")], SpeakCapture.lines, "asked again"
+    end
+    on_dicts do
+      write_import(PokeAccess::Marks, "1:9,9=Ajena")
+      PokeAccess::Marks.get(1, 1, 1)
+      transfer(:import, :marks)
+      assert_equal [T.t(:act_import_marks_done, :n => 1)], SpeakCapture.lines
+    end
+  end
+
+  test "a file imported from the menu is not said again when there is none left" do
+    on_dicts do
+      write_import(PokeAccess::Marks, "1:9,9=Ajena")
+      2.times { transfer(:import, :marks) }
+      assert_equal [T.t(:act_import_none, :file => "marks_import.txt")], SpeakCapture.lines
+    end
+  end
+
+  test "says an import file that cannot be read as such, by its name" do
+    on_dicts do
+      PokeAccess::Marks.count
+      write_import(PokeAccess::Marks, "1:9,9=Ajena")
+      replacing(PokeAccess::KVFile, :each, lambda { |_path, *_opts| false }) { transfer(:import, :marks) }
+      assert_equal [T.t(:act_import_failed, :file => "marks_import.txt")], SpeakCapture.lines
+    end
+  end
+
   test "imports every store at once, one result per store in order" do
     on_dicts do
       transfer(:import, :all)
@@ -331,6 +410,39 @@ class DictMenuTest < PokeAccessTest
       assert_equal ["1:2,3=Tienda", false],
                    [File.readlines(PokeAccess::Marks::EXPORT).last.chomp, File.exist?(PokeAccess::Tags::EXPORT)],
                    "the marks' file holds the mark; the empty tags wrote none"
+    end
+  end
+
+  test "says an entry shown, renamed or forgotten could not be saved while the store's file cannot be written" do
+    on_dicts do
+      tags, marks, maps = PokeAccess::Tags, PokeAccess::Marks, PokeAccess::MapNames
+      tags.set_hidden(1, 3, true)
+      marks.set(1, 2, 3, "Tienda")
+      maps.set(5, "Pueblo")
+      ReadOnlyStore.with(tags) do
+        run_on_entry(:list_tags, :show)
+        assert_equal ReadOnlyStore.line(tags), SpeakCapture.lines.first, "shown"
+      end
+      ReadOnlyStore.with(marks) do
+        GameFunctions.with(:pbEnterText => lambda { |*_args| "Mercado" }) { run_on_entry(:list_marks, :rename) }
+        assert_equal [ReadOnlyStore.line(marks), "Mercado"], [SpeakCapture.lines[1], marks.get(1, 2, 3)], "renamed"
+      end
+      ReadOnlyStore.with(maps) do
+        run_on_entry(:list_maps, :forget)
+        assert_equal ReadOnlyStore.line(maps), SpeakCapture.lines.first, "forgotten"
+      end
+    end
+  end
+
+  test "says an import that could not be saved as such, and as done once it can" do
+    on_dicts do
+      marks = PokeAccess::Marks
+      marks.set(1, 2, 3, "Tienda")
+      write_import(marks, "1:9,9=Ajena")
+      ReadOnlyStore.with(marks) { transfer(:import, :marks) }
+      failed = SpeakCapture.lines.dup
+      transfer(:import, :marks)
+      assert_equal [[ReadOnlyStore.line(marks)], [T.t(:act_import_marks_done, :n => 1)]], [failed, SpeakCapture.lines]
     end
   end
 
@@ -368,6 +480,42 @@ class DictMenuTest < PokeAccessTest
       [m::FILE, m::IMPORT, m::EXPORT, m.imported_path].each { |f| File.delete(f) if File.exist?(f) }
       m.reload!
     end
+  end
+
+  # Pairs of events side by side, {id => [x, y, pages]}: a beaten trainer's doorway by a script on two lines, a scene, a
+  # healing spot, a rock drawn twice and two hidden items of a kind.
+  def alike_pairs
+    door = lambda do |x|
+      go = [TestCmd.new(355, ["pbTransferWithTransition(4,"]), TestCmd.new(655, ["#{x},14)"]), TestCmd.new(0, [])]
+      [TestPage.new(:sprite => "NPC 01"), TestPage.new(:list => go)]
+    end
+    page = lambda { |opts, code, params| [TestPage.new(opts.merge(:list => [TestCmd.new(code, params), TestCmd.new(0, [])]))] }
+    scene = page.call({ :trigger => 1 }, 101, ["Hey!"])
+    heal = page.call({ :trigger => 2 }, 314, [0])
+    rock = page.call({ :trigger => 1, :sprite => "Object rock" }, 355, ["pbRockSmash"])
+    item = page.call({}, 111, [12, "pbItemBall(:POTION)"])
+    { 11 => [5, 5, door.call(16)], 13 => [6, 5, door.call(17)], 21 => [1, 1, scene], 22 => [1, 2, scene], 31 => [9, 1, heal],
+      32 => [9, 2, heal], 41 => [20, 1, rock], 42 => [20, 2, rock], 51 => [30, 1, item], 52 => [30, 2, item] }
+  end
+
+  # Runs the block with every map's data holding these events, {id => [x, y, the map it leads to or none]}.
+  def with_map_events(events, &blk)
+    pages = {}
+    events.each do |id, (x, y, to)|
+      pages[id] = [x, y, [TestPage.new(:list => to ? [TestCmd.new(201, [0, to, x, y, 0, 0])] : [])]]
+    end
+    with_map_pages(pages, &blk)
+  end
+
+  # Runs the block with every map's data holding these events, {id => [x, y, pages]}.
+  def with_map_pages(events)
+    placed = {}
+    events.each { |id, (x, y, pages)| placed[id] = Placed.new(x, y, pages) }
+    Menu.instance_variable_set(:@row_tiles, nil)
+    Menu.define_singleton_method(:load_data) { |_path| Struct.new(:events).new(placed) }
+    yield
+  ensure
+    Menu.singleton_class.send(:remove_method, :load_data)
   end
 
   # The rows of screen mode, the menu left on it.

@@ -28,6 +28,14 @@ module PokeAccess
       row ? PokeAccess.clean(row[0].to_s.sub(/\A#{n}:\s*/, "")) : nil
     end
 
+    # Whether a painted row stands under the file's page.
+    def self.under_panel?(row); row[3].is_a?(Numeric) && row[3] > PANEL_BOTTOM; end
+
+    # The load page's options as painted under the page, top to bottom.
+    def self.options(pairs)
+      PokeAccess::PaintCapture.lines(Array(pairs)) { |r| under_panel?(r) }
+    end
+
     # The chosen file's page as drawInfor paints it: the title, the page's lines and team, then the options under it;
     # read off the paint, since rebuilding it would load the save file again.
     # param pairs the page's paint, as PaintCapture.sample gives it
@@ -35,9 +43,9 @@ module PokeAccess
     def self.page_text(pairs, team = nil)
       rows = Array(pairs)
       return nil if rows.empty?
-      below, inside = rows[1..-1].partition { |r| r[3].is_a?(Numeric) && r[3] > PANEL_BOTTOM }
-      lines = [PokeAccess.clean(rows[0][0].to_s)] + PokeAccess::PaintCapture.lines(inside) + [team.to_s] +
-              PokeAccess::PaintCapture.lines(below)
+      inside = rows[1..-1].reject { |r| under_panel?(r) }
+      lines = [PokeAccess.clean(rows[0][0].to_s)].concat(PokeAccess::PaintCapture.lines(inside))
+      lines.push(team.to_s).concat(options(rows))
       lines = lines.reject { |l| l.empty? }
       lines.empty? ? nil : lines.join(". ")
     rescue StandardError => e
@@ -55,10 +63,12 @@ module PokeAccess
       PokeAccess::LoadPanel.team_line(party.compact)
     end
 
-    # The load page's highlight: the page itself continues the game, the row under it opens the Mystery
-    # Gift (drawn only once the save has unlocked it).
+    # The load page's highlight: the page itself continues the game, and each row under it is an option, by the word it
+    # paints (the Mystery Gift once the save has unlocked it, then the language where the game has several).
     def self.option_text(screen)
-      PokeAccess::I18n.t(PokeAccess.ivar_i(screen, :@posinfor) == 0 ? :msv_continue : :msv_gift)
+      at = PokeAccess.ivar_i(screen, :@posinfor)
+      return PokeAccess::I18n.t(:msv_continue) if at == 0
+      (PokeAccess.ivar(screen, :@access_options) || [])[at - 1]
     end
 
     # Remembers the save menu's latest answer, which is its first question's when pbStartScreen runs: 0 Save,
@@ -86,9 +96,11 @@ PokeAccess::Hooks.on_paint("ScreenChooseFileSave", :textPanel, :optional => true
   PokeAccess::MultiSaveV19.say_row(screen, pairs)
 end
 
-# The page is drawn once per visit; going back to the list forgets the row, so it is read again on return.
+# The page is drawn once per visit, its options kept for their highlight; going back to the list forgets the row, so it
+# is read again on return.
 PokeAccess::Hooks.on_paint("ScreenChooseFileSave", :drawInfor, :optional => true) do |screen, pairs, _a|
   PokeAccess::Cursor.reset(screen, :msv_row)
+  screen.instance_variable_set(:@access_options, PokeAccess::MultiSaveV19.options(pairs))
   PokeAccess.speak(PokeAccess::MultiSaveV19.page_text(pairs, PokeAccess::MultiSaveV19.team_text(screen)), true)
 end
 

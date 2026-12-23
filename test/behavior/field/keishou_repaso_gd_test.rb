@@ -11,23 +11,11 @@ class KeishouRepasoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    VARS.each { |i| $game_variables[i] = 0 }
-    (151..154).each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -73,13 +61,19 @@ class KeishouRepasoGdTest < PokeAccessTest
     frame { rock1.x = 19; rock1.y = 7 }
     assert_includes frame { rock1.x = 9; rock1.y = 13 }, t(:ks_o_rock_warped, :x => 9, :y => 13)
     PokeAccess::Config.puzzle_assist = true
-    refute_includes info_key, t(:ks_o_kuukan_plate_hint)
-    rock1.x = 23; rock1.y = 6
-    assert_includes info_key, t(:ks_o_kuukan_plate_hint)
+    refute_includes info_key, t(:ks_o_kuukan_off)
+    rock1.x = 24; rock1.y = 6
+    assert_includes info_key, t(:ks_o_kuukan_off)
+    rock1.x = 23
+    assert_includes info_key, t(:ks_o_kuukan_first_hint)
     $game_self_switches[[136, 20, "A"]] = true
-    assert_includes info_key, t(:ks_o_kuukan_pad_hint)
+    assert_includes info_key, t(:ks_o_kuukan_second_hint)
+    boulder(3, 18, 17)
+    $game_self_switches[[136, 24, "A"]] = true
+    assert_includes info_key, t(:ks_o_kuukan_third_hint)
+    $game_self_switches[[136, 24, "A"]] = false
     PokeAccess::Config.puzzle_assist = false
-    refute_includes info_key.to_s, t(:ks_o_kuukan_pad_hint)
+    refute_includes info_key.to_s, t(:ks_o_kuukan_second_hint)
   end
 
   test "the temporal tiles of Jikan and the temple are named and say why they send the player back, and a rock thrown over the ledge is told" do

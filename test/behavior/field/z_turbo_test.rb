@@ -1,5 +1,5 @@
-# Pokemon Z's speed key (games/pokemon_z/turbo.rb) through Input.update: a speed change made inside it off the free
-# map, as in a battle, is said by the profile; on the free map the core says it, once; an update that moves nothing
+# Pokemon Z's speed key (Turbo.follow_key, declared in its profile) through Input.update: a speed change made inside it off
+# the free map, as in a battle, is said there; on the free map the core says it, once; an update that moves nothing
 # says nothing.
 require File.expand_path("turbo_cases", File.dirname(__FILE__))
 

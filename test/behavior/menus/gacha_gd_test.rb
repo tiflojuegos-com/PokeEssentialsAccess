@@ -1,5 +1,45 @@
 # Magic Gachapon (plugins/magic_gachapon.rb), gamedata pass: on refresh, the banner, its featured rewards with stars
-# (kept for the info key), the focused button and the counters when they change; the Info panel and each reveal's tier.
+# and the counters (kept for the info key), the focused button and the counters when they change; the Info panel, each
+# reveal's tier and what is left once a pull, or the ten chained, is over.
+
+# Consonancia's scene and Royal's cut down to a pull: the reveal and the prize's message each run frames of their own. The
+# first pays for its ten at once and refreshes after each; the second refreshes before each, and no more.
+class GachaPullStandIn
+  def initialize(ivars); ivars.each { |name, value| instance_variable_set(name, value) }; end
+  def refresh; nil; end
+  def dispose; nil; end
+
+  def rewardAnim(_filename, _stars); PokeAccess::Frame.run_pollers; end
+
+  def prize(scene)
+    scene.rewardAnim("Graphics/Gachapj/Qiqi", 0)
+    PokeAccess.speak("¡Has obtenido un Pikachu!", true)
+    PokeAccess::Frame.run_pollers
+  end
+
+  def pull_consonancia(times)
+    $PokemonGlobal.gachaCoins -= times
+    times.times do
+      gachaponRead(method(:prize), self)
+      refresh
+    end
+  end
+
+  def pull_royal(times)
+    times.times do
+      $bag.counts[:TICKETGACHA] -= 1
+      refresh
+      realizar_tirada_banner(@banners[0])
+    end
+  end
+end
+
+# The games' functions that make a pull (Gacha_Structures, 004_Gacha_Tirada), called from within the scene.
+def gachaponRead(method, scene); method.call(scene); end
+def realizar_tirada_banner(_banner, _high = false); prize(self); end
+
+Harness.named(:GachaScene => GachaPullStandIn) { Harness.evaluate("plugins/magic_gachapon.rb") }
+
 class GachaGdTest < PokeAccessTest
   Banner = Struct.new(:name, :rewards, :stars, :description)
 
@@ -28,9 +68,51 @@ class GachaGdTest < PokeAccessTest
     assert_equal [[line, true]], SpeakCapture.log
   end
 
-  test "keeps the banner's featured rewards on the info key" do
-    in_royal { refresh(gacha) }
-    assert_equal featured_eggs, PokeAccess::Info.info_text
+  test "keeps the banner's featured rewards and the counters on the info key, the counters as they are now" do
+    scene = gacha
+    pulls = { EGGS.name => 2 }
+    kept = in_royal(pulls) do
+      refresh(scene)
+      first = PokeAccess::Info.info_text
+      pulls[EGGS.name] = 3
+      refresh(scene)
+      [first, PokeAccess::Info.info_text]
+    end
+    assert_equal [2, 3].map { |n| "#{featured_eggs}. #{royal_counts(n, 4)}" }, kept
+  end
+
+  test "says what is left once the last of ten chained pulls is over, once, queued behind its prize" do
+    scene = GachaPullStandIn.new(:@sel => 2, :@banner_sel => 0, :@banners => [BLANK], :@sprites => { "button4" => Object.new })
+    with_coins(12) do
+      scene.refresh
+      SpeakCapture.clear
+      scene.pull_consonancia(10)
+      2.times { PokeAccess::Frame.run_pollers }
+    end
+    coins = t(:gacha_coins, :n => 2)
+    assert_equal [["Qiqi", true], ["¡Has obtenido un Pikachu!", true]] * 10 + [["Tirar x10. #{coins}", false]], SpeakCapture.log
+    assert_equal coins, PokeAccess::Info.info_text
+  end
+
+  test "says what is left after a pull in the copy that refreshes only before it" do
+    scene = GachaPullStandIn.new(:@sel => 1, :@banner_sel => 0, :@banners => [BLANK], :@sprites => { "button5" => Object.new })
+    in_royal({}) do
+      scene.refresh
+      scene.pull_royal(1)
+      PokeAccess::Frame.run_pollers
+    end
+    assert_equal ["Tirar x1. #{royal_counts(0, 3)}", false], SpeakCapture.log.last
+  end
+
+  test "a scene closed on a pull leaves nothing to be said" do
+    scene = GachaPullStandIn.new(:@sel => 1, :@banner_sel => 0, :@banners => [BLANK], :@sprites => {})
+    with_coins(1) do
+      scene.rewardAnim("Graphics/Gachapj/Nada", 0)
+      SpeakCapture.clear
+      scene.dispose
+      PokeAccess::Frame.run_pollers
+    end
+    assert_nothing_spoken
   end
 
   test "names an item banner's rewards by their items, and its own counters" do
@@ -48,7 +130,7 @@ class GachaGdTest < PokeAccessTest
     assert_equal [line], SpeakCapture.lines
   end
 
-  test "says no featured line for a banner whose pictures name nothing, and clears the info key" do
+  test "says no featured line for a banner whose pictures name nothing, and keeps its counters alone on the info key" do
     scene = gacha
     in_royal do
       refresh(scene)
@@ -58,7 +140,7 @@ class GachaGdTest < PokeAccessTest
     end
     assert_equal [[list_entry(BLANK, 3), "Tirar x1", t(:gacha_pulls, :n => 0), t(:gacha_tickets, :n => 4),
                    t(:gacha_ultra, :n => 1)].join(". ")], SpeakCapture.lines
-    assert_nil PokeAccess::Info.info_text
+    assert_equal royal_counts(0, 4), PokeAccess::Info.info_text
   end
 
   test "says no featured line for a banner with no rewards, or with rewards but no stars" do
@@ -194,6 +276,11 @@ class GachaGdTest < PokeAccessTest
   # A banner's name with its place among the three.
   def list_entry(banner, n)
     t(:list_entry, :name => banner.name, :n => n, :tot => 3)
+  end
+
+  # Royal's counters, with one ULTRA ticket.
+  def royal_counts(pulls, tickets)
+    [t(:gacha_pulls, :n => pulls), t(:gacha_tickets, :n => tickets), t(:gacha_ultra, :n => 1)].join(". ")
   end
 
   # The eggs' banner's featured rewards, five stars each.

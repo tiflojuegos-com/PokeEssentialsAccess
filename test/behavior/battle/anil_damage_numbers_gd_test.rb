@@ -10,30 +10,14 @@ class AnilDamageNumbersGdTest < PokeAccessTest
     def show_damage_numbers?; show_damage_numbers == 0; end
   end
 
-  class << self
-    # The foe seam as the profile file overrides it: the file is evaluated once, over the seam as it stands then,
-    # which is put back after.
-    def painted_seam
-      return @seam if @seam
-      before = PokeAccess::Battle.method(:foe_change_painted?)
-      file = File.join(Harness::ROOT, "games", "anil", "damage_numbers.rb")
-      begin
-        eval(Harness.source(file), TOPLEVEL_BINDING, file)
-        @seam = PokeAccess::Battle.method(:foe_change_painted?)
-      ensure
-        PokeAccess::Battle.define_singleton_method(:foe_change_painted?, before)
-      end
-    end
-  end
-
   test "with Anil's numbers shown a foe's loss is said in the hit points painted over it" do
     with_profile(AnilOptions.new(0)) { onix.pbReduceHP(30) }
-    assert_equal [figures(:bt_lose, 30, 31)], SpeakCapture.lines
+    assert_equal [figures(:bt_lose, 30, 32)], SpeakCapture.lines
   end
 
   test "with Anil's numbers hidden a foe's loss is the change of its bar's percentage" do
     with_profile(AnilOptions.new(1)) { onix.pbReduceHP(30) }
-    assert_equal [share(:bt_lose, 19, 31)], SpeakCapture.lines
+    assert_equal [share(:bt_lose, 18, 32)], SpeakCapture.lines
   end
 
   private
@@ -53,15 +37,12 @@ class AnilDamageNumbersGdTest < PokeAccessTest
     T.t(:bt_hp_change_pct, :name => "Onix", :verb => T.t(verb), :n => n, :rest => T.t(:bt_hp_pct, :n => pct))
   end
 
-  # Runs the block with the profile's override of the foe seam and the game's options as given, both put back after.
-  def with_profile(options)
-    seam = PokeAccess::Battle.method(:foe_change_painted?)
-    PokeAccess::Battle.define_singleton_method(:foe_change_painted?, self.class.painted_seam)
+  # Runs the block with Anil's override of the foe seam and the game's options as given.
+  def with_profile(options, &blk)
     was = $PokemonSystem
     $PokemonSystem = options
-    yield
+    with_files("games/anil/damage_numbers.rb", &blk)
   ensure
     $PokemonSystem = was
-    PokeAccess::Battle.define_singleton_method(:foe_change_painted?, seam) if seam
   end
 end

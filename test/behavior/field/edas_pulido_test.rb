@@ -2,8 +2,8 @@
 # Catabrumas, the rocks of Monte Azur, the rooms of the Fragments of the Heart and the mazes of Carcitoma, each as it is
 # heard without the puzzle assist and with it.
 class EdasPulidoTest < PokeAccessTest
-  SWITCHES = [85, 160, 163, 164, 165, 177, 187, 243, 246, 247, 251, 252, 253, 254]
-  VARIABLES = [43, 49, 72, 77, 83, 84, 85]
+  SWITCHES = [85, 160, 163, 164, 165, 177, 187, 231, 243, 246, 247, 251, 252, 253, 254]
+  VARIABLES = [43, 49, 70, 71, 72, 77, 83, 84, 85]
 
   def setup
     super
@@ -88,17 +88,22 @@ class EdasPulidoTest < PokeAccessTest
   end
 
   test "floor 2 names its wall pictures to the eye, tells a fight out of order by the bounce and names the next ghost with the assist" do
-    on_map(135) { place(1, 27, 3, [TestCmd.new(0, [])], :sprite => "579", :name => "#EOT SHOW") }
+    on_map(135) do
+      place(1, 27, 3, [TestCmd.new(0, [])], :sprite => "579", :name => "#EOT SHOW")
+      place(7, 48, 40, [TestCmd.new(0, [])], :sprite => "CaveMon", :name => "REUNICLUS", :trigger => 2)
+    end
     assert_equal [t(:edas_tower_p2_rule)], @arrival
     player_at(28, 5)
     refute_equal picture(579), name_of(1)
     eye_up
     assert_equal picture(579), name_of(1)
     assert_equal [[27, 3, picture(579)]], listed
+    assert_nil PokeAccess::Puzzles.piece_name($game_map.events[7]), "a ghost is a cloud of dust until it is met"
     assert_equal t(:edas_tower_ghosts_back), PokeAccess::Puzzles.sent_back_line([8, 22, 134], [30, 57, 135], :map)
     assert_nil PokeAccess::Puzzles.sent_back_line([8, 44, 134], [30, 57, 135], :map)
     assert_equal [progress(:edas_tower_ghosts, 1, 4)], tick { $game_variables[77] = 21 }
     PokeAccess::Config.puzzle_assist = true
+    assert_equal PokeAccess::Data.species_name(579).to_s, name_of(7)
     assert_equal [progress(:edas_tower_ghosts, 2, 4), t(:edas_next, :what => PokeAccess::Data.species_name(414).to_s)],
                  tick { $game_variables[77] = 22 }
     on_map(135)
@@ -168,15 +173,17 @@ class EdasPulidoTest < PokeAccessTest
     assert_equal [], @arrival, "the rule is said on the first arrival alone"
   end
 
-  test "the club names its notes while it holds the player, and shows the rug with the key with the assist" do
+  test "the club names its hidden notes and the rug with the key with the assist alone" do
     on_map(46) do
       $game_switches[177] = true
       [[16, 7, 12], [11, 22, 17], [12, 2, 19]].each { |id, x, y| place(id, x, y, [TestCmd.new(101, ["..."])]) }
     end
     assert_equal [t(:edas_club_rule)], @arrival
-    assert_equal [[2, 19, t(:edas_club_note)], [7, 12, t(:edas_club_note)], [22, 17, t(:edas_club_note)]], listed
+    assert_empty listed
+    refute_equal t(:edas_club_note), name_of(12)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes listed, [13, 14, t(:edas_club_rug)]
+    assert_equal [[2, 19, t(:edas_club_note)], [7, 12, t(:edas_club_note)], [13, 14, t(:edas_club_rug)],
+                  [22, 17, t(:edas_club_note)]], listed
     $game_switches[187] = true
     assert_empty listed
   end
@@ -184,15 +191,57 @@ class EdasPulidoTest < PokeAccessTest
   test "Catabrumas names its torches lit or out, and counts them and names the next corner with the assist" do
     on_map(128) do
       [[7, 47, 39], [6, 50, 7], [5, 14, 19], [8, 9, 48]].each { |id, x, y| place(id, x, y, [TestCmd.new(101, ["..."])]) }
+      [[1, 28, 16], [2, 32, 16], [3, 32, 21], [4, 28, 21]].each { |id, x, y| place(id, x, y, [TestCmd.new(0, [])], :sprite => "Antorcha") }
     end
     assert_equal [t(:edas_cata_rule)], @arrival
+    center = lambda { [3, 2, 1, 4].map { |id| name_of(id) == t(:edas_cata_center_lit) } }
+    assert_equal [false] * 4, center.call
     assert_equal t(:edas_cata_torch_out), name_of(7)
     assert_equal [], tick { $game_variables[72] = 1 }
     assert_equal t(:edas_cata_torch_lit), name_of(7)
+    assert_equal [true, false, false, false], center.call
     PokeAccess::Config.puzzle_assist = true
     nxt = t(:edas_next, :what => t(:edas_cata_torch_at, :dir => t(:dir_no)))
     assert_equal [progress(:edas_cata_lit, 2, 4), nxt], tick { $game_variables[72] = 2 }
     assert_equal [[14, 19]], right_ways
+  end
+
+  test "the first hall names its orbs and, while the eye shows them, its torches, and counts the walls with the assist" do
+    on_map(112) do
+      place(1, 28, 70, [TestCmd.new(101, ["..."])], :sprite => "abola 2")
+      place(10, 30, 23, [TestCmd.new(101, ["..."])], :sprite => "abola 2")
+      place(3, 48, 51, [TestCmd.new(101, ["..."])], :sprite => "Antorcha", :name => "#EOTSHOW")
+      place(15, 7, 19, [TestCmd.new(101, ["..."])], :sprite => "Antorcha", :name => "#EOTSHOW")
+    end
+    assert_equal [t(:edas_cata_orb_light), t(:edas_cata_orb_dark)], [name_of(1), name_of(10)]
+    player_at(48, 52)
+    refute_equal t(:edas_cata_torch_out), name_of(3)
+    eye_up
+    assert_equal t(:edas_cata_torch_out), name_of(3)
+    assert_equal [], tick { $game_self_switches[[112, 3, "A"]] = true; $game_variables[70] = 1 }
+    assert_equal t(:edas_cata_torch_lit), name_of(3)
+    tick { $game_variables[70] = 0 }
+    PokeAccess::Config.puzzle_assist = true
+    tick
+    assert_equal [[48, 51]], right_ways
+    assert_includes info_key, t(:edas_cata_hint_east)
+    assert_equal [progress(:edas_cata_walls, 1, 2), t(:edas_cata_hint_west)], tick { $game_variables[70] = 1 }
+    assert_equal [[7, 19]], right_ways
+    $game_variables[70] = 2
+    assert_empty right_ways
+  end
+
+  test "the library's Munna are counted and told with the assist alone, once the gem is Ambar's" do
+    on_map(127, true)
+    assert_equal [], @arrival
+    on_map(127, true) { $game_switches[231] = true }
+    assert_equal [t(:edas_cata_hint_munna)], @arrival
+    assert_includes tick { $game_variables[71] = 1 }, progress(:edas_cata_munna, 1, 3)
+    PokeAccess::Config.puzzle_assist = false
+    assert_equal [], tick { $game_variables[71] = 2 }
+    PokeAccess::Config.puzzle_assist = true
+    tick { $game_variables[71] = 3 }
+    assert_nil PokeAccess::Puzzles.info_line, "the three beaten"
   end
 
   test "Monte Azur names its rocks round the middle and keeps the order and its count to the assist" do

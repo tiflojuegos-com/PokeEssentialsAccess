@@ -38,6 +38,22 @@ module PokeAccess
       [name, type_name]
     end
 
+    # Keeps the type name and the category word the fight menu painted the focused move with, for its sheet (the info key,
+    # Info.move_info): the battle may give the move others than its data's.
+    def self.keep_shown(m, type_name, category)
+      @shown = [m, type_name.to_s, category]
+    end
+
+    # The [type name, category word] a move was last painted with in the fight menu, each nil where it painted none or for
+    # another move.
+    def self.shown(m)
+      return [nil, nil] unless @shown && @shown[0].equal?(m)
+      [@shown[1].empty? ? nil : @shown[1], @shown[2]]
+    end
+
+    # Forgets the move keep_shown kept.
+    def self.forget_shown; @shown = nil; end
+
     # Whether a move id names a move: not nil, and not the 0 of a gen-6 empty slot.
     def self.real_id?(id)
       return false if id.nil?
@@ -89,14 +105,15 @@ module PokeAccess
     end
 
     # As by_id, through the per-engine Data adapter (gen 6 included), with the total pp; nil when the id has no name.
-    def self.by_id_via_data(id, reading = nil)
+    # param with_pp false for a screen that paints no pp
+    def self.by_id_via_data(id, reading = nil, with_pp = true)
       nm = (PokeAccess::Data.move_name(id) rescue nil)
       return nil if nm.nil? || nm.to_s.empty?
       ty = (PokeAccess::Data.move_type_name(id) rescue nil)
       pw = (PokeAccess::Data.move_power(id) rescue 0)
       acc = (PokeAccess::Data.move_accuracy(id) rescue 0)
       desc = (PokeAccess::Data.move_description(id) rescue "")
-      tot = (PokeAccess::Data.move_total_pp(id) rescue nil)
+      tot = with_pp ? (PokeAccess::Data.move_total_pp(id) rescue nil) : nil
       tot = nil unless tot.is_a?(Integer) && tot > 0
       leveled(reading, nm.to_s, ty, pw, acc, :cat => category_word((PokeAccess::Data.move_category(id) rescue nil)),
               :pp => tot, :total_pp => tot, :desc => desc)

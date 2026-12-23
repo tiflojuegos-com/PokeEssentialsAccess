@@ -29,13 +29,17 @@ module PokeAccess
       end
     end
 
-    # A main-screen button: a pocket by the kind its picture names, the last-used item with its name, or back.
+    # A main-screen button: a pocket by the kind its picture names, the last-used item with its name, or back; also the info
+    # key's.
     def self.main_text(bag, idx)
-      case idx
-      when 0, 1, 2, 3 then PokeAccess::I18n.t(BUTTONS[idx])
-      when 4 then "#{PokeAccess::I18n.t(:bb_last)}, #{PBItems.getName(PokeAccess.ivar(bag, :@lastUsed))}"
-      when 5 then PokeAccess::I18n.t(:bb_back)
-      end
+      last = PokeAccess.ivar(bag, :@lastUsed)
+      text = case idx
+             when 0, 1, 2, 3 then PokeAccess::I18n.t(BUTTONS[idx])
+             when 4 then "#{PokeAccess::I18n.t(:bb_last)}, #{PBItems.getName(last)}"
+             when 5 then PokeAccess::I18n.t(:bb_back)
+             end
+      idx == 4 && last.to_i > 0 ? PokeAccess::Info.set_info(:item, last) : PokeAccess::Info.set_info(:text, text)
+      text
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -47,7 +51,7 @@ module PokeAccess
       item = PokeAccess.ivar(bag, :@item).to_i
       key = back ? "back" : "i#{PokeAccess.ivar(bag, :@selPocket)}-#{item}"
       PokeAccess::Cursor.announce(bag, :bdx_bag, key) do
-        [header(bag, item), (back ? PokeAccess::I18n.t(:bb_back) : entry(bag, item))].compact.join(". ")
+        [header(bag, item), (back ? PokeAccess::Menus.close_row(:bb_back) : entry(bag, item))].compact.join(". ")
       end
     end
 

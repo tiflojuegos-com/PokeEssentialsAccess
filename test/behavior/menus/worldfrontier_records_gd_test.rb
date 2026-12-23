@@ -28,7 +28,9 @@ class BattleHistoryScene
   def initialize(battles); @battles = battles; @index = 0; end
   def pbRefresh; :list; end
   def pbResumeAfterPlayback; pbRefresh; :back; end
+  def pbRefreshAfterSort; @index = 0; pbRefresh; end
   def move(index); @index = index; pbRefresh; end
+  def pbChooseBattle; @index; end
   def drop(index); @battles.delete_at(index); @index = [@index, @battles.length - 1].min; pbRefresh; end
 end
 
@@ -105,16 +107,7 @@ module CreditosWF
   end
 end
 
-credits_was = PokeAccess::Credits.method(:raw_lines)
-controls_was = PokeAccess::RoyalControls.key
-%w[constants battle_history credits].each do |name|
-  path = File.join(Harness::ROOT, "games", "worldfrontier", "#{name}.rb")
-  eval(Harness.source(path), TOPLEVEL_BINDING, path)
-end
-WF_CREDIT_LINES = PokeAccess::Credits.method(:raw_lines)
-CORE_CREDIT_LINES = credits_was
-PokeAccess::Credits.define_singleton_method(:raw_lines, credits_was)
-PokeAccess::RoyalControls.key = controls_was
+%w[constants battle_history credits].each { |name| Harness.evaluate("games/worldfrontier/#{name}.rb") }
 
 class WorldfrontierRecordsGdTest < PokeAccessTest
   I18n = PokeAccess::I18n
@@ -149,12 +142,36 @@ class WorldfrontierRecordsGdTest < PokeAccessTest
     assert_equal [row("Azul", "Derrota", 1, 1), "No tienes combates guardados."], SpeakCapture.lines
   end
 
+  test "sorted, the list says its first battle again, queued, though it was the one focused" do
+    scene = BattleHistoryScene.new([record("Rojo", "Victoria")])
+    scene.pbRefresh
+    SpeakCapture.clear
+    scene.pbRefreshAfterSort
+    assert_equal [[row("Rojo", "Victoria", 1, 1), false]], SpeakCapture.log
+  end
+
+  test "a team's Pokemon saved as shiny, whose icon shows it, is said so" do
+    rows = [[:PIKACHU, 0, 0, true], [:ONIX, 0, 0, false]]
+    assert_equal "Equipo: Species#{:PIKACHU} #{I18n.t(:pk_shiny)}, Species#{:ONIX}", PokeAccess::WfBattleHistory.team_line("Equipo", rows)
+  end
+
   test "back from a replay the recorder says its battle again, queued" do
     scene = BattleHistoryScene.new([record("Rojo", "Victoria")])
     scene.pbRefresh
     SpeakCapture.clear
     scene.pbResumeAfterPlayback
     assert_equal [[row("Rojo", "Victoria", 1, 1), false]], SpeakCapture.log
+  end
+
+  test "a battle's menu or the order's turned down says the battle again, queued, and the list opening says it once" do
+    scene = BattleHistoryScene.new([record("Rojo", "Victoria")])
+    scene.pbRefresh
+    scene.pbChooseBattle
+    assert_equal 2, SpeakCapture.log.length, "the row and the sort key"
+    PokeAccess.speak("Cancelar", true)
+    scene.pbChooseBattle
+    scene.pbChooseBattle
+    assert_equal [["Cancelar", true], [row("Rojo", "Victoria", 1, 1), false]], SpeakCapture.log[2..-1]
   end
 
   test "the turn log opens on its turn with every event, the current turn and the back key" do
@@ -200,16 +217,14 @@ class WorldfrontierRecordsGdTest < PokeAccessTest
   end
 
   test "the credits read their lines and the closing ones once built, without the heading marks" do
-    with_credit_lines do
-      CreditosWF::Scene.new(["<t>World Frontier", "Guion<s>Skyflyer", ""], ["<h>Gracias"]).run
-    end
+    CreditosWF::Scene.new(["<t>World Frontier", "Guion<s>Skyflyer", ""], ["<h>Gracias"]).run
     assert_equal [["World Frontier. Guion, Skyflyer. Gracias.", false]], SpeakCapture.log
     refute PokeAccess::Credits.instance_variable_get(:@reading), "stopped once the roll ran"
   end
 
   test "the question to leave the credits cuts their reading, and declining reads on from the first line on screen" do
     stops = stops_during do
-      with_credit_lines { CreditosWF::Scene.new(["<t>Equipo", "Guion", "Música"], ["Gracias"]).run(false, 70) }
+      CreditosWF::Scene.new(["<t>Equipo", "Guion", "Música"], ["Gracias"]).run(false, 70)
     end
     assert_equal [["Equipo. Guion. Música. Gracias.", false], ["¿Salir de los créditos?", false],
                   ["Guion. Música. Gracias.", false]], SpeakCapture.log
@@ -217,20 +232,18 @@ class WorldfrontierRecordsGdTest < PokeAccessTest
   end
 
   test "declining before any line has scrolled off reads the whole roll again" do
-    with_credit_lines { CreditosWF::Scene.new(["Equipo"], []).run(false) }
+    CreditosWF::Scene.new(["Equipo"], []).run(false)
     assert_equal [["Equipo.", false], ["¿Salir de los créditos?", false], ["Equipo.", false]], SpeakCapture.log
   end
 
   test "leaving the credits cuts their reading for the question and reads nothing after it" do
-    stops = stops_during { with_credit_lines { CreditosWF::Scene.new(["Equipo"], []).run(true, 40) } }
+    stops = stops_during { CreditosWF::Scene.new(["Equipo"], []).run(true, 40) }
     assert_equal [["Equipo.", false], ["¿Salir de los créditos?", false]], SpeakCapture.log
     assert_equal [1], stops, "the answer is not cut once the roll is left"
   end
 
   test "the core's roll keeps its own lines for any other credits scene" do
-    other = Object.new
-    assert_nil CORE_CREDIT_LINES.call(other)
-    with_credit_lines { assert_nil PokeAccess::Credits.raw_lines(other) }
+    assert_nil PokeAccess::Credits.raw_lines(Object.new)
   end
 
   private
@@ -264,14 +277,5 @@ class WorldfrontierRecordsGdTest < PokeAccessTest
     at
   ensure
     PokeAccess.define_singleton_method(:stop_speech, original)
-  end
-
-  # Runs the block with World Frontier's credit lines in the core's roll, put back after.
-  def with_credit_lines
-    was = PokeAccess::Credits.method(:raw_lines)
-    PokeAccess::Credits.define_singleton_method(:raw_lines, WF_CREDIT_LINES)
-    yield
-  ensure
-    PokeAccess::Credits.define_singleton_method(:raw_lines, was)
   end
 end

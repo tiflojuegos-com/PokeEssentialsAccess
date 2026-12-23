@@ -77,6 +77,8 @@ Some keys are read by name:
   lacks becomes an empty string. Called without a hash, `t` returns the text with its placeholders as written.
 - Names: the names the code passes, identical in every file and every plural form of a key, in any order. They are not
   translated: `load_save=%{name}'s save` in English is `load_save=Partida de %{name}` in Spanish.
+- Moves: `%{move_rocksmash}` is the move's name as the game spells it (`Data.move_called`, by its symbol in lower case),
+  in every language and with or without a hash. Write it wherever a text names a move the player looks for in the game.
 - Numbers: a fraction becomes text with a dot. `I18n.number(x)` writes it with the language's `decimal_sep` instead.
 
 ## Plural forms
@@ -118,12 +120,13 @@ PokeAccess.speak(PokeAccess::I18n.t(:ss2_shield_broken, :n => [left, 0].max), fa
 ## Checks
 
 Two static tests check the files on every run of the suite, and `ruby test/run_all.rb static/i18n` runs them alone.
-The boot does not check parity (`test/behavior/foundation/boot_loader_test.rb`).
+The boot does not check parity.
 
 ### Parity check
 
-`test/static/i18n_parity_test.rb` compares every file in the language folder through `I18n.parity_issues`. It
-reports nothing while only one file exists. Keys that start with two underscores are skipped. Each issue is one line:
+`test/static/i18n_parity_test.rb` compares every file in the language folder through `LangParity.issues`
+(`test/support/lang_parity.rb`). It reports nothing while only one file exists. Keys that start with two underscores are
+skipped. Each issue is one line:
 
 | Issue | Meaning |
 |---|---|

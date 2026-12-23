@@ -9,19 +9,28 @@ module PokeAccess
         set_focus_info(win)
         ((_INTL("CLOSE BAG") rescue "CLOSE BAG")).to_s
       else
-        bag = win.instance_variable_get(:@bag)
-        fl  = win.instance_variable_get(:@filterlist)
-        pocket = bag.pockets[::PokeblockSettings::BERRY_POCKET_OF_BAG]
-        entry = (fl && fl[i]) ? pocket[fl[i]] : nil
+        entry = berry_entry(win, i)
         return nil unless entry
         name = (win.instance_variable_get(:@adapter).getDisplayName(entry[0]) rescue nil)
         name = (::GameData::Item.get(entry[0]).name.to_s rescue entry[0].to_s) if name.nil?
-        scene = win.instance_variable_get(:@scene)
-        qty = entry[1].to_i
-        qty -= (scene.selectedBerries.count(::GameData::Item.get(entry[0])) rescue 0)
         set_focus_info(win)
-        "#{name}: #{qty}"
+        "#{name}: #{berry_stock(win, i)}"
       end
+    end
+
+    # The bag's [item, quantity] on a row of the berry picker; nil on its close row.
+    def self.berry_entry(win, i)
+      fl = win.instance_variable_get(:@filterlist)
+      return nil unless fl && fl[i]
+      win.instance_variable_get(:@bag).pockets[::PokeblockSettings::BERRY_POCKET_OF_BAG][fl[i]]
+    end
+
+    # How many of a row's berry are left, less those already thrown in; nil on the close row.
+    def self.berry_stock(win, i)
+      entry = berry_entry(win, i)
+      return nil unless entry
+      scene = win.instance_variable_get(:@scene)
+      entry[1].to_i - (scene.selectedBerries.count(::GameData::Item.get(entry[0])) rescue 0)
     end
 
     # The flavours in the order the block panel lists them, and the conditions in the order the condition
@@ -51,6 +60,17 @@ module PokeAccess
       parts.push([PokeAccess::I18n.t(:pbk_flavors, :list => flavors.join(", ")), :medium]) unless flavors.empty?
       parts.push([PokeAccess::I18n.t(:pbk_feel, :n => b.smoothness), :medium]) unless plain?
       PokeAccess::Verbosity.info_line(:bag_item, parts)
+    end
+
+    # What the case and the berry picker show of a row, for the lists' witness: how many blocks the case holds and the one
+    # on the row, or how many of the row's berry are left, less those thrown in; nil for any other window.
+    def self.witness(win, i)
+      if win.is_a?(::Window_PokeblockCase)
+        list = PokeAccess.ivar(win, :@list) || []
+        [list.length, list[i]]
+      elsif win.is_a?(::Window_MultiBerrySelection)
+        [berry_stock(win, i)]
+      end
     end
 
     # The Pokemon the condition screen shows, published to the info key with its row whole for Ctrl+T.
@@ -136,6 +156,11 @@ PokeAccess::Menus.def_extractor("Window_MultiBerrySelection") { |win, i| PokeAcc
 # The Pokeblock case, the condition screen and the blender's chosen berries.
 PokeAccess::Game.define("infinitefusion_hoenn") do
   screen_reader("Window_PokeblockCase") { |win, i| PokeAccess::HoennPokeblocks.case_row(win, i) }
+
+  # A block eaten, placed or thrown away, and a berry thrown in, change the row under a still cursor.
+  override("PokeAccess::Menus", :list_witness) do |_mod, original, args|
+    PokeAccess::HoennPokeblocks.witness(args[0], args[1]) || original.call
+  end
 
   # The condition screen redraws on every party move; keyed on the index and the line, so two members that read
   # alike are both said. The first reading queues.

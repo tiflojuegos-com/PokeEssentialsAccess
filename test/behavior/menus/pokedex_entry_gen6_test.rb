@@ -18,6 +18,15 @@ class PokedexEntryGen6Test < PokeAccessTest
                    "Almacena electricidad.", true]], SpeakCapture.log
   end
 
+  test "reads once a page that paints its rows twice on the same places (Vitro), and two equal values in two places both" do
+    rows = [["025 Especie25", :positions, 244, 40], ["Alt.", :positions, 318, 158], ["0.4 m", :positions, 466, 158]]
+    said = PokeAccess::DexEntry.painted_entry(PokeAccess::PaintCapture.laid_out(rows + rows), false, [])
+    assert_equal "025 Especie25, Alt., 0.4 m", said
+    twins = [["3", :positions, 10, 40], ["3", :positions, 80, 40], ["3", :positions, 10, 60]]
+    assert_equal ["3", "3", "3"], PokeAccess::PaintCapture.laid_out(twins + twins)
+    assert_equal ["3 3", "3"], PokeAccess::PaintCapture.lines(twins + twins)
+  end
+
   test "keeps the header and the owned mark at brief, adds the category and types at medium, the rest at full" do
     said = owning(25) do
       vb_levels do
@@ -172,6 +181,51 @@ class PokedexEntryGen6Test < PokeAccessTest
     assert_equal [[["#{forms_head}. #{t(:dex_form, :form => 'Macho')}", true]], []], said
   end
 
+  test "a form page redrawn in pbUpdate is said once per form, by a copy that redraws every frame and one that waits for a change" do
+    said = [true, false].map do |steady|
+      SpeakCapture.clear
+      with_updated_scene(steady) do |k|
+        page = k.new
+        page.pbStartScene
+        page.frames([[], [], []])
+        [SpeakCapture.log.dup, PokeAccess::Info.info_text]
+      end
+    end
+    assert_equal [[[[form_said("Macho"), true]], form_said("Macho")]] * 2, said
+  end
+
+  test "a form picked in the chooser of a page redrawn in pbUpdate is said by its row alone and kept for the info key" do
+    said = [true, false].map do |steady|
+      with_updated_scene(steady) do |k|
+        page = k.new
+        page.pbStartScene
+        SpeakCapture.clear
+        page.frames([[:open], [:down], [Input::C], [], []])
+        [page.painted, SpeakCapture.log.dup, PokeAccess::Info.info_text]
+      end
+    end
+    assert_equal [["Hembra", [], form_said("Hembra")]] * 2, said
+  end
+
+  test "a chooser of a page redrawn in pbUpdate cancelled with B says the form put back where the page shows it again" do
+    said = [true, false].map do |steady|
+      with_updated_scene(steady) do |k|
+        page = k.new
+        page.pbStartScene
+        SpeakCapture.clear
+        page.frames([[:open], [:down], [:down], [Input::B], [], []])
+        [page.painted, SpeakCapture.log.dup, PokeAccess::Info.info_text]
+      end
+    end
+    assert_equal ["Macho", [[form_said("Macho"), true]], form_said("Macho")], said[0], "redrawn every frame (Zeta, Insurgence)"
+    assert_equal ["Hembra de Alola", [], form_said("Hembra de Alola")], said[1], "left on the last one moved to (Iberia)"
+  end
+
+  test "a page opened again on the same form is said again" do
+    with_updated_scene(true) { |k| 2.times { k.new.pbStartScene } }
+    assert_equal [[form_said("Macho"), true]] * 2, SpeakCapture.log
+  end
+
   test "browsing the entries, the info page adds its page key on arriving, not on a species change" do
     entry = "007 Especie25, #{caught}, Pokémon Ratón, #{type_13}, Alt., 0.4 m, Peso, 6.0 kg, Almacena electricidad."
     owning(25) do
@@ -202,24 +256,29 @@ class PokedexEntryGen6Test < PokeAccessTest
   private
 
   # Runs the block with a stand-in for the v16-v17 form page (its chooser redraws the page as it moves to the female
-  # form, and back to the male one when cancelled) bound by the form page's two hooks, as boot binds them in a game
-  # that has the scene; yields its class. The game's own class and hooks, if any, are put back afterwards.
-  def with_form_scene(cancel = false)
+  # form, and back to the male one when cancelled); yields its class.
+  def with_form_scene(cancel = false, &block)
+    with_bound_form_scene(form_scene_class(cancel), &block)
+  end
+
+  # Runs the block with a stand-in for a form page with no pbRefresh: steady redraws it on every frame, as Insurgence,
+  # Zeta and Omicron do, else only as it opens and as the chooser moves, as Iberia does; yields its class.
+  def with_updated_scene(steady, &block)
+    pressed = []
+    answering_keys(pressed) { with_bound_form_scene(updated_scene_class(steady, pressed), &block) }
+  end
+
+  # Runs the block with a form page's class bound by the form page's hooks, as boot binds them in a game that has the
+  # scene; yields it.
+  def with_bound_form_scene(klass)
     src = Harness.source(ENTRY)
     from = src.index(/^PokeAccess::Hooks\.after_hook\("PokedexFormScene"/)
     hooks = src[from..-1][/\A.*?(?=^PokeAccess::Hooks\.before_hook)/m]
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    keys = %w[pbRefresh pbChooseForm].map { |m| "PokedexFormScene##{m}" }
-    kept = keys.map { |key| [key, chains.delete(key)] }
-    had = Object.const_defined?(:PokedexFormScene, false) ? Object.send(:remove_const, :PokedexFormScene) : nil
-    Object.const_set(:PokedexFormScene, form_scene_class(cancel))
-    eval(hooks, TOPLEVEL_BINDING, "pokedex_entry.rb form page hooks", src[0, from].count("\n") + 1)
-    yield PokedexFormScene
-  ensure
-    if kept
-      Object.send(:remove_const, :PokedexFormScene) if Object.const_defined?(:PokedexFormScene, false)
-      Object.const_set(:PokedexFormScene, had) if had
-      kept.each { |key, chain| chain ? chains[key] = chain : chains.delete(key) }
+    Isolation.within do
+      Harness.named(:PokedexFormScene => klass) do
+        eval(hooks, TOPLEVEL_BINDING, "pokedex_entry.rb form page hooks", src[0, from].count("\n") + 1)
+        yield PokedexFormScene
+      end
     end
   end
 
@@ -250,15 +309,75 @@ class PokedexEntryGen6Test < PokeAccessTest
     end
   end
 
+  # A form page with no pbRefresh on species 25, showing its male form, driven by the keys of each frame: :open runs
+  # the chooser, :down moves it. B puts the first form back and redraws nothing, as in the games.
+  # param pressed the keys down, kept as each frame goes by
+  def updated_scene_class(steady, pressed)
+    Class.new do
+      define_method(:steady?) { steady }
+      # The form's name last painted.
+      attr_reader :painted
+
+      def pbStartScene
+        @species = 25
+        @gender = 0
+        @form = 0
+        @available = [["Macho", 0, 0], ["Hembra", 1, 0], ["Hembra de Alola", 1, 1]]
+        pbUpdate
+      end
+
+      def pbUpdate
+        @painted = @available.find { |i| i[1] == @gender && i[2] == @form }[0]
+        pbDrawTextPositions(nil, [["Especie25", 292, 298, 2], [@painted, 292, 330, 2]])
+      end
+
+      define_method(:next_frame) do
+        pressed.replace(@keys.shift || [])
+      end
+
+      def frames(keys)
+        @keys = keys
+        until @keys.empty?
+          opens = next_frame.include?(:open)
+          pbUpdate if steady?
+          pbChooseForm if opens
+        end
+      end
+
+      def pbChooseForm
+        old = [@gender, @form]
+        row = 0
+        loop do
+          moved = next_frame.include?(:down)
+          row += 1 if moved
+          @gender, @form = @available[row][1, 2]
+          pbUpdate if steady? || moved
+          @gender, @form = old if Input.trigger?(Input::B)
+          return if Input.trigger?(Input::B) || Input.trigger?(Input::C)
+        end
+      end
+    end
+  end
+
+  # What the form page says for a form of species 25.
+  def form_said(form)
+    "#{forms_head}. #{t(:dex_form, :form => form)}"
+  end
+
   # The form page's name for species 25, which heads what the page says.
   def forms_head
     t(:pdx_forms, :name => "Especie25")
   end
 
-  # Runs the block with B just triggered, as a chooser's cancel leaves it; the stub's answer is put back afterwards.
-  def pressing_b
+  # Runs the block with B just triggered, as a chooser's cancel leaves it.
+  def pressing_b(&block)
+    answering_keys([Input::B], &block)
+  end
+
+  # Runs the block with the keys in the list just triggered; the stub's answer is put back afterwards.
+  def answering_keys(pressed)
     orig = Input.method(:trigger?)
-    Input.define_singleton_method(:trigger?) { |*a| a[0] == Input::B }
+    Input.define_singleton_method(:trigger?) { |*a| pressed.include?(a[0]) }
     yield
   ensure
     Input.define_singleton_method(:trigger?, orig) if orig

@@ -5,14 +5,13 @@
   :imports => %w[fireash_common],
   :modules => %w[
     records
+    sheet_types
+    lounge_people
     gc_card
     enemy_buffs
-    fishing_speed
     summary_ivs
     passability
-    field_moves
     pallet_lab
-    striaton_leaders
     puzzles/vermilion_gym
     puzzles/saffron_gym
     puzzles/cinnabar_mansion
@@ -26,6 +25,7 @@
     puzzles/lumiose_gym
     puzzles/mauville_gym
     puzzles/twist_mountain
+    puzzles/mayhem
   ],
-  :plugins => %w[dynamax multi_save_v19 zud_max_lair zud_raid_database zud_raid_dens]
+  :plugins => %w[dynamax multi_save_v19 zud_max_lair zud_raid_battle zud_raid_database zud_raid_dens]
 }

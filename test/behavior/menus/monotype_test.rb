@@ -26,6 +26,12 @@ module MonotypeMenu
       @index
     end
 
+    # Asks for the type under the cursor and closes the list on a Yes.
+    def confirm_selection(yes)
+      PokeAccess.speak("¿Quieres elegir el tipo?", true)
+      yes ? :terminar : nil
+    end
+
     private
 
     def configure_menu
@@ -42,17 +48,22 @@ module MonotypeMenu
   end
 end
 
-# The runner loads another profile, so the file is evaluated here over the stand-in; its Game.define block names Anil
-# a profile of this process too, and the list of profiles is put back after.
+# The runner loads another profile, so the file is evaluated here over the stand-in.
 monotype_path = File.join(Harness::ROOT, "games", "anil", "monotype.rb")
-monotype_profiles = PokeAccess::Game.profiles.dup
 eval(Harness.source(monotype_path), TOPLEVEL_BINDING, monotype_path)
-PokeAccess::Game.profiles.replace(monotype_profiles)
 
 class MonotypeTest < PokeAccessTest
   Mono = PokeAccess::AnilMonotype
   ROWS = [["Planta", :GRASS, [:SNOVER]], ["Fuego", :FIRE, [:MAGBY]]]
   TITLE = "Elige un tipo Monotype"
+
+  test "a type whose question is answered No is said again, queued; one chosen is not" do
+    scene = MonotypeMenu::MonotypeMenu_Scene.new(ROWS, true)
+    scene.pbStartScene
+    said = [false, true].map { |yes| SpeakCapture.clear; scene.confirm_selection(yes); SpeakCapture.log.dup }
+    question = ["¿Quieres elegir el tipo?", true]
+    assert_equal [[question, [PokeAccess::I18n.t(:mono_type, :type => "Planta"), false]], [question]], said
+  end
 
   test "a row is named by its display name, the first of [name, symbol, starters]" do
     assert_equal "Planta", Mono.type_name(ROWS[0])

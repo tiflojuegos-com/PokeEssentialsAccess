@@ -21,12 +21,10 @@ class EraCallsTest < PokeAccessTest
     # Guards: asked only where the game has it, and its absence is the right answer there.
     "pbWildBattle" => "matched in event script text to spot a page that battles then erases itself, never called (effects.rb BATTLE_SCRIPT)",
     "pbCanRegisterItem?" => "the games without it draw no registrable mark either (menus.rb bag_registrable?)",
-    "pbHasDependentEvents?" => "asked behind respond_to? only for a profile's surf_company(:dependents); the v20+ games without it answer by can_ride_vehicle_with_follower? (route_water.rb surf_with_company?)",
+    "pbHasDependentEvents?" => "asked behind respond_to?; the v20+ games without it answer by can_ride_vehicle_with_follower? (route_water.rb surf_with_company?)",
     "pbGetMetadata" => "behind defined?(pbGetMetadata); the modern era answers through GameData::PlayerMetadata",
     "pbBallTypeToBall" => "the gen-6 ball number turned into its item, asked only for a Pokemon with no poke_ball, which every game without it has (summary.rb ball_name)",
     # Optional wraps of globals that only some games ship: wrap_global binds nothing where the name is absent.
-    "pbDisplayText" => "HUD writer only Infinite Fusion ships, wrapped by name (hud_text.rb)",
-    "pbClearText" => "the same HUD's repaint boundary, wrapped by name (hud_text.rb)",
     "pbShowCommandsRogue" => "Reminiscencia's rogue-mode command menu with help (0500 Messages.rb:877), wrapped by name (command_help.rb)",
     "pbShowCommandsWithHelpAndText" => "the ability changer of Pokémon Z (244_Cambia Habilidades.rb:59) and Añil's top-level shim over MessageUI (001_001_AbilityChanger.rb:223), wrapped by name (command_help.rb)",
     "pbDisplayBattlePointsWindow" => "money-window variant wrapped where it exists (money_window.rb)",
@@ -39,6 +37,7 @@ class EraCallsTest < PokeAccessTest
     "pbMessageFreeText" => "the same field's opener, wrapped by name for the answer the puzzle assist says (puzzles/auto.rb)",
     # In every fangame but not the stock v21.1 tree, which reworked those screens and no surveyed game runs.
     "pbGetHealingSpot" => "all fifteen games; the stock tree dropped the name (town_map.rb healing_spot)",
+    "pbGetMapLocation" => "every game's map screen; the stock tree dropped the name, and its v22 map has a reader apart (region_map.rb)",
     "pbGetMapDetails" => "all fifteen games; the stock tree dropped the name (region_map.rb)",
     "pbHeldPokemon" => "all fifteen games; the stock tree calls it held_pokemon (party_storage.rb)",
     # The summary's own inner loops, hooked :optional so a game without one binds nothing.
@@ -60,6 +59,7 @@ class EraCallsTest < PokeAccessTest
     "pbRockClimb" => "script-text pattern for a page that climbs within its map, read as the field move's check (event_pages.rb field_move)",
     # Absent from Desolation, Reborn and Rejuvenation, which have no Bug Catching Contest and no Triple Triad.
     "pbBugContestState" => "the contest status for the field key, rescued where the game has no contest (battle.rb field_event_text)",
+    "pbPokemonIconFile" => "the file of a Pokemon's icon before Essentials 19, asked only where it answers (party_storage.rb shiny_icon?)",
     "pbBuyTriads" => "the Triple Triad card shop, wrapped by name where the minigame exists (minigame_text.rb)",
     "pbSellTriads" => "the same shop's selling half, wrapped by name (minigame_text.rb)",
     "pbTriadList" => "the player's card list, an event's call, wrapped by name (minigame_text.rb)",
@@ -70,6 +70,8 @@ class EraCallsTest < PokeAccessTest
     "pbPokeRadarHighlightGrass" => "the Poke Radar's grass, wrapped by name where the game ships it (pokeradar.rb)",
     "pbRoamingPokemonBattle" => "script-text pattern for a wild battle event (sight_roles.rb)",
     "pbWaitForInput" => "the fishing bite, wrapped by name where the game fishes (fishing.rb)",
+    # Absent from Rejuvenation, whose level-up draws no such panel.
+    "pbTopRightWindow" => "the level-up panel, held by name where the game defines the function (menu_return.rb busy_fn)",
     # La Base de Sky 1.3's player, which no surveyed source has yet.
     "pbTerrainTagAtCoords" => "the bridge flag of a tile, asked only where the player has bridge_route_for_move (probe.rb)"
   }.freeze

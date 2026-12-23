@@ -18,6 +18,12 @@ module PokeAccess
     @registered = 0
     @idle = 0
 
+    # What a pulse runs once the keyboard's picture is taken, in order, each with the name its failure is logged under.
+    PULSE_JOBS = [[:remap, lambda { PokeAccess::Remap.update }],
+                  [:global_poll, lambda { PokeAccess::Keys.global_poll }],
+                  [:pollers, lambda { run_pollers }],
+                  [:control, lambda { PokeAccess::Control.pulse }]]
+
     # Registers a map-frame step in a stage at an order number (lower runs first; equal numbers keep registration
     # order); registering a name again replaces its step, which then counts as registered last.
     def self.step(stage, order, name, &blk)
@@ -67,7 +73,7 @@ module PokeAccess
         (@steps[stage] || []).each do |s|
           begin
             s[3].call
-          rescue StandardError => e
+          rescue StandardError, *PokeAccess.engine_errors => e
             PokeAccess.log_once("frame_#{s[2]}", e)
           end
         end
@@ -80,13 +86,10 @@ module PokeAccess
       @pulses += 1
       PokeAccess::World::Epoch.dirty!
       PokeAccess::Keyboard.snapshot
-      [[:remap, lambda { PokeAccess::Remap.update }],
-       [:global_poll, lambda { PokeAccess::Keys.global_poll }],
-       [:pollers, lambda { run_pollers }],
-       [:control, lambda { PokeAccess::Control.pulse }]].each do |name, job|
+      PULSE_JOBS.each do |name, job|
         begin
           job.call
-        rescue StandardError => e
+        rescue StandardError, *PokeAccess.engine_errors => e
           PokeAccess.log_once("pulse_#{name}", e)
         end
       end
@@ -97,7 +100,7 @@ module PokeAccess
       @pollers.each_with_index do |cb, i|
         begin
           cb.call
-        rescue StandardError => e
+        rescue StandardError, *PokeAccess.engine_errors => e
           PokeAccess.log_once("frame_poller_#{i}", e)
         end
       end
@@ -139,7 +142,7 @@ begin
           r = update__access_orig(*a)
           begin
             PokeAccess::Perf.measure(:input_frame) { PokeAccess::Frame.pulse }
-          rescue StandardError => e
+          rescue StandardError, *PokeAccess.engine_errors => e
             PokeAccess.log_once("input_frame", e)
           end
           r

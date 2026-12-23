@@ -1,10 +1,14 @@
 # The school trip to the Mossy Monument (map 793): variable 370 counts the children's clues and four lets the class
 # leave (EV38). Alice (EV5) asks for a word with its mark (passCheck "Achoo!"); Kalvin (EV6) asks what the player wants
-# to know: the statues add to 370, Henry (self switch D) opens the monument.
+# to know: the statues add to 370; then Henry (self switch D) opens the monument, once Henry has been spoken to (EV7, which
+# sets Kalvin's self switch C) and not before.
 PokeAccess::Game.define("ashenfrost") do
   mechanic(:state, 793, :part => :trip) do
     auto
-    right_choice 6, :takes => lambda { $game_self_switches[[793, 6, "B"]] ? { :self => "D" } : { :var => 370 } }
+    right_choice 6, :takes => lambda {
+      next { :var => 370 } unless $game_self_switches[[793, 6, "B"]]
+      $game_self_switches[[793, 6, "C"]] ? { :self => "D" } : nil
+    }
   end
 end
 

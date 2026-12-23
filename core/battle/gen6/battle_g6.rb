@@ -9,13 +9,16 @@ module PokeAccess
 end
 
 # Battle messages, also capturing the battle for the hp and field keys. The message hooks use say_dialogue, which
-# files the line for the repeat key (gen 6's loop never reaches Kernel.pbMessageDisplay).
-PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbDisplayMessage) do |scene, args|
-  battle = scene.instance_variable_get(:@battle)
-  PokeAccess::Battle.set_battle(battle)
-  PokeAccess::BattleScene.flush_strip(args[0])
-  PokeAccess.say_dialogue(args[0])
-  PokeAccess::Battle.announce_opening_field(battle)
+# files the line for the repeat key (gen 6's loop never reaches Kernel.pbMessageDisplay). pbDisplay, through which an
+# item used in battle says what it did, is an alias from v18 on and calls pbDisplayMessage before (one line, once).
+[:pbDisplayMessage, :pbDisplay].each do |meth|
+  PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, meth, :optional => meth == :pbDisplay) do |scene, args|
+    battle = scene.instance_variable_get(:@battle)
+    PokeAccess::Battle.set_battle(battle)
+    PokeAccess::BattleScene.flush_strip(args[0])
+    PokeAccess.say_dialogue(args[0])
+    PokeAccess::Battle.announce_opening_field(battle)
+  end
 end
 
 # Paused battle messages (exp, level up): a different method from pbDisplayMessage, so its own hook.
@@ -41,11 +44,12 @@ else
 end
 
 # The battler choosing a target, kept on the scene while pbChooseTarget(index, ...) runs: a scene with its own fight
-# menu (the Elite Battle System's) leaves the old fight window without a battler.
+# menu (the Elite Battle System's) leaves the old fight window without a battler. A choice cancelled on v18 or v19 goes
+# back to its move menu (Battle.choosing_target).
 PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbChooseTarget, :optional => true) do |scene, nxt, args|
   scene.instance_variable_set(:@access_target_chooser, args[0])
   begin
-    nxt.call
+    PokeAccess::Battle.choosing_target(scene) { nxt.call }
   ensure
     scene.instance_variable_set(:@access_target_chooser, nil)
   end
@@ -63,9 +67,11 @@ PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbShowCommands) do |
   PokeAccess.say_dialogue(args[0])
 end
 
-# Stashes the four command labels, which a display that draws buttons discards; runs before setIndexAndMode.
+# Stashes the four command labels, which a display that draws buttons discards, and says whose orders the menu asks for;
+# runs before setIndexAndMode.
 PokeAccess::Hooks.after_hook("CommandMenuDisplay", :setTexts) do |disp, _r, args|
   PokeAccess::Battle.stash_command_texts(disp, args[0])
+  PokeAccess::Battle.say_commanded(args[0].is_a?(Array) ? args[0][0] : nil)
 end
 
 # Command menu, which is also where the info key goes back to describing the foe. The opening read is
@@ -88,8 +94,9 @@ end
 # pbCommandMenu sets the initial cursor with cw.index=, so the next index= read is flagged as an open.
 [PokeAccess::BattleG6::SCENE].each do |cn|
   ["pbCommandMenu", "pbCommandMenuEx"].each do |m|
-    PokeAccess::Hooks.before_hook(cn, m) do |_s, _args|
+    PokeAccess::Hooks.before_hook(cn, m) do |scene, args|
       PokeAccess::BattleScene.flush_strip
+      PokeAccess::Battle.commanding(scene, args[0])
       PokeAccess::Battle.cmd_opening!
     end
   end
@@ -142,6 +149,11 @@ end
   end
 end
 
+# The shift button of v18 and v19's triple battles.
+PokeAccess::Hooks.after_hook("FightMenuDisplay", :shiftMode=, :optional => true) do |disp, _r, args|
+  PokeAccess::BattleScene.shift_mode(disp, args[0])
+end
+
 # The ability splash (v18/v19 scenes): the battler's name and ability, or the text passed in; only while the
 # scene's USE_ABILITY_SPLASH is on, since with it off the effect message names the ability.
 PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbShowAbilitySplash, :optional => true) do |s, args|
@@ -151,22 +163,30 @@ PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbShowAbilitySplash,
   end
 end
 
-# Level-up stat gains, said before the original blocks on its panels, which are muted; optional, as a gen-6 lineage
-# may show a stat window of its own instead (read from that game's profile). A local, not a constant (it would land
-# on Object); two hooks on purpose: an around body's errors propagate, a before-hook's are swallowed.
-levelup_modern_order = PokeAccess::Engine.gamedata?
+# Level-up stat gains, said before the original blocks on its panels, the gains' own muted and the totals' after it read
+# as it shows; optional, as a gen-6 lineage may show a stat window of its own instead (read from that game's profile). The
+# old stats' order is v18's where the scene has v18's hit animation. A local, not a constant (it would land on Object);
+# two hooks on purpose: an around body's errors propagate, a before-hook's are swallowed.
+levelup_modern_order = PokeAccess::Engine.has?("#{PokeAccess::BattleG6::SCENE}#pbHitAndHPLossAnimation")
 PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbLevelUp, :optional => true) do |_s, a|
   PokeAccess.speak(PokeAccess::Battle.levelup_from_args(a, levelup_modern_order), false)
 end
 PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbLevelUp, :optional => true) do |_s, nxt, _a|
-  PokeAccess::ModalPanel.muted { nxt.call }
+  PokeAccess::ModalPanel.first_muted { nxt.call }
 end
+PokeAccess::ModalPanel.watch_scene(PokeAccess::BattleG6::SCENE)
 
 # The hp change, said before the original animates the bar (the caller has already lowered hp and passes the old;
 # the Reborn engine passes a list of such pairs and an animation flag, Rejuvenation the battlers and their old hp as
 # two lists, which hp_changed tells apart).
 PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbHPChanged) do |_s, args|
   PokeAccess::Battle.hp_changed(args[0], args[1])
+end
+
+# What a move's hit takes from its targets on v18 and v19, which lowers their hp past pbHPChanged and animates them all
+# here; before, as above.
+PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbHitAndHPLossAnimation, :optional => true) do |_s, args|
+  PokeAccess::Battle.hits_taken(args[0])
 end
 
 # Raises the in-battle flag as pbBattleAnimation starts, which only some gen-6 games mark with $game_temp.in_battle,

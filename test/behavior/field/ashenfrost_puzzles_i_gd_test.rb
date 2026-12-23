@@ -10,22 +10,12 @@ class AshenfrostPuzzlesIGdTest < PokeAccessTest
     super
     keyed
     declare
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     $game_self_switches = {}
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARIABLES.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -40,13 +30,17 @@ class AshenfrostPuzzlesIGdTest < PokeAccessTest
     place(21, 18, 9, :sprite => "Truffles_walk")
     $game_variables[373] = 2
     refute_includes info_key, "afi_cave"
+    $game_switches[71] = true
+    assert_equal ["{afe_smell_yellow}", "{afe_smell_green}"],
+                 [mud, $game_map.events[26]].map { |ev| PokeAccess::Puzzles.piece_name(ev) }, "mud is a smell like the rest"
+    $game_switches[71] = false
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, "{afi_cave_ivan}"
     $game_self_switches[[695, 21, "A"]] = true
     assert_includes info_key, "{afi_cave_jellybean}"
     $game_switches[71] = true
     assert_equal "{afi_mud_smell}", PokeAccess::Puzzles.piece_name(mud)
-    assert_equal "{afb_smell}", PokeAccess::Puzzles.piece_name($game_map.events[26])
+    assert_equal "{afe_smell_green}", PokeAccess::Puzzles.piece_name($game_map.events[26])
     assert_includes info_key, "{afi_cave_mud}"
     assert_includes listed, [23, 7, "{afi_mud_smell}"]
     $game_self_switches[[695, 9, "A"]] = true
@@ -56,6 +50,19 @@ class AshenfrostPuzzlesIGdTest < PokeAccessTest
     assert_includes info_key, "afi_mud_found"
     $game_variables[374] = 4
     refute_includes info_key, "afi_cave_mud"
+  end
+
+  test "Kalvin is asked about Henry with the assist once Henry has been spoken to, and about the statues before" do
+    on_map(793)
+    place(6, 9, 40, :sprite => "Kiddo_Kalvin")
+    menu = [TestCmd.new(102, [%w[Henry statues], 0], 0), TestCmd.new(402, [0, "Henry"], 0), TestCmd.new(123, ["D", 0], 1),
+            TestCmd.new(402, [1, "statues"], 0), TestCmd.new(122, [370, 370, 1, 0, 1], 1), TestCmd.new(404, [], 0)]
+    ask = lambda { right_option(menu, 0, 6) }
+    assert_equal "statues", ask.call
+    $game_self_switches[[793, 6, "B"]] = true
+    assert_nil ask.call, "Henry is not part of the mystery yet"
+    $game_self_switches[[793, 6, "C"]] = true
+    assert_equal "Henry", ask.call
   end
 
   test "the camp's five snow piles share one name, the Ninja's too, and the assist counts them and sends to the basket" do
@@ -257,10 +264,10 @@ class AshenfrostPuzzlesIGdTest < PokeAccessTest
      TestCmd.new(402, [3, "Nothing."], 0), TestCmd.new(0, [], 1), TestCmd.new(404, [], 0), TestCmd.new(0, [], 0)]
   end
 
-  def right_option(list, i)
+  def right_option(list, i, event = 2)
     PokeAccess::Config.puzzle_assist = true
     int = $game_system.map_interpreter
-    int.instance_variable_set(:@event_id, 2)
+    int.instance_variable_set(:@event_id, event)
     PokeAccess::Puzzles::Answers.right_option(int, list, i)
   end
 

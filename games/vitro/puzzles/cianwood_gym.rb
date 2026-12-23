@@ -7,6 +7,6 @@ PokeAccess::Game.define("vitro") do
     watch :switch => 95, :label => :vitro_cianwood_gate, :on => :vitro_cianwood_closed, :off => :vitro_cianwood_open
     solved { $game_switches[8] }
     arrival_hint :vitro_cianwood_rule
-    hint :vitro_cianwood_hint
+    hint lambda { $game_switches[95] ? nil : :vitro_cianwood_hint }
   end
 end

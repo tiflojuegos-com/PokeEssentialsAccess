@@ -4,6 +4,8 @@
 # The starter picker: each repaint paints the rows the spec hands it in @paint, as the game paints the starter's name
 # and category line.
 class StartersSelectionScene
+  def initializeGraphics; end
+
   def updateStarterSelectionGraphics
     pbDrawTextPositions(nil, @paint) if @paint
     :drawn
@@ -67,6 +69,10 @@ class ContactsAppInfoPageScene
     :ended
   end
 end
+
+# What says the HUD writer's lines, loaded once and before the writer's stand-in, which it so leaves unwrapped.
+ifh_hud = File.join(Harness::ROOT, "games", "infinitefusion_common", "hud_text.rb")
+eval(Harness.source(ifh_hud), TOPLEVEL_BINDING, ifh_hud)
 
 # The HUD writer, defined once for every spec that paints through it: redefining it would drop the wraps on it.
 unless Kernel.respond_to?(:pbDisplayText)
@@ -198,6 +204,13 @@ class IfhScreensGdTest < PokeAccessTest
     assert_equal [[row("SpeciesTORCHIC", 2, 3), true], [row("SpeciesMUDKIP", 3, 3), true]], log
   end
 
+  test "the picker opens on its closed balls, none chosen, and says which arrow opens which" do
+    three = spoken { picker(:index => nil).initializeGraphics }
+    one = spoken { picker(:class => StartersSelectionSceneSingle, :index => nil).initializeGraphics }
+    assert_equal [["#{t(:if_ho_balls_three)}. #{t(:if_ho_balls_three_hint)}", false]], three
+    assert_equal [["#{t(:if_ho_ball_one)}. #{t(:if_ho_ball_one_hint)}", false]], one
+  end
+
   test "reads the one-starter variant without a place in the row" do
     scene = picker(:class => StartersSelectionSceneSingle, :paint => [NAME_ROW, CATEGORY_ROW])
     assert_equal "SpeciesTORCHIC, Chick Pokemon", last_said { scene.updateStarterSelectionGraphics }
@@ -265,8 +278,8 @@ class IfhScreensGdTest < PokeAccessTest
     app = radar_app([:ZIGZAGOON, :WURMPLE], [:ZIGZAGOON])
     app.hover(:ZIGZAGOON)
     app.instance_variable_set(:@index, 1)
-    assert_equal row(t(:if2_radar_unknown), 2, 2), last_said { app.hover(:WURMPLE) }
-    assert_equal t(:if2_radar_unknown), PokeAccess::Info.info_text
+    assert_equal row(t(:pk_unknown), 2, 2), last_said { app.hover(:WURMPLE) }
+    assert_equal t(:pk_unknown), PokeAccess::Info.info_text
   end
 
   test "leaves out a rarity the radar has blank and a scan cost it cannot give" do

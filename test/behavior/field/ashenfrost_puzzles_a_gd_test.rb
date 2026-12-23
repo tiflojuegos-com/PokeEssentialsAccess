@@ -1,6 +1,8 @@
 # Pokemon Ashen Frost's story puzzles, part A (games/ashenfrost/puzzles/): the Duchampe statues and safe, the Rosewell
 # spotlights, the Lonardo fireplace and the Lonardo Crypt. Without the assist, what the screen shows; with it, the way.
 class AshenfrostPuzzlesAGdTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [67, 71, 88, 96, 102, 103, 104, 106, 107, 108]
   VARS = [39]
 
@@ -14,23 +16,13 @@ class AshenfrostPuzzlesAGdTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("ashenfrost")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @bag = $bag
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
     $bag = @bag
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -113,13 +105,17 @@ class AshenfrostPuzzlesAGdTest < PokeAccessTest
   test "the gallery's spotlights: its rule, the way back from a light, and the computer leaving its password to the entry" do
     on_map(188, 9, 4)
     assert_includes frame, "{afa_gallery_rule}"
-    refute_includes info_key, "{afa_gallery_hint}"
+    lines = [:door, :run, :last, :office, :under, :lit].map { |k| "{afa_gallery_#{k}" }
+    refute(lines.any? { |k| info_key.include?(k) })
     PokeAccess::Config.puzzle_assist = true
-    frame
-    assert_includes info_key, "{afa_gallery_hint}"
+    [[9, 4, 0, true], [6, 8, 1, true], [8, 18, 5, false], [10, 24, 4, false], [6, 27, 2, true], [6, 30, 5, false], [6, 36, 3, true]].each do |x, y, k, said|
+      heard = frame { $game_player.x, $game_player.y = x, y }.join
+      assert_equal said ? [lines[k]] : [], lines.select { |line| heard.include?(line) }, "said on coming to #{x}, #{y}"
+      assert info_key.start_with?(lines[k]), info_key
+    end
     $game_switches[88] = true
     frame
-    refute_includes info_key, "{afa_gallery_hint}"
+    refute(lines.any? { |k| info_key.include?(k) })
     on_map(187, 14, 8)
     frame
     assert_equal "{afa_gallery_caught}", PokeAccess::Puzzles.sent_back_line([9, 20, 188], [14, 8, 187], :map)
@@ -231,21 +227,6 @@ class AshenfrostPuzzlesAGdTest < PokeAccessTest
   # What the player's use of an event does, as the interpreter's setup tells it.
   def fire(ev)
     PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar(ev, :@list), ev.id)
-  end
-
-  # Puts the player on a tile of a map with nothing placed, the flags off and the mechanics forgotten.
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   # An event on the map with one page that shows a text.

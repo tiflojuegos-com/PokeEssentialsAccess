@@ -35,6 +35,7 @@ class MartV22GdTest < PokeAccessTest
     SpeakCapture.clear
     vis.set_index(2)
     assert_equal [[PokeAccess::I18n.t(:pc_cancel), true]], SpeakCapture.log
+    assert_equal PokeAccess::I18n.t(:pc_cancel), PokeAccess::Info.info_text, "not the item before it"
   end
 
   test "an item is said by the name the list paints, a machine with its move" do
@@ -72,7 +73,79 @@ class MartV22GdTest < PokeAccessTest
     assert_equal [[bag_line("ItemELIXIR", 7), true]], SpeakCapture.log
   end
 
+  test "opening says the focused item with what the bag holds of it, then the money" do
+    shop
+    assert_equal [["#{item_line("ItemPOTION", "$500")}. In Bag: 3", true], ["Money: $3000", false]], SpeakCapture.log
+  end
+
+  test "below medium a row goes without its count, and Ctrl+T keeps it" do
+    PokeAccess::Config.verbosity = :brief
+    shop
+    assert_equal item_line("ItemPOTION", "$500"), SpeakCapture.lines[0]
+    assert_equal "#{item_line("ItemPOTION", "$500")}. In Bag: 3", PokeAccess::Info.row_text
+  end
+
+  test "the loop says nothing on opening, and after a deal the money and then the row as it is now, queued" do
+    vis = shop
+    vis.navigate
+    SpeakCapture.clear
+    vis.money = 2500
+    vis.stock = UI::MartStockWrapper.new([:ELIXIR])
+    vis.refresh
+    PokeAccess.speak("Here you are! Thank you!", false)
+    vis.navigate
+    assert_equal [["Money: $2500", false], ["Here you are! Thank you!", false],
+                  ["#{item_line("ItemELIXIR", "$500")}. In Bag: 0", false]], SpeakCapture.log
+  end
+
+  test "the list taking the keys again with nothing said since its row says nothing" do
+    vis = shop
+    vis.navigate
+    SpeakCapture.clear
+    vis.navigate
+    assert_nothing_spoken
+  end
+
+  test "back in the list from a refusal, the row is said again though nothing changed" do
+    vis = shop
+    vis.navigate
+    PokeAccess.speak("You don't have enough money.", false)
+    SpeakCapture.clear
+    vis.navigate
+    assert_equal [["#{item_line("ItemPOTION", "$500")}. In Bag: 3", false]], SpeakCapture.log
+  end
+
   private
+
+  # v22's shop with its boxes: each refresh writes both, the cursor's callback the count.
+  class Shop < UI::MartVisuals
+    COUNTS = { :POTION => 3 }
+    TextBox = Struct.new(:text)
+    attr_writer :money, :stock
+
+    def initialize_sprites
+      @money = 3000
+      @sprites[:bag_quantity_window] = TextBox.new("")
+      @sprites[:money_window] = TextBox.new("")
+    end
+
+    def refresh
+      write_count
+      @sprites[:money_window].text = "Money:\n<r>$#{@money}"
+      super
+    end
+
+    def refresh_on_index_changed(old_index)
+      write_count
+      super
+    end
+
+    private
+
+    def write_count; @sprites[:bag_quantity_window].text = "In Bag:<r>#{COUNTS[item] || 0}"; end
+  end
+
+  def shop; Shop.new(UI::MartStockWrapper.new([:POTION, :ELIXIR])); end
 
   # A mart row as the reader says it.
   def item_line(name, price)

@@ -56,6 +56,16 @@ class BattleLineupTest < PokeAccessTest
     assert_equal [line(:bt_side_foe, [[:bt_lineup_ok, 4], [:bt_lineup_fainted, 2]])], SpeakCapture.lines
   end
 
+  test "a frame with no lineup up, as nearly all of a battle's are, only looks for each row's first ball" do
+    asked = []
+    sprites = { "player" => Ball.new("trainer") }
+    sprites.define_singleton_method(:[]) { |key| asked.push(key); super(key) }
+    scene = Object.new
+    scene.instance_variable_set(:@sprites, sprites)
+    PokeAccess::BattleLineup.gen6_frame(scene)
+    assert_equal %w[player0 enemy0 enemy6], asked
+  end
+
   test "gen 6's balls are not said at the brief level" do
     PokeAccess::Config.verbosity = :brief
     PokeAccess::BattleLineup.gen6_frame(Scene.new(%w[ballnormal] * 6, %w[ballfainted] * 6))

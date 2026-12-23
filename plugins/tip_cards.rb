@@ -8,7 +8,7 @@ module PokeAccess
     idx = PokeAccess.ivar(scene, :@index)
     tip = (tips && idx) ? tips[idx] : nil
     return nil unless tip
-    info = (::Settings::TIP_CARDS_CONFIGURATION[tip] rescue nil)
+    info = TipCards.table(:TIP_CARDS_CONFIGURATION)[tip]
     return nil unless info
     parts = []
     [:Title, :Text].each do |k|
@@ -26,8 +26,15 @@ module PokeAccess
     nil
   end
 
-  # Holds the grouped browser while its loop runs, so the group-list popup hook knows it runs inside that screen.
+  # The plugin's tables of cards and groups, and the grouped browser while its loop runs, held so the group-list popup
+  # hook knows it runs inside that screen.
   module TipCards
+    # One of the plugin's tables by its name, {} where it is not there; a game that keeps them in a module of its own
+    # overrides this.
+    def self.table(name)
+      PokeAccess.const_at("Settings::#{name}") || {}
+    end
+
     def self.group_on(s); @group = s; end
     def self.group_off; @group = nil; end
     def self.group_scene; @group; end
@@ -38,7 +45,7 @@ module PokeAccess
     groups = PokeAccess.ivar(scene, :@groups)
     sec = PokeAccess.ivar(scene, :@section)
     return nil unless groups.is_a?(Array) && sec && groups[sec]
-    g = (::Settings::TIP_CARDS_GROUPS[groups[sec]] rescue nil)
+    g = TipCards.table(:TIP_CARDS_GROUPS)[groups[sec]]
     t = (g && g[:Title]) ? (_INTL(g[:Title]) rescue g[:Title]).to_s : nil
     (t && !t.empty?) ? clean(t) : nil
   rescue StandardError => e

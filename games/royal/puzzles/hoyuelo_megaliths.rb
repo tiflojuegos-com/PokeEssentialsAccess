@@ -7,11 +7,22 @@ module PokeAccess
     STONES = 72..76
     ORDER = { 73 => 1, 74 => 2, 76 => 3 }
     LAST = 76
+    READ = 76
 
-    # A megalith's name; with the assist, the three of the order say their place in it.
+    # Whether the belt has been dug up.
+    def self.done?
+      $game_self_switches[[MAP, LAST, "A"]] ? true : false
+    end
+
+    # A megalith's name; with the assist and the belt still there, the three of the order say their place in it.
     def self.label(ev)
-      return :royal_megalith unless PokeAccess::Puzzles.assist? && ORDER[ev.id]
+      return :royal_megalith if done? || !PokeAccess::Puzzles.assist? || !ORDER[ev.id]
       [:royal_megalith_order, { :n => ORDER[ev.id] }]
+    end
+
+    # The answer: the order, and how many of it count as read, which the game never tells.
+    def self.hint
+      [:royal_megalith_hint, { :n => $game_variables[READ].to_i }]
     end
   end
 end
@@ -21,7 +32,7 @@ PokeAccess::Game.define("royal") do
   mechanic(:state, stones::MAP) do
     auto
     name stones::STONES, lambda { |ev| stones.label(ev) }
-    hint :royal_megalith_hint
-    solved(nil) { $game_self_switches[[stones::MAP, stones::LAST, "A"]] }
+    hint lambda { stones.hint }
+    solved(nil) { stones.done? }
   end
 end

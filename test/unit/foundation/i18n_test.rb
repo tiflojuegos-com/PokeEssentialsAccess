@@ -1,5 +1,5 @@
 # I18n.t says a key in the active language, else English, else as its own name, filling placeholders and picking the
-# language's plural form; parity_of reports how tables fall out of step; the languages are the lang/*.txt files.
+# language's plural form; LangParity reports how tables fall out of step; the languages are the lang/*.txt files.
 class I18nTest < PokeAccessTest
   I18n = PokeAccess::I18n
 
@@ -31,6 +31,30 @@ class I18nTest < PokeAccessTest
 
   test "leaves the placeholders as written when given no vars" do
     with_entries(:es, "i18n_count" => "%{n} de %{total}") { assert_equal "%{n} de %{total}", I18n.t(:i18n_count) }
+  end
+
+  # The moves of a game in English, one of them with no name.
+  module Moves
+    NAMES = { 7 => "Rock Smash", 9 => "" }
+    def self.move_id(sym); { :ROCKSMASH => 7, :CUT => 9, :FLY => 0 }[sym]; end
+    def self.move_name(id); id == 0 ? "?????" : NAMES.fetch(id); end
+  end
+
+  test "a move a text names is spelled as the game does, whatever the language and with or without vars" do
+    Harness.with_provider(Moves) do
+      with_entries(:es, "i18n_break" => "Romper con %{move_rocksmash} %{what}") do
+        assert_equal "Romper con Rock Smash la roca", I18n.t(:i18n_break, :what => "la roca")
+        assert_equal "Romper con Rock Smash %{what}", I18n.t(:i18n_break)
+      end
+    end
+  end
+
+  test "a move the game lacks, or leaves with no name, is said by its symbol" do
+    Harness.with_provider(Moves) do
+      with_entries(:es, "i18n_moves" => "%{move_cut}, %{move_fly}, %{move_surf}") do
+        assert_equal "Cut, Fly, Surf", I18n.t(:i18n_moves)
+      end
+    end
   end
 
   test "picks the plural form the active language's rule gives for :n" do
@@ -93,44 +117,44 @@ class I18nTest < PokeAccessTest
   test "writes three plural forms in Polish and two in the other languages" do
     forms = { :pl => %w[one few many], "pl" => %w[one few many], :es => %w[one other], :fr => %w[one other] }
     forms.each do |code, want|
-      assert_equal want, I18n.plural_forms(code), code.inspect
+      assert_equal want, LangParity.plural_forms(code), code.inspect
     end
   end
 
   test "finds tables in step when each writes the forms its rule asks for" do
-    assert_equal [], I18n.parity_of(:en => english, :pl => polish)
+    assert_equal [], LangParity.of(:en => english, :pl => polish)
   end
 
   test "finds tables in step when one writes a key plainly and another by forms" do
-    assert_equal [], I18n.parity_of(:en => english, :es => { "a" => "%{n} z" })
+    assert_equal [], LangParity.of(:en => english, :es => { "a" => "%{n} z" })
   end
 
   test "reports a plural form a language's rule asks for and its table lacks" do
     assert_equal ["pl:a.many: plural form missing"],
-                 I18n.parity_of(:en => english, :pl => polish.reject { |k, _v| k == "a.many" })
+                 LangParity.of(:en => english, :pl => polish.reject { |k, _v| k == "a.many" })
   end
 
   test "reports a plural form the language does not have" do
     assert_equal ["en:a.few: not a plural form of en"],
-                 I18n.parity_of(:en => english.merge("a.few" => "%{n} x"), :pl => polish)
+                 LangParity.of(:en => english.merge("a.few" => "%{n} x"), :pl => polish)
   end
 
   test "reports a key written both plainly and by forms" do
     assert_equal ["en:a: written both plain and by plural forms"],
-                 I18n.parity_of(:en => english.merge("a" => "%{n} x"), :pl => polish)
+                 LangParity.of(:en => english.merge("a" => "%{n} x"), :pl => polish)
   end
 
   test "reports a key whose placeholders differ between its texts" do
     assert_equal ['a: placeholders differ (en=["m", "n"] pl=["n"])'],
-                 I18n.parity_of(:en => english.merge("a.other" => "%{m} xs"), :pl => polish)
+                 LangParity.of(:en => english.merge("a.other" => "%{m} xs"), :pl => polish)
   end
 
   test "reports a key a language lacks" do
-    assert_equal ["es:a: missing"], I18n.parity_of(:en => english, :es => {})
+    assert_equal ["es:a: missing"], LangParity.of(:en => english, :es => {})
   end
 
   test "leaves out of parity the keys that start with two underscores" do
-    assert_equal [], I18n.parity_of(:en => { "__language__" => "English" }, :es => {})
+    assert_equal [], LangParity.of(:en => { "__language__" => "English" }, :es => {})
   end
 
   test "lists the languages of the installed folder, then the source tree's, each once" do

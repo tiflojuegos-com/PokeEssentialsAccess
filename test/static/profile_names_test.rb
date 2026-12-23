@@ -1,7 +1,7 @@
 # The first define a profile's own modules run (Game.define or a core wrapper of it) names the profile, and the files
 # signed with that name: it names the profile's folder, while every define of a common names the common.
 class ProfileNamesTest < PokeAccessTest
-  NAMERS = %w[Game SpriteButtonMenu LocationBanner].freeze
+  NAMERS = %w[Game SpriteButtonMenu].freeze
   DEFINE = /\b(?:#{NAMERS.join('|')})\.define\("([^"]+)"/
 
   test "names every profile after its own folder and every common after itself" do
@@ -20,7 +20,6 @@ class ProfileNamesTest < PokeAccessTest
   test "takes the first define across the modules in load order, whichever namer runs it" do
     {
       [define("SpriteButtonMenu", "anil"), define("Game", "royal")] => ["royal: anil"],
-      [define("LocationBanner", "anil"), define("Game", "royal")] => ["royal: anil"],
       ["x = 1", define("Game", "royal"), define("Game", "anil")] => [],
       ["#{define('Game', 'royal')}\n#{define('Game', 'anil')}"] => []
     }.each { |sources, want| assert_equal want, misnamed([["royal", sources]]), "for #{sources.inspect}" }

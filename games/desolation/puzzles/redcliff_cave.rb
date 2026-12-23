@@ -23,10 +23,12 @@ module PokeAccess
       [:deso_cave_parchment, { :dir => PokeAccess::I18n.t(dir) }]
     end
 
-    # The slab to touch next, with the assist.
+    # The slab to touch next, with the assist, and between the first and the last what a miss does.
     def self.hint
-      id = ORDER[[$game_variables[35].to_i, ORDER.length - 1].min]
-      [:deso_cave_next, { :name => PokeAccess::I18n.t(SLABS[id]) }]
+      last = ORDER.length - 1
+      n = [$game_variables[35].to_i, last].min
+      key = n == last ? :deso_cave_last : (n == 0 ? :deso_cave_first : :deso_cave_next)
+      [key, { :name => PokeAccess::I18n.t(SLABS[ORDER[n]]) }]
     end
   end
 end

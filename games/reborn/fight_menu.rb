@@ -14,7 +14,7 @@ module PokeAccess
       z = !zm.nil?
       m = zm || base
       PokeAccess::Cursor.on_change(disp, :fight_move, [idx, z]) do
-        said = parts(b, m, base, z)
+        said = parts(b, m, z)
         PokeAccess.speak_clean(PokeAccess::Verbosity.line(:battle_move, said, ". "), interrupt, :menu)
         PokeAccess::Info.set_info(:move, m, PokeAccess::Verbosity.full_line(said, ". "))
       end
@@ -24,13 +24,15 @@ module PokeAccess
     end
 
     # The line's parts at their verbosity levels: core's fight line, with the type the field adds after the move's own
-    # and the field's boost last, both from medium; a Z-move has no PP of its own.
-    def self.parts(b, m, base, z)
+    # and the field's boost last, both from medium; a Z-move has no PP of its own, and goes by the name it carries, a
+    # status move's its own with "Z-" before it.
+    def self.parts(b, m, z)
       id = PokeAccess::MoveInfo.id_of(m)
       ty = PokeAccess::Data.type_name(PokeAccess::FightRV.painted_type(m, b))
       pp = z ? nil : PokeAccess::Battle.fight_pp(m)
-      line = PokeAccess::Battle.fight_parts(m, PokeAccess::Data.move_name(id) || m.name, ty, pp)
-      line.insert(2, [second_type(b, m), :medium]).push([field_word(base), :medium])
+      name = z ? m.name : (PokeAccess::Data.move_name(id) || m.name)
+      line = PokeAccess::Battle.fight_parts(m, name, ty, pp)
+      line.insert(2, [second_type(b, m), :medium]).push([field_word(m), :medium])
     end
 
     # The type the field adds to the move, as Reborn's own reader words it: a random one on Rainbow, a crystal one on

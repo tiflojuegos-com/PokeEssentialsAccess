@@ -11,21 +11,6 @@ eval(Harness.source(ifh_rival), TOPLEVEL_BINDING, ifh_rival)
 class InfinitefusionQuestNpcsGdTest < PokeAccessTest
   Locator = PokeAccess::Locator
 
-  def setup
-    super
-    @defs = PokeAccess::World::Mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
-  end
-
-  def teardown
-    World.clear_events
-    PokeAccess::World::Mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
-    super
-  end
-
   test "a quest giver of either game is named by its sprite, as one left as EV###" do
     { 39 => ['questNPC("route109_tanning")', "NPC_Hoenn_Triathlete_F"], 114 => ['questNPC("saffron_field_1")', "trchar001"] }.each do |map, (name, sprite)|
       $game_map.map_id = map

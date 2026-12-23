@@ -3,8 +3,7 @@
 
 # Pokemon Z's entry screen as the game drives it: pbStartScene takes the species and fills the entry as getInfo and the
 # move lists do (no pages for a species not caught), painting an owned one's first page; displayPage paints the page
-# @page names. It bears the game's name AdvancedPokedexScene only during each test of this file (setup, teardown), as
-# Desolation's tests give that name to a stand-in of their own.
+# @page names.
 class ZAdvancedPokedexScene
   def initialize(entry = {})
     @entry = entry
@@ -32,8 +31,6 @@ end
 
 class ZPokedexTest < PokeAccessTest
   # The profile, and the keys under which Hooks chains the two hooks it puts on the screen.
-  PROFILE = File.join(Harness::ROOT, "games", "pokemon_z", "pokedex.rb")
-  SCREEN_HOOKS = %w[AdvancedPokedexScene#pbStartScene AdvancedPokedexScene#displayPage].freeze
 
   # An owned species' entry as Pokemon Z fills it: three info pages of six lines a column, only the left column of each
   # page painted; twelve level moves over two pages, three egg moves and two machine moves.
@@ -70,28 +67,7 @@ class ZPokedexTest < PokeAccessTest
     7 => "MOVIMIENTOS POR MT Y MO: MT06 Tóxico MT10 Poder Oculto"
   }.freeze
 
-  # Gives Pokemon Z's screen the game's name and the profile's hooks for the test; the class and the hooks another
-  # test gave that name are set aside until teardown.
-  def setup
-    super
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    @held = SCREEN_HOOKS.select { |key| chains.key?(key) }.map { |key| [key, chains.delete(key)] }
-    @had = Object.const_defined?(:AdvancedPokedexScene, false) ? Object.send(:remove_const, :AdvancedPokedexScene) : nil
-    Object.const_set(:AdvancedPokedexScene, ZAdvancedPokedexScene)
-    chains.update(self.class.screen_chains)
-  end
-
-  # Takes the name and the hooks back from Pokemon Z's screen and puts back what setup set aside.
-  def teardown
-    if @held
-      chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-      SCREEN_HOOKS.each { |key| chains.delete(key) }
-      @held.each { |key, list| chains[key] = list }
-      Object.send(:remove_const, :AdvancedPokedexScene) if Object.const_defined?(:AdvancedPokedexScene, false)
-      Object.const_set(:AdvancedPokedexScene, @had) if @had
-    end
-    super
-  end
+  Harness.named(:AdvancedPokedexScene => ZAdvancedPokedexScene) { Harness.evaluate("games/pokemon_z/pokedex.rb") }
 
   test "opening an owned species' entry says its name, its types and its first page, cutting in" do
     ZAdvancedPokedexScene.new(OWNED).pbStartScene(25)
@@ -117,6 +93,13 @@ class ZPokedexTest < PokeAccessTest
   test "turning to a page says that page as the screen paints it, cutting in" do
     scene = opened(OWNED)
     PAGES.each { |n, words| assert_equal [["#{place(n)} #{words}", true]], turned(scene, n), "page #{n}" }
+  end
+
+  test "the info key keeps the entry as it opened, then the page turned to" do
+    scene = opened(OWNED)
+    assert_equal "Especie25. #{types('Tipo13/Tipo1')}. #{place(1)} #{PAGES[1]}", PokeAccess::Info.info_text
+    turned(scene, 2)
+    assert_equal "#{place(2)} #{PAGES[2]}", PokeAccess::Info.info_text
   end
 
   test "turning the page of a species not caught says nothing" do
@@ -231,17 +214,5 @@ class ZPokedexTest < PokeAccessTest
   ensure
     Object.send(:alias_method, :_INTL, :pa_failing_intl)
     Object.send(:remove_method, :pa_failing_intl)
-  end
-
-  class << self
-    # The profile's hooks bound to the screen, by key: the profile evaluated once more on the first call, which setup
-    # makes with the screen under the game's name and no hooks under it. Only once, as coverage counts a file's lines
-    # from its last evaluation alone.
-    def screen_chains
-      @screen_chains ||= begin
-        eval(Harness.source(PROFILE), TOPLEVEL_BINDING, PROFILE)
-        PokeAccess::Hooks.instance_variable_get(:@chains).select { |key, _chain| SCREEN_HOOKS.include?(key) }
-      end
-    end
   end
 end

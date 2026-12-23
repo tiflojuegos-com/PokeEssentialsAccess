@@ -49,14 +49,16 @@ module PokeAccess
       # What becomes of an emitter behind a wall: :hear, :occlude (muffled) or :hide (dropped).
       def self.occlusion_mode; (PokeAccess::Config.audio3d_occlusion rescue :hide); end
 
-      # The sound an event pings with, or nil when it does not ping: a tag override first, then the puzzle piece it is
-      # (World::Mechanics), a rock to push, and the locator's kinds; a scene trigger or a healing spot from the middle of
-      # its row only; a lever, a person or an object needs a graphic a sighted player sees (Locator.visible?; a healing
-      # spot, none) and to be interactable, and a lever pings as a control.
+      # The sound an event pings with, or nil when it does not ping: a tag override first, while there is something of
+      # the event (Locator.still_there?), then the puzzle piece it is (World::Mechanics), a rock to push, and the
+      # locator's kinds; a scene trigger or a healing spot from the middle of its row only; a lever, a person or an
+      # object needs a graphic a sighted player sees (Locator.visible?; a healing spot, none) and to be interactable, and
+      # a lever pings as a control.
       def self.family_of(ev)
         return nil if (PokeAccess::Locator.hidden?(ev) rescue false)
         ov = (PokeAccess::Locator.tag_override(ev) rescue nil)
         if ov
+          return nil unless (PokeAccess::Locator.still_there?(ev) rescue true)
           return :door if ov == :exits
           return :npc if ov == :people
           return :object if ov == :objects

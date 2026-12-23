@@ -2,8 +2,8 @@ module PokeAccess
   # Names for Insurgence's events whose names are the mappers' own labels: dormant Hoopa rings, Manaphy statues, the
   # Deep Cavern's currents, secret base doors and what Tesseract_Spot_2 holds; by place, Telnor's Town Hall folk (the
   # visitors by what a sighted player sees, not their role), Damian's scene there and the Lab's three starter balls by
-  # where they lie, whatever starters they hold. Its clerks call Kernel.pbPokeMartWorker without brackets, and its
-  # sprite names add a variant or form number ("trchar050_1", "718_3").
+  # where they lie, whatever starters they hold. Its clerks call Kernel.pbPokeMartWorker without brackets, its trainers'
+  # sprite names add a variant number ("trchar050_1"), and its Delta Pokemon share the name of the species they vary.
   module InsurgenceNames
     # A current's name, by the way it carries the player.
     CURRENT = /\Acurrent_(up|down|left|right)\z/
@@ -11,27 +11,39 @@ module PokeAccess
     # The common event every secret base door runs.
     SECRET_BASE_DOOR = 6
 
-    # The text a fingerprint scanner door's locked page opens with (door_bottom, lower_door and one unnamed).
-    SCANNER_TEXT = "The door is locked, with a fingerprint scanner."
+    # The texts a fingerprint scanner door's locked page opens with (door_bottom, lower_door and one unnamed).
+    SCANNER_TEXTS = ["The door is locked, with a fingerprint scanner.",
+                     "The door is locked.\\nInstead of a key lock, a"]
     # The common events the hieroglyph walls (genericruin) and the Pikataxi drivers call.
     HIEROGLYPHS = 57
     PIKATAXI = 32
     # The Darkrai cultists' robe, whose trainer type the game names "Darkrai"; the event named "darkrai" wearing it is
     # Darkrai itself, talking to the player in the Darkness.
     CULTIST_SHEET = "trchar163"
+    # Sheets not named by their species' number, and that number: Meloetta, Delta Meloetta, Delta Regice and Giratina.
+    ODD_SHEETS = { "648_a" => "648", "910_p" => "923", "delta regice" => "921", "big_giratina" => "487" }
+    # What the game's sheets of townsfolk draw, by the word for it; the one in a costume is not listed.
+    LOOKS = {
+      :loc_look_guard => ["NPC 01", "NPC 02"], :loc_look_man => ["NPC 03", "NPC 04", "NPC 14", "NPC 15", "HGSS_000"],
+      :loc_look_woman => ["NPC 05", "NPC 08", "NPC 09", "NPC 13"], :loc_look_girl => ["NPC 07"],
+      :loc_look_old_man => ["NPC 10", "NPC 12", "NPC 17"], :loc_look_old_woman => ["NPC 11", "NPC 18"]
+    }
+    # The maps whose Manaphy statue no puzzle tells about: with the puzzle assist its name says what Heart Swap does.
+    SWAP_MAPS = [111, 120, 393, 396, 401, 405, 451, 454, 471, 482, 520, 524, 527, 530, 563, 664, 691, 761]
     # The ritual on map 42: two tiles call Darkrai_Event (DARKRAI_EVENT) and the other three walk toward those tiles.
     DARKRAI_EVENT = 26
     RITUAL_STARTS = { 34 => "tempdark", 38 => "3" }
     RITUAL_APPROACHES = { 39 => ["EV039", [2, 0]], 40 => ["EV040", [3, 0]], 51 => ["EV051", [2, 2, 0]] }
 
-    # The name to say for an event of these families, or nil to leave it to the core.
+    # The name to say for an event of these families, or nil to leave it to the core, which knows what a puzzle calls it.
     def self.name(ev)
+      return nil if PokeAccess::Puzzles.piece_name(ev)
       landmark = landmark(ev)
       return PokeAccess::I18n.t(landmark) if landmark
       n = ev.name.to_s
       return current(n) if n =~ CURRENT
       return PokeAccess::I18n.t(:ins_hoopa_ring) if n == "Hoopa_Hole" && !PokeAccess::Locator.transfer_event?(ev)
-      return PokeAccess::I18n.t(:ins_manaphy_statue) if n.index("HeartSwap_S") == 0 && statue?(ev)
+      return PokeAccess::I18n.t(statue_key) if n.index("HeartSwap_S") == 0 && statue?(ev)
       return PokeAccess::I18n.t(:ins_sb_door) if secret_base_door?(ev)
       return nil unless n.index("HeartSwap_S") == 0 || n == "Tesseract_Spot_2"
       it = (PokeAccess::Config.name_items rescue true) ? PokeAccess::Locator.item_name(ev) : nil
@@ -50,7 +62,7 @@ module PokeAccess
       list = [] unless list.is_a?(Array)
       first = list[0]
       return :ins_scanner_door if PokeAccess.ivar(ev, :@trigger) == 0 && first && first.code == 101 &&
-                                  first.parameters[0].to_s.index(SCANNER_TEXT) == 0
+                                  SCANNER_TEXTS.any? { |t| first.parameters[0].to_s.index(t) == 0 }
       return :ins_hieroglyphs if calls_common?(list, HIEROGLYPHS)
       return :ins_pikataxi_driver if calls_common?(list, PIKATAXI)
       sheet = ev.character_name.to_s
@@ -113,6 +125,12 @@ module PokeAccess
       PokeAccess::I18n.t(:ins_current, :dir => PokeAccess::I18n.t(CURRENT_DIR[n[CURRENT, 1]]))
     end
 
+    # The key naming a Manaphy statue on the player's map.
+    def self.statue_key
+      told = PokeAccess::Puzzles.assist? && SWAP_MAPS.include?(($game_map.map_id rescue 0))
+      told ? :ins_manaphy_statue_hint : :ins_manaphy_statue
+    end
+
     # True for a Manaphy statue's sprite.
     def self.statue?(ev)
       ev.character_name.to_s == "manaphy_statue"
@@ -141,9 +159,22 @@ module PokeAccess
       (ev.name.to_s rescue "") == "soar_stalker"
     end
 
-    # A sprite name with a trailing variant or form number dropped ("trchar050_1", "718_3"), or nil without one.
+    # A trainer's sprite name with a trailing variant number dropped ("trchar050_1"), or nil without one.
     def self.base_sprite(g)
-      g.to_s =~ /\A(trchar\d+|\d{3})_\d+\z/ ? $1 : nil
+      g.to_s =~ /\A(trchar\d+)_\d+\z/ ? $1 : nil
+    end
+
+    # A species' name as said for its numbered sheet, with the game's word before a Delta's, whose sheets are drawn
+    # apart from the species they share the name with.
+    def self.species_shown(sheet, name)
+      return name unless name && delta?(sheet[/\A\d+/].to_i)
+      PokeAccess::I18n.t(:ins_delta, :name => name)
+    end
+
+    # Whether a species number is a Delta's (the game's getAllDeltas).
+    def self.delta?(number)
+      @deltas ||= Kernel.getAllDeltas
+      @deltas.include?(number)
     end
   end
 end
@@ -158,6 +189,7 @@ PokeAccess::Game.define("insurgence") do
   name_event(:starter_ball_left, :map => 87, :event => 12, :sprite => "Object ball", :editor => "pokeball")
   name_event(:starter_ball_middle, :map => 87, :event => 13, :sprite => "Object ball", :editor => "pokeball")
   name_event(:starter_ball_right, :map => 87, :event => 14, :sprite => "Object ball", :editor => "pokeball")
+  PokeAccess::InsurgenceNames::LOOKS.each { |word, sheets| sheets.each { |sheet| sheet_names(sheet => word) } }
   event_name { |ev| PokeAccess::InsurgenceNames.name(ev) }
   event_category(:objects) { |ev| PokeAccess::InsurgenceNames.object?(ev) }
   event_hidden { |ev| PokeAccess::InsurgenceNames.hidden?(ev) }
@@ -166,12 +198,12 @@ PokeAccess::Game.define("insurgence") do
   end
   override("PokeAccess::Locator", :sprite_trainer_class) do |_mod, original, args|
     base = PokeAccess::InsurgenceNames.base_sprite(args[0])
-    args[0] = base if base && base.index("trchar") == 0
+    args[0] = base if base
     original.call
   end
   override("PokeAccess::Locator", :sprite_species) do |_mod, original, args|
-    base = PokeAccess::InsurgenceNames.base_sprite(args[0])
-    args[0] = base if base && base =~ /\A\d{3}\z/
-    original.call
+    sheet = args[0].to_s
+    args[0] = PokeAccess::InsurgenceNames::ODD_SHEETS[sheet] || sheet
+    PokeAccess::InsurgenceNames.species_shown(args[0], original.call)
   end
 end

@@ -44,7 +44,8 @@ module PokeAccess
     end
 
     # Speaks the focused reply, and the hearts left on each side whenever one is lost, the reply queued behind them;
-    # the dedup key holds @turno, as the two lists can match in cursor and length.
+    # the dedup key holds @turno, as the two lists can match in cursor and length. The first reply turn adds its key,
+    # which repeats the rival's line.
     def self.mankey(scene)
       lives = PokeAccess.ivar(scene, :@vidasprota)
       elives = PokeAccess.ivar(scene, :@vidasenemigo)
@@ -56,12 +57,20 @@ module PokeAccess
       idx = PokeAccess.ivar(scene, :@seleccion)
       list = mankey_list(scene)
       return unless idx.is_a?(Integer) && list.is_a?(Array) && idx >= 0 && idx < list.length
-      PokeAccess::Cursor.announce(scene, :rea_mankey, [idx, list.length, PokeAccess.ivar(scene, :@turno)], !hearts) do
+      turn = PokeAccess.ivar(scene, :@turno)
+      PokeAccess::Cursor.announce(scene, :rea_mankey, [idx, list.length, turn], !hearts) do
         PokeAccess::Verbosity.list_entry(PokeAccess.clean(list[idx].to_s), idx + 1, list.length)
       end
+      mankey_hint(:rea_mankey_repeat) if turn == 1 && PokeAccess::Cursor.changed?(scene, :rea_mankey_repeat, true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # One of the duel's painted key hints, queued, while hints are said.
+    def self.mankey_hint(key)
+      return unless PokeAccess::Verbosity.hints?
+      PokeAccess.speak(PokeAccess::KeyHints.localize(PokeAccess::I18n.t(key)), false)
     end
 
     # The list the duel shows: $Trainer.contestaciones (comebacks) on turn 1, else $Trainer.insultos (insults).
@@ -81,5 +90,6 @@ PokeAccess::Game.define("realidea") do
   # atomic guard would discard every reader hook nested under it.
   after("Pesca", :input, :hook_container => true) { |s, _r, _a| PokeAccess::RealideaStory.pesca(s) }
   before("Pesca", :resultado) { |s, _a| PokeAccess::RealideaStory.pesca_rating(s) }
+  before("Mankey", :repetir) { |_s, _a| PokeAccess::RealideaStory.mankey_hint(:rea_mankey_keys) }
   after("Mankey", :inputs) { |s, _r, _a| PokeAccess::RealideaStory.mankey(s) }
 end

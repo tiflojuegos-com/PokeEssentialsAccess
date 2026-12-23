@@ -66,6 +66,28 @@ class UraniumPuzzlesTest < PokeAccessTest
     refute_includes info_key, t(:ura_pz_vino_final_hint)
   end
 
+  test "Vinoville lists none of its unseen falls, squares or watchers, as a way out, and still its stairs and what is drawn" do
+    arrival(148)
+    fall = lambda { |x, y| [TestCmd.new(250, [nil]), TestCmd.new(201, [0, 162, x, y, 2, 1]), TestCmd.new(0)] }
+    unseen = { 156 => ["", 1, 255], 58 => ["HGSS_193", 2, 0] }.map do |id, (sheet, trigger, opacity)|
+      page = TestPage.new(:trigger => trigger, :sprite => sheet, :list => fall.call(27, 38))
+      ev = TestGameEvent.new(:id => id, :x => 20, :y => id % 50, :name => "Trainer(3)", :pages => [page], :active_page => page)
+      ev.define_singleton_method(:opacity) { opacity }
+      $game_map.events[id] = ev
+    end
+    stairs, path = [[85, 27, 53, 0], [62, 27, 13, 389]].map do |id, x, y, tile_id|
+      page = TestPage.new(:trigger => 1, :list => fall.call(x, y))
+      $game_map.events[id] = TestGameEvent.new(:id => id, :x => 30, :y => id - 40, :tile_id => tile_id, :pages => [page], :active_page => page)
+    end
+    frame
+    [false, true].each do |assist|
+      PokeAccess::Config.puzzle_assist = assist
+      assert_equal [true, true, false, false], (unseen + [stairs, path]).map { |ev| PokeAccess::Locator.hidden?(ev) }
+    end
+    $game_map.map_id = 149
+    assert_equal [false, false], unseen.map { |ev| PokeAccess::Locator.hidden?(ev) }, "another map"
+  end
+
   test "Vinoville says a fall from the floor above for each landing of the basement, and not for the entrance stairs" do
     on_map(162)
     [[19, 28], [27, 13], [27, 38], [27, 50], [35, 28]].each do |to|
@@ -75,31 +97,38 @@ class UraniumPuzzlesTest < PokeAccessTest
     assert_nil PokeAccess::Puzzles.sent_back_line([30, 30, 999], [19, 28], :map)
   end
 
-  test "Amatree counts the boulders on their tile and, with the assist, lists the tile of the first one left" do
-    arrival(69)
-    place(9, 17, 30, [TestCmd.new(101, ["push"])], "HGSS_267")
-    place(1, 12, 24, [TestCmd.new(101, ["push"])], "HGSS_267")
-    frame
+  test "Amatree counts the boulders on their tile and, with the assist, lists the tile of the next one to place" do
+    amatree
+    $game_map.events[9].y = 29
     assert_equal [t(:puzzle_progress, :label => t(:ura_pz_boulders), :n => 1, :of => 7)], frame { $game_switches[87] = true }
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:ura_pz_boulder_hint)
-    assert_includes listed.map { |r| r[2] }, t(:ura_pz_boulder_goal)
-    assert_equal [11, 24], listed.select { |r| r[2] == t(:ura_pz_boulder_goal) }.map { |r| [r[0], r[1]] }[0]
+    assert_includes info_key, t(:ins_rocks_push, :x => 7, :y => 29, :way => PokeAccess::Puzzles.offset_phrase(-1, 0))
+    assert_equal [[6, 29]], boulder_goals
   end
 
-  test "Amatree points at the boulders in the order the game numbers its puzzles, the fifth after the fourth" do
-    arrival(69)
-    [[9, 17, 30], [1, 12, 24], [26, 7, 29], [69, 11, 14], [2, 23, 24], [111, 24, 10], [123, 7, 8]].each do |id, x, y|
-      place(id, x, y, [TestCmd.new(101, ["push"])], "HGSS_267")
-    end
-    frame
+  test "Amatree lists its seven boulders where they stand, and without the assist nothing of which one goes next" do
+    amatree
+    homes = [[7, 8], [7, 29], [11, 14], [12, 24], [17, 30], [23, 24], [24, 10]]
+    rocks = lambda { listed.select { |r| r[2] == t(:ura_pz_boulder) }.map { |r| [r[0], r[1]] } }
+    4.times { frame }
+    assert_equal homes, rocks.call.sort
+    assert_equal [t(:puzzle_progress, :label => t(:ura_pz_boulders), :n => 0, :of => 7), t(:ura_pz_amatree_rule)],
+                 PokeAccess::Puzzles.info_line.split(". ", 2)
+    assert_empty boulder_goals
+    refute PokeAccess::UraniumAmatree.room.answer(false), "its floor is not even read"
     PokeAccess::Config.puzzle_assist = true
-    goals = [[87, [17, 29]], [88, [11, 24]], [89, [6, 29]], [90, [12, 14]], [91, [24, 24]], [92, [24, 9]], [93, [6, 8]]]
-    goals.each do |switch, goal|
-      assert_equal [goal], listed.select { |r| r[2] == t(:ura_pz_boulder_goal) }.map { |r| [r[0], r[1]] }, "before switch #{switch}"
-      $game_switches[switch] = true
-      frame
-    end
+    info_key
+    frame
+    assert_equal homes - [[17, 30]], rocks.call.sort, "the one to push is the piece the goal is for"
+    assert_equal [[17, 29]], boulder_goals
+  end
+
+  test "Amatree asks for a boulder placed too soon to leave its tile" do
+    on = lambda { |*ids| ids.map { |id| [id, true] }.to_h }
+    amatree
+    gym = PokeAccess::UraniumAmatree
+    [[[9, 1], 1], [[9, 2], 2], [[9, 1, 26, 2], 2]].each { |ids, off| assert_equal [off, false], gym.next_step(on.call(*ids)), ids.inspect }
+    assert_equal [[1, false], [26, false], [1, true]], [[1, 26], [26], []].map { |ids| gym.next_step(on.call(9, 69, *ids), true) }
   end
 
   test "Venesi tells the leader apart with the assist alone, and says why the fake leader's battle drops the player" do
@@ -191,6 +220,27 @@ class UraniumPuzzlesTest < PokeAccessTest
     refute_includes info_key.to_s, t(:ura_pz_tiles_black)
   end
 
+  test "Zeta says which of its levers are down, as the game draws them" do
+    down = lambda { |key| t(:ura_rp_lever_down, :lever => t(key)) }
+    named = lambda { |id| frame; PokeAccess::Puzzles.piece_name($game_map.events[id]) }
+    arrival(189)
+    { 14 => :ura_pz_zeta_lever_green, 16 => :ura_pz_zeta_lever_red, 15 => :ura_pz_zeta_lever_blue }.each do |id, key|
+      place(id, id, 25, [TestCmd.new(101, ["lever"])], "PU-levers")
+      assert_equal t(key), named[id]
+      $game_self_switches[[189, id, "A"]] = true
+      assert_equal down[key], named[id]
+    end
+    place(25, 13, 27, [TestCmd.new(101, ["breaker"])], "PU-levers")
+    assert_equal [3, 4].map { |power| $game_variables[126] = power; named[25] }, [t(:ura_pz_zeta_breaker), t(:ura_pz_zeta_breaker_off)]
+    [[191, 4, :ura_pz_zeta_east, [6, 7]], [192, 19, :ura_pz_zeta_west, [5, 7]]].each do |map, id, key, pulled|
+      arrival(map)
+      place(id, 8, 9, [TestCmd.new(101, ["lever"])], "PU-levers")
+      said = (4..7).map { |power| $game_variables[126] = power; named[id] }
+      assert_equal (4..7).map { |power| pulled.include?(power) ? down[key] : t(key) }, said
+    end
+    $game_variables[126] = 0
+  end
+
   test "Zeta names its levers by colour and place, says the rule in the south, and gives each stage's step with the assist" do
     lines = arrival(189)
     assert_includes lines, t(:ura_pz_zeta_rule)
@@ -204,6 +254,13 @@ class UraniumPuzzlesTest < PokeAccessTest
     refute_includes info_key.to_s, t(:ura_pz_zeta_hint_south)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:ura_pz_zeta_hint_south)
+    $game_self_switches[[189, 16, "A"]] = true
+    frame
+    assert_includes info_key, t(:ura_pz_zeta_hint_stuck), "the red one first"
+    $game_self_switches[[189, 14, "A"]] = true
+    $game_variables[126] = 2
+    frame
+    assert_includes info_key, t(:ura_pz_zeta_hint_south), "green and red, in turn"
     $game_variables[126] = 4
     frame
     assert_includes info_key, t(:ura_pz_zeta_hint_sectors)
@@ -216,11 +273,11 @@ class UraniumPuzzlesTest < PokeAccessTest
     assert_includes info_key, t(:ura_pz_zeta_hint_west)
     $game_variables[126] = 7
     frame
-    assert_includes info_key, t(:ura_pz_zeta_hint_door)
+    assert_includes info_key, t(:ura_pz_zeta_hint_door, :item => power_cell)
     [8, 9].each do |ended|
       $game_variables[126] = ended
       frame
-      refute_includes info_key.to_s, t(:ura_pz_zeta_hint_door)
+      refute_includes info_key.to_s, t(:ura_pz_zeta_hint_door, :item => power_cell)
     end
   end
 
@@ -480,6 +537,30 @@ class UraniumPuzzlesTest < PokeAccessTest
     yield if block_given?
     PokeAccess::Puzzles.tick
     SpeakCapture.lines
+  end
+
+  def power_cell; PokeAccess::Data.item_name(:POWERCELL); end
+
+  # The gym of Amatree with its seven boulders where they start, on a floor whose only torches cut the leader off until the
+  # last boulder is on its tile.
+  def amatree
+    $game_map.load_grid(["#" * 31].concat(["##{"." * 29}#"] * 33) << "#" * 31)
+    arrival(69)
+    $game_player.x, $game_player.y = 17, 32
+    31.times do |x|
+      pages = [TestPage.new(:sprite => "fire"), TestPage.new(:condition => { :switch1_valid => true, :switch1_id => 93 })]
+      torch = TestGameEvent.new(:id => 500 + x, :x => x, :y => 7, :name => "Fire", :pages => pages)
+      torch.through = false
+      $game_map.events[500 + x] = torch
+    end
+    [[9, 17, 30], [1, 12, 24], [26, 7, 29], [69, 11, 14], [2, 23, 24], [111, 24, 10], [123, 7, 8]].each do |id, x, y|
+      place(id, x, y, [TestCmd.new(101, ["push"])], "HGSS_267")
+    end
+    frame
+  end
+
+  def boulder_goals
+    listed.select { |r| r[2] == t(:ura_pz_boulder_goal) }.map { |r| [r[0], r[1]] }
   end
 
   def info_key

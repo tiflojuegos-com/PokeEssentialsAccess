@@ -5,6 +5,7 @@ PokeAccess::Game.define("infinitefusion") do
   [634, 639, 640, 641].each do |map|
     mechanic(:state, map) do
       auto
+      name(/BW154/, :ifq_sky_crack, :grouped => true)
       obstacle(/BW154/, :moving => true)
       avoid(/BW154/)
       arrival_hint :ifq_sky_rule

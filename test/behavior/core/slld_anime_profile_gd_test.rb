@@ -1,7 +1,8 @@
 # The Pokemon SL & LD - Anime Chronicles profile loaded whole, over doubles with the shape of its scripts and maps: the
 # episodes' title cards, Dullfern Forest's spider webs, the gyms' battle tiles, the thorns, Chirp Perfect's bar, the
-# puzzles it declares, Budcheep's flight over the roofs, and the plugin readers it brings along (Multiple Protagonists' switch, FL's Game Over, Roei's badge
-# case). In a process of its own, since its overrides would reach every other test here.
+# puzzles it declares, Budcheep's flight over the roofs, who each message is said by, and the plugin readers it brings
+# along (Multiple Protagonists' switch, FL's Game Over, Roei's badge case). In a process of its own, since its overrides
+# would reach every other test here.
 class SlldAnimeProfileGdTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     $VERBOSE = nil
@@ -15,11 +16,41 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
       $hero.name = "Keira"
     end
 
+    # The species the profile's sheets are looked up by here.
+    module GameData
+      class Species
+        def self.try_get(id); [:PIKACHU, :MEOWTH, :CHEETRIC, :WOBBUFFET, :WEAKID, :TERRADON].include?(id) ? new(id) : nil; end
+      end
+    end
+
+    # The message window as Essentials v21.1 and its speech bubbles leave it: the running event, and the bubble in
+    # Game_Temp.
+    class SlldInterpreter
+      def initialize(event_id); @event_id = event_id; end
+      def running?; true; end
+    end
+    def pbMapInterpreter; $slld_interpreter; end
+    def pbMapInterpreterRunning?; !$slld_interpreter.nil?; end
+    def pbCreateMessageWindow(_viewport = nil, _skin = nil); Object.new; end
+    def pbDisposeMessageWindow(_window); nil; end
+    class << $game_temp; attr_accessor :speechbubble_bubble, :speechbubble_talking; end
+
+    # The battle effects the game adds to PBEffects.
+    module PBEffects
+      BunkerDown = 822
+      AmityWind = 913
+    end
+
     # FL's Game Over: its scene and the function that gives it away.
     class Scene_Gameover; def main; :over; end; end
     def go_to_title; nil; end
 
-    # Roei's Badgecase UI, down to what its reader hooks and reads: the grid's cursor, the page and its paint.
+    # Roei's Badgecase UI, down to what its reader hooks and reads: the grid's cursor, the page and its paint. Its settings
+    # name a badge not held on a page they keep shut.
+    module BadgecaseSetting
+      SHOW_UNOBTAINED_BADGES = false
+      BADGE_NAME_ALWAYS = true
+    end
     class BadgeCase_Scene
       def initialize(badges)
         @badges = badges
@@ -60,8 +91,12 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
     probe(:episodes) do
       cues = PokeAccess::PictureCues
       [said { cues.on_picture("EpisodeTitel6", []) }, said { cues.on_picture("start", []) },
-       said { cues.on_picture("Heart_full", []) }, said { cues.on_picture("EpisodeTitel99", []) }]
+       said { cues.on_picture("Heart_full", []) }, said { cues.on_picture("EpisodeTitel99", []) }, said { cues.on_picture("TeamRocketBallonShadow", []) }]
     end
+
+    probe(:teams) { [PokeAccess::SlldEpisodes.teams(1), PokeAccess::SlldEpisodes.teams(4) == PokeAccess::SlldEpisodes.teams(3)] }
+    probe(:mushroom) { PokeAccess::Data.item_id(:TINYMUSHROOM)[1] || PokeAccess::Util.capitalized("TINYMUSHROOM") }
+    probe(:pokeball) { PokeAccess::Data.item_id(:POKEBALL)[1].to_s }
 
     probe(:webs) do
       web_page = TestPage.new(:list => [TestCmd.new(355, ["$game_variables[31] = $player.character_ID"]),
@@ -73,7 +108,9 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
                                                                                       TestCmd.new(0, [])])])
       field = PokeAccess::SlldField
       [PokeAccess::Locator.fieldmove_label(web), PokeAccess::Locator.fieldmove_label(tree),
-       field.standing_web?(web), field.standing_web?(cut)]
+       field.standing_web?(web), field.standing_web?(cut),
+       [web, tree].map { |ev| PokeAccess::Routes::Effects.gate_facet(Struct.new(:ev).new(ev)) },
+       PokeAccess::Routes::Text.gate_route(:kind => :field, :label => :slld_web, :move => field::WEB_CUT, :ev => web)]
     end
 
     probe(:battle_tile) do
@@ -106,10 +143,13 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
     probe(:switched) do
       was = $player
       $player = $hero
-      same = said { pbSwitchCharacter(1) }
-      other = said { pbSwitchCharacter(2) }
+      frame = lambda { PokeAccess::Frame.pulse }
+      same = said { pbSwitchCharacter(1); frame.call }
+      there_and_back = said { [2, 1].each { |id| pbSwitchCharacter(id) }; frame.call }
+      other = said { pbSwitchCharacter(2); frame.call }
+      later = said { frame.call }
       $player = was
-      [same, other]
+      [same, there_and_back, other, later]
     end
 
     probe(:gameover) { said { Scene_Gameover.new.main } }
@@ -184,6 +224,19 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
       $game_switches[185] = false
       $game_variables[52] = 0
       [early, late, done]
+    end
+
+    probe(:police_spot) do
+      slld_on_map(37)
+      $game_switches[339] = true
+      seen = [false, true].map do |assist|
+        PokeAccess::Config.puzzle_assist = assist
+        PokeAccess::Caches.reset_all
+        slld_listed.map { |x, y, _n| [x, y] }.include?([8, 10])
+      end
+      PokeAccess::Config.puzzle_assist = false
+      $game_switches[339] = false
+      seen
     end
 
     probe(:paracaw) do
@@ -317,6 +370,195 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
       [on_here, sixth, worked]
     end
 
+    # A switch of map 232 whose page moves a light through the places given, and the light's event where it starts; with
+    # branches, one list of places for each option it asks about.
+    def slld_light(id, light, home, places, branches = false)
+      moves = lambda { |list| list.map { |x, y| TestCmd.new(202, [light, 0, x, y, 0]) } }
+      list = branches ? [TestCmd.new(102, [["Up", "Down"], 2])] : moves.call(places)
+      places.each_with_index { |pl, i| list.concat([TestCmd.new(402, [i, "way"])] + moves.call(pl)) } if branches
+      list.push(TestCmd.new(404, [])) if branches
+      list.concat(moves.call([home])).push(TestCmd.new(0, []))
+      ev = TestGameEvent.new(:id => id, :x => 20, :y => 37, :name => "Light1 activater", :pages => [TestPage.new(:list => list)])
+      lamp = TestGameEvent.new(:id => light, :x => home[0], :y => home[1], :name => "Lightway")
+      lamp.instance_variable_set(:@event, Struct.new(:x, :y).new(*home))
+      [ev, lamp].each { |e| $game_map.events[e.id] = e }
+      World.next_frame
+      ev
+    end
+
+    probe(:lights) do
+      slld_on_map(232)
+      was = [$game_player.x, $game_player.y]
+      $game_player.x, $game_player.y = 19, 37
+      lights = PokeAccess::SlldLights
+      plain = lights.path(slld_light(7, 8, [19, 36], [[19, 35], [20, 35], [21, 35], [21, 34]]))
+      asking = slld_light(51, 50, [18, 36], [[[17, 36], [17, 35]], [[17, 36], [17, 36], [17, 37]]], true)
+      ways = [0, 1].map { |n| lights.path(asking, n) }
+      dark = lights.path(TestGameEvent.new(:id => 9, :pages => [TestPage.new(:list => [TestCmd.new(0, [])])]))
+      mechanics = PokeAccess::World::Mechanics
+      mechanics.drain
+      [7, 51].each { |id| mechanics.used($game_map.events[id]) }
+      lines = mechanics.drain.reject { |_spec, change| change[1][:assist] }.map { |_spec, change| change[1][:label] }
+      asked = mechanics.entries_for(:reaches, asking).select { |e| !e[:assist] }.map { |e| e[:choice] }
+      $game_player.x, $game_player.y = was
+      [plain, ways, dark, lines, asked]
+    end
+
+    def slld_event(id, name, sheet, scripts = [], codes = [])
+      list = scripts.map { |code| TestCmd.new(355, [code]) } + codes + [TestCmd.new(0, [])]
+      ev = TestGameEvent.new(:id => id, :x => 5, :y => 5, :name => name,
+                             :pages => [TestPage.new(:trigger => 0, :sprite => sheet, :list => list)])
+      $game_map.events[id] = ev
+      World.next_frame
+      ev
+    end
+
+    probe(:names) do
+      slld_on_map(16)
+      [["Cole for Gym EP6", "BWCole"], ["Cole/Ash Tribüne", "BWAsh"], ["Mr. Bella/Donna", "BWLeaderDonna"],
+       ["Keiras mom", "BWMomKeira"], ["fisherman PC", "BWFisherman"], ["Psychic Geckonite", "BWPsychic_male"],
+       ["Hamster 2 Water", "PIKACHU_swimming"], ["Wobbuffet Weakid", "WOBBUFFET_WEAKID"],
+       ["James", "BWJames_Jameson"], ["James Lunar Grunt", "BWJames_TL"], ["Rodney's sister", "BWGirl"],
+       ["Gym Door indoor 2", "DoorGymIndoor"], ["Red Rock", "BWRedRock"], ["boy 1", "BWBoy2"],
+       ["Tao EP3", "BWTao"]].map do |name, sheet|
+        ev = slld_event(90, name, sheet)
+        [PokeAccess::SlldNaming.event_name(ev), PokeAccess::SlldNaming.thing?(ev)]
+      end
+    end
+
+    def slld_said(id, name, sheet); PokeAccess::Locator.target_name(slld_event(id, name, sheet)); end
+
+    probe(:numbered) do
+      slld_on_map(100)
+      loc = PokeAccess::Locator
+      real = loc.method(:sprite_species)
+      loc.define_singleton_method(:sprite_species) { |sheet| sheet == "348" ? "Armaldo" : real.call(sheet) }
+      said = slld_said(6, "Terradon", "348")
+      loc.define_singleton_method(:sprite_species, real)
+      said
+    end
+    probe(:nameless) do
+      slld_on_map(100)
+      slld_said(6, "EV006", "BWSola")
+    end
+
+    probe(:disguised) do
+      slld_on_map(25)
+      forest = [[74, "Jessie Lunar Grunt", "BWJessie_TL"], [75, "James Lunar Grunt", "BWJames_TL"],
+                [122, "Meowth Cheetric", "MEOWTH_CHEETRIC"], [102, "Wobbuffet Weakid", "WOBBUFFET_WEAKID"]].map { |a| slld_said(*a) }
+      shown = [[74, "Jessie Lunar Grunt", "BWJessie"], [122, "Meowth Cheetric", "MEOWTH"]].map { |a| slld_said(*a) }
+      slld_on_map(370)
+      [forest, shown, [slld_said(19, "Meowth", "MEOWTH_CHEETRIC"), slld_said(120, "Meowth stand", "MEOWTH_CHEETRIC")]]
+    end
+
+    probe(:furniture) do
+      out = [:es, :en].map do |code|
+        PokeAccess::Config.language = code
+        [[242, 7, "beside table"], [242, 12, "beside table size(3,1)"], [4, 22, "Text"], [39, 19, "Text size(2,1)"],
+         [16, 5, "Gym Door indoor right"], [11, 2, "Hannah"]].map do |map, id, name|
+          slld_on_map(map)
+          slld_said(id, name, "")
+        end
+      end
+      PokeAccess::Config.language = :es
+      out
+    end
+
+    # The lines an event's talk says, each as [message, bubble kind, event it marks].
+    # param trigger the page's trigger (0, the action button)
+    def slld_talk(ev, trigger, lines)
+      ev.instance_variable_set(:@trigger, trigger)
+      $slld_interpreter = SlldInterpreter.new(ev.id)
+      said do
+        lines.each do |message, kind, id|
+          $game_temp.speechbubble_bubble, $game_temp.speechbubble_talking = kind.to_i, id.to_i
+          pbCreateMessageWindow
+          pbMessageDisplay(nil, message)
+          $game_temp.speechbubble_bubble = 0
+          pbDisposeMessageWindow(nil)
+        end
+      end.map { |text, _| text }
+    ensure
+      $slld_interpreter = nil
+      PokeAccess::Frame.run_pollers
+    end
+
+    probe(:save_spot) do
+      slld_on_map(232)
+      spot = slld_event(12, "Save Spot", "", [], [TestCmd.new(122, [438, 438, 0, 0, 1])])
+      [false, true].map do |assist|
+        PokeAccess::Config.puzzle_assist = assist
+        PokeAccess::Locator.target_name(spot)
+      end
+    ensure
+      PokeAccess::Config.puzzle_assist = false
+    end
+
+    probe(:own_names) do
+      slld_on_map(232)
+      switch = slld_said(7, "Light1 activater", "BWObjects")
+      slld_on_map(16)
+      door = [[], [TestCmd.new(201, [0, 17, 5, 5, 0, 0])]].map do |codes|
+        PokeAccess::Locator.target_name(slld_event(96, "Gym Door indoor 2", "DoorGymIndoor", [], codes))
+      end
+      [switch, door]
+    end
+
+    probe(:lunar_scene) do
+      slld_on_map(25)
+      slld_talk(slld_event(76, "Lunar Event size(3,1)", ""), 1,
+                [['\ff[FaceScarlett]You idiots!'], ['\ff[FaceJessieTL]It was quite challenging...'],
+                 ['\ff[FaceJamesTL]Thanks to Arceus, you made it out in time!'], ['\ff[FaceMeowthCheetric]Cheetric!'],
+                 ['\ff[FaceKeira]\xn[Keira,,,,,,112]\c[5]Those two grunts look somehow familiar...'],
+                 ['\ff[FaceMeowth]\xn[Meowth,,,,,,112]We are Team Rocket!']])
+    end
+
+    probe(:straw_hat) do
+      slld_on_map(27)
+      Array.new(2) do
+        slld_talk(slld_event(73, "Bug Catcher", "BWBugCatcher_male2"), 0,
+                  [['\ff[FaceBugCatcherMale2]You get the straw hat for a police cap!'],
+                   ['\ff[FaceCole]\xn[Cole,,,,,,112]\c[1]Here!'],
+                   ['\ff[FaceBugCatcherMale_Policecap]Let us leave this scene, Stickut!']])
+      end
+    end
+
+    probe(:bubbles) do
+      slld_on_map(16)
+      was = [$game_player.x, $game_player.y]
+      $game_player.x, $game_player.y = 5, 7
+      slld_event(6, "Gym Man", "BWGymMan")
+      lines = slld_talk(slld_event(7, "Lady", "BWLady"), 0,
+                        [['\ff[FaceLady]Welcome.', 2, 7], ['\ff[FaceGymMan]Hello!', 2, 6]])
+      $game_player.x, $game_player.y = was
+      lines
+    end
+
+    probe(:things) do
+      slld_on_map(16)
+      naming = PokeAccess::SlldNaming
+      held = slld_event(91, "Big Mushroom", "BWObjects", ["pbItemBall(:TINYMUSHROOM)"])
+      empty = slld_event(92, "Herovor Ball", "BWObjects")
+      vending = slld_event(93, "EV004", "", [], [TestCmd.new(117, [9])])
+      other = slld_event(94, "EV005", "", [], [TestCmd.new(117, [7])])
+      stone = slld_event(95, "Earth Stone", "BWPokeball")
+      stone.direction = 6
+      [[held, empty, vending, other, stone].map { |ev| naming.event_name(ev) }, naming.thing?(held), naming.thing?(vending)]
+    end
+
+    probe(:unseen) do
+      naming = PokeAccess::SlldNaming
+      slld_on_map(16)
+      left = naming.unseen?(slld_event(26, "EV026", ""))
+      other = naming.unseen?(slld_event(27, "EV027", ""))
+      def pbResolveBitmap(path); path =~ /010\z/ ? nil : path; end
+      sheet = [naming.unseen?(slld_event(12, "Hamster", "010")), naming.unseen?(slld_event(13, "Terradon", "348"))]
+      slld_on_map(370)
+      waiting = [naming.unseen?(slld_event(121, "Bugcatcher", "")), naming.unseen?(slld_event(121, "Bugcatcher", "BWBugCatcher_male"))]
+      slld_on_map(8)
+      [left, other, sheet, waiting, naming.event_name(slld_event(19, "Block size(5,1)", ""))]
+    end
+
     probe(:chirp_count) do
       slld_on_map(25)
       webs = PokeAccess::SlldChirp::WEBS
@@ -332,6 +574,36 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
       $game_switches[266] = false
       ([429] + webs).each { |v| $game_variables[v] = 0 }
       [plain, helped]
+    end
+
+    probe(:tallies) do
+      [[232, 437, :slld_falls], [362, 435, :slld_thorn_hits], [368, 359, :slld_caught]].map do |map, var, label|
+        heard = [false, true].map do |assist|
+          PokeAccess::Config.puzzle_assist = assist
+          $game_variables[var] = 1
+          slld_on_map(map)
+          PokeAccess::Puzzles.tick
+          line = said { $game_variables[var] = 2; PokeAccess::Puzzles.tick }
+          [line, PokeAccess::Puzzles.info_line.to_s.include?(PokeAccess::I18n.t(label))]
+        end
+        PokeAccess::Config.puzzle_assist = false
+        $game_variables[var] = 0
+        [label].concat(heard)
+      end
+    end
+
+    probe(:battle_field) do
+      sides = [{ PBEffects::BunkerDown => 0 }, { PBEffects::BunkerDown => 5 }].map { |fx| Struct.new(:effects).new(fx) }
+      field = Struct.new(:effects, :terrain).new({ PBEffects::AmityWind => 3 }, :None)
+      battle = Object.new
+      battle.instance_variable_set(:@sides, sides)
+      battle.instance_variable_set(:@field, field)
+      PokeAccess::Battle.set_battle(battle)
+      on = said { PokeAccess::Battle.announce_field }
+      sides[1].effects[PBEffects::BunkerDown] = field.effects[PBEffects::AmityWind] = 0
+      off = said { PokeAccess::Battle.announce_field }
+      PokeAccess::Battle.clear_battle
+      [on, off, [:AMITYWIND, :BUNKERDOWN].map { |id| PokeAccess::Data.move_name(id).to_s }]
     end
 
     probe(:thorn_ahead) do
@@ -386,14 +658,105 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
   end
 
   test "a title card says its episode as it paints it, cutting in, and its prompt queued; other pictures say nothing" do
-    title, prompt, heart, unknown = played(:episodes)
-    assert_equal [["Episode 6: Serpentine Gym - A Storm of Thorns!", true]], title
+    title, prompt, heart, unknown, shadow = played(:episodes)
+    assert_equal [[t(:slld_balloon_shadow), false]], shadow
+    assert_equal [["Episode 6: Serpentine Gym - A Storm of Thorns!", true], ["Keira: SpeciesMOONKY, " \
+                 "SpeciesLAVENSEED. Ash: SpeciesPIKACHU, SpeciesBUDCHEEP, SpeciesHEROVOR. Cole: SpeciesPURRLIT, SpeciesGWORM", false]], title
     assert_equal [["Press Enter", false]], prompt
     assert_equal [[], []], [heart, unknown]
   end
 
+  test "a hero with no Pokemon yet is shown alone, and an episode keeps the teams of the last one that changed them" do
+    assert_equal ["Keira: SpeciesMOONKY. Ash: SpeciesPIKACHU. Cole", true], played(:teams)
+  end
+
+  test "a light switch says from where its light starts and the way it goes, an asking one that of the option chosen" do
+    plain, ways, dark, lines, asked = played(:lights)
+    assert_equal [:slld_light_path, { :from => legs([1, :dir_up]), :steps => legs([1, :dir_up], [2, :dir_right], [1, :dir_up]) }], plain
+    assert_equal [legs([1, :dir_left], [1, :dir_up]), legs([1, :dir_left], [1, :dir_down])], ways.map { |w| w[1][:steps] }
+    assert_equal "", dark
+    assert_equal [plain, ""], lines
+    assert_equal [0, 1], asked
+  end
+
+  test "a platform is told as a save point with the assist alone" do
+    assert_equal [t(:slld_platform), t(:slld_save_spot)], played(:save_spot)
+  end
+
+  test "a puzzle's piece and a way out keep the name core gives them, whatever their sheet or the editor called them" do
+    switch, (door, way_out) = played(:own_names)
+    assert_equal t(:slld_light_switch), switch
+    assert_equal t(:slld_gym_door), door
+    assert_equal t(:loc_exit), way_out
+  end
+
+  # Legs of [tiles, direction key] as a route says them.
+  def legs(*parts)
+    parts.map { |n, dir| t(:loc_leg, :n => n, :dir => t(dir)) }.join(", ")
+  end
+
+  test "Terradon keeps its name on a sheet numbered as another species" do
+    assert_equal "Terradon", played(:numbered)
+  end
+
+  test "who fights nobody and has no name goes by what their sheet shows" do
+    assert_equal t(:loc_look_girl), played(:nameless)
+  end
+
+  test "people are named by the sheet they wear, Pokemon by the species drawn, notes on where they stand left out" do
+    assert_equal ["Cole", "Ash", "Donna", "Keira's Mom", "Fisherman", "Psychic", "SpeciesPIKACHU", "SpeciesWEAKID",
+                  "Mr. Jameson", "Team Lunar", "Rodney's sister", "Puerta del gimnasio", t(:loc_look_woman),
+                  t(:rv_look_boy), t(:loc_look_boy)], played(:names).map(&:first)
+    assert played(:names).none?(&:last)
+  end
+
+  test "Team Rocket in disguise goes by what they pass for, and by name once it is off" do
+    forest, shown, contest = played(:disguised)
+    assert_equal ["Team Lunar", "Team Lunar", "SpeciesCHEETRIC", "SpeciesWEAKID"], forest
+    assert_equal ["Jessie", "SpeciesMEOWTH"], shown
+    assert_equal ["SpeciesCHEETRIC", "SpeciesCHEETRIC"], contest
+  end
+
+  test "furniture and the gyms' doors are said in the player's language" do
+    assert_equal [["Armario", "Cama", "Libro", "DVD", "Puerta del gimnasio", "Hannah"],
+                  ["Cabinet", "Bed", "Book", "DVDs", "Gym door", "Hannah"]], played(:furniture)
+  end
+
+  test "each line of a scene is led by who its portrait shows, Team Rocket as Team Lunar until a name box names them" do
+    assert_equal ["Scarlett: You idiots!", "Team Lunar: It was quite challenging...",
+                  "Team Lunar: Thanks to Arceus, you made it out in time!", "Cheetric!",
+                  "Keira: Those two grunts look somehow familiar...", "Meowth: We are Team Rocket!"], played(:lunar_scene)
+  end
+
+  test "the boy with the police cap on is the same bug catcher, not named as he is talked to, the second time either" do
+    talk = ["You get the straw hat for a police cap!", "Cole: Here!", "Bug Catcher Male: Let us leave this scene, Stickut!"]
+    assert_equal [talk, talk], played(:straw_hat)
+  end
+
+  test "the one a bubble marks is named ahead of where they stand, but not the one talked to" do
+    where = t(:if_bubble_from, :where => t(:moved_up, :n => 2))
+    assert_equal ["Welcome.", "Gym Man, #{where}: Hello!"], played(:bubbles)
+  end
+
+  test "a ball says what it holds rather than the editor's name, and a vending machine's tile what it is" do
+    names, ball, tile = played(:things)
+    assert_equal t(:loc_object_named, :name => played(:mushroom)), names[0]
+    assert_equal [played(:pokeball), "Máquina expendedora", nil, nil], names[1..-1]
+    assert_equal [true, false], [ball, tile]
+  end
+
+  test "leftovers, sheets the game lacks and people waiting undrawn stay out; a scene's start is said as one" do
+    assert_equal [true, false, [true, false], [true, false], t(:loc_scene_trigger)], played(:unseen)
+  end
+
   test "a Dullfern web asks for no field move while a real Cut tree still does, and is a web only while it stands" do
-    assert_equal [nil, :loc_cut_tree, true, false], played(:webs)
+    assert_equal [nil, :loc_cut_tree, true, false], played(:webs)[0, 4]
+  end
+
+  test "a route shut by a web leads up to it and says the action button clears it, a Cut tree still its move" do
+    facets, line = played(:webs)[4, 2]
+    assert_equal [:slld_web, :loc_cut_tree], facets.map(&:first)
+    assert_equal "#{t(:loc_gate_route_bare, :what => t(:slld_web))}, #{t(:loc_act_route)}", line
   end
 
   test "a gym's battle tile counts only while its page waits for a player facing west" do
@@ -408,17 +771,26 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
     assert_equal [450, 60, 3], played(:chirp)
   end
 
-  test "a switch of protagonist is said, queued, and a call on the one in play is not" do
-    same, other = played(:switched)
+  test "a switch of protagonist is said once, queued; a call on the one in play and a swap undone in one frame are not" do
+    same, there_and_back, other, later = played(:switched)
     assert_equal [], same
+    assert_equal [], there_and_back
     assert_equal [["Ahora juegas con Keira.", false]], other
+    assert_equal [], later
+  end
+
+  test "the falls, the thorns' hits and the times caught, shown only in the season's summary, are said with the assist alone" do
+    played(:tallies).each do |label, plain, helped|
+      assert_equal [[], false], plain, label.to_s
+      assert_equal [[["#{t(label)}: 2", false]], true], helped, label.to_s
+    end
   end
 
   test "FL's game over says itself and the key that goes on" do
     assert_equal [["#{t(:fl_gameover)}. #{t(:title_press, :key => t(:key_enter))}", false]], played(:gameover)
   end
 
-  test "the badge case says the badge under the cursor, held or not, named only where its page names it, and its page as painted" do
+  test "the badge case says the badge under the cursor, held or not, named only where a page it opens names it, and its page as painted" do
     first, second, page, again = played(:badge_case)
     assert_equal [["Thorn Badge, #{t(:case_held)}, #{t(:loc_count, :n => 1, :total => 2)}", false]], first
     assert_equal [["#{t(:case_missing)}, #{t(:loc_count, :n => 2, :total => 2)}", true]], second
@@ -434,10 +806,14 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
     assert_equal [], done
   end
 
+  test "the tile the policeman by the ketchup answers from is listed with the assist alone" do
+    assert_equal [false, true], played(:police_spot)
+  end
+
   test "with the assist alone, a Paracaw is named by its fewest pushes to its roof's edge, and leaves once it flew off" do
     plain, named, one, two, gone = played(:paracaw)
     assert_nil plain
-    assert_equal [:fx_slld_paracaw_push, { :n => 2, :dirs => t(:fx_slld_paracaw_or, :a => t(:dir_up), :b => t(:dir_down)) }],
+    assert_equal [:fx_slld_paracaw_push, { :n => 2, :dirs => t(:fx_slld_paracaw_or, :a => t(:toward_up), :b => t(:toward_down)) }],
                  named
     assert_equal [1, [2]], one
     assert_equal [2, [6, 8, 2]], two
@@ -460,10 +836,9 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
 
   test "with the assist alone, the fire's spots are listed while their fires burn, the trash can's once the rest are out" do
     plain, all, last, = played(:fire)
-    down = "Sitio para lanzar Rayo Burbuja mirando abajo"
-    right = "Sitio para lanzar Rayo Burbuja mirando a la derecha"
+    up, down, right = [:up, :down, :right].map { |way| t("fx_slld_fire_shot_#{way}") }
     assert_equal [], plain
-    assert_equal [[21, 8, "Sitio para lanzar Rayo Burbuja mirando arriba"], [21, 12, down], [23, 9, down], [24, 12, down],
+    assert_equal [[21, 8, up], [21, 12, down], [23, 9, down], [24, 12, down],
                   [25, 12, right], [26, 7, right]], all
     assert_equal [[28, 12, down]], last
   end
@@ -487,8 +862,7 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
   test "with the assist, the Pupool's count stands at five of six once it tires, and the sixth press ends it" do
     fifth, tired, sixth, done = played(:pupool)
     assert_equal [["Pulsaciones frente al Pupool: 5 de 6", false]], fifth
-    assert_equal "Pulsaciones frente al Pupool: 5 de 6. Alcanza al Pupool que corre por la ciudad y pulsa Enter frente a él " \
-                 "seis veces: tras cinco absorciones se cansa y deja de correr, y a la sexta se deja llevar. Después, habla con Keira.",
+    assert_equal "Pulsaciones frente al Pupool: 5 de 6. #{t(:fx_slld_pupool_hint)}",
                  tired
     assert_equal [["Pulsaciones frente al Pupool: 6 de 6", false]], sixth
     assert_nil done
@@ -505,6 +879,12 @@ class SlldAnimeProfileGdTest < ProfileProcessTest
     plain, helped = played(:chirp_count)
     assert_equal "", plain.to_s
     assert_equal "{puzzle_progress label={slld_chirp_hits} n=2 of=7}", helped
+  end
+
+  test "Amity Wind and a side's Bunker Down are said on the battlefield's key by their moves' names, while they last" do
+    on, off, (wind, bunker) = played(:battle_field)
+    assert_equal [["#{wind}, #{t(:bt_side_effect, :effect => bunker, :side => t(:bt_side_foe))}", true]], on
+    assert_equal [[t(:bt_no_field), true]], off
   end
 
   test "the thorns ahead are read once a map, and read again on coming back from another map" do

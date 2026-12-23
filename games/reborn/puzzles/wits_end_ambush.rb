@@ -14,6 +14,6 @@ PokeAccess::Game.define("reborn") do
     auto
     name ambush::COLUMNS, :rbk_castle_ambush, :assist => true, :grouped => true
     hint :rbk_castle_ambush_hint
-    active { PokeAccess::Puzzles.assist? && castle.in_hall? }
+    active { PokeAccess::Puzzles.assist? && castle.in_hall? && !castle.over? }
   end
 end

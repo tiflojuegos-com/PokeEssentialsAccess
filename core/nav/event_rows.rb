@@ -40,8 +40,10 @@ module PokeAccess
 
     # The page an event runs as something to compare: each command's code and indent, and its parameters that are
     # plain values (an object such as a move route by its class).
-    def self.signature(ev)
-      list = PokeAccess.ivar(ev, :@list) || []
+    def self.signature(ev); list_signature(PokeAccess.ivar(ev, :@list) || []); end
+
+    # A page's command list as something to compare (signature).
+    def self.list_signature(list)
       list.map { |c| [c.code, c.indent, plain((c.parameters rescue []))] }
     end
 

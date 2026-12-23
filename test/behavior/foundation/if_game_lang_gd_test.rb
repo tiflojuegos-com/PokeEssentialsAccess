@@ -2,7 +2,6 @@
 # the language the game runs in comes from the running game's own list (games/infinitefusion_common/game_lang.rb).
 class IfGameLangGdTest < PokeAccessTest
   Options = Struct.new(:language)
-  PROFILE = File.join(Harness::ROOT, "games", "infinitefusion_common", "game_lang.rb")
   PER_GAME = { :IF_KANTO => [["English", "english.dat"]],
                :IF_HOENN => [["English", "english.dat"], ["Français", "french.dat"]] }.freeze
   SHIPPED = %w[english.dat french.dat].freeze
@@ -31,31 +30,20 @@ class IfGameLangGdTest < PokeAccessTest
 
   # Runs the block with the Infinite Fusion profile's reading of LANGUAGES installed, in a scratch game folder whose
   # Data/ ships shipped, with Settings::LANGUAGES set to table, Settings::GAME_ID to game (none for nil) and the game's
-  # options at language index; all put back afterwards.
-  def in_if_build(table, game, index, shipped = SHIPPED)
-    gl = PokeAccess::Game
-    lang = PokeAccess::GameLang
-    plain = lang.method(:languages_table)
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = gl.profiles.dup
-    profile_name = gl.instance_variable_get(:@profile_name)
+  # options at language index; those are put back afterwards.
+  def in_if_build(table, game, index, shipped = SHIPPED, &blk)
     was = $PokemonSystem
     Dir.mktmpdir do |dir|
       FileUtils.mkdir_p(File.join(dir, "Data"))
       shipped.each { |f| File.open(File.join(dir, "Data", f), "wb") { |io| io.write("x") } }
       begin
-        eval(Harness.source(PROFILE), TOPLEVEL_BINDING, PROFILE)
         ::Settings.const_set(:LANGUAGES, table)
         ::Settings.const_set(:GAME_ID, game) unless game.nil?
         $PokemonSystem = Options.new(index)
-        Dir.chdir(dir) { yield }
+        Dir.chdir(dir) { with_files("games/infinitefusion_common/game_lang.rb", &blk) }
       ensure
         $PokemonSystem = was
         [:LANGUAGES, :GAME_ID].each { |c| ::Settings.send(:remove_const, c) if ::Settings.const_defined?(c, false) }
-        lang.define_singleton_method(:languages_table, plain)
-        PokeAccess::Hooks.overrides.slice!(overrides..-1)
-        gl.instance_variable_set(:@profiles, profiles)
-        gl.instance_variable_set(:@profile_name, profile_name)
       end
     end
   end

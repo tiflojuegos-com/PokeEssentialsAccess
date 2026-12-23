@@ -314,7 +314,7 @@ class MovesTest < PokeAccessTest
       route = walk_route(0, 1, true)
       assert_equal [4, 4], route, "the route onto the border tile"
       assert_equal [[1, 1, 0], [0, 1, 0]], spots(traced(2, 1, 0, route)), "replayed to its end"
-      assert_equal true, Moves.ok?(1, 1, 4, Pathfinder.replay_mode), "its last step can be taken now"
+      refute_nil Moves.try(1, 1, 0, 4, Pathfinder.replay_mode), "its last step can be taken now"
     end
   end
 

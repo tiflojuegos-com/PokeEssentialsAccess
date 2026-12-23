@@ -1,8 +1,8 @@
 # The Deluxe Battle Kit readers (plugins/dbk_battle.rb, dbk_enhanced_ui.rb) driven through their hooks on Sky-shaped
 # Battle and Battle::Scene stand-ins: the mechanic toggle, the ball and battler selectors and the battler and move info
 # panels, each read once per change and again when it opens anew. The plugin files are evaluated again over the
-# stand-ins once, as this file loads, and the stand-ins hold the game's names only while a test runs (in the gen-6
-# pass the engine probes would read ::Battle as the v19+ battle scene).
+# stand-ins, which hold the game's names only meanwhile (in the gen-6 pass the engine probes would read ::Battle as the
+# v19+ battle scene).
 class DbkSmokeTest < PokeAccessTest
   T = PokeAccess::I18n
 
@@ -30,7 +30,7 @@ class DbkSmokeTest < PokeAccessTest
     def pbPreTeraTypes; pre_tera; end
     def opposes?; foe; end
     def pbOwnedByPlayer?; !foe; end
-    def effects; { PBEffects::Illusion => disguise }; end
+    def effects; { PBEffects::Illusion => disguise, :added => 11 }; end
     def displayPokemon; disguise; end
   end
 
@@ -44,7 +44,8 @@ class DbkSmokeTest < PokeAccessTest
   end
 
   # Sky's Battle with the kit's mechanic toggle and its registered answer, and its Battle::Scene with the selectors and
-  # info panels, each method answering a sentinel the hooks must pass on; the move panel paints @paint if set.
+  # info panels, each method answering a sentinel the hooks must pass on; the move panel paints @paint and @desc if set
+  # (the description as Royal does, its outline first), and the battler panel draws the images it is given.
   Kit = Class.new do
     attr_accessor :registered, :battlers, :scene
     def pbToggleSpecialActions(_idx, _cmd); :toggled; end
@@ -52,14 +53,21 @@ class DbkSmokeTest < PokeAccessTest
   end
   Kit.const_set(:Scene, Class.new do
     def pbSelectBallInfo(*_a); :ball_opened; end
-    def pbUpdateBallSelection(_items, _index, _show = false); :ball_drawn; end
+    def pbUpdateBallSelection(_items, _index, _show = false)
+      pbDrawTextPositions(nil, @ball_paint) if @ball_paint
+      :ball_drawn
+    end
     def pbToggleBattleInfo(*_a); :grid_toggled; end
     def pbSelectBattlerInfo(*_a); :bsel_opened; end
     def pbUpdateBattlerSelection(_side, _poke, _select = true); :bsel_drawn; end
     def pbOpenBattlerInfo(*_a); :binfo_opened; end
-    def pbUpdateBattlerInfo(_battler, _effects, _idx = 0); :binfo_drawn; end
+    def pbUpdateBattlerInfo(_battler, _effects, _idx = 0)
+      pbDrawImagePositions(nil, @images) if @images
+      :binfo_drawn
+    end
     def pbUpdateMoveInfoWindow(_battler, _special, _cw)
       pbDrawTextPositions(nil, @paint) if @paint
+      [10, 6, 8].each { |x| drawTextEx(nil, x, 152, 500, 2, @desc) } if @desc
       :minfo_drawn
     end
   end)
@@ -155,6 +163,24 @@ class DbkSmokeTest < PokeAccessTest
       end
     end
     assert_equal [[ball("Poké Ball", 5), true], [ball("Ultra Ball", 2), true]], SpeakCapture.log
+  end
+
+  test "says the keys the ball selector paints once as it opens, after the ball, and none while hints are off" do
+    rows = [["C: Usar", 46, 14], ["Z: Detalles", 400, 14], ["Poké Ball", 200, 14], ["5", 200, 80]]
+    said = [:full, :brief].map do |level|
+      PokeAccess::Config.verbosity = level
+      SpeakCapture.clear
+      with_kit do |_battle, scene|
+        scene.instance_variable_set(:@ball_paint, rows)
+        with_game_data do
+          scene.pbSelectBallInfo
+          [0, 1].each { |i| scene.pbUpdateBallSelection(balls, i, false) }
+        end
+      end
+      SpeakCapture.log.dup
+    end
+    balls_said = [[ball("Poké Ball", 5), true], [ball("Ultra Ball", 2), true]]
+    assert_equal [[balls_said[0], ["C: Usar. Z: Detalles", false], balls_said[1]], balls_said], said
   end
 
   test "reads a ball once until the cursor moves" do
@@ -405,19 +431,72 @@ class DbkSmokeTest < PokeAccessTest
                   [(["Lejano", T.t(:dbk_turn, :n => 1)] + rest).join(", "), true]], SpeakCapture.log
   end
 
-  test "says the types the battler panel paints: a foe's disguise, the pre-Tera ones, else the battle's, third too" do
+  test "says the icons the panel draws on a wild battler, as drawn: its leaf, its size and its mark" do
+    { [] => [], [leaf_icon, size_icon(0), mark_icon] => [:mui_leaf, :mem_size_small, :mem_mark],
+      [size_icon(28)] => [:mem_size_large] }.each do |icons, keys|
+      SpeakCapture.clear
+      wild = foe_far
+      wild.wild = true
+      with_kit do |_battle, scene|
+        scene.instance_variable_set(:@images, [["Graphics/UI/shiny", 170, 126]] + icons)
+        info_panel(scene).pbUpdateBattlerInfo(wild, [], 0)
+      end
+      line = ["Lejano"] + keys.map { |k| T.t(k) } + [T.t(:dbk_turn, :n => 3), T.t(:dbk_level, :n => 40),
+                                                     T.t(:bt_hp_pct, :n => 100)]
+      assert_equal [[line.join(", "), true]], SpeakCapture.log
+    end
+  end
+
+  test "says a wild battler's icons for no other battler" do
+    with_kit do |_battle, scene|
+      panel = info_panel(scene)
+      panel.instance_variable_set(:@images, [size_icon(0)])
+      wild = foe_far
+      wild.wild = true
+      panel.pbUpdateBattlerInfo(wild, [], 0)
+      SpeakCapture.clear
+      panel.instance_variable_set(:@images, [["Graphics/UI/shiny", 170, 126]])
+      panel.pbUpdateBattlerInfo(sparky, [], 0)
+    end
+    assert_equal [[sparky_summary, true]], SpeakCapture.log
+  end
+
+  test "says the types the battler panel paints: a foe's disguise even terastallized, the pre-Tera ones, else the battle's" do
     disguise = Struct.new(:types).new([12])
     cases = { "foe" => [Typed.new([0, 2, 13], nil, nil, true), [0, 2, 13]],
               "terastallized" => [Typed.new([0, 2, 13], [10], nil, true), [10]],
               "foe under Illusion" => [Typed.new([0, 2, 13], nil, disguise, true), [12]],
               "own under Illusion" => [Typed.new([0, 2, 13], nil, disguise, false), [0, 2, 13]],
-              "terastallized under Illusion" => [Typed.new([0, 2, 13], [10], disguise, true), [10]] }
+              "terastallized foe under Illusion" => [Typed.new([0, 2, 13], [10], disguise, true), [12]],
+              "own terastallized under Illusion" => [Typed.new([0, 2, 13], [10], disguise, false), [10]] }
     with_illusion_effect do
       cases.each do |what, (battler, types)|
         assert_equal T.t(:mv_type, :t => types.map { |ty| "Tipo#{ty}" }.join("/")),
                      PokeAccess::DBKBattlerInfo.types(battler), what
       end
     end
+  end
+
+  test "says the type a move added to a foe under Illusion after its disguise's, but not once terastallized" do
+    PBEffects.const_set(:ExtraType, :added)
+    disguise = Struct.new(:types).new([12])
+    said = with_illusion_effect do
+      [nil, [10]].map { |pre_tera| PokeAccess::DBKBattlerInfo.types(Typed.new([0, 2], pre_tera, disguise, true)) }
+    end
+    assert_equal [T.t(:mv_type, :t => "Tipo12/Tipo11"), T.t(:mv_type, :t => "Tipo12")], said
+  ensure
+    PBEffects.send(:remove_const, :ExtraType)
+  end
+
+  test "says the two stats the panel colours by the nature of the player's own battler, and never a foe's" do
+    nature = Struct.new(:stat_changes).new([[:ATTACK, 10], [:SPEED, -10]])
+    natured = Struct.new(:name, :gender, :nature_for_stats).new("Sparky", 0, nature)
+    stats = [:ATTACK, :SPEED].map { |st| PokeAccess::Data.stat_name(st) }
+    line = T.t(:sm_nature_effect, :up => stats[0], :down => stats[1]).sub(/\.\z/, "")
+    own, foe = sparky, foe_near
+    [own, foe].each { |b| b.pokemon = natured }
+    parts = [own, foe].map { |b| PokeAccess::DBKBattlerInfo.detail_parts(b, b.mine) }
+    assert_equal [line, []], [parts[0].last, parts[1]]
   end
 
   test "says a battler left with no typing as unknown, as the panel paints it ???" do
@@ -479,6 +558,17 @@ class DbkSmokeTest < PokeAccessTest
     assert_equal [[sparky_summary, true], ["Drenadoras. 3. Roba PS cada turno", false]], SpeakCapture.log
   end
 
+  test "reads the grid's battler again on the way back from its panel" do
+    with_kit do |_battle, scene|
+      in_battle(scene, [foe_near, foe_far])
+      scene.pbSelectBattlerInfo
+      scene.pbUpdateBattlerSelection(0, 0)
+      scene.pbOpenBattlerInfo
+      scene.pbUpdateBattlerSelection(0, 0)
+    end
+    assert_equal [T.t(:dbk_owner, :name => "Sparky ♂", :owner => "Rojo")] * 2, SpeakCapture.lines
+  end
+
   test "leaves out what the fight menu's line already said of the move, and says nothing when it said it all" do
     said = { ["Rayo", T.t(:cat_physical), T.t(:mv_power, :p => "90")] => [[T.t(:mv_acc, :a => 100), false]],
              bolt_line.split(", ") => [] }
@@ -511,6 +601,37 @@ class DbkSmokeTest < PokeAccessTest
       end
     end
     assert_equal [[bolt_line, false]], SpeakCapture.log
+  end
+
+  test "says the description the panel paints after the figures, once, only where descriptions are said" do
+    said = vb_levels do
+      SpeakCapture.clear
+      with_kit do |_battle, scene|
+        with_panel_state do
+          scene.instance_variable_set(:@desc, "Un potente ataque eléctrico.")
+          move_panel(scene).pbUpdateMoveInfoWindow(fighter, nil, cursor(0))
+        end
+      end
+      SpeakCapture.log.dup
+    end
+    assert_equal [[[bolt_line, false]], [[bolt_line, false]], [["#{bolt_line}, Un potente ataque eléctrico.", false]]],
+                 said
+  end
+
+  test "says no description of a move whose panel paints none after one that did" do
+    with_kit do |_battle, scene|
+      with_panel_state do
+        panel = move_panel(scene)
+        panel.instance_variable_set(:@desc, "Un potente ataque eléctrico.")
+        battler = fighter
+        panel.pbUpdateMoveInfoWindow(battler, nil, cursor(0))
+        SpeakCapture.clear
+        panel.instance_variable_set(:@desc, nil)
+        panel.pbUpdateMoveInfoWindow(battler, nil, cursor(1))
+      end
+    end
+    assert_equal [[["Cambio", T.t(:cat_status), T.t(:mv_acc, :a => T.t(:mv_acc_perfect))].join(", "), false]],
+                 SpeakCapture.log
   end
 
   test "says only the new figure when a staged mechanic repaints the move under a still cursor" do
@@ -595,9 +716,11 @@ class DbkSmokeTest < PokeAccessTest
 
   private
 
-  # Yields a new Battle and Battle::Scene with the kit's readers bound to them attached.
+  # Yields a new Battle and Battle::Scene with the kit's readers bound to them.
   def with_kit
-    attached(BOUND) { yield Kit.new, Kit::Scene.new }
+    with_files("plugins/dbk_battle.rb", "plugins/dbk_enhanced_ui.rb", :named => { :Battle => Kit }) do
+      yield Kit.new, Kit::Scene.new
+    end
   end
 
   # The ball selector's entries: [ball, count], and the Back entry with no ball.
@@ -702,6 +825,11 @@ class DbkSmokeTest < PokeAccessTest
      ["Teracristalización", "", "El Pokémon está Teracristalizado al tipo Fuego."]]
   end
 
+  # The images pbAddWildIconDisplay draws on a wild battler: the leaf, the size's frame at x 0 or 28 and the mark's.
+  def leaf_icon; ["Graphics/Plugins/Enhanced Pokemon UI/leaf", 368, 76]; end
+  def size_icon(frame); ["Graphics/Plugins/Improved Mementos/size_icon", 362, 68, frame, 0, 28, 28]; end
+  def mark_icon; ["Graphics/Plugins/Improved Mementos/memento_icon", 362, 70, 0, 0, 28, 28]; end
+
   # The scene with its overlay showing the battler panel.
   def info_panel(scene)
     scene.instance_variable_set(:@enhancedUIToggle, :battler)
@@ -742,71 +870,4 @@ class DbkSmokeTest < PokeAccessTest
   ensure
     saved.each { |v, value| bs.instance_variable_set(v, value) }
   end
-
-  # Runs the block with the hook chains bound to the stand-ins at load attached, then takes them away, putting back
-  # whatever chains held those keys before. The stand-ins hold the game's names only while bind evaluates the hooks.
-  def attached(bound)
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = bound.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    chains.update(bound)
-    yield
-  ensure
-    bound.each_key { |k| chains.delete(k) }
-    (held || []).each { |k, v| chains[k] = v }
-  end
-
-  class << self
-    private
-
-    # Evaluates the mod files at rels, read as the harness reads them, over the stand-ins set for the moment under
-    # their game names (top-level name => class), and answers the hook chains bound to them, to attach per test; all
-    # else the evaluation changed (the names, other chains, function bodies, overrides, the missing list, the battle
-    # marks and singletons) is put back as it was.
-    def bind(stand_ins, rels)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      overrides = hooks.overrides.length
-      missing = hooks.missing.dup
-      marks = PokeAccess::Battle::ICON_MARKS.dup
-      singletons = [:shown_sex, :shown_level].map { |n| [n, PokeAccess::Battle.method(n)] }
-      ours = lambda { |key| stand_ins.keys.any? { |n| key.start_with?("#{n}#", "#{n}::") } }
-      chains.delete_if { |k, _v| ours.call(k) }
-      priors = stand_ins.keys.map { |n| [n, Object.const_defined?(n) ? Object.send(:remove_const, n) : nil] }
-      stand_ins.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      rels.each do |rel|
-        path = File.join(Harness::ROOT, rel)
-        eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      end
-      chains.select { |k, _v| ours.call(k) }
-    ensure
-      $VERBOSE = verbose
-      stand_ins.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-      (priors || []).each { |n, k| Object.const_set(n, k) if k }
-      (chains.keys - chains_was.keys).each do |key|
-        cname, meth = key.split("#", 2)
-        k = PokeAccess.const_at(cname)
-        orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-        unwrap = !ours.call(key) && k.is_a?(Module) && (k.method_defined?(orig) || k.private_method_defined?(orig))
-        k.send(:alias_method, meth, orig) if unwrap
-        chains.delete(key)
-      end
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.overrides.slice!(overrides..-1)
-      hooks.missing.replace(missing)
-      PokeAccess::Battle::ICON_MARKS.replace(marks)
-      singletons.each { |n, m| PokeAccess::Battle.define_singleton_method(n, m) }
-    end
-  end
-
-  # The kit's hook chains on the stand-ins, bound once as this file loads: evaluating a file again starts its coverage
-  # afresh, so binding before any test lets every test's reading count.
-  BOUND = bind({ :Battle => Kit }, ["plugins/dbk_battle.rb", "plugins/dbk_enhanced_ui.rb"])
 end

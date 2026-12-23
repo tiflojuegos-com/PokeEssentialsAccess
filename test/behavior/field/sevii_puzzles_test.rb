@@ -170,6 +170,23 @@ class SeviiPuzzlesTest < PokeAccessTest
     assert_equal :sevii_fortree_off_plan, fortree.hint
   end
 
+  test "Fortree's hint sends out of the gym who jumps down from Winona, and is over once she is beaten" do
+    on_map(385)
+    fortree = PokeAccess::SeviiFortree
+    [1, 0, 2, 1, 1, 1, 1, 1].each_with_index { |v, i| $game_variables[63 + i] = v }
+    $game_player.x = 15
+    $game_player.y = 4
+    assert_equal :sevii_fortree_leader, fortree.hint
+    $game_player.y = 25
+    assert_equal :sevii_fortree_off_plan, fortree.hint, "the doors as she left them, by the entrance"
+    PokeAccess::Config.puzzle_assist = true
+    refute_nil PokeAccess::Puzzles.info_line
+    $game_switches[fortree::BEATEN] = true
+    assert_nil PokeAccess::Puzzles.info_line
+  ensure
+    $game_switches[fortree::BEATEN] = false
+  end
+
   test "Sootopolis gives the next ice tile from the tiles cracked and the one stood on, whatever way was taken" do
     on_map(284)
     soot = PokeAccess::SeviiSootopolis
@@ -197,25 +214,44 @@ class SeviiPuzzlesTest < PokeAccessTest
     (6..12).each { |ev| $game_self_switches[[284, ev, "B"]] = true }
     $game_variables[55] = 7
     assert_equal 13, soot.next_tile
+    $game_variables[56] = 3
+    PokeAccess::Config.puzzle_assist = true
+    counts = lambda { |line| line.scan(/sevii_soot_count\}?/).length }
+    keyed { assert_equal 1, counts.call(info_key), "the first field's count is over once its tiles are fixed" }
   end
 
-  test "the Altering Cave hint gives the next push of the plan, then the press into the hole" do
-    on_map(256)
-    cave = PokeAccess::SeviiAlteringCave
-    $game_variables[53] = 2
-    rock = place(10, 22, 29, [TestCmd.new(0, [])])
-    other = place(11, 24, 28, [TestCmd.new(0, [])])
-    keyed do
-      assert_equal [:sevii_altering_push, { :side => "{sevii_side_above}", :dir => "{sevii_dir_down}", :n => 1 }], cave.lower_hint
-      rock.y = 30
-      assert_equal [:sevii_altering_press, { :dir => "{sevii_dir_left}" }], cave.lower_hint
-      $game_self_switches[[256, 8, "A"]] = true
-      $game_self_switches[[256, 10, "A"]] = true
-      other.y = 20
-      assert_equal [:sevii_altering_push, { :side => "{sevii_side_below}", :dir => "{sevii_dir_up}", :n => 3 }], cave.lower_hint
+  test "a mural's hole holds its orb until it is taken back" do
+    on_map(436)
+    hole = place(49, 9, 4, [TestCmd.new(101, ["Remove the Adamant Orb?"]), TestCmd.new(0, [])])
+    named = lambda do
+      PokeAccess::World::Mechanics.forget
+      keyed { PokeAccess::Puzzles.piece_name(hole) }
     end
-    other.x = 30
-    assert_equal :sevii_altering_off_plan, cave.lower_hint
+    assert_match(/sevii_orb_hole /, named.call)
+    $game_self_switches[[436, 49, "A"]] = true
+    assert_match(/sevii_orb_hole_full /, named.call)
+    $game_self_switches[[436, 49, "B"]] = true
+    assert_match(/sevii_orb_hole /, named.call)
+  end
+
+  test "the info key is the map's again away from a ramp or a log bridge, and on the Sky Pillar once Rayquaza is met" do
+    on_map(409)
+    PokeAccess::Config.puzzle_assist = true
+    $game_switches[179] = false
+    place(1, 12, 57, [TestCmd.new(0, [])], "bike_slide")
+    place(7, 21, 21, [TestCmd.new(0, [])])
+    line = lambda { |x, y| $game_player.x = x; $game_player.y = y; keyed { PokeAccess::Puzzles.info_line } }
+    assert_match(/sevii_ramp_hint/, line[12, 59])
+    assert_match(/sevii_logs_hint/, line[20, 21])
+    assert_nil line[40, 70]
+    $game_switches[179] = true
+    assert_match(/sevii_logs_on/, line[40, 70])
+    $game_switches[179] = false
+    on_map(574)
+    PokeAccess::Config.puzzle_assist = true
+    assert_match(/sevii_pillar_hint/, line[10, 2])
+    $game_self_switches[[576, 3, "A"]] = true
+    assert_nil line[10, 2]
   end
 
   # Runs the block with I18n.t answering each key and its values as "{key name=value ...}", so what the puzzles say is

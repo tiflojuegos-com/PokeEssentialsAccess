@@ -30,6 +30,12 @@ module TransferScriptCases
         end
       end
 
+      test "a profile's pattern of three groups of digits names the tile too" do
+        with_pattern(/\bopenDoor\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/) do
+          assert_equal [42, 7, 9], loc.script_transfer_dest("openDoor(42, 7,9,Down)")
+        end
+      end
+
       test "a door a profile's pattern finds is named as an exit, not by its editor note" do
         with_pattern(TransferScriptCases::DUNGEON) do
           noted = tile([TestCmd.new(355, ["getToDungeon(319)"])], 1, "size(3,1)")
@@ -138,7 +144,10 @@ module TransferScriptCases
                   "#{to17}\n$game_temp.player_new_x = 3\n$game_temp.player_new_y = 4" => [17, 3, 4],
                   "#{to17}\n$game_temp.player_new_x = 3" => [17, nil, nil], "pbTransferPlayer(42)" => [42, nil, nil],
                   "pbTransferPlayer(1)\npbTransferPlayer(42,10,20)" => [1, nil, nil], "pbMessage(1)" => nil,
-                  "pbTransferPlayer(1)\n#{to17}" => [1, nil, nil] }
+                  "pbTransferPlayer(1)\n#{to17}" => [1, nil, nil],
+                  "pbTransferSurfing($game_map.map_id,15,7)" => [$game_map.map_id, 15, 7],
+                  "$game_temp.player_new_map_id = $game_map.map_id" => [$game_map.map_id, nil, nil],
+                  "$game_temp.player_new_map_id = pbGet(993)" => nil }
         assert_equal calls, calls.map { |call, _| [call, loc.script_transfer_dest(call)] }.to_h
       end
 

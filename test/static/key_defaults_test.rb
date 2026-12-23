@@ -1,6 +1,5 @@
 # What each profile ships its keys on, read from its source and its imports': a name a key can have, an action of the
 # remap screen, no key no entry can take, none with Alt for the mod's modifiers, and no two actions on one key.
-require File.expand_path(File.join(File.dirname(__FILE__), "imports"))
 
 class KeyDefaultsTest < PokeAccessTest
   ROOT = File.expand_path("../..", File.dirname(__FILE__))
@@ -16,6 +15,7 @@ class KeyDefaultsTest < PokeAccessTest
     "awakening" => { :awk_map => "Alt+M", :awk_lens => "Alt+J", :awk_info => "Alt+G", :z => "Alt+T" },
     "decades" => { :decades_type_chart => "Alt+T", :decades_ctrl => "Tab" },
     "desolation" => { :des_speed_m => "None" },
+    "herolegacy" => { :hl_ctrl => "Tab" },
     "insurgence" => { :ins_speed => "Alt+M", :ins_item4 => "Alt+T" },
     "opalo" => { :op_anthem_t => "Alt+T", :op_anthem_i => "Alt+I" },
     "perseida" => { :clara_map => "Alt+M", :clara_cometry => "Alt+T" },
@@ -29,7 +29,7 @@ class KeyDefaultsTest < PokeAccessTest
   }
   # The names the READMEs' tables give those games.
   README_NAMES = {
-    "ashenfrost" => "Ashen Frost", "awakening" => "Awakening", "decades" => "Decades", "desolation" => "Desolation", "insurgence" => "Insurgence", "opalo" => "Ópalo",
+    "ashenfrost" => "Ashen Frost", "awakening" => "Awakening", "decades" => "Decades", "desolation" => "Desolation", "herolegacy" => "Hero Legacy", "insurgence" => "Insurgence", "opalo" => "Ópalo",
     "perseida" => "Perseida", "realidea" => "Realidea", "reminiscencia" => "Reminiscencia", "sevii" => "Sevii",
     "soulstones1" => "Soulstones", "uranium" => "Uranium", "vitro" => "GS Vitro",
     "zetaomicron" => "Zeta/Omicron"

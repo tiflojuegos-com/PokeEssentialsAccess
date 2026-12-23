@@ -1,5 +1,5 @@
 # Fire Ash's and Tectonic's save-file picker (Multiple save v.19): the files under a moving panel (with the player and
-# map Tectonic's rows paint), the chosen file's page and team, the load page's two options, and the save menu's
+# map Tectonic's rows paint), the chosen file's page and team, the load page's options, and the save menu's
 # summary panel, read only when Save leaves it on screen.
 
 # The plugin's file picker, painting its page as its drawInfor does.
@@ -147,13 +147,16 @@ class MultiSaveV19GdTest < PokeAccessTest
     assert_equal :drawn, opened(3).drawInfor(1)
   end
 
-  test "the load page's highlight continues the game on the page and opens the Mystery Gift on the row under it" do
-    screen = opened(3, true)
-    screen.drawInfor(1)
-    { 1 => t(:msv_gift), 0 => t(:msv_continue) }.each do |row, want|
+  test "the load page's highlight continues the game on the page and says each row under it by the word it paints" do
+    { [true, []] => ["Mystery Gift"], [false, [["Language", 261]]] => ["Language"],
+      [true, [["Language", 309]]] => ["Mystery Gift", "Language"] }.each do |(gift, extra), options|
+      screen = opened(3, gift)
+      screen.extra = extra
+      screen.drawInfor(1)
       SpeakCapture.clear
-      screen.option(row)
-      assert_equal [[want, true]], SpeakCapture.log, "the highlight on row #{row}"
+      (0..options.length).each { |row| screen.option(row) }
+      assert_equal [t(:msv_continue)] + options, SpeakCapture.lines
+      assert_equal [true], SpeakCapture.log.map { |_line, interrupt| interrupt }.uniq
     end
   end
 

@@ -35,7 +35,7 @@ module UI
     attr_accessor :marking_inputs, :map_offset_updates
 
     class << self
-      attr_accessor :player_at
+      attr_accessor :player_at, :roaming
     end
 
     def initialize(region = 0, mode = :normal)
@@ -48,6 +48,7 @@ module UI
       @map_offset_updates = 0
       @sprites = { :map => Zoom.new(1), :player => Head.new(false), :cursor => Spot.new(0, 0) }
       @cursor_pos = { :x => 0, :y => 0 }
+      initialize_pins
       generate_fly_icons if @mode == :fly
       refresh
       set_player_position
@@ -79,6 +80,16 @@ module UI
       nil
     end
 
+    # v22's initialize_pins, for the roaming Pokemon: a pin for each one with a picture of its own on this region's map,
+    # its square moved half its area's size when that is given.
+    def initialize_pins
+      @pins_pos.delete_if { |key, _pos| key.to_s.include?("roamer_") }
+      (self.class.roaming || []).each do |i, region, x, y, wide|
+        next if region != @region || !Settings::ROAMING_SPECIES[i][:icon]
+        @pins_pos[:"roamer_#{i}"] = [x + (wide ? (wide.to_f - 1) / 2 : 0), y]
+      end
+    end
+
     def set_player_position
       at = self.class.player_at
       unless at
@@ -95,6 +106,7 @@ module UI
       return if @region == new_region
       @region = new_region
       @map_data = GameData::TownMap.get(@region)
+      initialize_pins
       set_player_position
       refresh
     end
@@ -491,6 +503,34 @@ class TownMapV22GdTest < PokeAccessTest
     GameData::TownMap::DATA.delete(1)
   end
 
+  test "the roaming Pokemon drawn are said with their places as the map opens, and on the square they stand on" do
+    roaming([0, 0, 5, 4], [1, 0, 2, 1, 2], [2, 0, 8, 8]) do |latias, latios|
+      vis = town_map([1, 1, "Pallet Town"], [2, 1, "Viridian City"], :player => [1, 1])
+      translated { vis.fade_in }
+      places = [[latias, t(:brm_square, :x => 5, :y => 4)], [latios, "Ciudad Verde"]]
+      list = places.map { |name, place| t(:rmap_roamer, :name => name, :place => place) }.join(", ")
+      assert_equal ["Pueblo Paleta, #{you}", t(:rmap_roamers, :list => list), view_help], SpeakCapture.lines
+      SpeakCapture.clear
+      translated { [[2, 1], [3, 1], [4, 1], [5, 4]].each { |x, y| vis.set_cursor_pos(x, y) } }
+      square = lambda { |x, y| t(:brm_square, :x => x, :y => y) }
+      assert_equal ["Ciudad Verde, #{latios}", "#{square.call(3, 1)}, #{latios}", square.call(4, 1), "#{square.call(5, 4)}, #{latias}"],
+                   SpeakCapture.lines
+    end
+  end
+
+  test "a region switch says the roaming Pokemon its map draws, and choosing the region shown says none again" do
+    roaming([0, 1, 1, 1]) do |latias, _latios|
+      vis = opened_map([1, 1, "Pallet Town"])
+      GameData::TownMap::DATA[1] = GameData::TownMap.new(:id => 1, :size => [3, 3],
+                                                         :points => [{ :position => [1, 1], :real_name => "Viridian City" }])
+      2.times { translated { vis.set_region(1) } }
+      roamer = t(:rmap_roamer, :name => latias, :place => "Ciudad Verde")
+      assert_equal [["Ciudad Verde, #{latias}", true], [t(:rmap_roamers, :list => roamer), false]], SpeakCapture.log
+    end
+  ensure
+    GameData::TownMap::DATA.delete(1)
+  end
+
   test "a locator key does not jump the map while the markings panel is open over it" do
     with_markings([]) do
       vis = opened_map([1, 4, "Pallet Town"], [5, 4, "Viridian City", nil, [7, 1, 1]])
@@ -598,6 +638,19 @@ class TownMapV22GdTest < PokeAccessTest
   ensure
     Object.send(:alias_method, :pbGetMessageFromHash, :town_map_v22_message)
     Object.send(:remove_method, :town_map_v22_message)
+  end
+
+  # Runs the block with the game's roaming Pokemon, two with a picture and one without, each of list [index, region,
+  # square x, square y, squares wide] loose on a map, yielding the names of the first two.
+  def roaming(*list)
+    species = [:PIKACHU, :BULBASAUR, :SQUIRTLE]
+    icons = ["pin_a", "pin_b", nil]
+    Settings.const_set(:ROAMING_SPECIES, species.zip(icons).map { |sp, icon| { :species => sp, :icon => icon } })
+    UI::TownMapVisuals.roaming = list
+    yield(*species.first(2).map { |sp| PokeAccess::Data.species_name(sp) })
+  ensure
+    UI::TownMapVisuals.roaming = nil
+    Settings.send(:remove_const, :ROAMING_SPECIES)
   end
 
   # Runs the block with the region's map markings as list, [x, y, [mark per slot]] each.

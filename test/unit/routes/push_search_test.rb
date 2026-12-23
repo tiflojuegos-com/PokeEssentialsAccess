@@ -129,6 +129,155 @@ class PushSearchTest < PokeAccessTest
     end
   end
 
+  # A corridor a boulder at (3,3) is pushed along, crossed at (5,3) by a way with a niche below.
+  CROSSED = ["#########", "#.......#", "#.###.###", "#@......#", "#####.###", "#########"].freeze
+
+  # The room of Goldune's gym over the quicksand (Solar Light, map 85), which drops the player to the floor below at SAND:
+  # the boulder at (2,4) falls through it once the one at (4,6) is off its way.
+  GOLDUNE = ["#######", "##...##", "#.....#", "#....##", "#..##.#", "#.@#..#", "#.....#", "###...#", "###.#.#", "#.....#",
+             "#....##", "#.....#", "#######"].freeze
+  SAND = [[4, 1], [3, 9], [4, 9]].freeze
+
+  test "takes a boulder to a box past another that has to be pushed out of its way first" do
+    PokeAccess::Config.puzzle_assist = true
+    { [CROSSED, [[3, 3], [5, 3]], [6, 3, 6, 3], []] => [[8, 8, 6, 6, 6, 6, 2], [5, 3]],
+      [GOLDUNE, [[2, 4], [4, 6]], [3, 9, 3, 9], SAND] => [[2, 6], [4, 6]] }.each do |(rows, rocks, box, sand), want|
+      rocky(rows, rocks) do
+        sand.each_with_index { |(x, y), i| World.touch(:id => 80 + i, :x => x, :y => y, :list => [TestCmd.new(201, [0, 999, 1, 1])]) }
+        PokeAccess::Pathfinder.invalidate_cache(true)
+        route, gate = Pushes.route(rock_goal(rocks[0][0], rocks[0][1], box))
+        assert_equal want, [route.to_a, [gate[:x], gate[:y]]]
+      end
+    end
+  ensure
+    PokeAccess::Config.puzzle_assist = false
+  end
+
+  test "says a boulder alone has no way to a box, goes round it by a ledge, and cannot tell where a transfer may take the player" do
+    moves = Routes::Moves
+    assists = moves.method(:assist_here?)
+    moves.define_singleton_method(:assist_here?) { false }
+    solo = lambda { Pushes::Solo.route(rock_goal(4, 2, [2, 2, 2, 2])) }
+    rows = ["########", "########", "#@.....#", "#.####.#", "#......#", "########"]
+    shut = ["########", "########", "#@.....#", "#.####.#", "#..#...#", "########"]
+    rocky(shut, [[4, 2]]) { assert_equal :none, solo.call }
+    rocky(rows, [[4, 2]]) do
+      $game_map.place_ledge(1, 3, 2)
+      PokeAccess::Pathfinder.invalidate_cache(true)
+      route, gate = solo.call
+      assert_equal [4, 2], [gate[:x], gate[:y]], "hopping down and round"
+      assert_equal 4, route.last
+    end
+    rocky(shut, [[4, 2]]) do
+      World.touch(:id => 68, :x => 1, :y => 4, :list => [TestCmd.new(201, [0, $game_map.map_id, 6, 4])])
+      PokeAccess::Pathfinder.invalidate_cache(true)
+      assert_nil solo.call, "it cannot tell"
+      route, gate = Pushes.route(rock_goal(4, 2, [2, 2, 2, 2]))
+      assert_equal [[2, 2, 8, 8, 4], [4, 2]], [route.to_a, [gate[:x], gate[:y]]], "the search over tiles does"
+    end
+  ensure
+    moves.define_singleton_method(:assist_here?, assists)
+  end
+
+  test "goes on with a plan that has the boulder on one tile twice by the push that can be walked to now" do
+    rocky(["#######", "###.###", "#@....#", "###.###", "#######"], [[3, 2]]) do
+      goal = rock_goal(3, 2, [3, 3, 3, 3])
+      right, left, down = [6, 4, 2].map { |d| Routes::DIR_OF[d] }
+      Pushes::Solo.kept = [Pushes::Solo.new(goal).name, [[3, 2, right], [4, 2, left], [3, 2, down]]]
+      route, gate = Pushes::Solo.resumed(goal)
+      assert_equal [[6], [3, 2]], [route.to_a, [gate[:x], gate[:y]]], "above it, where the last push goes from, nobody gets yet"
+    end
+  ensure
+    Pushes::Solo.forget
+  end
+
+  test "plans a push into a passage with no look at the whole room for a way round to its far side" do
+    room = ["#" * 42] + ["#" + "." * 40 + "#"] * 40 + ["#####." + "#" * 36] * 3 + ["#" * 42]
+    room[38] = "#....@" + "." * 35 + "#"
+    rocky(room, [[5, 40]]) do
+      n = 0
+      way = wrapping(Routes::Moves, :step, lambda { |*_a| n += 1 }) { Pushes::Solo.route(rock_goal(5, 40, [5, 42, 5, 42])) }
+      assert_equal [2], way[0].to_a
+      assert_operator n, :<, 800, "of the #{40 * 40 * 4} steps of the room"
+    end
+  end
+
+  test "goes the long way round for a plan of fewer pushes, and stands by the near one when there is no time to look" do
+    rows = ["#" * 41,
+            "#.@" + "." * 37 + "#",
+            "#" + "." * 39 + "#",
+            "###.####..#" + "#" * 28 + ".#",
+            "###." + "#" * 35 + ".#",
+            "###" + "." * 37 + "#",
+            "#" * 41]
+    rocky(rows, [[3, 2]]) do
+      box = [3, 1, 3, 1]
+      route, gate = Pushes::Solo.route(rock_goal(3, 2, box))
+      assert_equal [1, 8, [3, 2]], [Pushes::Solo.kept[1].length, route.last, [gate[:x], gate[:y]]]
+      hurried = Pushes::Solo.new(rock_goal(3, 2, box))
+      def hurried.going_on?; false; end
+      near = PokeAccess::Pathfinder.searching { PokeAccess::World::Probe.lend_through([$game_map.events[61]]) { hurried.planned } }
+      assert_equal 11, near.length
+    end
+  ensure
+    Pushes::Solo.forget
+  end
+
+  test "never takes back a push, planned afresh after each" do
+    rocky(["##########", "#@.......#", "#...#....#", "#........#", "#....#...#", "#........#", "##########"], [[3, 3]]) do
+      ev = $game_map.events[61]
+      seen = []
+      until [ev.x, ev.y] == [8, 5]
+        Pushes::Solo.forget
+        PokeAccess::Pathfinder.invalidate_cache(true)
+        route, gate = Pushes.route(rock_goal(ev.x, ev.y, [8, 5, 8, 5]))
+        at = Routes::Moves.trace($game_player.x, $game_player.y, 0, route.to_a, 0).last
+        $game_player.x, $game_player.y = at.x, at.y if at
+        dx = gate[:x] - $game_player.x
+        dy = gate[:y] - $game_player.y
+        ev.x += dx
+        ev.y += dy
+        refute_includes seen, [ev.x, ev.y]
+        seen.push([ev.x, ev.y])
+      end
+      assert_equal 7, seen.length
+    end
+  end
+
+  test "takes a boulder that can be pulled too by its pushes alone where the search over tiles stops short" do
+    rocky(["#######", "#@....#", "#.....#", "#######"], [[3, 1]]) do
+      with_pull_scripts([/pbPushThisBoulder/]) do
+        real = Pushes.method(:searched)
+        Pushes.define_singleton_method(:searched) { |*_a| PokeAccess::Pathfinder.limits.cut! }
+        begin
+          route, gate = Pushes.route(rock_goal(3, 1, [5, 1, 5, 1]))
+          assert_equal [[6], [3, 1]], [route.to_a, [gate[:x], gate[:y]]]
+          Pushes.define_singleton_method(:searched) { |*_a| nil }
+          assert_nil Pushes.route(rock_goal(3, 1, [5, 0, 5, 0])), "nor a way where there is none"
+        ensure
+          Pushes.define_singleton_method(:searched, real)
+        end
+      end
+    end
+  end
+
+  test "gives the search that moves other boulders a time of its own, whatever the one for a boulder alone took" do
+    rocky(CROSSED, [[3, 3], [5, 3]]) do
+      PokeAccess::Config.puzzle_assist = true
+      now = 0.0
+      slow = lambda { |*_a| now += Pushes::SECONDS * 2; nil }
+      clock = PokeAccess.method(:clock)
+      begin
+        PokeAccess.define_singleton_method(:clock) { now }
+        wrapping(Pushes::Solo, :route, slow) { assert_equal :assisted, carried([3, 3], [6, 3, 6, 3]) }
+      ensure
+        PokeAccess.define_singleton_method(:clock, clock)
+      end
+    end
+  ensure
+    PokeAccess::Config.puzzle_assist = false
+  end
+
   test "searches on with edge_relax, whose border steps the regions do not take" do
     rocky(["######", "#@...#", "####.#", "######"], [[4, 1]]) do
       PokeAccess::Config.edge_relax = true
@@ -229,7 +378,7 @@ class PushSearchTest < PokeAccessTest
   test "stays exact while it needs few states: no second look at the regions" do
     rocky(["#########", "#@......#", "#########"], [[3, 1]]) do
       prices = looked { assert Pushes.route(Goal.onto(6, 1)) }
-      assert_equal [0], prices
+      assert_equal [nil], prices
     end
   end
 
@@ -237,7 +386,7 @@ class PushSearchTest < PokeAccessTest
     rocky(["#########", "#@......#", "#########"], [[3, 1]]) do
       with_exact(2) do
         prices = looked { assert Pushes.route(Goal.onto(6, 1)) }
-        assert_equal [0, 1 + PokeAccess::Pathfinder::GATE_COST], prices
+        assert_equal [nil, 1 + PokeAccess::Pathfinder::GATE_COST], prices
       end
     end
   end
@@ -277,6 +426,30 @@ class PushSearchTest < PokeAccessTest
       n = 0
       with_exact(1) { wrapping(Pushes, :reweighed, lambda { |*_a| n += 1 }) { assert Pushes.route(goal) } }
       assert_equal 0, n
+    end
+  end
+
+  test "ends only on the floor the goal is acted on from" do
+    rocky(["#########", "#@......#", "#########"], [[3, 1]]) do
+      goal = Goal.onto(5, 1)
+      ends = [false, true].map do |floor|
+        goal.floor = floor
+        PokeAccess::Pathfinder.searching { Pushes.lent(Routes::Effects.push_pieces) { Pushes.search(goal, Routes::Effects.push_pieces) } }
+      end
+      assert_equal [true, false], ends.map { |way| way ? true : false }, "the player's floor, the other"
+    end
+  end
+
+  test "takes the lift floor the boulder is on, the option told with the way to it" do
+    rocky(["##############", "#@..#...#....#", "#...#...#....#", "##############"], [[11, 2]]) do
+      list = [TestCmd.new(101, ["Floor? "]), TestCmd.new(102, [["Floor 3", "Top Floor"], 0])]
+      [[5, 1], [9, 1]].each_with_index do |(x, y), k|
+        list.push(TestCmd.new(402, [k, "Floor #{k}"]), TestCmd.new(201, [0, $game_map.map_id, x, y], 1), TestCmd.new(0, [], 1))
+      end
+      World.touch(:id => 60, :x => 3, :y => 1, :list => list.push(TestCmd.new(404, [])))
+      PokeAccess::Pathfinder.invalidate_cache(true)
+      route, gate = Pushes.route(rock_goal(11, 2, [12, 2, 12, 2]))
+      assert_equal [[11, 2], { 1 => 1 }], [[gate[:x], gate[:y]], route.choices]
     end
   end
 
@@ -323,7 +496,8 @@ class PushSearchTest < PokeAccessTest
     def ev.passableStrict?(x, y, d)
       nx = x + (d == 6 ? 1 : (d == 4 ? -1 : 0)); ny = y + (d == 2 ? 1 : (d == 8 ? -1 : 0))
       return true if through
-      !$game_map.blocked?(nx, ny)
+      !$game_map.blocked?(nx, ny) &&
+        $game_map.events.values.none? { |e| !e.equal?(self) && e.blocking && !e.through && e.x == nx && e.y == ny }
     end
     ev
   end
@@ -332,6 +506,11 @@ class PushSearchTest < PokeAccessTest
   def rock_goal(x, y, box)
     key = Routes.pkey(x, y)
     Pushes::RockGoal.new(key, x, y, box, Routes::Effects.boulder_index[key])
+  end
+
+  # What the plan to push the boulder on the tile at into box is (Planner.carry).
+  def carried(at, box)
+    Routes::Planner.carry(Routes::Effects.boulder_index[Routes.pkey(at[0], at[1])][0], box).kind
   end
 
   # The route to goal, as [the route or nil, the searches made].

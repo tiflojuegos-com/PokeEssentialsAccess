@@ -180,7 +180,7 @@ module PokeAccess
       end
       @armed = nil
       PokeAccess::Config.restore_defaults
-      (PokeAccess::Settings.write rescue nil)
+      (PokeAccess::Settings.write(:settings) rescue nil)
       refocus([:action, :reset])
       say(t(:cfg_reset_done))
     end

@@ -102,7 +102,7 @@ module PokeAccess
       return i18n.t(:rbrc_glass_stuck) if stuck?
       s = step
       return nil unless s
-      opts = { :left => s[0], :n => s[1], :dir => i18n.t(DIR_WORD[s[4]]), :face => i18n.t(DIR_WORD[s[3]]) }
+      opts = { :left => s[0], :n => s[1], :dir => i18n.t(DIR_WORD[s[4]]), :face => PokeAccess::Routes::Text.toward(s[3]) }
       dx = s[2][0] - $game_player.x
       dy = s[2][1] - $game_player.y
       return i18n.t(:rbrc_glass_step_here, opts) if dx == 0 && dy == 0

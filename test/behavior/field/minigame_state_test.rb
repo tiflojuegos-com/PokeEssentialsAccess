@@ -678,6 +678,19 @@ class MinigameStateTest < PokeAccessTest
     end
   end
 
+  test "with the Mining Charm active each blow counts for three quarters, so more are left, whichever the tool" do
+    was = $player
+    $player = Object.new
+    def $player.activeCharm?(charm); charm == :MININGCHARM; end
+    { 0 => 58, 1 => 29 }.each do |tool, left|
+      SpeakCapture.clear
+      Minigames.mining_wall(mine_scene(MiningGameCursor.new(0, tool), :hits => 6))
+      assert_equal [t(:mg_wall_left, :n => left)], SpeakCapture.lines, "tool #{tool}"
+    end
+  ensure
+    $player = was
+  end
+
   test "a caved-in mining wall says nothing" do
     [48, 49, 54].each do |hits|
       scene = mine_scene(MiningGameCursor.new(0), :hits => hits)
@@ -812,5 +825,21 @@ class MinigameStateTest < PokeAccessTest
   ensure
     Object.send(:remove_const, :MiningGameScene) if Object.const_defined?(:MiningGameScene, false)
     Object.const_set(:MiningGameScene, had) if had
+  end
+
+  test "the copies before Essentials 16 count a hammer blow as three hits and pay both colours' sevens in two orders alone" do
+    scene = MiningGameScene.new([], [], MiningGameCursor.new, 0)
+    sevens = [[5, 5, 6], [6, 6, 5], [5, 6, 5], [6, 5, 5], [5, 6, 6], [5, 5, 5]]
+    counted = lambda { [Minigames.mining_left(scene, true), Minigames.mining_left(scene, false)] }
+    paid = lambda { sevens.map { |s| Minigames.slot_line_pay(s) } }
+    assert_equal [25, 49], counted.call
+    assert_equal [[90, 1]] * 5 + [[300, 2]], paid.call
+    refute_includes Minigames.slot_wager_line(1, 0), t(:mg_slot_spin_hint, :key => "C")
+    Minigames.early!
+    assert_equal [17, 49], counted.call
+    assert_equal [[90, 1], [90, 1], [0, 0], [0, 0], [0, 0], [300, 2]], paid.call
+    assert_includes Minigames.slot_wager_line(1, 0), t(:mg_slot_spin_hint, :key => "C")
+  ensure
+    Minigames.instance_variable_set(:@early, nil)
   end
 end

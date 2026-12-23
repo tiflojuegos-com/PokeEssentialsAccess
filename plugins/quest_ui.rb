@@ -3,18 +3,18 @@
 module PokeAccess
   module QuestUI
     # The focused quest (on an empty tab, what empty_text says it paints): its name, and from the quest reading's
-    # medium level the marks the list draws for a story quest (bold) and a new one (badge); the info key keeps the
-    # whole row.
+    # medium level the marks the list draws for a story quest (bold) and a new one (badge) and the colour of its name; the
+    # info key keeps the whole row.
     def self.text(win, i)
       quests = win.instance_variable_get(:@quests)
       return empty_text if quests.is_a?(Array) && quests.empty?
       return nil unless quests.is_a?(Array) && i >= 0 && i < quests.length
       q = quests[i]
       return nil if q.nil?
-      nm = ($quest_data.getName(q.id) rescue nil)
+      nm = quest_name(q.id)
       return nil if nm.nil? || nm.to_s.empty?
       parts = [[PokeAccess.clean(nm.to_s), :brief]]
-      parts.push([PokeAccess::I18n.t(:quest_story), :medium]) if (q.story rescue false)
+      parts.push([PokeAccess::I18n.t(:quest_story), :medium]) if story_mark?(q)
       parts.push([PokeAccess::I18n.t(:quest_new), :medium]) if new_badge?(q)
       mark = color_mark(q)
       parts.push([mark, :medium]) if mark
@@ -24,16 +24,40 @@ module PokeAccess
       nil
     end
 
+    # A quest's name as the screen paints it, or nil. A game that paints it through its translations redefines this from
+    # its profile.
+    def self.quest_name(id)
+      $quest_data.getName(id)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # Whether the row's bold tells a story quest from the rest. A game that writes them all in bold redefines this from
+    # its profile.
+    def self.story_mark?(q)
+      (q.story rescue false) ? true : false
+    end
+
     # Whether the row carries the "new" badge: the quest's own flag, the plugin's test. A game whose copy
     # draws it on fewer rows narrows this from its profile.
     def self.new_badge?(q)
       (q.new rescue false) ? true : false
     end
 
-    # The word for the colour a quest's name is painted in, or nil; a game that tells quests apart by it says so from its
-    # profile.
-    def self.color_mark(_quest)
-      nil
+    # The colours colorQuest knows by name that events give a quest, and the key each is said with. Its white and gray are
+    # those of plain text.
+    COLORS = [["red", :quest_in_red], ["green", :quest_in_green], ["blue", :quest_in_blue], ["purple", :quest_in_purple],
+              ["yellow", :quest_in_yellow], ["orange", :quest_in_orange], ["cyan", :quest_in_cyan],
+              ["magenta", :quest_in_pink]]
+
+    # The word for the colour a quest's name is painted in, or nil for the plain ones. A game where a colour means more, or
+    # nothing, redefines this from its profile.
+    def self.color_mark(quest)
+      color = (quest.color rescue nil)
+      return nil if color.nil? || color == colorQuest(nil)
+      row = COLORS.find { |name, _key| colorQuest(name) == color }
+      row ? PokeAccess::I18n.t(row[1]) : nil
     end
 
     # Speaks a detail page on its draw. Every $quest_data getter takes the quest id, never the Quest object,
@@ -41,7 +65,7 @@ module PokeAccess
     def self.detail(quest, page)
       id = (quest.id rescue nil)
       return if id.nil?
-      nm = ($quest_data.getName(id) rescue nil)
+      nm = quest_name(id)
       return if nm.nil? || nm.to_s.empty?
       parts = [PokeAccess.clean(nm.to_s)]
       (page == :other ? other_lines(quest, id) : description_lines(quest, id)).each do |line|
@@ -83,10 +107,16 @@ module PokeAccess
       lines = [stage_line(stage, total)].compact
       lines.push(PokeAccess::I18n.t(:quest_giver, :who => shown(($quest_data.getQuestGiver(id) rescue nil))))
       lines.push(PokeAccess::I18n.t(:quest_where, :where => shown((quest.location rescue nil))))
-      when_at = (quest.time.strftime("%B %d %Y %H:%M") rescue nil)
+      when_at = (time_text(quest) rescue nil)
       lines.push(PokeAccess::I18n.t(time_key(id), :when => when_at)) if when_at && !when_at.to_s.empty?
       lines.push(PokeAccess::I18n.t(:quest_reward, :what => reward(id)))
       lines
+    end
+
+    # The quest's time as page two writes it; a game that writes the month in its own language redefines this from its
+    # profile.
+    def self.time_text(quest)
+      quest.time.strftime("%B %d %Y %H:%M")
     end
 
     # What an empty tab paints in its list: nothing in the plugin; a game that writes a word there redefines this from
@@ -109,35 +139,48 @@ module PokeAccess
       :quest_time_failed
     end
 
-    # What the screen puts on a blank field. The data stores the literal string "nil" for an unset giver or
-    # location and the plugin paints "???" instead, said as a word since a screen reader drops the question marks.
+    # What the screen puts on a blank field. The data stores the literal string "nil" for an unset giver or location
+    # and the plugin paints "???" instead, which some copies' data already answers; said as a word since a screen reader
+    # drops the question marks.
     def self.shown(v)
       s = v.to_s
-      (s.empty? || s == "nil") ? PokeAccess::I18n.t(:quest_unset) : s
+      (s.empty? || s == "nil" || s =~ /\A\?+\z/) ? PokeAccess::I18n.t(:quest_unset) : s
     end
 
     def self.reward(id)
       r = ($quest_data.getQuestReward(id) rescue nil)
       active = (getActiveQuests.include?(id) rescue false)
-      return PokeAccess::I18n.t(:quest_hidden) if active || r.nil? || r.to_s.empty? || r.to_s == "nil"
+      return PokeAccess::I18n.t(:quest_hidden) if active || r.nil? || r.to_s =~ /\A(?:nil|\?*)\z/
       r
     end
 
-    # The tab the journal is on, as the heading painted to a bitmap says it ("Active tasks"): the painted row that holds
-    # the tab's name, else the name alone. The tab's index is @current_quest, @quest_list_type in Tectonic's copy.
+    # The tab the journal is on, as the heading painted to a bitmap says it ("Active tasks"): the last painted row that
+    # holds the tab's name, as the list's come before it, else the name alone. The tab's index is @current_quest, @quest_list_type in Tectonic's copy.
     # param pairs what the heading's draw painted, as PaintCapture.sample gives it
-    def self.category(scene, pairs = nil)
+    # param opening true as the journal opens, whose keys follow the heading while hints are said
+    def self.category(scene, pairs = nil, opening = false)
       names = PokeAccess.ivar(scene, :@quests_text)
       i = PokeAccess.ivar(scene, :@current_quest)
       i = PokeAccess.ivar(scene, :@quest_list_type) if i.nil?
       return unless names.is_a?(Array) && i.is_a?(Integer) && names[i]
       label = PokeAccess.clean(names[i].to_s)
       return if label.empty?
-      heading = Array(pairs).map { |r| PokeAccess.clean(r[0].to_s) }.find { |t| t.include?(label) }
-      PokeAccess.speak(heading || label, true)
+      rows = Array(pairs).map { |r| [PokeAccess.clean(r[0].to_s), r[1]] }
+      at = rows.rindex { |r| r[0].include?(label) }
+      heading = at ? rows[at][0] : label
+      keys = opening && at ? keys_line(rows[at + 1, rows.length]) : ""
+      PokeAccess.speak(keys.empty? ? heading : PokeAccess::Verbosity.with_hint(heading, keys), true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The keys the journal writes at its foot ("ARROWS: Navigate", "A/S: Jump Down/Up"), as the player has them now; a
+    # label with nothing after it ("New Activity:", beside its badge) is left out.
+    # param rows what was painted after the heading, as [text, source]
+    def self.keys_line(rows)
+      foot = rows.select { |r| r[1] == :formatted }.map { |r| r[0] }
+      PokeAccess.sentences(foot.select { |t| t =~ /\A[^:]+:\s*\S/ }.map { |t| PokeAccess::KeyHints.localize(t) })
     end
   end
 end
@@ -157,7 +200,7 @@ PokeAccess::Hooks.before_hook("QuestList_Scene", :pbStartScene, :optional => tru
   PokeAccess::PaintCapture.arm(:quest_head)
 end
 PokeAccess::Hooks.after_hook("QuestList_Scene", :pbStartScene, :optional => true) do |scene, _r, _a|
-  PokeAccess::QuestUI.category(scene, PokeAccess::PaintCapture.take_pairs(:quest_head))
+  PokeAccess::QuestUI.category(scene, PokeAccess::PaintCapture.take_pairs(:quest_head), true)
 end
 
 # The two pages of the detail view: each draw method runs when its page comes up, which is the page change.

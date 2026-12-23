@@ -61,10 +61,24 @@ class PerseidaScreensTest < ProfileProcessTest
       def update; end
     end
 
-    # The screen that runs it, whole in one call, and the pause menu it opens from.
+    # The screen that runs it, whole in one call: a frame, the scene's update and the row chosen in it; and the pause menu
+    # it opens from.
     class PokemonMenu2
-      def pbStartPokemonMenu2; :closed; end
+      def initialize(scene); @scene = scene; end
+
+      def pbStartPokemonMenu2(rows = [])
+        (rows + [nil]).each do |row|
+          Input.update
+          @scene.update
+          row.call if row
+        end
+        Input.update
+        @scene.update
+        :closed
+      end
     end
+
+    def pbPokeCenterPC; PokeAccess.speak("Caja 1", true); Input.update; end
 
     class Menu2
       def initialize(items)
@@ -180,7 +194,9 @@ class PerseidaScreensTest < ProfileProcessTest
         @adapter = CraftAdapter.new
       end
 
-      def pbRedrawItem(_index, _volume); end
+      def pbRedrawItem(_index, _volume)
+        pbDrawTextPositions(nil, [["C: Crear", 4, 352], ["X: Salir", 508, 352], ["Z: Lista de Recetas", 256, 352]])
+      end
     end
 
     # The quests: the list's rows by their colour, and the heading and key bar pbStartScene paints.
@@ -282,26 +298,51 @@ class PerseidaScreensTest < ProfileProcessTest
 
     def pokegear_play
       probe(:gear) do
-        PokeAccess::NeoMenu.consume_return?
         scene = PokemonMenu2_Scene.new([:MAPA, :PHONE])
         first = said { scene.update }
         kind = PokeAccess::Info.instance_variable_get(:@kind)
         same = said { scene.update }
         scene.index = 1
-        moved = said { scene.update }
-        PokeAccess::NeoMenu.mark_return
-        [first, kind, same, moved, said { scene.update }]
+        [first, kind, same, said { scene.update }]
       end
-      probe(:gear_closes) do
-        menu = Menu2.new([["Menu_pokegear", "Pokegear", "openPokedexII"]])
-        back = nil
-        ret = nil
-        menu.pbUpdate do
-          menu.redrawSelector
-          back = said { ret = PokemonMenu2.new.pbStartPokemonMenu2 }
-        end
-        [back, ret, said { PokemonMenu2.new.pbStartPokemonMenu2 }]
+      probe(:gear_over_pause) { over_pause([]) }
+      probe(:gear_message) { over_pause([lambda { tell("No ha pasado suficiente tiempo.") }]) }
+      probe(:gear_talk) do
+        over_pause([lambda do
+          tell("Bienvenida.")
+          tell("Sin tiempo.")
+          pbWait(4)
+          pbFadeOutIn(99999) { tell("El mapa.") }
+          PokeAccess.speak("Una ventana propia", true)
+          2.times { Input.update }
+          tell("Hasta luego.")
+        end])
       end
+      probe(:gear_pc) { over_pause([lambda { pbPokeCenterPC }]) }
+      probe(:gear_from_map) { gear([lambda { tell("Sin tiempo.") }]) }
+    end
+
+    def tell(text)
+      PokeAccess.speak(text, true)
+      Kernel.pbMessage(text)
+    end
+
+    def gear(rows)
+      ret = nil
+      [said { ret = PokemonMenu2.new(PokemonMenu2_Scene.new([:MAPA, :PHONE])).pbStartPokemonMenu2(rows) }, ret]
+    end
+
+    # The Pokegear opened from the pause menu's loop with these rows chosen: what it said, and the menu once it closed.
+    def over_pause(rows)
+      menu = Menu2.new([["Menu_pokegear", "Pokegear", "openPokedexII"]])
+      inside = nil
+      back = nil
+      menu.pbUpdate do
+        menu.redrawSelector
+        inside = gear(rows)[0]
+        back = said { 2.times { Input.update; menu.redrawSelector } }
+      end
+      [inside, back]
     end
 
     def type_choice_play
@@ -341,6 +382,7 @@ class PerseidaScreensTest < ProfileProcessTest
     end
 
     def claw_play
+      probe(:slots) { [(0..7).map { |n| PokeAccess::Minigames.slot_symbol(n) }, PokeAccess::Minigames.slot_paytable] }
       probe(:claw) do
         scene = ClawMachine.new
         opened = said { scene.pbStartScene(5) }
@@ -554,7 +596,7 @@ class PerseidaScreensTest < ProfileProcessTest
     assert_equal [[t(:perseida_claw_title, :max => 5), false]], claw
     assert_equal [["Usando la evidencia obtenida, selecciona a uno de los posibles fantasmas.", false]], checklist
     assert_equal [["Misiones Activas", true]], quests
-    refute_includes craft[0][0], "C: Crear"
+    refute_includes craft.map { |line| line[0] }.join, "C: Crear"
   end
 
   test "the sign's page is said as painted, top to bottom, without what stays on the left, and once" do
@@ -590,21 +632,46 @@ class PerseidaScreensTest < ProfileProcessTest
     assert_equal ["Datos", "Destello, #{t(:mn_field_move)}", "Tributo(80), #{t(:perseida_star_power)}"], played(:party_menu)
   end
 
-  test "the Pokegear says its rows, the first queued, and the row again when an entry returns" do
-    first, kind, same, moved, back = played(:gear)
+  test "the Pokegear says its rows, the first queued" do
+    first, kind, same, moved = played(:gear)
     assert_equal [[ENTRY.call("Mapa", 1, 2), false]], first
     assert_equal :trainer, kind
     assert_equal [], same
     assert_equal [[ENTRY.call("Telefono", 2, 2), true]], moved
-    assert_equal [[ENTRY.call("Telefono", 2, 2), false]], back
   end
 
-  test "closing the Pokegear says the pause menu's entry again, and from the map nothing" do
-    back, ret, from_map = played(:gear_closes)
+  # The Pokegear's first row, as it is said on opening and again.
+  def gear_row; [ENTRY.call("Mapa", 1, 2), false]; end
+
+  test "closing the Pokegear says the pause menu's entry again, queued and once" do
+    inside, back = played(:gear_over_pause)
+    assert_equal [gear_row], inside
     assert_equal 1, back.length
     assert_includes back[0][0], "Pokegear"
-    assert_equal :closed, ret
-    assert_equal [], from_map
+    assert_equal false, back[0][1]
+  end
+
+  test "a message in the Pokegear gives its row again, not the pause menu's entry, which waits for it to close" do
+    inside, back = played(:gear_message)
+    assert_equal [gear_row, ["No ha pasado suficiente tiempo.", true], gear_row], inside
+    assert_equal 1, back.length
+  end
+
+  test "a row of several messages, a wait, a fade and a window of its own gives the row again once, at the end" do
+    inside, back = played(:gear_talk)
+    said = ["Bienvenida.", "Sin tiempo.", "El mapa.", "Una ventana propia", "Hasta luego."].map { |line| [line, true] }
+    assert_equal [gear_row] + said + [gear_row], inside
+    assert_equal 1, back.length
+  end
+
+  test "the PC, which the Pokegear opens with no fade, gives the row again too" do
+    inside, back = played(:gear_pc)
+    assert_equal [gear_row, ["Caja 1", true], gear_row], inside
+    assert_equal 1, back.length
+  end
+
+  test "opened from the map, the Pokegear says only its own" do
+    assert_equal [[gear_row, ["Sin tiempo.", true], gear_row], :closed], played(:gear_from_map)
   end
 
   test "the type choice says its question, then each type under the selector" do
@@ -644,6 +711,15 @@ class PerseidaScreensTest < ProfileProcessTest
     said, window = played(:bank)
     assert_equal [["Ahorros: 12.5 C", false]], said
     assert_equal "BankWindow", window
+  end
+
+  test "the slot machine names what its sheet draws, and its prizes by it" do
+    ball = PokeAccess::Data.item_name(:POKEBALL)
+    symbols, prizes = played(:slots)
+    assert_equal [t(:mg_slot_cherry), ball, t(:mg_slot_shellder), t(:mg_slot_pikachu), "EspecieMARILL",
+                  t(:mg_slot_seven_orange), t(:mg_slot_seven_blue), t(:mg_slot_replay)], symbols
+    assert_equal t(:mg_slot_paytable, :a => ball, :b => t(:mg_slot_shellder), :c => t(:mg_slot_pikachu), :d => "EspecieMARILL"),
+                 prizes
   end
 
   test "the claw machine says its turns and how it plays, each throw, and a throw that comes back empty" do
@@ -736,22 +812,21 @@ class PerseidaScreensTest < ProfileProcessTest
 
   test "the workbench says its key bar after the first recipe alone" do
     first, second = played(:craft_bar)
-    assert_equal 1, first.length
-    assert_includes first[0][0], "C: Crear, Z: Lista de Recetas, X: Salir"
-    assert_operator first[0][0].index("POTION"), :<, first[0][0].index("C: Crear")
-    refute_includes second[0][0], "C: Crear"
+    assert_equal ["C: Crear. Z: Lista de Recetas. X: Salir", false], first.last
+    assert_includes first.first[0], "POTION"
+    refute_includes second.map { |line| line[0] }.join, "C: Crear"
   end
 
   test "a quest's row says the colour it is painted in, and one with the default colour none" do
     cyan, orange, plain = played(:quest_rows)
-    assert_includes cyan, t(:perseida_quest_cyan)
-    assert_includes orange, t(:perseida_quest_orange)
+    assert_includes cyan, t(:quest_in_cyan)
+    assert_includes orange, t(:quest_in_orange)
     assert_equal "Mision 5", plain
   end
 
   test "the quest list says its key bar after the heading on opening, and not on changing tab" do
     opening, tab = played(:quest_opening)
-    assert_equal [["Misiones Activas", true], ["FLECHAS: Mover Cursor. Q/W: Saltar inicio/final de la lista", false]], opening
+    assert_equal [["Misiones Activas. FLECHAS: Mover Cursor. Q/W: Saltar inicio/final de la lista", true]], opening
     assert_equal [["Misiones Activas", true]], tab
   end
 

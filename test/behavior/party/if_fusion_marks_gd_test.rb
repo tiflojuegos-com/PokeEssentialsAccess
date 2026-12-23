@@ -1,12 +1,8 @@
-# Infinite Fusion's own marks: its shiny stars (both halves', black, Hoenn's blue) and a fusion's head and body on the
-# first summary page, and in the PC the splicers' fuse mode and what the held Pokemon does with the slot it is over.
+# Infinite Fusion's own marks: its shiny stars (both halves', black, the radar's blue), in the battle boxes too with the
+# player's types, a fusion's head and body on the first summary page, which paints no trainer ID, the trainer card's ID by
+# its label, and in the PC the splicers' fuse mode and what the held Pokemon does with the slot it is over.
 class IfFusionMarksGdTest < PokeAccessTest
   T = PokeAccess::I18n
-  FILES = %w[fusion_marks storage_fusion].map { |n| File.join(Harness::ROOT, "games", "infinitefusion_common", "#{n}.rb") }.freeze
-  OVERRIDDEN = [[PokeAccess::Party, :shiny_word], [PokeAccess::Party, :held_key],
-                [PokeAccess::SummaryGameData, :info_text]].freeze
-  FUSING = "PokemonStorageScene#setFusing"
-  INSTALLED = {}
   NB = 501
   Species = Struct.new(:species)
   Halves = Struct.new(:get_head_species, :get_body_species)
@@ -44,17 +40,62 @@ class IfFusionMarksGdTest < PokeAccessTest
     end
   end
 
-  test "says Hoenn's radar shiny, whose star is drawn blue, as a plain star" do
+  test "says the radar's shiny, whose star is drawn blue over the black" do
     pk = shiny_halves(true, false)
     pk.define_singleton_method(:debugShiny?) { true }
     pk.define_singleton_method(:radarShiny?) { true }
-    with_fusion_marks { assert_equal T.t(:pk_shiny), PokeAccess::Party.shiny_word(pk) }
+    with_fusion_marks { assert_equal T.t(:if_shiny_radar, :shiny => T.t(:pk_shiny)), PokeAccess::Party.shiny_word(pk) }
+  end
+
+  test "a battle box's stars are said as the summary's, its other marks as they were" do
+    b = battler(shiny_halves(true, true), false)
+    box = Object.new
+    box.instance_variable_set(:@battler, b)
+    marks = [T.t(:if_shiny_both), T.t(:dex_caught)]
+    SpeakCapture.clear
+    with_fusion_marks { PokeAccess::Battle.note_marks(box, %w[Graphics/Pictures/shiny Graphics/Pictures/shiny Graphics/Pictures/Battle/icon_own]) }
+    assert_equal marks, PokeAccess::Battle.shown_marks(b)
+    assert_equal [T.t(:bt_marks_entry, :name => "Pika", :marks => marks.join(", "))], SpeakCapture.lines, "as it enters"
+  end
+
+  test "the HP line of the player's own battler ends in the types its box draws, with the game's option on" do
+    mine, foe = battler(Poke.build), battler(Poke.build, false)
+    system = $PokemonSystem
+    with_fusion_marks do
+      lines = [true, false].map do |on|
+        $PokemonSystem = Struct.new(:type_icons_player).new(on)
+        [mine, foe].map { |b| PokeAccess::Battle.battler_state(b) }
+      end
+      types = T.t(:bt_type, :t => PokeAccess::Battle.shown_types(mine).join(" "))
+      assert_equal [["#{lines[1][0]}, #{types}", lines[1][1]], lines[1]], lines
+    end
+  ensure
+    $PokemonSystem = system
+  end
+
+  test "the summary's trainer block has the original trainer and no ID" do
+    pk = Poke.build
+    pk.define_singleton_method(:owner) { Struct.new(:name, :public_id, :gender).new("Red", 1234, 0) }
+    id = T.t(:sum_id, :id => "01234")
+    whole = PokeAccess::Summary.trainer_facts(pk)
+    assert_includes whole, id
+    with_fusion_marks { assert_equal whole.reject { |line| line == id }, PokeAccess::Summary.trainer_facts(pk) }
+  end
+
+  test "the trainer card's ID is read by its label, not after the name" do
+    with_files("games/infinitefusion_common/trainer_card.rb") do
+      SpeakCapture.clear
+      PokeAccess::TrainerCard.read_face(Object.new, false) do
+        pbDrawTextPositions(nil, [["Name", 34, 58, 0], ["Red", 302, 58, 1], ["Trainer ID", 352, 28, 0], ["24735", 462, 58, 1]])
+      end
+      assert_equal [["Trainer ID 24735. Name Red", false]], SpeakCapture.log
+    end
   end
 
   test "closes a fusion's first summary page with its head and body" do
     pk = fusion
     with_species_names do
-      page = PokeAccess::SummaryGameData.info_text(pk)
+      page = without_id(PokeAccess::SummaryGameData.info_text(pk))
       halves = "#{T.t(:if_head, :n => 'Pikachu')} #{T.t(:if_body, :n => 'Charmander')}"
       with_fusion_marks { assert_equal "#{page} #{halves}", PokeAccess::SummaryGameData.info_text(pk) }
     end
@@ -68,7 +109,7 @@ class IfFusionMarksGdTest < PokeAccessTest
     with_species_names do
       { "no fusion" => Poke.build(:name => "Pika"), "isFusion? false" => single, "no isFusion? to ask" => unasked,
         "a half it cannot name" => fusion(:MISSINGNO) }.each do |what, pk|
-        page = PokeAccess::SummaryGameData.info_text(pk)
+        page = without_id(PokeAccess::SummaryGameData.info_text(pk))
         with_fusion_marks { assert_equal page, PokeAccess::SummaryGameData.info_text(pk), what }
       end
     end
@@ -116,6 +157,20 @@ class IfFusionMarksGdTest < PokeAccessTest
   end
 
   private
+
+  # A stock first page less its trainer's ID, which these games do not paint.
+  def without_id(page)
+    page.sub(" #{T.t(:sum_id, :id => PokeAccess::DexEntry.unknown_marks('?????'))}", "")
+  end
+
+  # A battler of the player's, or a foe's, around a Pokemon.
+  def battler(pk, own = true)
+    b = Object.new
+    { :pokemon => pk, :name => "Pika", :level => 25, :hp => 40, :totalhp => 40, :status => :NONE, :gender => 0,
+      :pbOwnedByPlayer? => own, :index => own ? 0 : 1, :effects => {}, :stages => {} }.each { |name, value| b.define_singleton_method(name) { value } }
+    b.define_singleton_method(:pbTypes) { |_third = false| [:GRASS, :POISON] }
+    b
+  end
 
   # A shiny fusion whose head and body answer whether each is shiny.
   def shiny_halves(head, body)
@@ -170,37 +225,8 @@ class IfFusionMarksGdTest < PokeAccessTest
     Object.send(:remove_const, :NB_POKEMON) if made
   end
 
-  # The block's value with the profile's overrides and its setFusing hook in place, the core's put back after. The
-  # profile is evaluated once and what it installs kept, so a test never stacks a second hook.
-  def with_fusion_marks
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    plain = OVERRIDDEN.map { |m, n| [m, n, m.method(n)] }
-    aside = chains.delete(FUSING)
-    stub = PokemonStorageScene.instance_method(:setFusing)
-    install_profile(chains) if INSTALLED.empty?
-    INSTALLED[:methods].each { |m, n, meth| m.define_singleton_method(n, meth) }
-    chains[FUSING] = INSTALLED[:chain]
-    PokemonStorageScene.send(:define_method, :setFusing, INSTALLED[:fusing])
-    yield
-  ensure
-    plain.each { |m, n, meth| m.define_singleton_method(n, meth) }
-    chains.delete(FUSING)
-    chains[FUSING] = aside if aside
-    PokemonStorageScene.send(:define_method, :setFusing, stub)
-  end
-
-  # Evaluates the profile's files as the harness loads one, keeps what they install, and takes the profile name back
-  # out.
-  def install_profile(chains)
-    game = PokeAccess::Game
-    profiles = game.profiles.dup
-    name = game.instance_variable_get(:@profile_name)
-    FILES.each { |f| eval(Harness.source(f), TOPLEVEL_BINDING, f) }
-    INSTALLED[:methods] = OVERRIDDEN.map { |m, n| [m, n, m.method(n)] }
-    INSTALLED[:chain] = chains[FUSING]
-    INSTALLED[:fusing] = PokemonStorageScene.instance_method(:setFusing)
-  ensure
-    game.profiles.replace(profiles)
-    game.instance_variable_set(:@profile_name, name)
+  # The block's value with the profile's marks and its hook on setFusing.
+  def with_fusion_marks(&blk)
+    with_files("games/infinitefusion_common/fusion_marks.rb", "games/infinitefusion_common/storage_fusion.rb", &blk)
   end
 end

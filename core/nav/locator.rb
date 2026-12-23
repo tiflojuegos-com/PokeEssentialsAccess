@@ -53,29 +53,34 @@ module PokeAccess
       false
     end
 
-    # True if an event belongs in the given target category: the player's override (Ctrl+K) wins over detection, and
-    # an exit, a locked door's included (locked_door?), never counts as a person or an object, sprite or not. A sheet
-    # counts where a sighted player sees it (visible?), not one left transparent or drawn at no opacity.
+    # True if an event belongs in the given target category: the player's override (Ctrl+K) wins over detection while
+    # there is something of it (still_there?), and an exit, a locked door's included (locked_door?), never counts as a
+    # person or an object, sprite or not. A sheet counts where a sighted player sees it (visible?), not one left
+    # transparent or drawn at no opacity.
     def self.in_category?(ev, cat)
       ov = tag_override(ev)
-      if ov
-        return true if cat == :all
-        return cat == ov
-      end
+      return (cat == :all || cat == ov) && still_there?(ev) if ov
       named = (!ev.character_name.to_s.empty? && visible?(ev)) || pc_terminal?(ev) || PokeAccess::HealingFloors.event?(ev)
       case cat
       when :exits  then transfer_event?(ev) || locked_door?(ev)
       when :signs  then sign_event?(ev)
       when :extras then !named && examinable?(ev) && !sign_event?(ev) && !transfer_event?(ev)
-      when :lens   then lens_tile?(ev)
+      when :lens   then lens_told?(ev)
       when :scenes then PokeAccess::SceneTriggers.event?(ev)
-      when :all    then named || transfer_event?(ev) || examinable?(ev) || lens_tile?(ev)
+      when :all    then named || transfer_event?(ev) || examinable?(ev) || lens_told?(ev)
       else              named && !transfer_event?(ev) && !locked_door?(ev) && event_category(ev) == cat
       end
     end
 
-    # The categories to cycle now: the configured ones, with puzzles, lens (#EOT tiles) and marks only while there is
-    # something to locate in them.
+    # True while an event the player gave a category has something to locate: drawn, or doing something an unseen one is
+    # listed for. A ball picked up or a person gone has nothing, and its category waits for it to come back.
+    def self.still_there?(ev)
+      visible?(ev) || pc_terminal?(ev) || PokeAccess::HealingFloors.event?(ev) || transfer_event?(ev) || locked_door?(ev) ||
+        examinable?(ev) || (lens_tile?(ev) && lens_left?(ev)) || PokeAccess::SceneTriggers.event?(ev)
+    end
+
+    # The categories to cycle now: the configured ones, with puzzles, lens (#EOT tiles told, lens_told?) and marks only
+    # while there is something to locate in them.
     def self.active_categories
       base = PokeAccess::Config.categories.reject { |c| [:puzzles, :lens, :marks, :scenes].include?(c) }
       base += [:puzzles] if (PokeAccess::Puzzles.has_locator_targets? rescue false)
@@ -94,10 +99,10 @@ module PokeAccess
       false
     end
 
-    # True if the current map holds a lens (#EOT) tile, a reachable one while hiding; gates :lens.
+    # True if the current map holds a lens (#EOT) tile to tell of, a reachable one while hiding; gates :lens.
     def self.any_lens_tile?
       return false unless $game_map
-      tiles = $game_map.events.values.select { |ev| lens_tile?(ev) }
+      tiles = $game_map.events.values.select { |ev| lens_told?(ev) }
       return false if tiles.empty?
       return true unless hiding_unreachable?
       tiles.any? { |ev| reachable?(ev) }
@@ -138,7 +143,7 @@ module PokeAccess
     def self.candidates(cat)
       case cat
       when :surfaces then (surface_targets.dup rescue [])
-      when :puzzles then (PokeAccess::Puzzles.category_targets rescue [])
+      when :puzzles then (once(PokeAccess::Puzzles.category_targets) rescue [])
       when :marks then mark_targets
       else
         at = PokeAccess::Camera.focus
@@ -160,16 +165,22 @@ module PokeAccess
       replaced = {}
       puzzles.each { |t| ev = puzzle_event_of(t); replaced[ev.id] = true if ev }
       list = events.reject { |t| !t.is_a?(SurfaceTarget) && replaced[t.id] }
+      once(list + puzzles + candidates(:surfaces) + candidates(:marks))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      events
+    end
+
+    # A list with each target once, the first of those that share an identity: past the second of two, J and L would
+    # find the first again and never go on.
+    def self.once(list)
       seen = {}
-      (list + puzzles + candidates(:surfaces) + candidates(:marks)).select do |t|
+      list.select do |t|
         id = identity(t)
         fresh = !seen[id]
         seen[id] = true
         fresh
       end
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      events
     end
 
     # The event a puzzle spot stands on, or nil for a spot of its own tile.
@@ -200,22 +211,28 @@ module PokeAccess
       list
     end
 
+    # The regions on foot whose presses rank targets under the walk order (target_order), nil under any other: they count
+    # from the player, so none while the free camera is open, and the nearest to it comes first.
+    def self.walk_regions
+      return nil if (PokeAccess::Config.target_order rescue :near) != :walk || PokeAccess::Camera.active?
+      PokeAccess::Routes::Regions.foot
+    end
+
     # The targets in the order chosen (target_order), each one's key kept for J and L: :near by distance from the focus
     # (Camera.focus) counting no walls, :walk by fewest presses (Routes::Regions#presses_to; no way, or none known yet,
-    # last by distance), which the regions count from the player, so it orders as :near while the free camera is open,
-    # :fixed alone; while rooms are told apart the player's own room comes first, except in :fixed. Ties go by rank_key.
+    # last by distance; as :near while the free camera is open, walk_regions), :fixed alone; while rooms are told apart the player's own room comes first, except in :fixed. Ties go by rank_key.
     def self.ordered(list, cat)
       order = (PokeAccess::Config.target_order rescue :near)
-      order = :near if order == :walk && PokeAccess::Camera.active?
+      reg = walk_regions
+      order = :near if order == :walk && reg.nil?
       px, py = PokeAccess::Camera.focus
-      reg = order == :walk ? PokeAccess::Routes::Regions.foot : nil
       rooms = order != :fixed && !SYNTHETIC.include?(cat) && rooms_apart?
       @keys = {}
       list.each do |t|
         id = identity(t)
         d = (t.x - px).abs + (t.y - py).abs
         g = reg && goal_of(t)
-        w = g && reg.presses_to(g.tiles, g.entry)
+        w = g && reg.presses_to(g.tiles, g.way_in)
         key = case order
               when :fixed then [0, 0]
               when :walk then w ? [0, w] : [1, d]
@@ -300,7 +317,7 @@ module PokeAccess
       is_door = {}
       doors.each { |i| is_door[i] = true }
       kept = {}
-      reg = (PokeAccess::Config.target_order rescue :near) == :walk ? PokeAccess::Routes::Regions.foot : nil
+      reg = walk_regions
       groups.each do |idxs|
         best = idxs.min_by { |k| door_rank(events[doors[k]], px, py, reg) }
         kept[doors[best]] = true
@@ -322,7 +339,7 @@ module PokeAccess
       by_group = {}
       events.each { |ev| (by_group[PokeAccess::EventRows.group_of(kind, ev).min] ||= []).push(ev) }
       return events if by_group.length == events.length
-      reg = (PokeAccess::Config.target_order rescue :near) == :walk ? PokeAccess::Routes::Regions.foot : nil
+      reg = walk_regions
       by_group.map do |least, evs|
         next evs[0] if evs.length == 1
         evs.each { |ev| @door_ids[ev.id] = least } if @door_ids
@@ -337,7 +354,7 @@ module PokeAccess
     # the fewest presses on foot with reg (the walk order's regions), else the nearest counting no walls.
     def self.door_rank(ev, px, py, reg)
       g = reg && goal_of(ev)
-      w = g && reg.presses_to(g.tiles, g.entry)
+      w = g && reg.presses_to(g.tiles, g.way_in)
       [reach_status(ev, hiding?)[0] == :no ? 1 : 0, w ? 0 : 1, w || (ev.x - px).abs + (ev.y - py).abs]
     end
 
@@ -440,9 +457,22 @@ module PokeAccess
       in_category?(@target, :all) || PokeAccess::SceneTriggers.event?(@target)
     end
 
+    # The puzzle targets made on an event's tile, their ref its id; a goal box carries its piece's, and lies elsewhere.
+    ON_EVENT = [:puzzle_control, :puzzle_spot, :puzzle_cell, :puzzle_value, :puzzle_hidden, :statue]
+
+    # Puts a selected puzzle target on the tile its event stands on now, for K and the guides: the list, made anew by J
+    # and L, is not made for an event that walks.
+    def self.follow_event
+      t = @target
+      return unless $game_map && t.is_a?(SurfaceTarget) && t.ref && ON_EVENT.include?(t.key)
+      ev = $game_map.events[t.ref]
+      t.x, t.y = ev.x, ev.y if ev
+    end
+
     # Ensures a valid target: a stale list is rebuilt keeping the selection, and a vanished target is replaced by the
     # one now at its index.
     def self.ensure_target
+      follow_event
       if @targets_stale && target_valid?
         rebuild_targets
         return
@@ -510,15 +540,16 @@ module PokeAccess
     end
 
     # The shared rename flow: announce "label for X", prompt with the current value, save the name typed (via the
-    # block) and say so; a blank answer, which is also what Escape gives, changes nothing and says it was cancelled. The
-    # game's input is the text field's while it runs, the free camera open or not (Camera.lend).
+    # block) in dict and say so, or that it could not be saved; a blank answer, which is also what Escape gives, changes
+    # nothing and says it was cancelled. The game's input is the text field's while it runs, the free camera open or not
+    # (Camera.lend).
     # keys: [announce_key, prompt_key, saved_key].
-    def self.prompt_rename(current_name, current_value, keys)
+    def self.prompt_rename(current_name, current_value, keys, dict)
       PokeAccess.speak(PokeAccess::I18n.t(keys[0], :name => current_name), true)
       txt = (PokeAccess::Camera.lend { pbEnterText(PokeAccess::I18n.t(keys[1]), 0, 40, current_value) } rescue nil).to_s.strip
       return PokeAccess.speak(PokeAccess::I18n.t(:cancelled), true) if txt.empty?
       yield(txt)
-      PokeAccess.speak(PokeAccess::I18n.t(keys[2], :label => txt), true)
+      PokeAccess.speak(dict.outcome(PokeAccess::I18n.t(keys[2], :label => txt)), true)
     end
 
     # The player's marks on this map as synthetic targets (SurfaceTarget with the key :mark), then the free camera's
@@ -555,8 +586,9 @@ module PokeAccess
       mid = $game_map.map_id
       ids = tag_ids(@target)
       cur = (PokeAccess::Tags.get(mid, eid) rescue nil).to_s
-      prompt_rename(target_name(@target), cur, [:loc_label_for, :loc_label_prompt, :loc_label_saved]) do |label|
-        ids.each { |k| PokeAccess::Tags.set(mid, k, label) }
+      keys = [:loc_label_for, :loc_label_prompt, :loc_label_saved]
+      prompt_rename(target_name(@target), cur, keys, PokeAccess::Tags) do |label|
+        PokeAccess::Tags.set(mid, ids, label)
       end
     end
 
@@ -581,11 +613,12 @@ module PokeAccess
                          [PokeAccess::I18n.t(:tag_rename), PokeAccess::I18n.t(:map_restore), PokeAccess::I18n.t(:back)], 3) rescue 2)
         if sel == 1
           PokeAccess::MapNames.delete(mid)
-          return PokeAccess.speak(PokeAccess::I18n.t(:map_label_removed), true)
+          return PokeAccess.speak(PokeAccess::MapNames.outcome(PokeAccess::I18n.t(:map_label_removed)), true)
         end
         return unless sel == 0
       end
-      prompt_rename(map_name(mid).to_s, cur, [:map_label_for, :map_label_prompt, :map_label_saved]) do |label|
+      keys = [:map_label_for, :map_label_prompt, :map_label_saved]
+      prompt_rename(map_name(mid).to_s, cur, keys, PokeAccess::MapNames) do |label|
         PokeAccess::MapNames.set(mid, label)
       end
     end
@@ -606,7 +639,8 @@ module PokeAccess
     end
 
     # The Ctrl+K menu for the focused object, in the game's choice window: rename it, take off the name the player gave
-    # it (offered only while it has one), recategorise or hide it (Tags), each of its tiles (tag_ids).
+    # it (offered only while it has one), recategorise or hide it (Tags), each of its tiles (tag_ids). Once hidden
+    # nothing is selected, so a guide on says the target was lost.
     def self.tag_menu
       ensure_target
       return PokeAccess.speak(PokeAccess::I18n.t(:loc_nothing_selected), true) if @target.nil?
@@ -624,22 +658,22 @@ module PokeAccess
         when :rename
           rename_target
         when :unname
-          ids.each { |k| PokeAccess::Tags.set(mid, k, "") }
-          PokeAccess.speak(PokeAccess::I18n.t(:loc_label_removed), true)
+          PokeAccess::Tags.set(mid, ids, "")
+          PokeAccess.speak(PokeAccess::Tags.outcome(PokeAccess::I18n.t(:loc_label_removed)), true)
         when :recat
           labels = TAG_OVERRIDES.map { |c| PokeAccess::I18n.t(c.nil? ? :tag_auto : TCAT_KEYS[c]) }
           ci = (show_menu(PokeAccess::I18n.t(:tag_cat_prompt), labels, labels.length + 1) rescue -1)
           if ci >= 0 && ci < TAG_OVERRIDES.length
-            ids.each { |k| PokeAccess::Tags.set_category(mid, k, TAG_OVERRIDES[ci]) }
+            PokeAccess::Tags.set_category(mid, ids, TAG_OVERRIDES[ci])
             rebuild_targets
-            PokeAccess.speak(PokeAccess::I18n.t(:tag_recat_done, :cat => labels[ci]), true)
+            PokeAccess.speak(PokeAccess::Tags.outcome(PokeAccess::I18n.t(:tag_recat_done, :cat => labels[ci])), true)
           end
         when :hide
           nm = target_name(@target)
-          ids.each { |k| PokeAccess::Tags.set_hidden(mid, k, true) }
+          PokeAccess::Tags.set_hidden(mid, ids, true)
           rebuild_targets
-          @ti = 0; @target = @targets[0]
-          return PokeAccess.speak(PokeAccess::I18n.t(:tag_hidden_done, :name => nm), true)
+          @ti = 0; @target = nil
+          return PokeAccess.speak(PokeAccess::Tags.outcome(PokeAccess::I18n.t(:tag_hidden_done, :name => nm)), true)
         else
           return
         end
@@ -739,12 +773,12 @@ module PokeAccess
       cur = (PokeAccess::Marks.get(mid, x, y) rescue nil).to_s
       shown = cur.empty? ? coords_text(x, y) : cur
       keys = [cur.empty? ? :mark_for : :mark_edit_for, :mark_prompt, :mark_saved]
-      prompt_rename(shown, cur, keys) { |label| PokeAccess::Marks.set(mid, x, y, label) }
+      prompt_rename(shown, cur, keys, PokeAccess::Marks) { |label| PokeAccess::Marks.set(mid, x, y, label) }
       PokeAccess::Events.emit(:tags_changed)
       ensure_target
     end
 
-    # The Ctrl+K menu of a mark: rename or delete.
+    # The Ctrl+K menu of a mark: rename or delete, which leaves nothing selected (see tag_menu).
     def self.mark_menu(t)
       sel = (show_menu(PokeAccess::I18n.t(:mark_menu, :name => t.name),
                        [PokeAccess::I18n.t(:tag_rename), PokeAccess::I18n.t(:mark_delete), PokeAccess::I18n.t(:back)], 3) rescue 2)
@@ -753,8 +787,8 @@ module PokeAccess
       elsif sel == 1
         PokeAccess::Marks.delete($game_map.map_id, t.x, t.y)
         PokeAccess::Events.emit(:tags_changed)
-        @ti = 0; @target = @targets[0]
-        PokeAccess.speak(PokeAccess::I18n.t(:mark_deleted, :name => t.name), true)
+        @ti = 0; @target = nil
+        PokeAccess.speak(PokeAccess::Marks.outcome(PokeAccess::I18n.t(:mark_deleted, :name => t.name)), true)
       end
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -767,13 +801,15 @@ module PokeAccess
       "x #{x}, y #{y}"
     end
 
-    # Steps the hide setting on the fly (Ctrl+M) to its next value, announces it, persists, and rebuilds.
+    # Steps the hide setting on the fly (Ctrl+M) to its next value, announces it, with whether it could not be saved, and
+    # rebuilds.
     def self.toggle_hide_unreachable
       s = PokeAccess::Config.setting(:hide_unreachable)
       v = PokeAccess::Config.set(s.key, PokeAccess::Config.next_value(s, 1))
-      (PokeAccess::Settings.write rescue nil)
+      lost = PokeAccess::Settings.write ? nil : PokeAccess::I18n.t(:cfg_not_saved)
       rebuild_targets
-      PokeAccess.speak("#{PokeAccess::I18n.t(s.label)}, #{PokeAccess::Config.value_name(s, v)}", true)
+      said = "#{PokeAccess::I18n.t(s.label)}, #{PokeAccess::Config.value_name(s, v)}"
+      PokeAccess.speak(PokeAccess.sentences([said, lost]), true)
     end
 
     # Cycles the target category (+1/-1) and says it, its first target after it, selected as J and L select one, the
@@ -863,7 +899,8 @@ module PokeAccess
 
     # Announces a teleport within the map (over one tile in a frame) by its cause's profile line (cause_line), else that
     # it landed where the player came onto the map, else teleport_line, and has the list rebuilt when next used; a ledge
-    # hop, a forced move route or a walk the drawn player has yet to make (drawn_walk?) does not count.
+    # hop or a walk the drawn player has yet to make (drawn_walk?) does not count, and one no cause knows while a forced
+    # move route is still on is left for its end (ForcedMove.warped).
     def self.announce_internal_teleport
       x = ($game_player.x rescue nil); y = ($game_player.y rescue nil); mid = ($game_map.map_id rescue nil)
       return if x.nil? || y.nil? || mid.nil?
@@ -880,9 +917,10 @@ module PokeAccess
       jump = (prev[0] - x).abs + (prev[1] - y).abs
       return if jump <= 1
       return if player_jumping? || drawn_walk?(drawn, @last_drawn)
-      return if ($game_player.move_route_forcing rescue false)
+      cause = cause_line(prev, @last_pos)
       @targets_stale = true
-      PokeAccess.speak(cause_line(prev, @last_pos) || back_line(x, y) || teleport_line(x - prev[0], y - prev[1], x, y), false)
+      return PokeAccess::ForcedMove.warped(prev) if cause.nil? && ($game_player.move_route_forcing rescue false)
+      PokeAccess.speak(cause || back_line(x, y) || teleport_line(x - prev[0], y - prev[1], x, y), false)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -919,8 +957,8 @@ module PokeAccess
     end
 
     # Drops the targets and their stale mark, the selection, the targets seen for static numbers, the surface cache,
-    # the map names the game gave and a MapInfos that failed to load; run on :map_changed. Keeps @last_map_id, or the map change would be announced again
-    # every frame.
+    # the map names the game gave and a MapInfos that failed to load; run on :map_changed. Keeps @last_map_id, or the
+    # map change would be announced again every frame.
     def self.clear_targets
       @targets = []; @targets_stale = false; @target = nil; @ti = 0
       @keys = nil; @static = nil; @dynamic = nil; @door_ids = {}; @seen = nil
@@ -951,22 +989,37 @@ module PokeAccess
       @targets_stale = true unless @targets.empty?
     end
 
-    # On the edge where a running event finishes: drops the route caches and the surfaces listed, and marks a non-empty
-    # target list stale, for ensure_target to rebuild when it is next used (so a collected object drops out);
-    # rebuilding there and then would walk the map's regions afresh as a conversation closes.
+    # An event the player fired starts on the map's interpreter (Puzzles::Auto.fired): one with nothing to wait for runs
+    # whole before the next map frame, which never sees it running (turned_since_fired?).
+    def self.event_fired; @fired_turns ||= PokeAccess::World::Events.turns; end
+
+    # On the edge where an event finishes, seen running or run whole since the last frame: drops the route caches and the
+    # surfaces listed, and marks a non-empty target list stale, for ensure_target to rebuild when it is next used (so a
+    # collected object drops out); rebuilding there and then would walk the map's regions afresh as a conversation closes.
     def self.refresh_on_event_end
       run = ($game_system && $game_system.map_interpreter && $game_system.map_interpreter.running?) rescue false
-      if @interp_running && !run
+      if !run && (@interp_running || turned_since_fired?)
         (PokeAccess::Pathfinder.invalidate_cache rescue nil)
         (PokeAccess::Guide.event_ended rescue nil)
         (PokeAccess::Locator.clear_verdicts rescue nil)
         @surface_cache = nil
         invalidate_targets
       end
+      @fired_turns = nil
       @interp_running = run
     rescue StandardError => e
       PokeAccess.swallowed(e)
+      @fired_turns = nil
       @interp_running = false
+    end
+
+    # True when a page the routes read has turned since the player fired an event: what one that ran whole did shows
+    # already, as every engine refreshes the pages before its interpreter comes to rest. One that turned nothing, as a
+    # boulder pushed against or a bridge's ramp each step, renews nothing.
+    def self.turned_since_fired?
+      return false unless @fired_turns
+      PokeAccess::World::Events.sync
+      PokeAccess::World::Events.turns != @fired_turns
     end
 
     # Whether Frame runs the map frame's world, control and nav stages: a map, a player, the mod on and its menu shut;

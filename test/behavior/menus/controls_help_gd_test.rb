@@ -29,6 +29,41 @@ class ControlsHelpGdTest < PokeAccessTest
     assert_equal [["F1: Key Bindings. F8: Take a screenshot.", true], ["Use the Arrow keys.", true]], SpeakCapture.log
   end
 
+  test "a picture named after one letter leads its label with the key, moved or not" do
+    { {} => "Q", { :l => 0x56 } => "V" }.each do |rebinds, key|
+      PokeAccess::Config.rebinds = rebinds
+      SpeakCapture.clear
+      scene = screen_with(1 => ["Speed Up Toggle."])
+      scene.addImageForScreen(1, 56, 9, "Graphics/UI/Controls help/help_q")
+      scene.set_up_screen(1)
+      assert_equal [["#{key}: Speed Up Toggle.", true]], SpeakCapture.log
+    end
+  ensure
+    PokeAccess::Config.rebinds = {}
+  end
+
+  test "a picture that shows a button's name leads its label with the button's key, moved or not" do
+    { {} => %w[C X], { :c => 0x56, :b => 0x4B } => %w[V K] }.each do |rebinds, (use, back)|
+      PokeAccess::Config.rebinds = rebinds
+      SpeakCapture.clear
+      scene = screen_with(3 => ["Used to confirm a choice. (Default: C)", "Used to exit. (Default: X)"])
+      scene.addImageForScreen(3, 16, 9, "Graphics/UI/Controls help/help_usekey")
+      scene.addImageForScreen(3, 16, 43, "Graphics/UI/Controls help/help_backkey")
+      scene.set_up_screen(3)
+      assert_equal [["#{use}: Used to confirm a choice. (Default: C). #{back}: Used to exit. (Default: X)", true]],
+                   SpeakCapture.log
+    end
+  ensure
+    PokeAccess::Config.rebinds = {}
+  end
+
+  test "names the key of each button the modern help's pictures show" do
+    { "help_usekey" => "C", "help_backkey" => "X", "help_actionkey" => "Z", "help_specialkey" => "D", "help_jumpup" => "A",
+      "help_aux1" => "Q", "help_arrows" => nil, "help_bg" => nil }.each do |file, want|
+      assert_equal [want], [PokeAccess::ControlsHelp.picture_key("Graphics/Pictures/Controls help/#{file}")], file
+    end
+  end
+
   test "says a screen again each time it is put up" do
     scene = screen_with(0 => ["F1 abre la configuracion."])
     2.times { scene.set_up_screen(0) }

@@ -5,7 +5,9 @@
     constants
     field_moves
     naming
+    transfers
     passability
+    currents
     battle
     menus
     dex_moves
@@ -22,5 +24,5 @@
     puzzles/noel_house
     puzzles/floral_maze
   ],
-  :plugins => %w[cable_club multi_save_v19 party_showcase quest_ui]
+  :plugins => %w[cable_club multi_save_v19 party_showcase quest_ui randomizer_x]
 }

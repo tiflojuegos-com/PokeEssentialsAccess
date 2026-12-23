@@ -22,6 +22,20 @@ module PokeAccess
       nil
     end
 
+    # The list taking the cursor (pbChooseMove), once the page has opened: a No, or a move taught, comes back to the
+    # same row, whose name is said again, queued, and its details behind it.
+    def self.choosing(scene)
+      opened = PokeAccess.ivar(scene, :@access_tutor_open)
+      scene.instance_variable_set(:@access_tutor_open, true)
+      return unless opened
+      list = PokeAccess.sprite(scene, "commands")
+      PokeAccess::Cursor.reset(scene, :rv_tutor)
+      PokeAccess.speak(PokeAccess::Menus.focused_text(list), false, :menu) if list
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
     # The type and PP as painted, whether it is still to be paid for, then who in the party can learn the move and who
     # knows it, or that nobody can.
     def self.details(data, paid = false)
@@ -30,13 +44,20 @@ module PokeAccess
       parts.push(PokeAccess::I18n.t(:mv_type, :t => ty)) if ty
       parts.push(PokeAccess::I18n.t(:mv_pp, :pp => data.maxpp, :tot => data.maxpp)) if data.maxpp.to_i > 0
       parts.push(PokeAccess::I18n.t(:rv_tutor_paid)) if paid
-      marks = PokemonBag.pbPartyCanLearnThisMove?(data.move)
-      can = names_with(marks, ABLE)
-      knows = names_with(marks, KNOWN)
-      parts.push(PokeAccess::I18n.t(:tut_can_list, :names => can.join(", "))) unless can.empty?
-      parts.push(PokeAccess::I18n.t(:tut_knows_list, :names => knows.join(", "))) unless knows.empty?
-      parts.push(PokeAccess::I18n.t(:tut_nobody)) if can.empty? && knows.empty? && marks.include?(UNABLE)
+      party_marks(data.move).each { |key, slots| parts.push(PokeAccess::I18n.t(key, slots)) }
       parts
+    end
+
+    # Who in the party can learn a move and who knows it, or that nobody can, as [i18n key, its slots].
+    def self.party_marks(move)
+      codes = PokemonBag.pbPartyCanLearnThisMove?(move)
+      can = names_with(codes, ABLE)
+      knows = names_with(codes, KNOWN)
+      marks = []
+      marks.push([:tut_can_list, { :names => can.join(", ") }]) unless can.empty?
+      marks.push([:tut_knows_list, { :names => knows.join(", ") }]) unless knows.empty?
+      marks.push([:tut_nobody, nil]) if marks.empty? && codes.include?(UNABLE)
+      marks
     end
 
     # The names of the party members whose mark is code.

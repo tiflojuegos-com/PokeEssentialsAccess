@@ -6,10 +6,10 @@ class DataboxMarksGdTest < PokeAccessTest
 
   # A v21 battler as its box and the readers see it: a level-12 male Pidgey at full hp, with no status.
   class Battler
-    attr_accessor :name, :level, :hp, :totalhp, :gender, :status, :index, :pokemon
+    attr_accessor :name, :level, :hp, :totalhp, :gender, :status, :statusCount, :index, :pokemon
     def initialize(index)
       @index = index; @pokemon = Object.new; @name = "Pidgey"; @level = 12; @hp = 30; @totalhp = 30
-      @gender = 0; @status = :NONE
+      @gender = 0; @status = :NONE; @statusCount = 0
     end
     def types; []; end
     def pbTypes(_withtype = false); []; end
@@ -17,6 +17,27 @@ class DataboxMarksGdTest < PokeAccessTest
 
   test "keeps what the box's refresh answers" do
     assert_equal :refreshed, ::Battle::Scene::PokemonDataBox.new(Battler.new(1)).refresh
+  end
+
+  test "says a bad poisoning apart from a plain one, as its icon does" do
+    foe = Battler.new(1)
+    foe.status = :POISON
+    plain = PokeAccess::Battle.shown_status(foe)
+    foe.statusCount = 1
+    assert_equal [T.t(:st_toxic), false], [PokeAccess::Battle.shown_status(foe), plain == T.t(:st_toxic)]
+  end
+
+  test "says a bad poisoning as a plain one on v19, whose box draws no icon of its own for it" do
+    foe = Battler.new(1)
+    foe.status = :POISON
+    plain = PokeAccess::Battle.shown_status(foe)
+    foe.statusCount = 1
+    engine = class << PokeAccess::Engine; self; end
+    asked = PokeAccess::Engine.method(:has?)
+    engine.send(:define_method, :has?) { |cap| cap == :battle_scene ? false : asked.call(cap) }
+    assert_equal plain, PokeAccess::Battle.shown_status(foe)
+  ensure
+    engine.send(:define_method, :has?, asked) if asked
   end
 
   test "adds nothing for a box that draws no caught icon" do

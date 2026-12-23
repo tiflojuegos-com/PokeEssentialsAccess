@@ -62,10 +62,10 @@ class MoveListPowerGdTest < PokeAccessTest
 
   private
 
-  # TACKLE's line as the list says it from the stub's data, with the power given.
+  # TACKLE's line as the list says it from the stub's data, with the power given, led by the Pokemon it teaches.
   def move_line(power)
     t = PokeAccess::I18n
-    ["MoveTACKLE", t.t(:mv_type, :t => "TypeTYPE1"), t.t(:cat_physical), t.t(:mv_power, :p => power.to_s),
+    ["Species1", t.t(:list_entry, :name => "MoveTACKLE", :n => 1, :tot => 1), t.t(:mv_type, :t => "TypeTYPE1"), t.t(:cat_physical), t.t(:mv_power, :p => power.to_s),
      t.t(:mv_acc, :a => 100), "descTACKLE"].join(". ")
   end
 

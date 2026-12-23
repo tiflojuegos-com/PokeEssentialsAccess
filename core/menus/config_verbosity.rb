@@ -76,14 +76,15 @@ module PokeAccess
     end
 
     # Moves a reading of the scheme entered one level down (dir -1) or up (1) from the level it is said at, wrapping,
-    # saves the scheme and says the reading's new level.
+    # saves the scheme and says the reading's new level, and when it could not be saved.
     def self.adjust_reading(reading, dir)
       levels = scheme_levels.dup
       list = PokeAccess::Verbosity::LEVELS
       now = PokeAccess::Verbosity.level_in(levels, reading)
       levels[reading] = list[(list.index(now).to_i + dir) % list.length]
       PokeAccess::VerbositySchemes.set(@scheme, levels)
-      say("#{PokeAccess::Verbosity.reading_name(reading)}, #{reading_level_text(reading)}")
+      line = "#{PokeAccess::Verbosity.reading_name(reading)}, #{reading_level_text(reading)}"
+      say([line, PokeAccess::VerbositySchemes.not_saved].compact.join(". "))
     end
 
     # Runs a scheme action: a new scheme, from the verbosity screen, the answer to whether to use one just made, or
@@ -120,23 +121,23 @@ module PokeAccess
       @scheme = name
       @armed = nil
       @stack.push([@mode, @index]); @mode = :scheme_use; @index = 0
-      say("#{t(:vb_created, :name => name)}. #{t(:vb_use_ask)} #{describe}")
+      say("#{PokeAccess::VerbositySchemes.outcome(t(:vb_created, :name => name))}. #{t(:vb_use_ask)} #{describe}")
     end
 
     # Answers whether to use the scheme just made: puts it in use on yes, saying so, then opens its editor in the
     # question's place.
     def self.open_new_scheme(use)
-      PokeAccess::Verbosity.use(@scheme.to_sym) if use
+      unsaved = PokeAccess::Verbosity.use(@scheme.to_sym) if use
       @mode = :scheme_edit; @index = 0
       parts = [t(:vb_editing, :name => @scheme), describe]
-      parts.unshift(t(:vb_now, :name => @scheme)) if use
-      say(parts.join(". "))
+      parts.unshift(t(:vb_now, :name => @scheme), unsaved) if use
+      say(parts.compact.join(". "))
     end
 
     # Puts the scheme entered in use.
     def self.use_scheme
-      PokeAccess::Verbosity.use(@scheme.to_sym)
-      say(t(:vb_now, :name => @scheme))
+      unsaved = PokeAccess::Verbosity.use(@scheme.to_sym)
+      say([t(:vb_now, :name => @scheme), unsaved].compact.join(". "))
     end
 
     # Gives the scheme entered a new name, keeps it in use if it was, and leaves the verbosity screen's cursor on
@@ -146,11 +147,11 @@ module PokeAccess
       return unless name
       in_use = PokeAccess::Verbosity.active.to_s == @scheme
       PokeAccess::VerbositySchemes.rename(@scheme, name)
-      PokeAccess::Verbosity.use(name.to_sym) if in_use
+      unsaved = PokeAccess::Verbosity.use(name.to_sym) if in_use
       @scheme = name
       i = scheme_row(name)
       @stack.last[1] = i if i && !@stack.empty?
-      say(t(:vb_renamed, :name => name))
+      say([PokeAccess::VerbositySchemes.outcome(t(:vb_renamed, :name => name)), unsaved].compact.join(". "))
     end
 
     # Deletes the scheme entered on a second press of its row (the first asks) and goes back to the verbosity
@@ -163,13 +164,13 @@ module PokeAccess
       @armed = nil
       in_use = PokeAccess::Verbosity.active.to_s == @scheme
       PokeAccess::VerbositySchemes.delete(@scheme)
-      PokeAccess::Verbosity.use(:full) if in_use
-      parts = [t(:vb_deleted, :name => @scheme)]
-      parts.push(t(:vb_now, :name => PokeAccess::Verbosity.name_of(:full))) if in_use
+      unsaved = PokeAccess::Verbosity.use(:full) if in_use
+      parts = [PokeAccess::VerbositySchemes.outcome(t(:vb_deleted, :name => @scheme))]
+      parts.push(t(:vb_now, :name => PokeAccess::Verbosity.name_of(:full)), unsaved) if in_use
       @scheme = nil
       @mode, @index = @stack.pop
       @index = items.length - 1 if @index >= items.length
-      say(parts.push(describe).join(". "))
+      say(parts.push(describe).compact.join(". "))
     end
 
     # The row of a scheme on the verbosity screen, or nil.

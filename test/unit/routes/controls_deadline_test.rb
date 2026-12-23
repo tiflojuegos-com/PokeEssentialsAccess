@@ -18,6 +18,15 @@ class ControlsDeadlineTest < PokeAccessTest
     end
   end
 
+  test "a floor of more tiles than it reads is a cut when no press opens the way, and none when one does" do
+    with_room do
+      limit(6) do
+        assert_equal [[nil, 1], [true, 0]], [cuts_to(8, 3), cuts_to(6, 1)]
+      end
+      assert_equal [nil, 0], cuts_to(8, 3), "with the floor read whole"
+    end
+  end
+
   test "stops reading the floor when the deadline passes" do
     $game_map.load_grid(["############"] + Array.new(8) { "#..........#" } + ["############"])
     PokeAccess::Pathfinder.invalidate_cache(true)
@@ -27,6 +36,26 @@ class ControlsDeadlineTest < PokeAccessTest
   end
 
   private
+
+  # What a route to (x,y) through the controls answers, and the cuts it counts.
+  def cuts_to(x, y)
+    PokeAccess::Pathfinder.with_limits do |lim|
+      way = PokeAccess::Routes::Controls.route(PokeAccess::Routes::Goal.near(x, y))
+      [way && true, lim.cuts]
+    end
+  end
+
+  # Runs the block with floors read up to n tiles.
+  def limit(n)
+    ctl = PokeAccess::Routes::Controls
+    was = ctl::TILES
+    ctl.send(:remove_const, :TILES)
+    ctl.const_set(:TILES, n)
+    yield
+  ensure
+    ctl.send(:remove_const, :TILES)
+    ctl.const_set(:TILES, was)
+  end
 
   def past_deadline
     PokeAccess::Config.route_limit = :time

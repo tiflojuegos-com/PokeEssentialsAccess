@@ -3,7 +3,7 @@
 class MapMetaGdTest < PokeAccessTest
   MapMeta = PokeAccess::MapMeta
   # A map's metadata as GameData gives it.
-  Row = Struct.new(:id, :outdoor_map, :dive_map_id, :always_bicycle, :teleport_destination)
+  Row = Struct.new(:id, :outdoor_map, :dive_map_id, :always_bicycle, :teleport_destination, :announce_location)
   # Another map as the map factory builds it: its terrain tag is x * 10 + y.
   OtherMap = Struct.new(:id) do
     def terrain_tag(x, y); x * 10 + y; end
@@ -12,6 +12,12 @@ class MapMetaGdTest < PokeAccessTest
   test "a map is outdoors as its metadata says, and one with none is indoors" do
     with_rows(10 => Row.new(10, true), 11 => Row.new(11, false)) do
       { 10 => true, 11 => false, 12 => false }.each { |mid, want| assert_equal want, MapMeta.outdoor?(mid), "map #{mid}" }
+    end
+  end
+
+  test "a map shows its sign on arrival where its metadata announces it" do
+    with_rows(10 => Row.new(10, true, nil, false, nil, true), 11 => Row.new(11, true, nil, false, nil, false)) do
+      { 10 => true, 11 => false, 12 => false }.each { |mid, want| assert_equal want, MapMeta.signed?(mid), "map #{mid}" }
     end
   end
 

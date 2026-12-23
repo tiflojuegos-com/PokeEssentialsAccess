@@ -1,7 +1,5 @@
-module PokeAccess
-  # Anil's new-game menus are event pictures; the focused option shows a "...Sel" picture, named after what its
-  # confirmation sets (MenuCompSel switch 110 "Modo Completo", MenuRandSel switch 111 "Modo Radical").
-end
+# Anil's new-game menus are event pictures; the focused option shows a "...Sel" picture, named after what its
+# confirmation sets (MenuCompSel switch 110 "Modo Completo", MenuRandSel switch 111 "Modo Radical").
 
 # The new-game character slider, the look-detail picture (three portraits over the Left, Middle and Right choice) and
 # the "Modo Juego" mode menu, named by picture; the slider's third portrait, Yellow, is said by name in every language.

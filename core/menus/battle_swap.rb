@@ -3,19 +3,20 @@ module PokeAccess
   # the title as the list first opens, and a changed help line after the next row read.
   module BattleSwapList
     # Remembers the scene whose list is being navigated, for the length of one pbChoosePokemon; the title the first
-    # time, and a changed help line kept for the next row read.
+    # time, and a changed help line kept for the next row read; back on the list, its row is due again.
     def self.watch(scene)
       @scene = scene
+      PokeAccess::Menus.list_again(PokeAccess.sprite(scene, "list"))
       say_title(scene)
       note_help(scene)
     end
 
     def self.stop; @scene = nil; end
 
-    # The row's generic text, plus the chosen mark when it is one of the watched scene's rented choices, and the
-    # help line when one is due.
+    # The row's own text (a marking sign's state with it), plus the chosen mark when it is one of the watched scene's
+    # rented choices, and the help line when one is due.
     def self.row(win, i)
-      base = PokeAccess::Menus.generic_focus(win, i)
+      base = PokeAccess::Marking.list_row(win, i)
       base = "#{base}, #{PokeAccess::I18n.t(:swap_chosen)}" if base && chosen?(win, i)
       help = due_help(win)
       help ? PokeAccess.sentences([base, help]) : base
@@ -70,4 +71,5 @@ PokeAccess::Hooks.around_hook("BattleSwapScene", :pbChoosePokemon, :optional => 
   end
 end
 
-PokeAccess::Menus.def_extractor("Window_AdvancedCommandPokemonEx") { |win, i| PokeAccess::BattleSwapList.row(win, i) }
+# The list is a Window_AdvancedCommandPokemonEx or, in the engine Reborn shares, its parent class; the marking list too.
+PokeAccess::Menus.def_extractor("Window_AdvancedCommandPokemon") { |win, i| PokeAccess::BattleSwapList.row(win, i) }

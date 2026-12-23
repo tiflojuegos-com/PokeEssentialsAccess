@@ -1,7 +1,9 @@
 # The modern battle scene under both its names, with the signatures of Essentials' own: v21.1's Battle::Scene
 # (011_Battle/004_Scene/) and v22's Battle::Visuals (011_Battle/004_Visuals/), whose messages and prompts go through
-# pbMessageDisplay. BattleEras.bind evaluates the battle files again with one of them under its game name for the
-# moment and keeps the hook chains bound to it; BattleEras.attached runs a test with them in place.
+# pbMessageDisplay. BattleEras.attached runs a test with one of them under its game name and the battle files evaluated
+# over it.
+require File.join(Harness::ROOT, "test", "support", "sky_messages")
+
 module BattleEras
   FILES = ["core/battle/v21/battle_v21.rb", "core/battle/v22/battle_v22.rb", "core/battle/contest_help.rb",
            "core/battle/arena_judgment.rb"].freeze
@@ -27,14 +29,27 @@ module BattleEras
 
   Move = Struct.new(:id, :name, :type, :pp, :total_pp, :power, :accuracy)
 
-  # What the scene shows in both eras alike: the ability splash, the level-up panels (one stands for
-  # pbTopRightWindow's), the Bug Contest's help window and the Battle Arena's judgment box.
+  # A battle with the battlers each side fields (sizes), against a wild side or a trainer's, and each side's party.
+  Field = Struct.new(:sizes, :battlers, :wild, :parties) do
+    def pbSideSize(index); sizes[index % 2]; end
+    def wildBattle?; wild; end
+    def pbParty(index); parties[index % 2]; end
+  end
+
+  # Pikachu and Eevee on the player's side against Onix and Rattata, as many of each as sizes says.
+  def self.field(sizes)
+    Field.new(sizes, %w[Pikachu Onix Eevee Rattata].each_with_index.map { |name, i| Battler.new(name, i) }, false, [[], []])
+  end
+
+  # What the scene shows in both eras alike: the ability splash, the level-up's two panels (as pbTopRightWindow's), the
+  # Bug Contest's help window and the Battle Arena's judgment box.
   module SharedScene
     attr_reader :battle, :help
     def initialize(battle = nil); @battle = battle; @sprites = {}; end
     def pbShowAbilitySplash(_battler); :splash; end
     def pbLevelUp(_pkmn, _battler, _old_total_hp, _old_attack, _old_defense, _old_sp_atk, _old_sp_def, _old_speed)
       PokeAccess::ModalPanel.say("Ataque +1")
+      PokeAccess::ModalPanel.say("Ataque 101")
       :leveled
     end
     def pbShowHelp(text); @help = text; end
@@ -68,11 +83,38 @@ module BattleEras
   class Scene
     include SharedScene
     def pbDisplayMessage(msg, _brief = false); @shown = msg; end
+    alias pbDisplay pbDisplayMessage
     def pbDisplayPausedMessage(msg); @shown = msg; end
     def pbShowCommands(_msg, _commands, default_value); default_value; end
-    def pbFightMenu(_idx_battler, _mega_evo_possible = false); end
+
+    def pbCommandMenuEx(_idx_battler, texts, mode = 0)
+      menu = CommandMenu.new
+      menu.setTexts(texts)
+      menu.setIndexAndMode(0, mode)
+    end
+
+    # The move menu, shown again after each choice until the block takes one.
+    def pbFightMenu(idx_battler, _mega_evo_possible = false)
+      window = @sprites["fightWindow"] = FightMenu.new
+      window.battler = @battle.battlers[idx_battler]
+      window.setIndexAndMode(0, 0)
+      loop do
+        window.visible = true
+        break if yield window.index
+      end
+    end
+
+    # The target menu over the names of the positions, nil where the move cannot aim; ret is the player's choice.
+    def pbChooseTarget(_idx_battler, texts, mode, ret)
+      @sprites["fightWindow"].visible = false if @sprites["fightWindow"]
+      menu = TargetMenu.new
+      menu.setDetails(texts, mode)
+      menu.index = 1
+      ret
+    end
 
     class MenuBase
+      attr_accessor :visible
       attr_reader :index, :mode
       def initialize(_viewport = nil); @index = 0; @mode = 0; end
       def index=(value); old = @index; @index = value; refresh if @index != old; end
@@ -82,7 +124,7 @@ module BattleEras
     end
 
     class CommandMenu < MenuBase
-      def setTexts(value); @texts = value; end
+      def setTexts(value); @title, *@texts = value; end
     end
 
     class FightMenu < MenuBase
@@ -101,6 +143,11 @@ module BattleEras
     end
   end
 
+  # La Base de Sky's scene, v21.1's with its own message methods.
+  class SkyScene < Scene
+    include SkyMessages
+  end
+
   # v22's scene: each message and prompt goes through pbMessageDisplay, the paused one with its "\1". Its command menu
   # redefines index= without calling MenuBase's, and its fight menu is one object for the whole battle.
   class Visuals
@@ -111,6 +158,19 @@ module BattleEras
       pbMessageDisplay(nil, msg, true, proc { |_w| default_value })
     end
     def pbFightMenu(_idx_battler, _special_actions); end
+
+    def pbCommandMenuEx(_idx_battler, commands, _first_action = true)
+      menu = CommandMenu.new(@battle)
+      menu.set_index_and_commands(commands.first, commands)
+    end
+
+    # The target menu over the names of the positions, as v21.1's stand-in takes them.
+    def pbChooseTarget(_idx_battler, texts, mode, ret)
+      menu = TargetMenu.new
+      menu.set_texts_and_mode(texts, mode)
+      menu.index = 1
+      ret
+    end
 
     class MenuBase
       attr_reader :index
@@ -123,6 +183,8 @@ module BattleEras
     class CommandMenu < MenuBase
       include Cursor
       attr_reader :commands
+      def initialize(battle = nil); @battle = battle; super(); end
+      def draw_player_party_icons; end
       def set_index_and_commands(new_index, new_commands)
         @commands = new_commands.compact.map { |cmd| [cmd] }
         @index = new_index.is_a?(Symbol) ? @commands.index { |command| command[0] == new_index } : new_index
@@ -159,39 +221,26 @@ module BattleEras
   # The other name of the scene, which an era's game does not define.
   OTHER = { :Scene => :Visuals, :Visuals => :Scene }.freeze
 
-  # Evaluates the battle files, as the harness reads them, with stand_in under Battle::<name> and the other name gone
-  # for the moment and the battle namespace resolved afresh; answers the hook chains bound to it, the bindings reported
-  # missing and the namespace. All else the evaluation changed (the names, the namespace, other chains, the missing
-  # list) is put back as it was.
-  def self.bind(name, stand_in)
-    hooks = PokeAccess::Hooks
-    reader = PokeAccess::BattleScene
-    chains = hooks.instance_variable_get(:@chains)
-    chains_was = {}
-    chains.each { |k, v| chains_was[k] = v.dup }
-    missing = hooks.missing.dup
-    ours = lambda { |key| key.start_with?("Battle::#{name}#", "Battle::#{name}::") }
-    chains.delete_if { |k, _v| ours.call(k) }
-    namespace_was = reader.instance_variable_get(:@namespace)
-    reader.instance_variable_set(:@namespace, nil)
-    verbose = $VERBOSE
-    $VERBOSE = nil
+  # The block's value with stand_in under Battle::<name>, the other name gone, and the battle files evaluated over it
+  # with the namespace resolved afresh and nothing reported missing before.
+  def self.attached(name, stand_in, &blk)
     named(name => stand_in, OTHER[name] => nil) do
-      FILES.each do |rel|
-        path = File.join(Harness::ROOT, rel)
-        eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      end
-      [chains.select { |k, _v| ours.call(k) }, hooks.missing - missing, reader.namespace]
+      Isolation.within_change(stand_in, lambda { load_files(name) }, &blk)
     end
-  ensure
-    $VERBOSE = verbose
-    reader.instance_variable_set(:@namespace, namespace_was)
-    (chains.keys - chains_was.keys).each do |key|
-      unwrap(key) unless ours.call(key)
-      chains.delete(key)
-    end
-    chains_was.each { |k, v| chains[k] = v }
-    hooks.missing.replace(missing)
+  end
+
+  def self.load_files(name)
+    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
+    chains.delete_if { |key, _list| key.start_with?("Battle::#{name}#", "Battle::#{name}::") }
+    PokeAccess::Hooks.missing.clear
+    PokeAccess::BattleScene.instance_variable_set(:@namespace, nil)
+    FILES.each { |rel| Harness.evaluate(rel) }
+  end
+
+  # What the files bound: the namespace, the methods they did not find and those they hooked.
+  def self.bound
+    hooks = PokeAccess::Hooks
+    [PokeAccess::BattleScene.namespace, hooks.missing.dup, hooks.instance_variable_get(:@chains).keys]
   end
 
   # Runs the block with Battle's constants as names gives them (a class, or nil to take the name away), put back after;
@@ -205,30 +254,5 @@ module BattleEras
       Battle.send(:remove_const, n) if Battle.const_defined?(n, false)
       Battle.const_set(n, k) if k
     end
-  end
-
-  # Puts back the method a hook the evaluation added to some other class wrapped, the class's own again.
-  def self.unwrap(key)
-    cname, meth = key.split("#", 2)
-    k = PokeAccess.const_at(cname)
-    orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-    k.send(:alias_method, meth, orig) if k.is_a?(Module) && (k.method_defined?(orig) || k.private_method_defined?(orig))
-  end
-
-  # Runs the block with stand_in under Battle::<name> and the other name gone, the namespace naming it and the chains
-  # bind kept attached, then puts back the names, the namespace and whatever chains held those keys before; answers
-  # the block's value.
-  def self.attached(name, stand_in, bound)
-    reader = PokeAccess::BattleScene
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = bound.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    namespace_was = reader.instance_variable_get(:@namespace)
-    reader.instance_variable_set(:@namespace, "Battle::#{name}")
-    chains.update(bound)
-    named(name => stand_in, OTHER[name] => nil) { yield }
-  ensure
-    bound.each_key { |k| chains.delete(k) }
-    held.each { |k, v| chains[k] = v }
-    reader.instance_variable_set(:@namespace, namespace_was)
   end
 end

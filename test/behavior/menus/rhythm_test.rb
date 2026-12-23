@@ -72,6 +72,23 @@ class RhythmTest < PokeAccessTest
     end
   end
 
+  test "ticks once as a note comes where a press already counts, and not before" do
+    sel = Rhythm.selector_x(Object.new)
+    note = Note.new("left", sel + 20, false, 3)
+    scene = song([note, Note.new("down", sel + 60, false, 4)])
+    ticks = []
+    with_cue_log do |log|
+      with_reader(scene) do
+        Reader.poll
+        ticks.push(log.length)
+        note.x = sel + 19
+        2.times { Reader.poll }
+        ticks.push(log.length)
+      end
+    end
+    assert_equal [0, 1], ticks
+  end
+
   test "names each direction by its arrow button's word" do
     t = PokeAccess::I18n
     { "up" => :btn_up, "down" => :btn_down, "left" => :btn_left, "right" => :btn_right }.each do |dir, key|

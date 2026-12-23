@@ -251,6 +251,16 @@ class EventsTest < PokeAccessTest
     assert_equal [[5, 4], [6, 4]], Events.covered.sort
   end
 
+  test "a sizeC event, which stops a step one tile left of those it covers, tells that tile too as it changes or is left" do
+    door = [[4, 4], [5, 4], [6, 4], [7, 4]]
+    World.event(:id => 4, :x => 5, :y => 4, :name => "PUERTA/sizeC(3,1)")
+    World.event(:id => 6, :x => 5, :y => 9, :name => "PUERTA/size(3,1)")
+    changes = told { Events.sync(true) }
+    assert_equal [[door, 4, :come], [[[5, 9], [6, 9], [7, 9]], 6, :come]], changes
+    assert_equal door + [[5, 9], [6, 9], [7, 9]], Events.covered.sort_by { |x, y| [y, x] }
+    assert_equal [], ids(Events.at(4, 4)), "acted on where it is drawn alone"
+  end
+
   test "record_of gives the record of the engine's own object, and nil for any other" do
     e = World.event(:id => 4, :x => 5, :y => 4)
     assert_same e, Events.record_of(e).ev
@@ -273,11 +283,17 @@ class EventsTest < PokeAccessTest
   test "tells the events that walk about by themselves" do
     steps = TestMoveRoute.new([TestMoveCmd.new(15), TestMoveCmd.new(1), TestMoveCmd.new(0)])
     turns = TestMoveRoute.new([TestMoveCmd.new(15), TestMoveCmd.new(16), TestMoveCmd.new(0)])
+    hops = TestMoveRoute.new([TestMoveCmd.new(14, [0, 0]), TestMoveCmd.new(0)])
+    leaps = TestMoveRoute.new([TestMoveCmd.new(14, [0, -1]), TestMoveCmd.new(0)])
+    fades = TestMoveRoute.new([TestMoveCmd.new(37), TestMoveCmd.new(14, [0, 0]), TestMoveCmd.new(0)])
     { "fixed" => [TestPage.new(:move_type => 0), false],
       "at random" => [TestPage.new(:move_type => 1), true],
       "toward the player" => [TestPage.new(:move_type => 2), true],
       "along a route that takes a step" => [TestPage.new(:move_type => 3, :move_route => steps), true],
       "along a route of turns" => [TestPage.new(:move_type => 3, :move_route => turns), false],
+      "hopping on the spot" => [TestPage.new(:move_type => 3, :move_route => hops), false],
+      "hopping on the spot, gone through at times" => [TestPage.new(:move_type => 3, :move_route => fades), true],
+      "along a route that jumps a tile" => [TestPage.new(:move_type => 3, :move_route => leaps), true],
       "along no route" => [TestPage.new(:move_type => 3), false],
       "along a route whose commands cannot tell their code" =>
         [TestPage.new(:move_type => 3, :move_route => TestMoveRoute.new([Object.new])), false],

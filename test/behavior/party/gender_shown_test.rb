@@ -6,10 +6,14 @@ class GenderShownTest < PokeAccessTest
   FEMALE = " ♀"
 
   # A battler as the databox sees it: its own gender, and the gender of the Pokemon it is shown as.
-  SexBattler = Struct.new(:name, :level, :hp, :totalhp, :status, :pokemon, :gender, :displayGender)
+  SexBattler = Struct.new(:name, :level, :hp, :totalhp, :status, :pokemon, :gender, :displayGender) do
+    def index; 1; end
+  end
 
   # A battler of an engine whose databox knows no displayed sex: only its own gender.
-  PlainSexBattler = Struct.new(:name, :level, :hp, :totalhp, :status, :pokemon, :gender)
+  PlainSexBattler = Struct.new(:name, :level, :hp, :totalhp, :status, :pokemon, :gender) do
+    def index; 1; end
+  end
 
   test "says each member with the sex sign its panel draws, none for a genderless one" do
     { 0 => MALE, 1 => FEMALE, 2 => "", nil => "" }.each do |gender, sign|

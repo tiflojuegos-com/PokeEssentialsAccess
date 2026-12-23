@@ -5,10 +5,15 @@
   :modules => %w[
     constants
     passability
+    naming
+    summary
     pause
+    highlights
     case_file
     documents
     pictures
+    phone_calls
+    mining
     flying
     blackjack
     tutor_net
@@ -16,6 +21,7 @@
     intro_options
     field_screens
     assist_answers
+    puzzles/scents
     puzzles/well_temple
     puzzles/morove_plaques
     puzzles/mirror_path
@@ -86,7 +92,9 @@
     puzzles/thistle_targets
     puzzles/lonardo_warehouse
     puzzles/fogdale_return
+    puzzles/battle_roulette
   ],
-  :plugins => %w[enhanced_ui_v1 essentials_deluxe ev_allocator fl_roulette hidden_power_type multi_save multiple_protagonists
-                 ocarina poke_poker quest_ui racecourse text_log tip_cards]
+  :plugins => %w[enhanced_ui_v1 essentials_deluxe ev_allocator fame_checker fl_roaming_icon fl_roulette
+                 hidden_power_type multi_save multiple_protagonists ocarina poke_poker quest_ui racecourse text_log
+                 tip_cards]
 }

@@ -6,7 +6,7 @@
 # overlay as the plugin does, then runs a frame. The harness loaded the plugin before this class existed, so its two
 # hooks on it are evaluated again over this one.
 class MaxRaidScene
-  attr_accessor :entry_rows, :limits, :reward_rows
+  attr_accessor :entry_rows, :limits, :reward_rows, :raid_pokemon
 
   def pbMaxRaidEntry(_stored)
     @overlay = Object.new
@@ -14,7 +14,7 @@ class MaxRaidScene
     drawTextEx(@overlay, 287, 274, 220, 2, @limits, nil, nil) if @limits
     pbDrawTextPositions(Object.new, [["Elsewhere", 300, 100, 0, nil, nil]])
     PokeAccess::ZudRaidDens.poll
-    pbRaidRewardsScreen(nil) if @reward_rows
+    pbRaidRewardsScreen(@raid_pokemon) if @reward_rows
     :den_left
   end
 
@@ -66,6 +66,17 @@ class ZudRaidDensGdTest < PokeAccessTest
     assert_equal [[PokeAccess.sentences(line), false]], SpeakCapture.log
   end
 
+  test "a den the map's tiles draw is said as one, by the call that opens it, and a named event keeps its name" do
+    den = lambda do |name, sprite, script|
+      page = TestPage.new(:trigger => 0, :sprite => sprite, :list => [TestCmd.new(355, [script])])
+      TestGameEvent.new(:id => 7, :name => name, :x => 4, :y => 4, :pages => [page])
+    end
+    raid = "pbMaxRaid(3,nil,[:GHOST],nil,nil,true,false)"
+    names = [["EV010", "", raid], ["EV007", "", "pbDynAdventureState.pbStart(0)"], ["EV010", "", "pbMaxRaidTime"],
+             ["Raid Den", "", raid], ["EV010", "NPC 05", raid]].map { |row| PokeAccess::ZudRaidDens.den?(den.call(*row)) }
+    assert_equal [true, true, false, false, false], names
+  end
+
   test "a den with no field shows no header; a legendary raid's sixth rank lines up five stars; no keys at brief" do
     scene = den(:@rank => 6, :@loot => :NUGGET, :@size => 1)
     scene.entry_rows = LABELS
@@ -98,7 +109,7 @@ class ZudRaidDensGdTest < PokeAccessTest
     scene.reward_rows = [["\xE2\x99\x82", 20, 76], ["You caught Pikachu!", 270, 20], ["Exit", 393, 284],
                          ["Lvl. 50", 38, 77], ["Ability: Static", 20, 283], ["BONUS", 8, 8]]
     scene.pbMaxRaidEntry(1001)
-    line = ["You caught Pikachu!", "\xE2\x99\x82 Lvl. 50", "Ability: Static",
+    line = ["You caught Pikachu!", t(:zden_stars, :n => 1), "\xE2\x99\x82 Lvl. 50", "Ability: Static",
             "BONUS: #{t(:zden_bonus_capture)}, #{t(:zden_bonus_timer)}", hint("Exit", :b, t(:key_escape))]
     assert_equal PokeAccess.sentences(line), SpeakCapture.log.last[0]
     assert_equal 2, SpeakCapture.log.length, "the entry screen, then the rewards"
@@ -111,9 +122,24 @@ class ZudRaidDensGdTest < PokeAccessTest
                          ["Lvl. ???", 38, 77], ["Ability: ???", 20, 283]]
     scene.pbMaxRaidEntry(1001)
     unknown = t(:pdx_unknown_short)
-    line = ["You lost to Pikachu!", "Lvl. #{unknown}", "Ability: #{unknown}", "No Rewards Earned.",
+    line = ["You lost to Pikachu!", t(:zden_stars, :n => 1), "Lvl. #{unknown}", "Ability: #{unknown}", "No Rewards Earned.",
             hint("Exit", :b, t(:key_escape))]
     assert_equal PokeAccess.sentences(line), SpeakCapture.log.last[0]
+  end
+
+  test "the rewards line up the raid's stars and mark a Pokemon with the G-Max Factor, by the name of each release" do
+    [[:raid_pokemon=, :gmaxFactor?], [nil, :gmax_factor?]].each do |handed, asked|
+      SpeakCapture.clear
+      pk = Object.new
+      pk.define_singleton_method(asked) { true }
+      scene = den(:@rank => 6, :@pkmn => handed ? nil : with_species(pk))
+      scene.send(handed, pk) if handed
+      scene.entry_rows = LABELS
+      scene.reward_rows = [["You defeated Pikachu!", 270, 20], ["Exit", 393, 284]]
+      scene.pbMaxRaidEntry(1001)
+      line = ["You defeated Pikachu!", t(:zden_stars, :n => 5), t(:dmax_factor), hint("Exit", :b, t(:key_escape))]
+      assert_equal PokeAccess.sentences(line), SpeakCapture.log.last[0], asked.to_s
+    end
   end
 
   test "nothing is said for paint outside a den, nor twice for one screen" do
@@ -134,6 +160,12 @@ class ZudRaidDensGdTest < PokeAccessTest
 
   def t(key, vars = nil)
     PokeAccess::I18n.t(key, vars)
+  end
+
+  # The Pokemon as the scene of the release for 20 keeps it, its species asked for the entry screen's types.
+  def with_species(pk)
+    pk.define_singleton_method(:species_data) { Struct.new(:id).new(:PIKACHU) }
+    pk
   end
 
   # A key hint as the den says it: the caption painted beside a button picture and the key the button is on.

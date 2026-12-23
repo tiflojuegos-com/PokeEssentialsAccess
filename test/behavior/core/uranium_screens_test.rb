@@ -19,6 +19,9 @@ if defined?(URANIUM_SCREENS_PROCESS)
     NAMES = { 30 => "Antidote" }
     def getDisplayName(i); NAMES[i]; end
   end
+  class UraBagAdapter < UraMartAdapter
+    def getDescription(_i); "heals poison"; end
+  end
   class Window_PokemonBerryMart < Window_DrawableCommand
     def initialize(stock, adapter)
       super()
@@ -40,6 +43,12 @@ if defined?(URANIUM_SCREENS_PROCESS)
     def pbDisplay(msg, brief = false); @sprites["helpwindow"].text = msg; pbRefresh; end
     def pbDisplayPaused(msg); @sprites["helpwindow"].text = msg; pbRefresh; end
     def pbConfirm(msg); @sprites["helpwindow"].text = msg; true; end
+    def pbChooseBuyItem
+      @sprites["helpwindow"].visible = false
+      pbRefresh
+      update
+      @sprites["itemwindow"].index
+    end
   end
 
   # The key binding screen and the wait for a new key.
@@ -48,7 +57,7 @@ if defined?(URANIUM_SCREENS_PROCESS)
   end
   class UraBindOption
     attr_reader :name, :required
-    attr_accessor :keyboard
+    attr_accessor :keyboard, :controller
     def initialize(name, required, keyboard, text); @name = name; @required = required; @keyboard = keyboard; @text = text; end
     def text; @keyboard.empty? ? "None" : @text; end
   end
@@ -303,7 +312,7 @@ class UraniumScreensTest < PokeAccessTest
 
   # The hooks and overrides of these screens that must bind; the optional ones never count as missing.
   HOOKED = %w[PokemonBerryMartScene#drawCurrentBerries PokemonBerryMartScene#pbDisplay PokemonBerryMartScene#pbDisplayPaused
-              PokemonBerryMartScene#pbConfirm Window_ControlBinding#update ControlBindingScene#pbStartScene
+              PokemonBerryMartScene#pbConfirm PokemonBerryMartScene#pbChooseBuyItem Window_ControlBinding#update ControlBindingScene#pbStartScene
               ControlBindingScene#pbEndScene GymWindow#initialize GymWindow#update ScoreWindow#initialize
               Scene_Gameover#main Window_DrawableCommandDex#update PokemonPokedexScene#pbChangeToDexEntry
               PokemonPokedexScene#pbStartDexEntryScene PokemonPokedexScene#pbDexEntry PokemonPokedexScene#pbDexSearch
@@ -319,8 +328,8 @@ class UraniumScreensTest < PokeAccessTest
   # The berries the player holds, by item id.
   BAG = { 700 => 5, 701 => 3 }
 
-  # The relearner's two moves as the game's move data has them: name, type name, category key and power.
-  LEARN_MOVES = { 11 => ["Mov11", "Tipo0", :cat_status, 51], 22 => ["Mov22", "Tipo2", :cat_special, 62] }
+  # The relearner's two moves as its screen paints them: name, type name and power.
+  LEARN_MOVES = { 11 => ["Mov11", "Tipo0", 51], 22 => ["Mov22", "Tipo2", 62] }
 
   # Uranium's profile overrides core readers for good, which would reach every other test here: in this process a
   # test passes as its twin did in a process loaded as Uranium (run_as_uranium), and there it runs its body.
@@ -416,6 +425,29 @@ class UraniumScreensTest < PokeAccessTest
     end
   end
 
+  test "the cancel row's info key says itself, not the last berry's" do
+    with_mart do |_mart, win|
+      focus(win, 1)
+      focus(win, 2)
+      assert_equal t(:pc_cancel), PokeAccess::Info.info_text
+    end
+  end
+
+  test "back on the shop's list from a notice or a no, its row is said again, queued, and not with nothing said since" do
+    with_mart do |mart, _win|
+      mart.pbChooseBuyItem
+      SpeakCapture.clear
+      mart.pbChooseBuyItem
+      assert_nothing_spoken "nothing said since"
+      { :pbDisplayPaused => "You don't have enough berries.", :pbConfirm => "Certainly. You want 6 Antidote(s)?" }.each do |meth, words|
+        mart.send(meth, words)
+        SpeakCapture.clear
+        mart.pbChooseBuyItem
+        assert_equal [[antidote_row, false]], SpeakCapture.log, meth
+      end
+    end
+  end
+
   test "the shop's messages are said as its help window shows them, queued" do
     with_mart do |mart, _win|
       { :pbDisplay => ["You don't have enough berries.", "You don't have enough berries."],
@@ -437,6 +469,17 @@ class UraniumScreensTest < PokeAccessTest
     end
   end
 
+  test "an empty pocket's info key says it is empty, not the last pocket's item" do
+    list = Struct.new(:active, :index, :pocket, :sortIndex).new(true, 0, 1, -1)
+    list.instance_variable_set(:@bag, Struct.new(:pockets).new([[], [[30, 2]], []]))
+    list.instance_variable_set(:@adapter, UraBagAdapter.new)
+    PokeAccess::UraniumBag.update(list)
+    held = PokeAccess::Info.info_text
+    list.pocket = 2
+    PokeAccess::UraniumBag.update(list)
+    assert_equal ["Item30. heals poison", "It's empty."], [held, PokeAccess::Info.info_text]
+  end
+
   test "the binding screen opens on its title, queued" do
     with_bindings(bind_options) do
       assert_equal [["CONTROLS", false]], SpeakCapture.log
@@ -456,6 +499,20 @@ class UraniumScreensTest < PokeAccessTest
     with_bindings(bind_options) do |_scene, list|
       focus(list, 2)
       assert_equal "Cancel: None, #{t(:ura_ctrl_required)}", SpeakCapture.last
+    end
+  end
+
+  test "a binding row says the gamepad button its icon draws, after the keys and that it needs one" do
+    opts = bind_options
+    with_bindings(opts) do |_scene, list|
+      pads = { 0 => t(:ura_ctrl_dpad, :what => t(:dir_up)), 5 => "BACK", 6 => t(:ura_ctrl_stick, :what => "L"), 12 => "A",
+               15 => "Y", 16 => "RT", 17 => "LT" }
+      focus(list, 2)
+      pads.each do |number, name|
+        opts[2].controller = number
+        list.update
+        assert_equal "Cancel: None, #{t(:ura_ctrl_required)}, #{t(:ura_ctrl_pad, :button => name)}", SpeakCapture.last
+      end
     end
   end
 
@@ -672,7 +729,7 @@ class UraniumScreensTest < PokeAccessTest
 
   test "the PC viewer's first record says its number, place and team with the keys, queued" do
     hall_of_fame(0).writeNormalDataPC
-    record = "HALL OF FAME No. 001. 1/2. #{t(:hofbw_team, :list => 'Orchynx, Nupin')}. #{t(:hofbw_pc_keys)}"
+    record = "HALL OF FAME No. 001. 1/2. #{t(:hofbw_team, :list => [1, 2].map { |id| PBSpecies.getName(id) }.join(', '))}. #{t(:hofbw_pc_keys)}"
     assert_equal [[record, false]], SpeakCapture.log
   end
 
@@ -683,7 +740,7 @@ class UraniumScreensTest < PokeAccessTest
     pc.hallEntry = [pc.hallEntry[1]]
     SpeakCapture.clear
     pc.writeNormalDataPC
-    assert_equal [["HALL OF FAME No. 002. 2/2. #{t(:hofbw_team, :list => 'Nupin')}", true]], SpeakCapture.log
+    assert_equal [["HALL OF FAME No. 002. 2/2. #{t(:hofbw_team, :list => PBSpecies.getName(2))}", true]], SpeakCapture.log
   end
 
   test "the PC viewer says the card of the entrant it shows, interrupting" do
@@ -878,6 +935,21 @@ class UraniumScreensTest < PokeAccessTest
     end
   end
 
+  test "back from a value list with nothing changed, the search page says its row again" do
+    with_dex do |dex|
+      list = PokeAccess.sprite(dex, "searchlist")
+      list.update
+      row = SpeakCapture.last
+      SpeakCapture.clear
+      list.update
+      assert_nothing_spoken
+      dex.pbDexSearchCommands(["-", "Normal", "Fire"], 2, "TYPE 1")
+      SpeakCapture.clear
+      list.update
+      assert_equal [row], SpeakCapture.lines
+    end
+  end
+
   test "each value list says its first row again, even the row the last one ended on" do
     with_dex do |dex|
       dex.aux_moves = [1]
@@ -1047,6 +1119,38 @@ class UraniumScreensTest < PokeAccessTest
     end
   end
 
+  test "pokerus is said beside the status or the faint it is drawn with, and once on its own" do
+    paralysed = Poke.build(:name => "Pika", :status => 4)
+    healthy = Poke.build(:name => "Pika")
+    [paralysed, healthy].each { |pk| pk.define_singleton_method(:pokerusStage) { 1 } }
+    assert_equal "#{PokeAccess::Party.status_slot(paralysed)}, #{t(:pk_pokerus)}", PokeAccess::Summary.header_icons(paralysed)
+    assert_equal t(:pk_pokerus), PokeAccess::Summary.header_icons(healthy)
+  end
+
+  test "a Pokemon from a game in another language carries its flag, a language past the sheet the question mark" do
+    saved = $Trainer
+    $Trainer = Struct.new(:language).new(2)
+    flags = [2, 1, 6, 12].map do |lang|
+      pk = Poke.build(:name => "Pika")
+      pk.define_singleton_method(:language) { lang }
+      PokeAccess::Summary.header_icons(pk)
+    end
+    assert_equal ["", t(:ura_flag_1), t(:ura_flag_6), t(:ura_flag_0)], flags
+  ensure
+    $Trainer = saved
+  end
+
+  test "the original trainer painted green is said as neutral, the others as the core says them" do
+    words = [0, 1, 2, 3].map do |sex|
+      pk = Poke.build(:name => "Pika")
+      pk.define_singleton_method(:otgender) { sex }
+      PokeAccess::Summary.ot_sex(pk)
+    end
+    assert_equal t(:ura_ot_neutral), words[2]
+    assert_nil words[3]
+    refute_includes words.first(2), t(:ura_ot_neutral)
+  end
+
   test "the memo page adds the date and the place it draws, a dream map marked as such" do
     page = memo_page(memo_mon(70, ""))
     place = t(:ura_memo_place, :place => "#{pbGetMapNameFromId(70)}, #{t(:ura_memo_dream)}")
@@ -1129,7 +1233,7 @@ class UraniumScreensTest < PokeAccessTest
     script = ["URANIUM_SCREENS_PROCESS = true",
               "if ENV['PA_COVERAGE'] then require 'coverage'; Coverage.setup(:lines => true, :branches => true, :eval => true); Coverage.resume; end",
               "require #{File.join(support, 'harness').inspect}",
-              "%w[speak_capture reset poke_builder world_builder tile_world hpa_helpers route_helpers guide_helpers " \
+              "%w[speak_capture reset poke_builder world_builder tile_world engine_helpers hpa_helpers route_helpers guide_helpers " \
               "sound_helpers replay game_functions arity_net].each { |f| require File.join(#{support.inspect}, f) }",
               "require 'minitest'",
               "require #{File.join(support, 'test_case').inspect}",
@@ -1270,7 +1374,8 @@ class UraniumScreensTest < PokeAccessTest
   # A Black/White Hall of Fame scene over two entrants, at a PC record when index is given.
   def hall_of_fame(index = nil)
     hof = HallOfFameScene.new
-    hof.hallEntry = [Poke.build(:name => "Orchynx", :level => 50), Poke.build(:name => "Nupin", :level => 48)]
+    hof.hallEntry = [Poke.build(:name => "Orchynx", :species => 1, :level => 50),
+                     Poke.build(:name => "Nupin", :species => 2, :level => 48)]
     hof.hallIndex = index
     hof
   end
@@ -1381,11 +1486,11 @@ class UraniumScreensTest < PokeAccessTest
     mr
   end
 
-  # The relearner's detail of one of LEARN_MOVES at full verbosity: its name, type, category and power, then the
+  # The relearner's detail of one of LEARN_MOVES at full verbosity: its name, type and power, the category unpainted, then the
   # accuracy and PP the game's move data gives every move.
   def learn_detail(id)
-    name, type, category, power = LEARN_MOVES.fetch(id)
-    [name, t(:mv_type, :t => type), t(category), t(:mv_power, :p => power), t(:mv_acc, :a => 100),
+    name, type, power = LEARN_MOVES.fetch(id)
+    [name, t(:mv_type, :t => type), t(:mv_power, :p => power), t(:mv_acc, :a => 100),
      t(:mv_pp, :pp => 15, :tot => 15)].join(". ")
   end
 end

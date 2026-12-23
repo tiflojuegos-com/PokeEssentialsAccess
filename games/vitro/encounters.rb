@@ -8,9 +8,11 @@ module PokeAccess
               :headbutt => :vitro_enc_headbutt, :rocksmash => :vitro_enc_rock, :bugcontest => :vitro_enc_bug,
               :radio => :vitro_enc_radio }
 
-    # A species of the page as [name with its icon's word, Pokedex state key]; a silhouette, one not seen, says only that.
+    # A species of the page as [name with its icon's word, Pokedex state key]; a silhouette, one not seen, says only that. The
+    # ones that come out of a rock are listed by their constant, the rest by number.
     def self.entry(row)
       species = row[:species]
+      species = getID(PBSpecies, species) if species.is_a?(Symbol)
       name = PokeAccess::Data.species_name(species) || species.to_s
       icon = ICONS[row[:icon_type]]
       name = PokeAccess::I18n.t(:enc_form, :name => name, :form => PokeAccess::I18n.t(icon)) if icon

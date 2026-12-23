@@ -235,10 +235,10 @@ class MoveRelearnerG6Test < PokeAccessTest
       assert_nothing_spoken "the first run, right after the opening read, says nothing"
       scene.frames = [0, 0]
       scene.pbChooseMove
-      assert_equal [["33 a nivel", true]], SpeakCapture.log, "the second run, once, on its first update"
+      assert_equal [["33 a nivel", false]], SpeakCapture.log, "the second run, once, on its first update, queued"
       SpeakCapture.clear
       scene.pbChooseMove
-      assert_equal [["33 a nivel", true]], SpeakCapture.log, "and every run after it"
+      assert_equal [["33 a nivel", false]], SpeakCapture.log, "and every run after it"
     end
   end
 
@@ -411,12 +411,12 @@ class MoveRelearnerG6Test < PokeAccessTest
 
   # Runs the block with the move data answering as lookup does; the real lookup is put back after.
   def with_lookup(lookup)
-    info = PokeAccess::MoveInfo
-    saved = info.method(:by_id_via_data)
-    info.define_singleton_method(:by_id_via_data, &lookup)
+    readers = [[PokeAccess::MoveInfo, :by_id_via_data], [PokeAccess::MoveRelearnerGen6, :painted]]
+    saved = readers.map { |mod, name| mod.method(name) }
+    readers.each { |mod, name| mod.define_singleton_method(name, &lookup) }
     yield
   ensure
-    info.define_singleton_method(:by_id_via_data, saved)
+    readers.each_with_index { |(mod, name), i| mod.define_singleton_method(name, saved[i]) }
   end
 
   # Runs the block with the move data answering "<id> a nivel" at a reading's level and "<id> entero" whole, nothing

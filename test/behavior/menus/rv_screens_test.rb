@@ -53,8 +53,8 @@ class Scene_FieldNotes_Battle
 end
 
 # The Time & Weather app (Scene_TimeWeather): pbTimeText paints its rows ([text, x, y]); update runs each frame with
-# the selection frame on a part (@selection 0 none, 1 the time, 2 the weather now, 3 the next one), and repaints the
-# rows a rest moved the clock to.
+# the selection frame on a part (@selection 0 none, 1 the time, 2 the weather now, 3 the next one); refresh, which a rest
+# and a chosen weather call in Rejuvenation, sets both weathers and paints the rows anew.
 class Scene_TimeWeather
   def initialize(rows, now, following)
     @rows = rows
@@ -68,14 +68,14 @@ class Scene_TimeWeather
     @rows.each { |text, x, y| pbDrawTextPositions(nil, [[text, x, y, 2, nil]]) }
   end
 
-  def update
-    return unless @rested
-    @rows = @rested
-    @rested = nil
+  def update; end
+
+  def refresh(rows, now, following)
+    @rows = rows
+    @weatherType = now
+    @nextWeatherType = following
     pbTimeText
   end
-
-  def rest(rows); @rested = rows; end
 
   def select(n); @selection = n; end
 end
@@ -94,6 +94,8 @@ class PokedexFormScene
     @gender = gender
     pbUpdate
   end
+
+  def pbEndScene; end
 end
 
 # The moveset restorer (MoveRestorerScene): the stored sets in a command list; pbSetList repaints the question at the
@@ -128,6 +130,11 @@ class MoveRestorerScene
 
   def pbShowCommands(_message, _commands, index = 0); index; end
 
+  # The list's loop: a move of the cursor, given in to, repaints it.
+  def pbChoose(to = nil)
+    to ? move_to(to) : nil
+  end
+
   def move_to(i)
     @sprites["commands"].index = i
     pbSetList
@@ -137,7 +144,6 @@ end
 # The jukebox (Scene_Jukebox) and its list of BGM file names (Window_JukeboxCommand).
 class Scene_Jukebox; end
 class Window_JukeboxCommand < Window_DrawableCommand; end
-
 # Desolation's quest log (QuestLog_Scene): pbStartScene builds the quest list under a subheader naming it, pbSetCommands
 # swaps to the other list, and pbScene is the list's loop, run again after each confirm (here it returns at once).
 class QuestLog_Scene
@@ -165,8 +171,7 @@ end
 
 # Desolation's Advanced Pokedex (the game's AdvancedPokedexScene): an owned entry opens on its first page, painted by
 # displayPage, and turn goes to the next; one not caught paints no page. Its types are set as the first page is
-# painted, or after it for one not caught. Pokemon Z's tests keep a screen of their own under the game's name, so this
-# one takes the name only while its tests run (with_desolation_dex).
+# painted, or after it for one not caught.
 class DesolationAdvancedPokedexScene
   def initialize(owned, types); @owned = owned; @types = types; end
 
@@ -228,14 +233,15 @@ class RvScreensTest < PokeAccessTest
   QUEST = ["Find the Ruins", 1, [[2, "Talk to Lavender"], [1, "Enter the ruins"], [0, "Hidden"]], "true"]
   QUEST_BODY = [["Enter the ruins", 56], ["Talk to Lavender", 24]]
 
-  # Desolation's readers: the quest log's, bound as this file loads, and the Advanced Pokedex plugin's, bound the first
-  # time a test needs it (with_desolation_dex), whose hooks the toolkit chains under names starting with DEX_HOOKS.
+  # Desolation's quest log reader, bound as this file loads.
   QUEST_LOG = File.join(Harness::ROOT, "games", "desolation", "quest_log.rb")
-  ADVANCED_DEX = File.join(Harness::ROOT, "plugins", "advanced_pokedex_v16.rb")
-  DEX_HOOKS = "AdvancedPokedexScene#"
+  # Core's Pokedex entry reader, whose hook on a form page with no pbRefresh binds here to this file's.
+  DEX_ENTRY = File.join(Harness::ROOT, "core", "menus", "pokedex_entry.rb")
 
   [PokeAccess::FieldNotesRV, PokeAccess::TimeWeatherRV, PokeAccess::DexFormsRV, PokeAccess::MoveRestorerRV,
    PokeAccess::JukeboxRV, PokeAccess::PasswordsRV].each { |reader| reader.bind }
+  eval(Harness.source(DEX_ENTRY)[/^unless PokeAccess::Engine\.has\?\("PokedexFormScene#pbRefresh"\)\r?\n.*?^end\r?\n/m] +
+       'PokeAccess::Hooks.clear_info_on("PokedexFormScene", :pbEndScene)', TOPLEVEL_BINDING, DEX_ENTRY)
   eval(Harness.source(QUEST_LOG), TOPLEVEL_BINDING, QUEST_LOG)
 
   # How a marked row reads once the passwords reader is bound, before any passwords list has run.
@@ -415,14 +421,22 @@ class RvScreensTest < PokeAccessTest
 
   test "the Time & Weather app opens saying its title, the time, date and place, and both weathers" do
     Scene_TimeWeather.new(REBORN_CLOCK, "Rain", "Clear").pbTimeText
-    assert_equal [["Time & Weather. 14:05. Mon 5 Sep. Opal Ward. #{t(:rv_tw_now, :w => "Rain")}. " \
-                   "#{t(:rv_tw_next, :at => "18:00", :w => "Clear")}", true]], SpeakCapture.log
+    assert_equal [["Time & Weather. 14:05. Mon 5 Sep. Opal Ward. #{t(:rv_tw_now, :w => t(:w_rain))}. " \
+                   "#{t(:rv_tw_next, :at => "18:00", :w => t(:ow_clear))}", true]], SpeakCapture.log
   end
 
   test "Rejuvenation's app, which labels its weather row, still gives the time of the change" do
     Scene_TimeWeather.new(REJUVENATION_CLOCK, "Rain", "Snow").pbTimeText
-    assert_equal [["Time & Weather. 14:05. Mon 5 Sep - Day. Grand Dream City. #{t(:rv_tw_now, :w => "Rain")}. " \
-                   "#{t(:rv_tw_next, :at => "21:00", :w => "Snow")}", true]], SpeakCapture.log
+    assert_equal [["Time & Weather. 14:05. Mon 5 Sep - Day. Grand Dream City. #{t(:rv_tw_now, :w => t(:w_rain))}. " \
+                   "#{t(:rv_tw_next, :at => "21:00", :w => t(:w_snow))}", true]], SpeakCapture.log
+  end
+
+  test "each weather the app has a picture for is said in the mod's words, and one it has none for by the app's" do
+    pictures = %w[Clear Rain Thunderstorm Storm Snow Sandstorm HarshSun Sunny Windy HeavyRain Blizzard Unknown]
+    words = [:ow_clear, :w_rain, :w_storm, :w_storm, :w_snow, :w_sandstorm, :w_sun, :w_sun, :w_wind, :w_heavy_rain,
+             :w_blizzard, :dex_unknown].map { |k| t(k) }
+    said = (pictures + ["Cloudy"]).map { |w| PokeAccess::TimeWeatherRV.part(Scene_TimeWeather.new([], w, w), 2) }
+    assert_equal((words + ["Cloudy"]).map { |w| t(:rv_tw_now, :w => w) }, said)
   end
 
   test "a repaint of the open app says nothing" do
@@ -449,8 +463,8 @@ class RvScreensTest < PokeAccessTest
       app.select(part)
       app.update
     end
-    assert_equal [["14:05", true], [t(:rv_tw_now, :w => "Rain"), true],
-                  [t(:rv_tw_next, :at => "18:00", :w => "Clear"), true]], SpeakCapture.log
+    assert_equal [["14:05", true], [t(:rv_tw_now, :w => t(:w_rain)), true],
+                  [t(:rv_tw_next, :at => "18:00", :w => t(:ow_clear)), true]], SpeakCapture.log
   end
 
   test "the app's frame resting on a part says it once" do
@@ -462,15 +476,25 @@ class RvScreensTest < PokeAccessTest
     assert_equal [["14:05", true]], SpeakCapture.log
   end
 
-  test "after a rest moves the clock, the app's frame says the new time" do
-    app = Scene_TimeWeather.new(REBORN_CLOCK, "Rain", "Clear")
+  test "a rest that paints the app anew says it again, queued, with the new time and weather, and its frame the new time" do
+    app = Scene_TimeWeather.new(REJUVENATION_CLOCK, "Rain", "Snow")
     app.pbTimeText
-    app.rest([["16:30", 256, 44]] + REBORN_CLOCK.drop(1))
-    app.update
+    SpeakCapture.clear
+    app.refresh([["23:40", 256, 50], ["Mon 5 Sep - Night", 256, 110]] + REJUVENATION_CLOCK.drop(2), "Snow", "Clear")
+    assert_equal [["23:40. Mon 5 Sep - Night. Grand Dream City. #{t(:rv_tw_now, :w => t(:w_snow))}. " \
+                   "#{t(:rv_tw_next, :at => "21:00", :w => t(:ow_clear))}", false]], SpeakCapture.log
     SpeakCapture.clear
     app.select(1)
     app.update
-    assert_equal [["16:30", true]], SpeakCapture.log
+    assert_equal [["23:40", true]], SpeakCapture.log
+  end
+
+  test "a weather chosen in the app says it again though the clock stands" do
+    app = Scene_TimeWeather.new(REJUVENATION_CLOCK, "Rain", "Snow")
+    app.pbTimeText
+    SpeakCapture.clear
+    app.refresh(REJUVENATION_CLOCK, "Sunny", "Snow")
+    assert_includes SpeakCapture.lines.join, t(:rv_tw_now, :w => t(:w_sun))
   end
 
   test "off the engine the field key says the weather and no clock" do
@@ -529,6 +553,34 @@ class RvScreensTest < PokeAccessTest
     SpeakCapture.clear
     scene.move_to(1)
     assert_equal [["Set B. #{t(:sm_moves, :list => move_line("Surf", :WATER, 15))}", true]], SpeakCapture.log
+  end
+
+  test "the restorer says the same set again, queued, when a Cancel gives the list back" do
+    scene = MoveRestorerScene.new(SETS)
+    scene.pbSetList
+    scene.pbChoose
+    scene.pbChoose(1)
+    SpeakCapture.clear
+    scene.pbChoose
+    assert_equal [["Set B. #{t(:sm_moves, :list => move_line("Surf", :WATER, 15))}", false]], SpeakCapture.log
+  end
+
+  test "the restorer's list says nothing more on its first turn, nor after a repaint gives it back" do
+    scene = MoveRestorerScene.new(SETS)
+    2.times do
+      scene.pbSetList
+      SpeakCapture.clear
+      scene.pbChoose
+      assert_nothing_spoken
+    end
+  end
+
+  test "the form page is kept for the info key until it closes" do
+    page = PokedexFormScene.new("Bulbasaur", "Normal", "Male")
+    page.pbUpdate
+    assert_equal "Bulbasaur, Normal, Gender: Male", PokeAccess::Info.info_text
+    page.pbEndScene
+    refute_equal "Bulbasaur, Normal, Gender: Male", PokeAccess::Info.info_text
   end
 
   test "the restorer's list does not say its sets' bare names" do
@@ -857,23 +909,10 @@ class RvScreensTest < PokeAccessTest
     t(:qu_line, :name => text, :status => t(:"qu_status_#{state}"))
   end
 
-  # Runs the block with DesolationAdvancedPokedexScene under the game's name and the Desolation reader's hooks on it,
-  # bound the first time; what held that name and those hooks before (Pokemon Z's screen, in its tests) is put back.
-  def with_desolation_dex
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = chains.select { |key, _chain| key.start_with?(DEX_HOOKS) }
-    held.each_key { |key| chains.delete(key) }
-    prior = Object.const_defined?(:AdvancedPokedexScene, false) ? Object.send(:remove_const, :AdvancedPokedexScene) : nil
-    Object.const_set(:AdvancedPokedexScene, DesolationAdvancedPokedexScene)
-    chains.update(self.class.desolation_dex_chains)
-    yield
-  ensure
-    if held
-      Object.send(:remove_const, :AdvancedPokedexScene) if Object.const_defined?(:AdvancedPokedexScene, false)
-      Object.const_set(:AdvancedPokedexScene, prior) if prior
-      chains.delete_if { |key, _chain| key.start_with?(DEX_HOOKS) }
-      chains.update(held)
-    end
+  # Runs the block with the Desolation reader's hooks on DesolationAdvancedPokedexScene.
+  def with_desolation_dex(&blk)
+    with_files("plugins/advanced_pokedex_v16.rb",
+               :named => { :AdvancedPokedexScene => DesolationAdvancedPokedexScene }, &blk)
   end
 
   # An owned Magnezone's entry in the Advanced Pokedex, opened and turned to its second page, the opening's speech
@@ -893,16 +932,5 @@ class RvScreensTest < PokeAccessTest
   # The type part of an entry's opening, its types' names as the data gives them.
   def types(*ids)
     t(:pdx_type, :t => ids.map { |id| PokeAccess::Data.type_name(id) }.join("/"))
-  end
-
-  class << self
-    # The Advanced Pokedex plugin's hook chains by name: the reader evaluated once, on the first call, which
-    # with_desolation_dex makes with the stand-in under the game's name and no hooks left under it.
-    def desolation_dex_chains
-      @desolation_dex_chains ||= begin
-        eval(Harness.source(ADVANCED_DEX), TOPLEVEL_BINDING, ADVANCED_DEX)
-        PokeAccess::Hooks.instance_variable_get(:@chains).select { |key, _chain| key.start_with?(DEX_HOOKS) }
-      end
-    end
   end
 end

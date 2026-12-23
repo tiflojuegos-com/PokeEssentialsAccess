@@ -11,22 +11,11 @@ class AnilPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [64, 126, 128, 129, 130].each { |i| $game_variables[i] = 0 }
-    [196, 202, 203, 204, 205, 206, 210, 226, 227, 228, 269, 270].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Config.verbosity = :full
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

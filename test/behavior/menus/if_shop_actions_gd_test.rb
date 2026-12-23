@@ -4,7 +4,6 @@
 # description the shop paints for it; Hoenn's outfit on, marked with a star before its name, is said worn instead, and
 # the dash a row paints for its price says what it stands for: an outfit already owned, or the hair shop's hairstyle on.
 class Window_PokemonMart; end unless defined?(Window_PokemonMart)
-
 class IfShopActionsGdTest < PokeAccessTest
   PATH = File.join(Harness::ROOT, "games", "infinitefusion_common", "shop_actions.rb")
 
@@ -51,6 +50,13 @@ class IfShopActionsGdTest < PokeAccessTest
     def getDisplayPrice(item, _selling = nil); item.id == @worn ? "-" : super; end
   end
 
+  # Kanto's shops, which paint an outfit of a regional set or a city's own in a colour of its own.
+  class ColouredAdapter < OutfitsAdapter
+    def initialize(regional, city); @regional = regional; @city = city; end
+    def isItemInRegionalSet(item); @regional.include?(item.id); end
+    def isItemCityExclusive(item); @city.include?(item.id); end
+  end
+
   # The mart window's own adapter, the game's BuyAdapter: captions, names and prices passed on, no descriptions, and
   # the adapter it wraps.
   class BuyAdapter
@@ -63,10 +69,7 @@ class IfShopActionsGdTest < PokeAccessTest
 
   # Evaluates the profile file once, as boot does, its overrides over core's shop rows and the info key's items.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 
@@ -157,6 +160,17 @@ class IfShopActionsGdTest < PokeAccessTest
     current = "Ponytail, #{PokeAccess::I18n.t(:if_hair_current)}"
     assert_equal [current, current, current], vb_levels { row(ponytail, [ponytail], HairAdapter.new("ponytail")) }
     assert_equal current, PokeAccess::Info.row_text
+  end
+
+  test "the colour of a regional set or of a city's own is said from the medium level, the set's first" do
+    shop = ColouredAdapter.new(["fez", "both"], ["cap", "both"])
+    { "fez" => :if_outfit_regional, "cap" => :if_outfit_city, "both" => :if_outfit_regional }.each do |id, key|
+      hat = OutfitEntry.new(id, "Hat", "A hat.")
+      marked = "Hat, $ 500, #{PokeAccess::I18n.t(key)}"
+      assert_equal ["Hat, $ 500", marked, marked], vb_levels { row(hat, [hat], shop) }, id
+    end
+    plain = OutfitEntry.new("plain", "Hat", "A hat.")
+    assert_equal ["Hat, $ 500", "Remove hat"], [row(plain, [plain], shop), row(:REMOVE_HAT, [:REMOVE_HAT], shop)[0, 10]]
   end
 
   test "another hairstyle in the hair shop keeps the price it paints" do

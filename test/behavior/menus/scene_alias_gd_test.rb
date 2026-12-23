@@ -39,8 +39,8 @@ class SceneAliasGdTest < PokeAccessTest
   test "the GameData readers bind the GameData scenes the game has, the gen-6 readers nothing" do
     modern = [PokeAccess::SummaryV21::SCENE, PokeAccess::MoveRelearnerV21::SCENE, PokeAccess::TrainerCardV21::SCENE]
     legacy = [PokeAccess::SummaryGen6::SCENE, PokeAccess::MoveRelearnerGen6::SCENE, PokeAccess::TrainerCard::SCENE]
-    assert_equal ["PokemonSummary_Scene", "", "PokemonTrainerCard_Scene"], modern,
-                 "summary, relearner and trainer card of the GameData era (no relearner here)"
+    assert_equal ["PokemonSummary_Scene", "MoveRelearner_Scene", "PokemonTrainerCard_Scene"], modern,
+                 "summary, relearner and trainer card of the GameData era"
     assert_equal ["", "", ""], legacy, "the same of the gen-6 era"
   end
 end

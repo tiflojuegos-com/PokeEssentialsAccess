@@ -117,10 +117,14 @@ module PokeAccess
       order.map { |i| names[i] }
     end
 
+    # What the hooks that end in wrap read: :timing is read_on_open's and :tag override's.
+    WRAP_OPTIONS = [:optional, :hook_container, :timing, :tag]
+
     # Chains a middleware around an instance method, yielding (instance, call_next, args), and answers whether it
     # registered. The alias is named per class, so wrapping a parent and then its overriding child keeps both.
     # param opts :optional when the method is legitimately absent in some games (kept out of @missing)
     def self.wrap(cname, meth, opts = {}, &mw)
+      Declared.options("hook on #{cname}##{meth}", opts, WRAP_OPTIONS)
       k = PokeAccess.const_at(cname)
       return false if k.nil?
       unless k.method_defined?(meth) || k.private_method_defined?(meth)
@@ -144,7 +148,7 @@ module PokeAccess
             PokeAccess::Hooks.note_suppressed(key)
             return send(orig, *args, &blk)
           end
-          call = lambda { PokeAccess::Hooks.original_call { send(orig, *args, &blk) } }
+          call = lambda { send(orig, *args, &blk) }
           chains[key].reverse_each do |w|
             nxt = call
             call = lambda { w.call(self, nxt, args) }
@@ -203,10 +207,11 @@ module PokeAccess
       PokeAccess.write_marker("hook body #{key}: #{PokeAccess.format_error(e)}\n")
     end
 
-    # Runs a hook body, swallowing (and logging once) its exceptions so a throwing reader never breaks the game.
+    # Runs a hook body, swallowing (and logging once) its exceptions, the engine's own among them (engine_errors), so a
+    # throwing reader never breaks the game; the engine's reset and an exit go on.
     def self.run_body(key)
       yield
-    rescue StandardError => e
+    rescue StandardError, *PokeAccess.engine_errors => e
       PokeAccess.swallowed(e)
       log_body_failure(key, e)
     end
@@ -245,7 +250,7 @@ module PokeAccess
     # param meth the scene's opener, :pbStartScene by default
     # param opts :timing => :before for an opener that blocks in its own loop; also :optional, :hook_container
     def self.read_on_open(cname, meth = :pbStartScene, opts = {}, &blk)
-      if opts[:timing] == :before
+      if Declared.word("read_on_open :timing", opts[:timing], [nil, :before, :after]) == :before
         before_hook(cname, meth, opts) do |scene, _args|
           t = blk.call(scene)
           PokeAccess.speak(PokeAccess.clean(t.to_s), false) if t && !t.to_s.empty?
@@ -267,7 +272,7 @@ module PokeAccess
         rows = PokeAccess::PaintCapture.sample { ret = nxt.call }
         begin
           read.call(inst, rows, args)
-        rescue StandardError => e
+        rescue StandardError, *PokeAccess.engine_errors => e
           PokeAccess.swallowed(e)
         end
         ret
@@ -279,42 +284,48 @@ module PokeAccess
       before_hook(cname, meth, :optional => true) { |_scene, _args| PokeAccess::Info.clear_text }
     end
 
-    # Runs the game's own method or function, marking an error it raises as the game's, so a hook around it passes
-    # the error on without logging it as its own.
-    def self.original_call
-      yield
-    rescue Exception => e
-      (e.instance_variable_set(:@access_original, true) rescue nil)
-      raise e
-    end
-
-    # Whether an error came out of the game's own code (original_call) rather than a hook body.
-    def self.original_error?(e)
-      (e.instance_variable_defined?(:@access_original) rescue false) ? true : false
+    # Runs a body with full control of a call, yielding what makes the call go on. A body that fails never reaches the
+    # game: it is logged once and the call answers what nxt does, run now if the body had not got to it, out of the
+    # rescue, whose $! would silence the hooks inside. An error that came out of nxt is the game's and goes on to it, as
+    # the engine's reset and an exit do.
+    def self.shielded(key, nxt)
+      ran = false
+      result = nil
+      raised = nil
+      go_on = lambda do
+        ran = true
+        begin
+          result = nxt.call
+        rescue Exception => e
+          raised = e
+          raise e
+        end
+      end
+      begin
+        return yield(go_on)
+      rescue StandardError, *PokeAccess.engine_errors => e
+        log_body_failure(key, e) unless e.equal?(raised)
+      end
+      raise raised if raised
+      ran ? result : nxt.call
     end
 
     # Wraps a method with full control of the call, yielding (instance, call_next, args); call_next takes no
-    # arguments (mutate args in place to change them). A failing body is logged once and re-raised; an error of the
-    # original is only passed on. opts as in wrap.
+    # arguments (mutate args in place to change them). A failing body is shielded. opts as in wrap.
     def self.around_hook(cname, meth, opts = {}, &body)
       key = next_key(cname, meth)
       wrap(cname, meth, opts) do |inst, nxt, args|
-        begin
-          body.call(inst, nxt, args)
-        rescue StandardError => e
-          PokeAccess::Hooks.log_body_failure(key, e) unless PokeAccess::Hooks.original_error?(e)
-          raise e
-        end
+        PokeAccess::Hooks.shielded(key, nxt) { |go_on| body.call(inst, go_on, args) }
       end
     end
 
     # What override() has installed, as "Target.meth (tag)" strings, listed by the diag.
     def self.overrides; @overrides ||= []; end
 
-    # Replaces a mod module's singleton method or a game class's instance method, yielding (receiver, original, args);
-    # failures re-raise. A second override of a singleton gets the first as its original; on an instance method they
-    # chain as in wrap, the first registered outermost. A name every class answers (:name, :to_s) is a singleton only
-    # when the target defines it itself; the label is Module#name (FieldMoves.name takes a move).
+    # Replaces a mod module's singleton method or a game class's instance method, yielding (receiver, original, args); a
+    # failing body is shielded, the original answering. A second override of a singleton gets the first as its original; on
+    # an instance method they chain as in wrap, the first registered outermost. A name every class answers (:name, :to_s)
+    # is a singleton only when the target defines it itself; the label is Module#name (FieldMoves.name takes a move).
     # param opts :tag names the owner in the diag's listing; :optional as in wrap
     def self.override(target, meth, opts = {}, &body)
       mod = target.is_a?(Module) ? target : PokeAccess.const_at(target)
@@ -336,20 +347,15 @@ module PokeAccess
       PokeAccess.write_marker("override #{label}##{meth}: #{e.message}\n")
     end
 
-    # Replaces a singleton method in place, keeping the original under a numbered alias for the body's lambda;
-    # failures are logged and re-raised.
+    # Replaces a singleton method in place, keeping the original under a numbered alias for the body's lambda; a failing
+    # body is shielded.
     def self.override_singleton(mod, meta, meth, label, body)
       ali = "#{meth}__pa_override_#{overrides.length + 1}".to_sym
       key = "override #{label}.#{meth}"
       keep_bound(meta, meth) do |_again|
         keep_original(meta, meth, ali)
         meta.send(:define_method, meth) do |*args, &blk|
-          begin
-            body.call(mod, lambda { send(ali, *args, &blk) }, args)
-          rescue StandardError => e
-            PokeAccess::Hooks.log_body_failure(key, e)
-            raise e
-          end
+          PokeAccess::Hooks.shielded(key, lambda { send(ali, *args, &blk) }) { |go_on| body.call(mod, go_on, args) }
         end
         pass_keywords(meta, meth)
       end
@@ -382,36 +388,37 @@ module PokeAccess
       list = fn_bodies["#{name}|#{timing}"]
       return if list.nil?
       list.each do |b|
-        begin; b.call(args, result); rescue StandardError => e; PokeAccess.log_once(tag, e); end
+        begin
+          b.call(args, result)
+        rescue StandardError, *PokeAccess.engine_errors => e
+          PokeAccess.log_once(tag, e)
+        end
       end
     end
 
     # Defines the wrapper for sym on receiver (behind wrap_global, wrap_kernel, wrap_singleton), delegating to ali.
-    # :before/:after bodies are swallowed; :around ones get (args, call_next), nest first-registered outermost and
-    # re-raise. :after runs in an ensure (a `return` in the caller's block unwinds through here), skipped on raise.
+    # :before/:after bodies are swallowed; :around ones get (args, call_next), nest first-registered outermost and are
+    # shielded. :after runs in an ensure (a `return` in the caller's block unwinds through here), skipped on raise: when
+    # $! is not what it was on the way in, for the game may call from a rescue of its own.
     def self.define_fn_wrapper(receiver, sym, ali, tag, name)
       receiver.send(:define_method, sym) do |*args, &blk|
         PokeAccess::Hooks.run_fn_bodies(name, :before, tag, args, nil)
         r = nil
+        rescued = $!
         begin
           around = PokeAccess::Hooks.fn_bodies["#{name}|around"]
           if around && !around.empty?
-            begin
-              call = lambda { PokeAccess::Hooks.original_call { send(ali, *args, &blk) } }
-              around.reverse_each do |w|
-                nxt = call
-                call = lambda { w.call(args, nxt) }
-              end
-              r = call.call
-            rescue StandardError => e
-              PokeAccess::Hooks.log_body_failure("fn #{tag}", e) unless PokeAccess::Hooks.original_error?(e)
-              raise e
+            call = lambda { send(ali, *args, &blk) }
+            around.reverse_each do |w|
+              nxt = call
+              call = lambda { PokeAccess::Hooks.shielded("fn #{tag}", nxt) { |go_on| w.call(args, go_on) } }
             end
+            r = call.call
           else
             r = send(ali, *args, &blk)
           end
         ensure
-          PokeAccess::Hooks.run_fn_bodies(name, :after, tag, args, r) if $!.nil?
+          PokeAccess::Hooks.run_fn_bodies(name, :after, tag, args, r) if $!.equal?(rescued)
         end
         r
       end

@@ -11,11 +11,14 @@
     intro
     field_screens
     cycling_road
+    safari_zone
     berry_blender
     pokeblocks
     pictures
     chapters
     vending_machine
+    quests
+    naming
     battle_menus
     battle_bag
     summary
@@ -37,6 +40,6 @@
     puzzles/fortree_gym
     puzzles/distortion_world
   ],
-  :plugins => %w[cable_car cable_club dp_pausemenu easy_questing ebs_scene ebs_ui fl_diploma fl_set_controls hatcher luka_title
-                 simple_encounter_list summary_six_pages]
+  :plugins => %w[cable_car cable_club dp_pausemenu easy_questing ebs_scene ebs_ui fl_diploma fl_set_controls hatcher
+                 luka_title simple_encounter_list summary_six_pages]
 }

@@ -20,7 +20,7 @@ module PokeAccess
     # Announces a spin's start and each change of direction (the flag stays on through a chain of turns), cutting in,
     # and its stop queued, after where the spin left the player (ForcedMove, said the frame before).
     def self.spin_poll
-      on = ($PokemonGlobal.spinning rescue false) ? true : false
+      on = $PokemonGlobal.respond_to?(:spinning) && $PokemonGlobal.spinning ? true : false
       key = on ? (spin_key || :fs_spin_on) : nil
       return if key == @spin_last
       was = @spin_last

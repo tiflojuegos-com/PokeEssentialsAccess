@@ -4,7 +4,7 @@
 # counts, the hints and the way on. Gamedata pass.
 class AncientplatinumPuzzlesGdTest < PokeAccessTest
   MAPS = [123, 157, 163, 183, 210, 211, 212, 245, 248, 249, 256, 257, 258, 259, 260, 261, 262, 263]
-  SWITCHES = [5, 6, 8, 9, 10, 92, 121, 135, 159, 160, 161, 162, 167]
+  SWITCHES = [5, 6, 8, 9, 10, 91, 92, 121, 135, 159, 160, 161, 162, 167]
   VARS = [101, 102, 105]
 
   class << self
@@ -13,23 +13,11 @@ class AncientplatinumPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    $game_player.x, $game_player.y = @at
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -51,6 +39,12 @@ class AncientplatinumPuzzlesGdTest < PokeAccessTest
       walk_to(*at)
       assert_equal [way].reject(&:empty?), right_way, "from #{at.inspect}"
     end
+    $game_switches[91] = true
+    walk_to(5, 8)
+    assert_includes info_key, t(:ap_veilstone_twice_hint), "after climbing, the stairs down take two steps"
+    $game_switches[91] = false
+    walk_to(10, 5)
+    assert_includes info_key, t(:puzzle_right_way_again), "left standing on them"
     $game_switches[8] = true
     walk_to(5, 24)
     assert_empty right_way
@@ -240,10 +234,16 @@ class AncientplatinumPuzzlesGdTest < PokeAccessTest
     on_map(211, 38, 19)
     [[10, 21, 4], [5, 23, 3], [6, 24, 3]].each { |id, x, n| jump(id, x, 20, n) }
     pad(2, 33, 6, 212, [7, 24])
+    pad(3, 8, 22, 211, [8, 8])
     assert_equal [t(:ap_dw_rule)], frame
     assert_equal 2, listed.count { |_x, _y, n| n == t(:ap_dw_jump) }
     assert_empty leave_and_return(211)
     PokeAccess::Config.puzzle_assist = true
+    assert_equal [[8, 22]], right_way, "from the south, the panel that lands in the north"
+    walk_to(8, 22)
+    assert_includes info_key, t(:puzzle_right_way_again), "come back through it, the player stands on it"
+    refute_includes info_key, t(:puzzle_right_way_hint)
+    walk_to(8, 8)
     assert_equal [[33, 6]], right_way
     assert_includes info_key, t(:puzzle_right_way_hint)
     on_map(212, 7, 24)
@@ -274,7 +274,7 @@ class AncientplatinumPuzzlesGdTest < PokeAccessTest
     assert_equal [progress(:ap_mansion_grunts, 2, 3)], frame { $game_variables[105] = 2 }
     assert_includes info_key, t(:ap_mansion_hint)
     frame { $game_variables[105] = 3 }
-    assert_empty listed, "the door is gone"
+    assert_equal [[49, 13, t(:ap_open_door)]], listed.map { |x, y, n| [x, y, n] }, "open, by the tile walked through"
     assert_includes info_key, t(:ap_mansion_saturn_hint)
     $game_switches[135] = true
     assert_nil PokeAccess::Puzzles.info_line

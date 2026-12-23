@@ -2,7 +2,7 @@ module PokeAccess
   # The trainer card of the engine Reborn and Rejuvenation share: past what the front paints, the game's own reader says
   # the level cap its badges set (LEVELCAPS, raised by the Extended_Max_Level variable), said here after the front.
   # Bound only where the game has that reader (the global tts): Desolation keeps LEVELCAPS, but its card neither paints
-  # the cap nor says it.
+  # the cap nor says it. The time their card paints is the save's own and the real time since it was loaded.
   module TrainerCardRV
     # The level cap the game says for the badges held, or nil where the engine keeps no LEVELCAPS or the card is not the
     # player's own.
@@ -12,6 +12,14 @@ module PokeAccess
       cap = LEVELCAPS[$Trainer.numbadges]
       return nil unless cap
       [cap, 100 + ($game_variables[:Extended_Max_Level] rescue nil).to_i].min
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The play time in seconds as the card works it out, or nil where the engine keeps no such clock.
+    def self.playtime_seconds
+      Graphics.time_passed.to_i / 40 + (Process.clock_gettime(Process::CLOCK_MONOTONIC) - Graphics.start_playing).to_i
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -30,3 +38,8 @@ module PokeAccess
 end
 
 PokeAccess::TrainerCardRV.bind if PokeAccess::DataRV.engine? && Object.private_method_defined?(:tts)
+if PokeAccess::DataRV.engine?
+  PokeAccess::Hooks.override("PokeAccess::Util", :playtime_seconds, :tag => "rv_common") do |_mod, _original, _args|
+    PokeAccess::TrainerCardRV.playtime_seconds
+  end
+end

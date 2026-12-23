@@ -2,19 +2,9 @@
 # event drawn by its number that recovers the whole party, is named and listed as a centre's attendant; a numbered
 # sprite that heals nobody, or a healer with a name of its own, keeps what it had. Gamedata pass.
 class AnilHealerGdTest < PokeAccessTest
-  IDS = [66, 67, 68]
-
   def setup
     super
-    @map = $game_map.map_id
     $game_map.map_id = 170
-  end
-
-  def teardown
-    IDS.each { |id| $game_map.events.delete(id) }
-    $game_map.map_id = @map
-    PokeAccess::Caches.reset_all
-    super
   end
 
   test "the Wobbuffet that heals in Cueva Celeste is named and listed as the healing attendant" do

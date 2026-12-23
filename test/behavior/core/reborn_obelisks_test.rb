@@ -12,20 +12,13 @@ class RebornObelisksTest < PokeAccessTest
   def setup
     super
     self.class.loaded
-    @was = PokeAccess::Config.puzzle_assist
-  end
-
-  def teardown
-    PokeAccess::Config.puzzle_assist = @was
-    [2226, 2227, 99].each { |s| $game_switches[s] = false }
-    World.clear_events
-    super
   end
 
   test "an obelisk is named for what it does; other events and other shards are not" do
     assert_equal t(:reb_obelisk), mod.name_of(event("White Shard", :sprite => "obelisk2"))
     assert_nil mod.name_of(event("White Shard", :sprite => "")), "not drawn yet"
     assert_nil mod.name_of(event("Light Shard", :sprite => "obelisk")), "another kind of shard"
+    assert_equal t(:reb_obelisk), mod.name_of(event("", :sprite => "obelisk2")), "the one the editor left unnamed"
   end
 
   test "with the assist, says on arriving which password shows the obelisk of the map" do
@@ -37,6 +30,22 @@ class RebornObelisksTest < PokeAccessTest
       obelisk(10, [2226])
       assert_equal [t(:reb_obelisk_hint_blindstep)], arriving
     end
+  end
+
+  test "an obelisk with a page for each password waits for them all the same, once the story lets it stand" do
+    on(true) do
+      paged_obelisk(150)
+      assert_equal [], arriving, "too soon in the story for it"
+      $game_variables[150] = 4
+      assert_equal [t(:reb_obelisk_hint)], arriving
+      [2226, 2227, 2201, 391].each do |switch|
+        $game_switches[switch] = true
+        assert_equal [], arriving, "switch #{switch} on"
+        $game_switches[switch] = false
+      end
+    end
+  ensure
+    $game_variables[150] = 0
   end
 
   test "says nothing without the assist, with the password on, or with no obelisk on the map" do
@@ -82,7 +91,20 @@ class RebornObelisksTest < PokeAccessTest
     TestGameEvent.new(:id => 9, :name => name, :pages => [TestPage.new(:trigger => 1, :sprite => opts.fetch(:sprite, ""))])
   end
 
-  # An obelisk as the maps build it: a first page that checks the switches, one drawn behind its self switch, and a last one
+  # An obelisk as map 285 builds it: a page standing for each password and for the puzzle done in another save, once a story
+  # variable is at 4, and two blank ones for once it is used and once the puzzle is done.
+  def paged_obelisk(story)
+    pages = [2226, 2227, 2201].map do |switch|
+      TestPage.new(:trigger => 1, :sprite => "obelisk2", :condition => { :switch1_valid => true, :switch1_id => switch,
+                                                                         :variable_valid => true, :variable_id => story,
+                                                                         :variable_value => 4 })
+    end
+    pages.push(TestPage.new(:trigger => 0, :sprite => "", :condition => { :self_switch_valid => true, :self_switch_ch => "A" }))
+    pages.push(TestPage.new(:trigger => 0, :sprite => "", :condition => { :switch1_valid => true, :switch1_id => 391 }))
+    $game_map.events[69] = TestGameEvent.new(:id => 69, :name => "White Shard", :pages => pages)
+  end
+
+  # An obelisk as most maps build it: a first page that checks the switches, one drawn behind its self switch, and a last one
   # standing once its puzzle is done, behind the condition given.
   def obelisk(id, switches, done = { :switch1_valid => true, :switch1_id => 99 })
     list = switches.map { |s| TestCmd.new(111, [0, s, 0]) } + [TestCmd.new(116, []), TestCmd.new(0, [])]

@@ -3,16 +3,13 @@
 # worded and each move's type after its name; a selected member is read as the PC viewer reads, interrupting, the
 # record's header once per record and the member's place after; B ends the selection, and its repaint says the header
 # as a browsed record is. The page on show is kept on the info key while the member is selected. The stand-in holds
-# HallOfFameScene's name only while the file is evaluated, so its hooks bind to it and the other tests keep the stub
-# scene; the profile's overrides of core's reader are kept aside for these tests alone.
+# HallOfFameScene's name only while the file is evaluated, so its hooks bind to it.
 Harness.load_common("rv_common")
 
-unless defined?(PokeAccess::RejuvInspect)
-  inspect_path = File.join(Harness::ROOT, "games", "rejuvenation", "inspect.rb")
-  inspect_source = Harness.source(inspect_path)
-  inspect_module = inspect_source[0, inspect_source.index("\n", inspect_source.index(/^end\s*$/)) + 1]
-  eval(inspect_module, TOPLEVEL_BINDING, inspect_path)
-end
+inspect_path = File.join(Harness::ROOT, "games", "rejuvenation", "inspect.rb")
+inspect_source = Harness.source(inspect_path)
+inspect_module = inspect_source[0, inspect_source.index("\n", inspect_source.index(/^end\s*$/)) + 1]
+eval(inspect_module, TOPLEVEL_BINDING, inspect_path)
 
 # Rejuvenation's Hall of Fame as far as the PC shows it (HallOfFame.rb:99-132, 368-477, 513-562): the record's header,
 # then, with a member selected, the infobox page @infobox picks, painted where the game paints it, each move's type
@@ -106,35 +103,9 @@ end
 PokeAccess::HallOfFame.bind("RejuvHallScene")
 
 class RejuvenationHallOfFameTest < PokeAccessTest
-  READERS = [:viewer?, :split_header, :say_panel]
   TYPES = { :FIRE => "Fire", :FLYING => "Flying", :WATER => "Water", :GROUND => "Ground", :QMARKS => "???" }
 
-  class << self
-    # The profile's versions of core's panel readers, kept aside by load_profile.
-    attr_reader :readers
-  end
-
-  # Evaluates the profile file once, as boot does, over the stand-in. Its versions of core's readers are kept aside
-  # and core's put back, with the lists of profiles and overrides, so the other tests of the process keep core's;
-  # with_profile puts the profile's in for a test.
-  def self.load_profile
-    meta = PokeAccess::HallOfFame.singleton_class
-    core = READERS.map { |m| [m, meta.instance_method(m)] }
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
-    stub = Object.const_defined?(:HallOfFameScene) ? Object.send(:remove_const, :HallOfFameScene) : nil
-    Object.const_set(:HallOfFameScene, RejuvHallScene)
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "hall_of_fame.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @readers = READERS.map { |m| [m, meta.instance_method(m)] }
-  ensure
-    Object.send(:remove_const, :HallOfFameScene)
-    Object.const_set(:HallOfFameScene, stub) if stub
-    core.each { |m, um| meta.send(:define_method, m, um) }
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-  end
-  load_profile
+  Harness.named(:HallOfFameScene => RejuvHallScene) { Harness.evaluate("games/rejuvenation/hall_of_fame.rb") }
 
   test "C on a member reads its first page, cutting in, the record's header said once before and the place after" do
     log = with_profile do |scene|
@@ -299,16 +270,10 @@ class RejuvenationHallOfFameTest < PokeAccessTest
 
   private
 
-  # What was said while the block worked a fresh PC viewer on record 5, its team of three; the profile's readers in
-  # core's place and the game's type names in.
+  # What was said while the block worked a fresh PC viewer on record 5, its team of three, the game's type names in.
   def with_profile
-    meta = PokeAccess::HallOfFame.singleton_class
-    core = READERS.map { |m| [m, meta.instance_method(m)] }
-    self.class.readers.each { |m, um| meta.send(:define_method, m, um) }
     GameFunctions.with(:getTypeName => lambda { |ty| TYPES[ty].to_s }) { yield RejuvHallScene.new(team, 5) }
     SpeakCapture.log
-  ensure
-    core.each { |m, um| meta.send(:define_method, m, um) }
   end
 
   # The record's team: Charizard with its four moves, Blastoise, whose nature and a move's type the game hides, and an

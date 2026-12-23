@@ -20,6 +20,16 @@ class Scene_PulseDex_Info
   end
 end
 
+# The PULSE Dex's data and the page its reader words from it (PulseDex.rb), a form's types and ability by their symbols.
+PULSEDATA = { :Pulse_Camerupt => { :name => "6. Camerupt", :species => :CAMERUPT, :form => "PULSE Form", :desc => "It ERUPTS." },
+              :Arc_Pulse => { :name => "11. Arceus", :species => :ARCEUS, :form => "PULSE Normal", :desc => "World is mistake" } }
+
+def ttsPulse(pulse)
+  data = PULSEDATA[pulse]
+  mon = $cache.pkmn[data[:species], data[:form]]
+  tts("PULSE #{data[:name]}. #{mon.Type1}#{mon.Type2 ? " and #{mon.Type2}" : ""} type. #{mon.Abilities[0]} ability. #{data[:desc]} ")
+end
+
 # The PULSE Dex's battle page.
 class Scene_PulseDex_Battle
   def pbStartScene; tts("Battle data: Magnezone."); end
@@ -34,22 +44,8 @@ class DefaultGamepadControlsScene
   def pbRender; tts("Confirm: A button"); end
 end
 
-# The online trade: the Pokemon under the selector, then the offer.
-class Scene_Trade
-  def main
-    tts("Pikachu")
-    tts("Pokémon Offered:")
-    tts("Level 12 Eevee")
-    :traded
-  end
-end
-
 class RebornVoiceTest < PokeAccessTest
   V = PokeAccess::OwnVoiceRV
-  PROFILE = File.join(Harness::ROOT, "games", "reborn", "own_voice.rb")
-  STATE = [:@live, :@last_frame, :@always, :@always_frame, :@active]
-  PLAIN_NEST = PokeAccess::DexEntry.method(:gen6_area)
-  RELAY = {}
 
   test "leaves the game's reader on while the mod has no voice of its own" do
     with_voice(false) do
@@ -68,7 +64,7 @@ class RebornVoiceTest < PokeAccessTest
 
   test "setting the relay up mutes the game's reader" do
     with_voice(true) do
-      keeping_relay_state { V.install([], []) }
+      Isolation.within { V.install([], []) }
       assert_nil $tts
     end
   end
@@ -92,7 +88,7 @@ class RebornVoiceTest < PokeAccessTest
 
   test "setting the relay up turns it on" do
     with_voice(true) do
-      keeping_relay_state do
+      Isolation.within do
         V.install([], [])
         V.relayed { tts("PULSE 06: Snorlax.") }
       end
@@ -102,9 +98,9 @@ class RebornVoiceTest < PokeAccessTest
 
   test "a screen whose method the game lacks is left unhooked without being reported missing" do
     with_voice(true) do
-      keeping_relay_state { V.install([["Scene_Trade", :pbOfferList]], []) }
+      Isolation.within { V.install([["Scene_PulseDex_Info", :pbOfferList]], []) }
     end
-    refute_includes PokeAccess::Hooks.missing, "Scene_Trade#pbOfferList"
+    refute_includes PokeAccess::Hooks.missing, "Scene_PulseDex_Info#pbOfferList"
   end
 
   test "Reborn has no relay of its own beside the engine's to talk over it" do
@@ -122,21 +118,31 @@ class RebornVoiceTest < PokeAccessTest
   end
 
   test "a relayed screen keeps its own result" do
-    with_relay do
-      assert_equal :closed, Scene_PulseDex_Info.new.main
-      assert_equal :traded, Scene_Trade.new.main
-    end
+    with_relay { assert_equal :closed, Scene_PulseDex_Info.new.main }
   end
 
   test "says the lines of every screen the profile relays" do
     { lambda { Scene_PulseDex_Battle.new.pbStartScene } => ["Battle data: Magnezone."],
       lambda { DefaultKeyboardControlsScene.new.pbRender } => ["Confirm: C"],
-      lambda { DefaultGamepadControlsScene.new.pbRender } => ["Confirm: A button"],
-      lambda { Scene_Trade.new.main } => ["Pikachu", "Pokémon Offered:", "Level 12 Eevee"] }.each do |screen, lines|
+      lambda { DefaultGamepadControlsScene.new.pbRender } => ["Confirm: A button"] }.each do |screen, lines|
       with_relay { screen.call }
       assert_equal lines, SpeakCapture.lines
       SpeakCapture.clear
     end
+  end
+
+  test "a PULSE page says the form's types and ability by their names, not as the symbols the game's reader spells" do
+    { :Pulse_Camerupt => "PULSE 6. Camerupt. Fire and Ground type. Arena Trap ability. It ERUPTS.",
+      :Arc_Pulse => "PULSE 11. Arceus. Normal type. Multitype ability. World is mistake" }.each do |pulse, line|
+      with_pulse_dex { V.relayed(false, :kept) { ttsPulse(pulse) } }
+      assert_equal [[line, false]], SpeakCapture.log, "for #{pulse}"
+      SpeakCapture.clear
+    end
+  end
+
+  test "a PULSE page read off a relayed screen says nothing" do
+    with_pulse_dex { ttsPulse(:Pulse_Camerupt) }
+    assert_nothing_spoken
   end
 
   test "the first line of a later frame cuts in, as a cursor move does" do
@@ -196,7 +202,7 @@ class RebornVoiceTest < PokeAccessTest
   test "says on any screen the lines only the game's reader gives, each cutting in" do
     ["X 12, Y 7, map 29, Opal Ward",
      "2 yellow crystals lit up, and 1 white crystals lit up. The slots are filled left to right with ruby, blank.",
-     "Seat: 8R750"].each do |line|
+     "Seat: 8R750", "If you're hearing this, you might want to check out the blindstep password."].each do |line|
       with_relay { tts(line) }
       assert_equal [[line, true]], SpeakCapture.log, "for #{line.inspect}"
       SpeakCapture.clear
@@ -236,7 +242,7 @@ class RebornVoiceTest < PokeAccessTest
   end
 
   test "with no profile's relay, a relayed block runs as it is and leaves messages to the dialogue reader" do
-    keeping_relay_state do
+    Isolation.within do
       V.instance_variable_set(:@active, false)
       assert_equal :shown, V.relayed { V.said_already(["Sin relevo, se lee.", { :tts => false }]); :shown }
       PokeAccess.say_dialogue("Sin relevo, se lee.")
@@ -265,47 +271,33 @@ class RebornVoiceTest < PokeAccessTest
 
   private
 
-  # Runs the block with Reborn's relay on as its profile installs it (its screens hooked, its always-said lines, the
-  # nest page left to the game); the relay's state and the nest page's reader are put back after.
+  # Runs the block with Reborn's relay on as its profile installs it: its screens hooked, its always-said lines, the nest
+  # page left to the game.
   def with_relay
-    always, nest = reborn_relay
-    keeping_relay_state do
+    had_tts = $tts
+    with_files("games/reborn/own_voice.rb") do
       V.instance_variable_set(:@active, true)
-      V.instance_variable_set(:@always, always)
       V.instance_variable_set(:@live, [])
       V.instance_variable_set(:@always_frame, nil)
-      PokeAccess::DexEntry.define_singleton_method(:gen6_area, nest)
       yield
     end
   ensure
-    PokeAccess::DexEntry.define_singleton_method(:gen6_area, PLAIN_NEST)
+    $tts = had_tts
   end
 
-  # Reborn's profile evaluated once per process, as boot does (a second evaluation would hook its screens again), and
-  # what it leaves taken back at once: [its always-said patterns, the nest page's reader as it leaves it].
-  def reborn_relay
-    RELAY[:installed] ||= begin
-      had_tts = $tts
-      overrides = PokeAccess::Hooks.overrides.length
-      profiles = PokeAccess::Game.profiles.dup
-      keeping_relay_state do
-        eval(Harness.source(PROFILE), TOPLEVEL_BINDING, PROFILE)
-        [V.instance_variable_get(:@always), PokeAccess::DexEntry.method(:gen6_area)]
-      end
-    ensure
-      PokeAccess::DexEntry.define_singleton_method(:gen6_area, PLAIN_NEST)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-      $tts = had_tts
+  # Runs the block with the relay on, the PULSE Dex's names in and the game's data of two PULSE forms.
+  def with_pulse_dex
+    had = $cache
+    form = Struct.new(:Type1, :Type2, :Abilities)
+    forms = { [:CAMERUPT, "PULSE Form"] => form.new(:FIRE, :GROUND, [:ARENATRAP]),
+              [:ARCEUS, "PULSE Normal"] => form.new(:NORMAL, nil, [:MULTITYPE]) }
+    $cache = Struct.new(:pkmn).new(lambda { |species, name| forms[[species, name]] })
+    names = { :FIRE => "Fire", :GROUND => "Ground", :NORMAL => "Normal", :ARENATRAP => "Arena Trap", :MULTITYPE => "Multitype" }
+    GameFunctions.with(:getTypeName => lambda { |t| names[t] }, :getAbilityName => lambda { |a| names[a] }) do
+      with_relay { with_files("games/reborn/pulse_dex.rb") { yield } }
     end
-  end
-
-  # The block's value, the relay's state put back after it.
-  def keeping_relay_state
-    saved = STATE.map { |iv| [iv, V.instance_variable_get(iv)] }
-    yield
   ensure
-    saved.each { |iv, value| V.instance_variable_set(iv, value) }
+    $cache = had
   end
 
   # Runs the block with the mod's voice up or not, as init_speech! answers, and a reader of the game's in $tts; both

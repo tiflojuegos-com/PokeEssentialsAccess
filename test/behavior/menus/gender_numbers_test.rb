@@ -1,8 +1,6 @@
 # Which gender a new-game portrait's picture name gives (Appearance.gender_for_picture): a word in the name, or its
 # number as the game declares it, opalo's profile (games/opalo/picture_cues.rb) numbering them the other way round.
 class GenderNumbersTest < PokeAccessTest
-  PROFILE = File.join(Harness::ROOT, "games", "opalo", "picture_cues.rb")
-
   test "reads a portrait's gender from a word in its name, and none from a name without one" do
     { "introGirl" => :ap_girl, "introBoy" => :ap_boy, "RetratoMujer" => :ap_girl, "RetratoHombre" => :ap_boy,
       "chica_sel" => :ap_girl, "chico_sel" => :ap_boy }.each do |name, gender|
@@ -33,24 +31,6 @@ class GenderNumbersTest < PokeAccessTest
     PokeAccess::Appearance.gender_for_picture(name)
   end
 
-  # Runs the block with opalo's profile file evaluated as the loader does, then takes back what it registers: the
-  # gender numbering, the picture texts and observers, its profile name and its cache reset.
-  def with_opalo_profile
-    cues = PokeAccess::PictureCues
-    numbers = PokeAccess::Config.gender_numbers
-    texts = cues::TEXTS.dup
-    handlers = cues::HANDLERS.length
-    profiles = PokeAccess::Game.profiles.dup
-    profile_name = PokeAccess::Game.instance_variable_get(:@profile_name)
-    resets = PokeAccess::Caches.instance_variable_get(:@resets).dup
-    eval(Harness.source(PROFILE), TOPLEVEL_BINDING, PROFILE)
-    yield
-  ensure
-    PokeAccess::Config.gender_numbers = numbers
-    cues::TEXTS.replace(texts)
-    cues::HANDLERS.slice!(handlers..-1)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, profile_name)
-    PokeAccess::Caches.instance_variable_get(:@resets).replace(resets)
-  end
+  # Runs the block with opalo's profile file evaluated.
+  def with_opalo_profile(&blk); with_files("games/opalo/picture_cues.rb", &blk); end
 end

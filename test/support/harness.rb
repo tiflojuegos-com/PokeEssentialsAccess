@@ -126,7 +126,7 @@ module Harness
     load_modules(rel, value)
   end
 
-  # Loads a common's declared plugins and modules once per process, for the specs of the games that import it.
+  # Loads a common's declared plugins and modules once, for the specs of the games that import it.
   def self.load_common(name)
     @commons_loaded ||= {}
     return if @commons_loaded[name]
@@ -135,6 +135,37 @@ module Harness
     value = manifest_of(rel)
     load_declared_plugins(rel, value)
     load_modules(rel, value)
+  end
+
+  # Evaluates a file of the mod by its path from the root ("games/royal/naming.rb"), as boot does, the constants it sets
+  # again raising no warning.
+  def self.evaluate(rel)
+    verbose = $VERBOSE
+    $VERBOSE = nil
+    path = File.join(ROOT, rel)
+    eval(source(path), TOPLEVEL_BINDING, path)
+  ensure
+    $VERBOSE = verbose
+  end
+
+  # Runs the block with stand-ins under the names of the game's own top-level classes ({ :PokeBattle_Scene => class },
+  # nil for a game without it), and puts back the classes there were. A hook binds once per class name, so what is bound
+  # to those is set aside meanwhile, for the hooks of what the block evaluates to bind to the stand-ins; one that
+  # inherits from the class there was has its hooks already.
+  def self.named(stand_ins)
+    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
+    priors = stand_ins.keys.map { |n| [n, Object.const_defined?(n, false) ? Object.send(:remove_const, n) : nil] }
+    fresh = priors.reject { |n, k| k.is_a?(Class) && stand_ins[n].is_a?(Class) && stand_ins[n] < k }.map(&:first)
+    aside = chains.select { |key, _list| fresh.any? { |n| key.start_with?("#{n}#", "#{n}::") } }
+    aside.each_key { |key| chains.delete(key) }
+    stand_ins.each { |n, k| Object.const_set(n, k) if k }
+    yield
+  ensure
+    priors.each do |n, k|
+      Object.send(:remove_const, n) if Object.const_defined?(n, false)
+      Object.const_set(n, k) if k
+    end
+    aside.each { |key, list| chains[key] ||= list }
   end
 
   # Runs the block with provider serving the data as an engine's own would, then takes it back out.

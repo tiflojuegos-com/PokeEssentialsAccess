@@ -19,13 +19,19 @@ module PokeAccess
       info_hab  = (scene.instance_variable_get(:@infohab) rescue false) ? true : false
       cm = (scene.instance_variable_get(:@chosenmove) rescue 0)
       key = [pk.object_id, info_move, info_hab, info_move ? cm : nil]
+      last = PokeAccess::Cursor.current(scene, :sumkey)
       return nil unless PokeAccess::Cursor.changed?(scene, :sumkey, key)
       return focused_move(pk, cm) if info_move
-      return ability_text(pk) if info_hab
+      return switched?(last, pk) ? "#{pk.name}. #{ability_text(pk)}" : ability_text(pk) if info_hab
       estado(scene, pk)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Whether the sheet has just gone to another Pokemon, from the last redraw's key.
+    def self.switched?(last, pk)
+      last.is_a?(Array) && last[0] != pk.object_id
     end
 
     # Hidden Power's move number here; the sheet shows its type and power worked out of the IVs (pbHiddenPower),
@@ -48,12 +54,18 @@ module PokeAccess
       return PokeAccess::I18n.t(:rem_sum_no_move) unless m && m.id && m.id.to_i != 0
       hp = m.id == HIDDEN_POWER ? hidden_power(pk) : nil
       return PokeAccess::Info.move_by_id_info(pk, m.id, :summary_move) unless hp
-      d = PBMoveData.new(m.id)
-      args = [PBMoves.getName(m.id), hp[0], hp[1], d.accuracy,
-              { :cat => PokeAccess::MoveInfo.category_word(d.category), :pp => m.pp, :total_pp => m.totalpp,
-                :desc => (pbGetMessage(MessageTypes::MoveDescriptions, m.id) rescue "") }]
+      args = hidden_power_line(m, hp)
       PokeAccess::Info.set_info(:text, PokeAccess::MoveInfo.line(*args))
       PokeAccess::MoveInfo.leveled(:summary_move, *args)
+    end
+
+    # The parts of Hidden Power's line (MoveInfo.line's) with the type and power it has for its user.
+    # param hp what hidden_power answers for that user
+    def self.hidden_power_line(m, hp)
+      d = PBMoveData.new(m.id)
+      [PBMoves.getName(m.id), hp[0], hp[1], d.accuracy,
+       { :cat => PokeAccess::MoveInfo.category_word(d.category), :pp => m.pp, :total_pp => m.totalpp,
+         :desc => (pbGetMessage(MessageTypes::MoveDescriptions, m.id) rescue "") }]
     end
 
     # The four moves as the sheet lists them: name, the type its button is coloured with, and PP.
@@ -74,27 +86,30 @@ module PokeAccess
       PokeAccess::Summary.moves_text(pk)
     end
 
-    # The ability name and, while key hints are said, the key that reads its description: Z, the physical key of the
-    # engine's A button (the A key does something else).
+    # The ability with the description the sheet writes in place of the moves; the info key keeps it.
     def self.ability_text(pk)
       ab = (PBAbilities.getName(pk.ability) rescue nil)
       return PokeAccess::I18n.t(:rem_sum_no_ability) if ab.nil? || ab.to_s.empty?
-      line = PokeAccess::I18n.t(:rem_sum_ability, :a => ab)
-      return line unless PokeAccess::Verbosity.hints?
-      "#{line} #{PokeAccess::KeyHints.localize(PokeAccess::I18n.t(:rem_sum_ability_hint), nil, true)}"
+      desc = PokeAccess.clean(PokeAccess::Data.ability_description(pk.ability).to_s)
+      line = PokeAccess.sentences([PokeAccess::I18n.t(:rem_sum_ability, :a => ab), desc])
+      PokeAccess::Info.set_info(:text, line)
+      line
     end
 
-    # The full status sheet as painted: name, sex, species, types, nature and its stats, condition, the six stats
-    # with IVs, EVs and bonus, ability, item, moves and, with key hints, its keys.
+    # The full status sheet as painted: name, sex, the species its picture shows when a nickname hides it, types, ball,
+    # nature and its stats, condition, the six stats with IVs, EVs and bonus, ability, item, moves and, with key hints,
+    # its keys.
     def self.estado(scene, pk)
       t = PokeAccess::I18n
       sp = PokeAccess::Summary.egg?(pk) ? nil : (PBSpecies.getName(pk.species) rescue nil)
       ty = (PokeAccess::Data.pokemon_types(pk) rescue [])
       head = t.t(:pty_head_nolv, :name => (pk.name rescue "?"), :sex => PokeAccess::Party.sign_phrase(pk))
-      head += ", #{sp}" if sp && !sp.to_s.empty?
+      head += ", #{sp}" unless sp.to_s.empty? || sp.to_s == pk.name.to_s
       head += ", #{t.t(:mv_type, :t => ty.join(' '))}" unless ty.empty?
       head += ", #{PokeAccess::Party.shiny_word(pk)}" if PokeAccess::Party.shiny?(pk)
       parts = [head]
+      ball = PokeAccess::Summary.ball_name(pk)
+      parts.push(t.t(:sum_ball, :b => ball)) if ball
       nat = (PBNatures.getName(pk.nature) rescue nil)
       parts.push(t.t(:sm_nature, :n => nat)) if nat && !nat.to_s.empty?
       parts.push(PokeAccess::Summary.nature_effect_line(pk))
@@ -178,8 +193,9 @@ PokeAccess::Game.define("reminiscencia") do
     PokeAccess.speak(t, true)
   end
 
-  # A move focused with 1-4 (@infomove) counts as a focused detail, so the core leaves the move in the info key.
+  # A move focused with 1-4 (@infomove) and the ability (@infohab) count as a focused detail, so the core leaves them
+  # in the info key.
   override("PokeAccess::SummaryGen6", :detail_focused?) do |_mod, original, args|
-    original.call || ((args[0].instance_variable_get(:@infomove) rescue false) ? true : false)
+    original.call || (PokeAccess.ivar(args[0], :@infomove) || PokeAccess.ivar(args[0], :@infohab) ? true : false)
   end
 end

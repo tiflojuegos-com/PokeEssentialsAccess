@@ -1,4 +1,5 @@
-# Emerald's Battle Point Mart, read as a shop under its own class names and with the mart's lifecycle.
+# Emerald's Battle Point Mart, read as a shop under its own class names and with the mart's lifecycle; its list takes the
+# keys again after each notice, quantity or question, its row where it was, which is said again.
 PokeAccess::Menus.def_extractor("Window_PokemonMart_BattlePoints") do |win, i|
   PokeAccess::Shops.row(win, i)
 end
@@ -10,6 +11,8 @@ PokeAccess::Game.define("emerald") do
       PokeAccess.say_screen_message(args)
     end
   end
+  before("PokemonMart_Scene_BattlePoints", :pbChooseBuyItem) { |scene, _a| PokeAccess::Shops.row_again(scene) }
+  [:pbEndBuyScene, :pbEndSellScene].each { |m| clear_info_on("PokemonMart_Scene_BattlePoints", m) }
 end
 
 PokeAccess::InfoWindow.watch("PokemonMart_Scene_BattlePoints", "qtywindow", :bpm_bag,

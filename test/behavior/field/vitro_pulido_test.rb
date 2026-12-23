@@ -138,9 +138,11 @@ class VitroPulidoTest < PokeAccessTest
     $game_switches[72] = true
     assert_equal ([t(:vitro_alph_tile_puzzle)] + walls).sort, listed, "a solved puzzle's floor is a hole now"
     assert_includes info_key, t(:vitro_alph_solved)
-    refute_includes info_key, t(:vitro_alph_walls_hint)
+    refute_includes info_key, t(:vitro_alph_wall_hint_1)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:vitro_alph_walls_hint)
+    line = info_key
+    [:vitro_alph_wall_hint_1, :vitro_alph_wall_hint_3].each { |key| assert_includes line, t(key) }
+    [:vitro_alph_wall_hint_2, :vitro_alph_wall_hint_4].each { |key| refute_includes line, t(key), "an open wall's way is told no more" }
   end
 
   test "the chamber's door gives, with the assist alone, the way to Green and then talking to him, and nothing once open" do

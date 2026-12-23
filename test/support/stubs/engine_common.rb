@@ -138,14 +138,16 @@ class Window_UnformattedTextPokemon
   def self.newWithSize(text, _x, _y, _width, _height, _viewport = nil); new(text); end
   def text=(value); @text = value; end
   def resizeToFit(_text, _maxwidth = -1); nil; end
+  def dispose; @disposed = true; end
+  def disposed?; @disposed ? true : false; end
 end
 
 # Game_Picture, whose show the mod hooks to narrate picture-only screens (a new-game character slider).
 class Game_Picture
-  attr_reader :number, :name, :x, :y
-  def initialize(number = 1); @number = number; @name = ""; @x = 0; @y = 0; end
+  attr_reader :number, :name, :x, :y, :opacity
+  def initialize(number = 1); @number = number; @name = ""; @x = 0; @y = 0; @opacity = 255.0; end
   def show(name, origin = 0, x = 0, y = 0, zoom_x = 100, zoom_y = 100, opacity = 255, blend_type = 0)
-    @name = name; @x = x; @y = y
+    @name = name; @x = x; @y = y; @opacity = opacity.to_f
     self
   end
   def erase; @name = ""; self; end

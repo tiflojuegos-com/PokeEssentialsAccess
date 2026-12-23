@@ -49,9 +49,14 @@ class RejuvFightSceneStandIn
     move = z ? battler.zmoves[moveIndex] : battler.moves[moveIndex]
     pbDrawTextPositions(nil, [[move.flags, 506, 128, :right]])
     pbDrawTextPositions(nil, [[move.shortname, 8, 26, 0], [move.power, 332, 26, :center],
-                              [move.accuracy, 418, 26, :center], [move.priority, 490, 26, :center]])
+                              [painted(move, :accuracy), 418, 26, :center], [painted(move, :priority), 490, 26, :center]])
     drawTextEx(nil, 8, 60, 496, 3, move.desc, nil, nil)
     :fight_panel
+  end
+
+  # A move's figure as painted, kept apart where the move has its own beside it.
+  def painted(move, figure)
+    move.respond_to?("painted_#{figure}") ? move.send("painted_#{figure}") : move.send(figure)
   end
 
   def pbDrawSpecialMoveDetails(battler, moveIndex, _zmove, _opts = {})
@@ -69,13 +74,11 @@ end
 
 rejuv_fight_made = [[:FightMenuDisplaySpecial, RejuvSpecialMenuStandIn],
                     [:PokeBattle_Scene, RejuvFightSceneStandIn]].reject { |n, _k| Object.const_defined?(n) }
-rejuv_fight_profiles = PokeAccess::Game.profiles.dup
 rejuv_fight_made.each { |n, k| Object.const_set(n, k) }
 begin
   rejuv_fight = File.join(Harness::ROOT, "games", "rejuvenation", "fight_menu.rb")
   eval(Harness.source(rejuv_fight), TOPLEVEL_BINDING, rejuv_fight)
 ensure
-  PokeAccess::Game.profiles.replace(rejuv_fight_profiles)
   rejuv_fight_made.each { |n, _k| Object.send(:remove_const, n) }
 end
 
@@ -285,6 +288,39 @@ class RejuvenationFightTest < PokeAccessTest
     assert_equal [["Breakneck Blitz. #{figures}. #{BLITZ.desc}", true]], SpeakCapture.log
   end
 
+  # A move of the engine as far as the panel's comparison goes: its own figures beside the painted ones, its power in
+  # its user's hands and the category its icon shows.
+  Tinted = Struct.new(:shortname, :power, :painted_accuracy, :painted_priority, :flags, :desc, :own_power, :accuracy,
+                      :priority, :category, :shown_category) do
+    def summaryPower(_battler); own_power; end
+    def pbType(_battler); :NORMAL; end
+    def betterCategory(_battler, _type); shown_category; end
+  end
+
+  test "a figure the panel paints green or red is said as raised or lowered, and a category it changes is named" do
+    raised = Tinted.new("Facade", "140", "---", "+1", "", "Hits.", 70, 90, 0, :physical, :special)
+    lowered = Tinted.new("Facade", "35", "60", "+0", "", "Hits.", 70, 100, 1, :physical, :physical)
+    kept = Tinted.new("Facade", "70", "---", "+0", "", "Hits.", 70, 0, 0, :physical, :physical)
+    up = lambda { |text| "#{text}, #{T.t(:mv_figure_up)}" }
+    down = lambda { |text| "#{text}, #{T.t(:mv_figure_down)}" }
+    never = T.t(:mv_acc, :a => T.t(:mv_acc_perfect))
+    figures = [[T.t(:cat_special), up.call(power("140")), up.call(never), up.call(T.t(:mv_priority, :n => "+1"))],
+               [down.call(power("35")), down.call(T.t(:mv_acc, :a => "60")), down.call(T.t(:mv_priority, :n => 0))],
+               [power("70"), never]]
+    assert_equal figures.map { |f| "Facade. #{f.join(', ')}. Hits." }, [raised, lowered, kept].map { |m| tinted_panel(m) }
+  end
+
+  test "the ally move's panel names the Pokemon whose icon it paints" do
+    ally = Struct.new(:pokemon).new(Struct.new(:species).new(4))
+    battle = Object.new
+    battle.define_singleton_method(:pbPokemonFromSpecialParty) { |_move, _battler| ally }
+    fighter = king_and_queen
+    fighter.define_singleton_method(:battle) { battle }
+    named { open_menu(fighter) }
+    by = T.t(:rj_ally_performer, :name => PokeAccess::Data.species_name(4))
+    assert_equal "#{power('95')}, Charge: 2/3, #{by}. #{LONELY_MOON.desc}", SpeakCapture.last
+  end
+
   private
 
   # The battler of the King and Queen fight, its three ally moves charged two, three of three, and used.
@@ -295,6 +331,13 @@ class RejuvenationFightTest < PokeAccessTest
   # A battler with three fight moves, the first turning into a Z-move.
   def fight_battler
     @fight_battler ||= Fighter.new([], {}, [QUICK_ATTACK, SWORDS_DANCE, SEISMIC_TOSS], [BLITZ])
+  end
+
+  # The line of the fight panel opened on a move whose painted figures are not its own.
+  def tinted_panel(move)
+    SpeakCapture.clear
+    fight_scene.pbDrawMoveDetails(Fighter.new([], {}, [move], []), 0, false)
+    SpeakCapture.last
   end
 
   # A battle scene with no special menu, for the fight panel.

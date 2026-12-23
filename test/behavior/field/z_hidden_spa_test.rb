@@ -1,10 +1,11 @@
 # Pokemon Z's Balneario Oculto (maps 468 and 345) on the shipped profile: Urano's four riddles, told in turn by var 253,
-# each announced as it opens with what it asks for listed; the paintings go by what they show, the plaques that change them
-# having nothing else to list them; the assist alone gives the answers.
+# each announced as it opens; the paintings go by what they show, the plaques that change them having nothing else to list
+# them, and the mirror, the candles and the clown are listed whatever the riddle; the assist alone gives the answers.
 class ZHiddenSpaTest < PokeAccessTest
   ROOMS = 468
   ENTRANCE = 345
   DEALT = [1, 2, 3, 4]
+  CANDLES = [[20, 19, 26], [21, 5, 10], [26, 48, 23]]
   PICTURES = { 1 => :z_spa_pic_pikachu, 2 => :z_spa_pic_purple, 3 => :z_spa_pic_wigglytuff, 4 => :z_spa_pic_goldeen }
 
   test "says nothing as the paintings are dealt on the first arrival, and lists nothing before" do
@@ -14,12 +15,12 @@ class ZHiddenSpaTest < PokeAccessTest
     refute PokeAccess::Puzzles.active?
     DEALT.each_with_index { |v, i| $game_variables[249 + i] = v }
     assert_equal [], tick
-    assert_equal paintings(DEALT), PokeAccess::Puzzles.category_targets
+    assert_equal rooms(DEALT), PokeAccess::Puzzles.category_targets
   end
 
   test "lists the paintings by what each shows before any riddle is told, the info key left to its usual job" do
     on_map(ROOMS)
-    assert_equal paintings(DEALT), PokeAccess::Puzzles.category_targets
+    assert_equal rooms(DEALT), PokeAccess::Puzzles.category_targets
     refute PokeAccess::Puzzles.active?
     assert_nil PokeAccess::Puzzles.info_line
   end
@@ -30,7 +31,7 @@ class ZHiddenSpaTest < PokeAccessTest
     $game_variables[249] = 4
     assert_equal [[painting(1, 4), false]], tick
     assert_equal "#{t(:z_spa4_title)}. #{line([4, 2, 3, 4])}", info_key
-    assert_equal paintings([4, 2, 3, 4]), PokeAccess::Puzzles.category_targets
+    assert_equal rooms([4, 2, 3, 4]), PokeAccess::Puzzles.category_targets
   end
 
   test "says a number no picture goes with as the number" do
@@ -73,42 +74,47 @@ class ZHiddenSpaTest < PokeAccessTest
     end
   end
 
-  test "lists the mirror for the first riddle, where it is" do
-    on_map(ROOMS, 1)
-    assert_equal [spot(27, 9, t(:z_spa_mirror))] + paintings(DEALT), PokeAccess::Puzzles.category_targets
-    assert_equal "#{t(:z_spa1_title)}. #{line(DEALT)}", info_key
-    on_map(ENTRANCE, 1)
-    assert_empty PokeAccess::Puzzles.category_targets
-    assert_equal t(:z_spa1_title), info_key
+  test "lists the same things without the assist whatever the riddle asks for, and says nothing of a candle touched" do
+    (0..7).each do |stage|
+      on_map(ROOMS, stage)
+      assert_equal rooms(DEALT), PokeAccess::Puzzles.category_targets, "stage #{stage}"
+      on_map(ENTRANCE, stage)
+      entrance
+      assert_equal CANDLES.map { |id, x, y| spot(x, y, t(:z_spa_candle), id) } + [spot(32, 25, t(:z_spa_clown), 23)],
+                   PokeAccess::Puzzles.category_targets, "stage #{stage}"
+    end
+    on_map(ENTRANCE, 3)
+    tick
+    $game_variables[254] = 1
+    assert_equal [], tick
+    assert_equal t(:z_spa2_title), info_key
   end
 
-  test "lists the candles still to touch for the second riddle, the third with no sprite of its own, and counts them" do
+  test "lists the mirror for the first riddle with the assist, and for no other" do
+    { 1 => [spot(27, 9, t(:z_spa_mirror))], 3 => [] }.each do |stage, answer|
+      on_map(ROOMS, stage)
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal answer + paintings(DEALT), PokeAccess::Puzzles.category_targets, "stage #{stage}"
+    end
+  end
+
+  test "lists the candles still to touch for the second riddle with the assist, and counts them" do
     on_map(ENTRANCE, 3)
-    candle(20, 19, 26)
-    candle(21, 5, 10)
-    candle(26, 48, 23)
-    assert_equal [candle_target(20, 19, 26), candle_target(21, 5, 10), candle_target(26, 48, 23)],
-                 PokeAccess::Puzzles.category_targets
-    assert_equal t(:z_spa2_title), info_key, "no count before the first"
+    entrance
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal CANDLES.map { |id, x, y| candle_target(id, x, y) }, PokeAccess::Puzzles.category_targets
     tick
     place(26, 48, 23, [TestCmd.new(0, [])])
     $game_variables[254] = 1
     assert_equal [[t(:puzzle_progress, :label => t(:z_spa_candles), :n => 1, :of => 3), false]], tick, "a candle says nothing itself"
     assert_equal [candle_target(20, 19, 26), candle_target(21, 5, 10)], PokeAccess::Puzzles.category_targets
-    assert_equal "#{t(:z_spa2_title)}. #{t(:puzzle_progress, :label => t(:z_spa_candles), :n => 1, :of => 3)}", info_key
+    assert_includes info_key, t(:puzzle_progress, :label => t(:z_spa_candles), :n => 1, :of => 3)
   end
 
-  test "lists only the paintings in the rooms while the candles and the clown are asked for" do
-    [[3, :z_spa2_title], [5, :z_spa3_title]].each do |stage, title|
-      on_map(ROOMS, stage)
-      assert_equal paintings(DEALT), PokeAccess::Puzzles.category_targets, "stage #{stage}"
-      assert_equal "#{t(title)}. #{line(DEALT)}", info_key
-    end
-  end
-
-  test "lists the clown for the third riddle" do
+  test "lists the clown alone for the third riddle with the assist" do
     on_map(ENTRANCE, 5)
-    place(23, 32, 25, [TestCmd.new(101, ["!"])], "payaso")
+    entrance
+    PokeAccess::Config.puzzle_assist = true
     assert_equal [spot(32, 25, t(:z_spa_clown), 23)], PokeAccess::Puzzles.category_targets
   end
 
@@ -155,9 +161,15 @@ class ZHiddenSpaTest < PokeAccessTest
     ev
   end
 
-  # A candle still to touch.
-  def candle(id, x, y)
-    place(id, x, y, [TestCmd.new(122, [])])
+  # The entrance's three candles still to touch, and the clown.
+  def entrance
+    CANDLES.each { |id, x, y| place(id, x, y, [TestCmd.new(122, [])]) }
+    place(23, 32, 25, [TestCmd.new(101, ["!"])], "payaso")
+  end
+
+  # What the rooms list without the assist: the mirror and the four paintings showing values.
+  def rooms(values)
+    [spot(27, 9, t(:z_spa_mirror))] + paintings(values)
   end
 
   # A candle still to touch, as the locator lists it.

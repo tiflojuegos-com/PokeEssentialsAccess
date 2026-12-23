@@ -37,6 +37,13 @@ PokeAccess::Hooks.after_hook("PokemonStorageScene", :pbUpdateOverlay) do |scene,
   PokeAccess::Party.announce_pc(scene, args[0], args[1], PokeAccess::PaintCapture.take_pairs(:pc_overlay))
 end
 
+# The party's panel sliding in or out redraws the overlay with nothing pointed at, which v21.1 passes as the box row:
+# muted by these hooks, as the loop that follows reads where the cursor is.
+# blocks-on-purpose: it holds the slide's animation alone.
+PokeAccess::Hooks.after_hook("PokemonStorageScene", :pbShowPartyTab, :optional => true) { }
+# blocks-on-purpose: the same slide, out.
+PokeAccess::Hooks.after_hook("PokemonStorageScene", :pbHidePartyTab, :optional => true) { }
+
 # Keeps the word a party button is built with, painted and stored nowhere else, for Party.button_label.
 ["PokeSelectionConfirmCancelSprite", "PokemonPartyConfirmCancelSprite"].each do |cn|
   PokeAccess::Hooks.before_hook(cn, :initialize, :optional => true) do |sprite, args|

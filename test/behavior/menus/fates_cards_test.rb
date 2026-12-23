@@ -58,7 +58,7 @@ class FatesCardsTest < PokeAccessTest
         :closed
       end
       assert_equal :closed, FatesCartas.main, "main keeps its own return"
-      assert_equal [["Chrom, #{stars(0)}", true]], SpeakCapture.log
+      assert_equal [["Chrom, #{stars(0)}", false]], SpeakCapture.log, "queued after the screen's title"
     end
   end
 

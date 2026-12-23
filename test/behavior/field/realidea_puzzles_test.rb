@@ -23,7 +23,6 @@ class RealideaPuzzlesTest < PokeAccessTest
     309 => [:rea_decoy_rule, lambda { $game_self_switches[[309, 1, "C"]] = true }],
     311 => [:rea_shapes_rule, lambda { $game_switches[428] = true }]
   }
-  VARIABLES = [34, 64, 67, 115, 148, 179]
 
   def setup
     super
@@ -35,13 +34,7 @@ class RealideaPuzzlesTest < PokeAccessTest
   def teardown
     @floor_methods.each { |m| $game_map.singleton_class.send(:remove_method, m) } if @floor_methods
     @floor_methods = nil
-    World.clear_events
-    mechanics.forget
-    PokeAccess::Config.puzzle_assist = false
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARIABLES.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @was_selfs if @was_selfs
-    $game_map.map_id = @was_map if @was_map
     PokeAccess::Camera.instance_variable_set(:@readers, @readers) if @readers
     super
   end
@@ -195,7 +188,11 @@ class RealideaPuzzlesTest < PokeAccessTest
     assert_equal t(:rea_berilo_sentinel, :dir => t(:dir_left)), name_of(seen)
     seen.direction = 2
     assert_equal t(:rea_berilo_sentinel, :dir => t(:dir_down)), name_of(seen)
-    assert_equal t(:rea_berilo_twig), name_of(place(25, 15, 28))
+    twig = place(25, 15, 28)
+    assert_equal t(:rea_purrloin_twigs), name_of(twig), "what it sets off is not to be seen"
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal t(:rea_berilo_twig), name_of(twig)
+    PokeAccess::Config.puzzle_assist = false
     frame
     assert_equal [t(:puzzle_progress, :label => t(:rea_levers_pulled), :n => 1, :of => 6)], frame { $game_variables[34] = 1 }
     assert_nil PokeAccess::Puzzles.sent_back_line([3, 28], [18, 48])
@@ -364,7 +361,10 @@ class RealideaPuzzlesTest < PokeAccessTest
     assert_equal t(:rea_crystal_spent), name_of(crystal)
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_crystal_rule)
     refute_includes PokeAccess::Puzzles.info_line, t(:rea_crystal_hint)
+    refute_includes PokeAccess::Puzzles.info_line, t(:rea_crystal_hint_open)
     PokeAccess::Config.puzzle_assist = true
+    assert_includes PokeAccess::Puzzles.info_line, t(:rea_crystal_hint_open), "the exit's crystal is out of the way for good"
+    $game_self_switches.delete([155, 2, "A"])
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_crystal_hint)
   end
 
@@ -408,7 +408,6 @@ class RealideaPuzzlesTest < PokeAccessTest
   # self switches clear.
   def on_map(map)
     @was_selfs ||= $game_self_switches
-    @was_map ||= $game_map.map_id
     $game_self_switches = {}
     $game_map.map_id = map
     PokeAccess::Config.puzzle_assist = false

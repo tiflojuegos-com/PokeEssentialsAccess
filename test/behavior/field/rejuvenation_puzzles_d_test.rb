@@ -3,6 +3,8 @@
 # the game's own puzzle skip.
 # Without the assist, what the screen shows; with it, the way.
 class RejuvenationPuzzlesDTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [320, 772, 773, 774, 778, 1291, 1313, 1314, 1315, 1316]
   VARS = [36, 232, 294, 334, 502, 503, 504, 505, 506, 515, 589, 685, 703, 719]
 
@@ -10,21 +12,11 @@ class RejuvenationPuzzlesDTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -40,6 +32,19 @@ class RejuvenationPuzzlesDTest < PokeAccessTest
     assert_equal :rjd_eg_power_on, gym.power(power)
     $game_switches[772] = false
     assert_equal :rjd_eg_power_off, gym.power(place(90, 40, 6, "EV090"))
+  end
+
+  test "East Gearen's prank tiles are said by what is drawn on them, and walks keep off those that fight or hurt" do
+    on_map(484, 30, 30)
+    drawn = { 2 => "{rjd_eg_ball}", 42 => "{rjd_eg_poison}", 62 => "{rjd_eg_note}", 25 => "{rjd_eg_square}", 124 => "{rjd_eg_heart}",
+              67 => "{rjd_eg_arrow dir={face_west}}" }
+    assert_equal drawn.values, drawn.keys.map { |id| PokeAccess::Puzzles.piece_name(place(id, 20, 20, "EV%03d" % id)) }
+    mechanics = PokeAccess::World::Mechanics
+    kept_off = [2, 42, 25, 62].select do |id|
+      ev = place(id, 20, 20, "EV%03d" % id)
+      mechanics.instances.any? { |inst| (inst.spec[:avoids] || []).any? { |what| mechanics.picks?(what.is_a?(Hash) && what.key?(:what) ? what[:what] : what, ev) } }
+    end
+    assert_equal [2, 42], kept_off
   end
 
   test "East Gearen's code walks the tiles' own counting to 8, and its next tile is said with the assist alone" do
@@ -127,6 +132,10 @@ class RejuvenationPuzzlesDTest < PokeAccessTest
     assert_includes listed, [78, 69, "{rjd_bs_panel_gold}"]
     assert_includes listed, [53, 76, "{rjd_bs_panel_green}"]
     refute night.placed?(35, [78, 69])
+    green = place(31, 50, 70, "Bot3", 0, "trchar099")
+    PokeAccess::World::Mechanics.forget
+    frame
+    [gold, green].each { |bot| assert_equal [], frame { bot.x += 1 }, "no robot is the one to push next without the assist" }
     gold.x = 78
     gold.y = 69
     assert night.placed?(35, [78, 69])
@@ -212,7 +221,7 @@ class RejuvenationPuzzlesDTest < PokeAccessTest
   end
 
   test "the game's puzzle skip is named by its graphic wherever it stands" do
-    keeping_locator_rules do
+    Isolation.within do
       eval(File.read(File.join(Harness::ROOT, "games/rejuvenation/opportunity_skip.rb")))
       skip = place(57, 87, 35, "EV057", 0, "object_opportunityskip")
       assert_equal "{rjd_opportunity_skip}", PokeAccess::Locator.ruled_name(skip)
@@ -258,29 +267,6 @@ class RejuvenationPuzzlesDTest < PokeAccessTest
     World.next_frame
     int.instance_variable_set(:@event_id, id)
     PokeAccess::Puzzles::Answers.right_option(int, list, 0)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def frame

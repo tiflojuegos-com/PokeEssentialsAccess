@@ -108,6 +108,78 @@ class PuzzlesTest < PokeAccessTest
     assert_equal ["#{flags}. Gira la manivela."], info_key, "with it"
   end
 
+  test "a puzzle with nothing but a hint answers the info key with the assist alone, and with something to say" do
+    said = ["Al norte.", ""]
+    Mech.define(:state, $game_map.map_id) { hint lambda { said.first } }
+    plain = PokeAccess::Puzzles.info_line
+    PokeAccess::Config.puzzle_assist = true
+    helped = PokeAccess::Puzzles.info_line
+    said.shift
+    assert_equal [nil, "Al norte.", nil], [plain, helped, PokeAccess::Puzzles.info_line]
+  end
+
+  test "a puzzle's hint stands in for a phase with none of its own, and for no phase live, with the assist alone" do
+    now = nil
+    Mech.define(:state, $game_map.map_id) do
+      phase lambda { now == :bare }, :title => "Fuego"
+      phase lambda { now == :told }, :title => "Agua", :hint => "Moja la llama."
+      hint "Al norte."
+    end
+    line = lambda { |state| now = state; PokeAccess::Puzzles.info_line }
+    assert_equal [nil, "Fuego", "Agua"], [line[nil], line[:bare], line[:told]]
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal ["Al norte.", "Fuego. Al norte.", "Agua. Moja la llama."], [line[nil], line[:bare], line[:told]]
+  end
+
+  test "on ground that carries the player the info key says the puzzle's line and then the ways on, else its line alone" do
+    said = [nil, "arriba: 4 arriba"].map do |ways|
+      answering(PokeAccess::Info, :forced_ways, ways) do
+        answering(PokeAccess::Puzzles, :info_line, "Palancas: 2 de 4") do
+          answering(PokeAccess::Puzzles, :usual_too?, false) { PokeAccess::Info.map_text }
+        end
+      end
+    end
+    assert_equal ["Palancas: 2 de 4", "Palancas: 2 de 4. arriba: 4 arriba"], said
+  end
+
+  test "a hint several puzzles of a map share is said once, each puzzle's own state all the same" do
+    2.times do |i|
+      Mech.define(:state, $game_map.map_id, :part => :"half#{i}") do
+        watch :switch => 311 + i, :label => (i == 0 ? :ship_valve1 : :ship_valve2), :on => :ship_valve_on, :off => :ship_valve_off
+        hint "Las dos a la vez."
+      end
+    end
+    first = "#{t(:ship_valve1)}: #{t(:ship_valve_off)}"
+    second = "#{t(:ship_valve2)}: #{t(:ship_valve_off)}"
+    assert_equal "#{first}. #{second}", PokeAccess::Puzzles.info_line
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal "#{first}. Las dos a la vez. #{second}.", PokeAccess::Puzzles.info_line
+  end
+
+  test "a hint shared with a puzzle already won, which says its win and not the hint, is said by the one still to be done" do
+    PokeAccess::Config.puzzle_assist = true
+    Mech.define(:state, $game_map.map_id, :part => :won) do
+      phase lambda { false }, :hint => "Por la izquierda."
+      hint "Por la izquierda."
+      solved("Puerta abierta", :quiet => true) { true }
+    end
+    Mech.define(:state, $game_map.map_id, :part => :left) do
+      phase lambda { true }, :hint => "Por la izquierda."
+    end
+    assert_equal "Puerta abierta. Por la izquierda.", PokeAccess::Puzzles.info_line
+  end
+
+  test "the info key says the room's rule once when its line already says it" do
+    Mech.define(:state, $game_map.map_id) do
+      arrival_hint "Marea baja."
+      info { "Marea baja." }
+      hint "Sube a las tres."
+    end
+    assert_equal "Marea baja.", PokeAccess::Puzzles.info_line
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal "Marea baja. Sube a las tres.", PokeAccess::Puzzles.info_line
+  end
+
   test "resolves a label from a symbol, a string, a symbol with its values, or a lambda asked each time" do
     { :ship_valve1 => t(:ship_valve1), "Placa" => "Placa", [:riddle_sign, { :n => 2 }] => t(:riddle_sign, :n => 2),
       [:ship_valve2] => t(:ship_valve2), nil => "" }.each do |label, said|
@@ -191,6 +263,21 @@ class PuzzlesTest < PokeAccessTest
     assert_equal [[], [], rule], said, "brief, medium and full"
   end
 
+  test "a phase says its title and hint once more each time what its :again answers changes, unless to nil" do
+    PokeAccess::Config.puzzle_assist = true
+    news = nil
+    Mech.define(:state, $game_map.map_id) { phase lambda { true }, :title => "Rocas", :hint => lambda { "Paso #{news}" }, :again => lambda { news } }
+    heard = [nil, :cerrado, :cerrado, nil, :cerrado, :abierto].map do |now|
+      news = now
+      SpeakCapture.clear
+      PokeAccess::Puzzles.tick
+      SpeakCapture.log.map { |text, _cut| text }
+    end
+    assert_equal [["Paso"], ["Rocas. Paso cerrado"], [], [], ["Rocas. Paso cerrado"], ["Rocas. Paso abierto"]], heard
+  ensure
+    PokeAccess::Config.puzzle_assist = false
+  end
+
   test "a phase of the puzzle that opens says its title, queued" do
     Mech.define(:state, $game_map.map_id) { phase lambda { $game_switches[1] }, :title => "Pisa la placa" }
     PokeAccess::Puzzles.tick
@@ -230,6 +317,15 @@ class PuzzlesTest < PokeAccessTest
 
   def t(key, args = {})
     PokeAccess::I18n.t(key, args)
+  end
+
+  # Runs the block with a module's function answering value, put back after.
+  def answering(mod, name, value)
+    real = mod.method(name)
+    mod.define_singleton_method(name) { value }
+    yield
+  ensure
+    mod.define_singleton_method(name, real)
   end
 
   # Runs the block with the locator's configured categories set to list, the shipped ones put back after.

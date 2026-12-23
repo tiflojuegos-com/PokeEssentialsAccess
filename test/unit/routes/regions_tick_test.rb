@@ -23,10 +23,102 @@ class RegionsTickTest < PokeAccessTest
     end
   end
 
+  test "is told as going on while it does, and no longer once whole, with the background off or with another router" do
+    with_background_regions do |rg|
+      planner = PokeAccess::Routes::Planner
+      assert planner.working?
+      PokeAccess::Config.path_algorithm = :astar
+      refute planner.working?, "the way would not be told by the regions"
+      PokeAccess::Config.path_algorithm = :regions
+      PokeAccess::Config.regions_background = false
+      refute planner.working?, "nobody walks on"
+      PokeAccess::Config.regions_background = true
+      rg.foot.slice(5000)
+      refute planner.working?, "walked whole"
+    end
+  end
+
+  test "at a stand is no longer told as going on, and is again once it goes on" do
+    with_background_regions do |rg|
+      probe = PokeAccess::World::Probe
+      real = probe.method(:stable?)
+      begin
+        probe.define_singleton_method(:stable?) { false }
+        (rg::IDLE_FRAMES - 1).times { World.next_frame; rg.tick }
+        assert rg.working?
+        World.next_frame
+        rg.tick
+        refute rg.working?
+      ensure
+        probe.define_singleton_method(:stable?, real)
+      end
+      halfway(rg)
+      assert rg.working?
+    end
+  end
+
+  test "dropped whole, as when an event ends, is told as going on again from that very frame" do
+    with_background_regions do |rg|
+      World.next_frame
+      rg.foot.slice(5000)
+      (rg::IDLE_FRAMES * 2).times { World.next_frame; rg.tick }
+      refute rg.working?
+      rg.forget
+      assert rg.working?
+    end
+  end
+
+  test "reading whether the map has water is no stand, unless it goes on for too long" do
+    with_background_regions do |rg|
+      swapped = PokeAccess::World::Terrain.method(:water_on_map?)
+      begin
+        PokeAccess::World::Terrain.define_singleton_method(:water_on_map?) { |*_a| nil }
+        rg.instance_variable_set(:@calm, 0)
+        rg::READ_FRAMES.times { World.next_frame; rg.tick }
+        assert rg.working?
+        rg::IDLE_FRAMES.times { World.next_frame; rg.tick }
+        refute rg.working?
+      ensure
+        PokeAccess::World::Terrain.define_singleton_method(:water_on_map?, swapped)
+      end
+    end
+  end
+
+  test "dropped halfway over and over is no longer told as going on, until another map" do
+    with_background_regions do |rg|
+      told = (0..rg::DROPS).map do
+        halfway(rg)
+        rg.forget
+        rg.working?
+      end
+      assert_equal [true] * rg::DROPS + [false], told
+      was = $game_map.map_id
+      begin
+        $game_map.map_id = was + 1
+        rg.forget
+        assert rg.working?
+      ensure
+        $game_map.map_id = was
+        rg.forget
+      end
+    end
+  end
+
   private
+
+  # One map frame that walks some of the states on foot and leaves the rest.
+  def halfway(rg)
+    set = rg.for(:foot, false)
+    set.define_singleton_method(:slice) { |_ms| root; advance(3, nil) }
+    rg.instance_variable_set(:@calm, 0)
+    World.next_frame
+    rg.tick
+    assert set.begun? && !set.done?
+  end
 
   def with_background_regions
     $game_map.load_grid(["############", "#@.........#", "#..........#", "############"])
+    PokeAccess::Routes::Regions.instance_variable_set(:@here, nil)
     PokeAccess::Pathfinder.invalidate_cache(true)
     PokeAccess::Config.regions_background = true
     yield PokeAccess::Routes::Regions

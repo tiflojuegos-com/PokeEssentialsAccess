@@ -118,6 +118,11 @@ class SkyBagTest < PokeAccessTest
     assert_equal [["A/S: Cambiar", false]], SpeakCapture.log
   end
 
+  test "takes the key in brackets too, as Royal and World Frontier paint it" do
+    SkyBagOpeningScene.new([["[Z]: Ordenar", 232, 7], ["[A/S]: Cambiar", 317, 7], ["[Z] Nada", 340, 7]]).pbStartScene
+    assert_equal [["[Z]: Ordenar. [A/S]: Cambiar", false]], SpeakCapture.log
+  end
+
   test "says no key hints where the verbosity leaves them out" do
     PokeAccess::Config.verbosity = :brief
     SkyBagOpeningScene.new(HINTS + ROWS).pbStartScene

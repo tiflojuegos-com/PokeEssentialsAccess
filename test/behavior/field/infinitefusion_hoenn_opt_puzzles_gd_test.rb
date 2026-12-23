@@ -5,24 +5,14 @@ class InfinitefusionHoennOptPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     $PokemonGlobal.singleton_class.send(:attr_accessor, :bicycle)
     stub_missing_keys
   end
 
   def teardown
-    World.clear_events
-    [1031, 1043].each { |i| $game_variables[i] = 0 }
-    $game_switches[2154] = false
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     $game_player.singleton_class.send(:remove_method, :direction) rescue nil
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     PokeAccess::Puzzles.instance_variable_set(:@told, nil)
     drop_stubbed_keys
     super
@@ -40,16 +30,17 @@ class InfinitefusionHoennOptPuzzlesGdTest < PokeAccessTest
     refute_includes PokeAccess::Info.map_text.to_s, t(:if_ho_dresser_hint)
   end
 
-  test "the garden's scroll and door are named, the code is said as it is found and the rule needs the assist" do
+  test "the garden's scroll and door are named, the door is said open as it opens, not as the code is read, and the rule needs the assist" do
     on_map(108)
     put(13, 17, 21)
     put(19, 29, 4)
     assert_equal [[17, 21, t(:if_ho_scroll)], [29, 4, t(:if_ho_code_door)]], listed
     assert_equal [], frame
-    assert_equal ["#{t(:if_ho_code)}: #{t(:if_ho_code_found)}"], frame { $game_switches[2154] = true }
+    assert_equal [], frame { $game_switches[2154] = true }
+    assert_includes PokeAccess::Info.map_text.to_s, "#{t(:if_ho_code)}: #{t(:if_ho_code_missing)}"
     PokeAccess::Config.puzzle_assist = true
     assert_includes PokeAccess::Info.map_text, t(:if_ho_garden_hint_door)
-    $game_self_switches[[108, 19, "A"]] = true
+    assert_equal ["#{t(:if_ho_code)}: #{t(:if_ho_code_found)}"], frame { $game_self_switches[[108, 19, "A"]] = true }
     refute_includes PokeAccess::Info.map_text.to_s, t(:if_ho_garden_hint_door)
   end
 
@@ -90,7 +81,26 @@ class InfinitefusionHoennOptPuzzlesGdTest < PokeAccessTest
     assert_equal [t(:if_ho_legend_west)], fire(56)
     assert_equal [t(:if_ho_legend_east)], fire(57)
     assert_includes PokeAccess::Info.map_text, "#{t(:if_ho_zorua_count)}: 0"
-    assert_includes frame { $game_variables[1031] = 9 }.join(" "), "#{t(:if_ho_zorua_count)}: 7"
+    assert_includes frame { $game_variables[1031] = 9 }.join(" "), "#{t(:if_ho_zorua_count)}: 6"
+  end
+
+  test "the grove's assist tells the next Zorua, naming the jump that leads to it while it is needed, then the hat's" do
+    on_map(97)
+    [[9, 37, 15], [11, 20, 7], [19, 32, 19]].each { |id, x, y| put(id, x, y, 1) }
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes PokeAccess::Info.map_text, t(:if_ho_grove_next, :n => 1, :x => 45, :y => 11)
+    assert_includes PokeAccess::Info.map_text, t(:if_ho_grove_first)
+    assert_equal [], listed
+    $game_variables[1031] = 4
+    assert_includes PokeAccess::Info.map_text, t(:if_ho_grove_next_jump, :n => 5, :x => 45, :y => 16, :jx => 20, :jy => 7)
+    refute_includes PokeAccess::Info.map_text, t(:if_ho_grove_first)
+    assert_equal [[20, 7, t(:if_ho_grove_jump)]], listed
+    $game_variables[1031] = 7
+    assert_includes PokeAccess::Info.map_text, t(:if_ho_grove_hat)
+    assert_equal [[32, 19, t(:if_ho_grove_jump)]], listed
+    $game_self_switches[[97, 39, "A"]] = true
+    refute_includes PokeAccess::Info.map_text.to_s, t(:if_ho_grove_hat)
+    assert_equal [], listed
   end
 
   test "the grove's free camera says a jump with the assist alone, and none while the Zoroark hat is worn" do

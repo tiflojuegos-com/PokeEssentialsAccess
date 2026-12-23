@@ -113,6 +113,20 @@ class PokedexAreaGdTest < PokeAccessTest
     assert_equal [["Pikachu, Female", true]], SpeakCapture.log
   end
 
+  test "Royal's forms page, which paints the same name for a shiny form, says it as the arrows turn it shiny and back" do
+    with_files("games/royal/dex_forms.rb") do
+      scene = PokemonPokedexInfo_Scene.new
+      scene.instance_variable_set(:@paint, lambda { drawTextEx(nil, 0, 0, 200, 1, "Pikachu, Macho") })
+      [false, true, true, false].each do |shiny|
+        scene.instance_variable_set(:@shiny, shiny)
+        scene.drawPage(3)
+      end
+      scene.instance_variable_set(:@shiny, true)
+      refute_includes PDX.page_text(scene, 1), t(:pk_shiny), "the other pages keep their own"
+    end
+    assert_equal ["Pikachu, Macho", "Pikachu, Macho, #{t(:pk_shiny)}", "Pikachu, Macho"], SpeakCapture.lines
+  end
+
   test "a forms page that paints nothing says the form's name, else the species' forms" do
     form = Struct.new(:form_name)
     { form.new("Alola") => t(:pdx_form, :name => "Pikachu", :f => "Alola"),

@@ -1,7 +1,8 @@
 # Vitro's summary (0161_PScreen_Summary, 0234_Contest_Summary) is BES's with its pages rearranged: the data sheet paints the
-# friendship bar and joins the Pokedex number to the species, the memo page keeps only how it was met and paints the field
-# moves the Pokemon can use as icons, the moves page paints the Dynamax meter, and a fifth page, before the ribbons, paints
-# the contest stats over the moves with their contest type, its cursor opening each move's appeal and jam as hearts.
+# friendship bar, joins the Pokedex number to the species and writes the original trainer in one colour, the memo page keeps
+# only how it was met and paints the field moves the Pokemon can use as icons, the moves page paints each move's category and
+# the Dynamax meter, and a fifth page, before the ribbons, paints the contest stats over the moves with their contest type,
+# its cursor opening each move's appeal and jam as hearts.
 module PokeAccess
   module VitroSummary
     # The icons the memo page paints, in its order: the move an icon stands for, by the game's name for it, and the moves
@@ -121,6 +122,10 @@ PokeAccess::Game.define("vitro") do
   end
   override("PokeAccess::Summary", :painted_dex_number) do |_mod, original, args|
     original.call || PokeAccess::VitroSummary.dex_number(args[0])
+  end
+  override("PokeAccess::Summary", :ot_sex) { |_mod, _original, _args| nil }
+  override("PokeAccess::Summary", :listed_category) do |_mod, _original, args|
+    PokeAccess::MoveInfo.category_word(PokeAccess::MoveInfo.category_of(args[1]))
   end
   override("PokeAccess::Summary", :moves_text) do |_mod, original, args|
     PokeAccess.sentences([original.call, PokeAccess::VitroSummary.dynamax(args[0])])

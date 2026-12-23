@@ -45,7 +45,8 @@ PokeAccess::Game.define("ashenfrost") do
     name cell::BENCHES, :afb_cell_bench, :grouped => true
     name cell::SINK, :afb_cell_sink
     name cell::SEWER, :afb_cell_sewer
-    right_choice [cell::TOILET, cell::SHELF, cell::SINK], :takes => { :self => "A" }
+    right_choice [cell::TOILET, cell::SHELF], :takes => { :self => "A" }
+    right_choice cell::SINK, :takes => lambda { cell.step == :sink ? { :self => "A" } : nil }
     { :toilet => cell::TOILET, :shelf => cell::SHELF, :tile => cell::TILE, :bench => cell::BENCH, :sink => cell::SINK,
       :sewer => cell::SEWER }.each do |step, ev|
       phase lambda { PokeAccess::Puzzles.assist? && cell.step == step },

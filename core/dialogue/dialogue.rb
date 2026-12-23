@@ -54,6 +54,21 @@ module PokeAccess
     speak(tail, false, kind) if tail
   end
 
+  # Says a message as the scene's method that shows it (the block) starts, and runs that method: the same line handed to
+  # pbMessageDisplay before the method returns is this one, however long it waited, and is not said again.
+  def self.say_shown(message)
+    showing = @showing
+    t = dialogue_text(message)
+    fresh = !recently_said?(t)
+    say_dialogue(message)
+    @showing = t if fresh
+    begin
+      yield
+    ensure
+      @showing = showing
+    end
+  end
+
   # A message line as it is said: cleaned, with the keys it asks for as the player has them now.
   def self.dialogue_text(message)
     PokeAccess::KeyHints.localize(clean(message), nil, true)
@@ -64,8 +79,10 @@ module PokeAccess
     (PokeAccess::Battle.in_battle? rescue false) ? :battle : :dialogue
   end
 
-  # True if this exact cleaned line was voiced within the last half second.
+  # True if this exact cleaned line was voiced within the last half second, or by the scene's method showing it now
+  # (say_shown).
   def self.recently_said?(t)
+    return true if @showing && t == @showing
     now = (clock rescue 0)
     t == @last_say && @last_say_t && (now - @last_say_t) < 0.5 ? true : false
   end
@@ -105,10 +122,10 @@ module PokeAccess
 
   # Promises, as the head of the message about to be shown, the name the first name box answers; with none
   # answering, a head another reader promised stays.
-  def self.lead_with_message_speaker
+  def self.lead_with_message_speaker(message = nil)
     @speaker_head = nil
     message_speakers.each do |box|
-      t = speaker_from(box)
+      t = speaker_from(box, message)
       next if t.empty?
       @speaker_head = t
       return before_next_line(t)
@@ -123,14 +140,17 @@ module PokeAccess
     @speaker_head = nil
   end
 
-  # The name a name box answers, cleaned; empty for none, and for a box that raises.
-  def self.speaker_from(box)
-    name = box.call
+  # The name a name box answers for a message, cleaned; empty for none, and for a box that raises.
+  def self.speaker_from(box, message = nil)
+    name = box.arity == 0 ? box.call : box.call(message)
     name.nil? ? "" : clean(name.to_s).strip
   rescue StandardError => e
     swallowed(e)
     ""
   end
+
+  # The head promised for the next dialogue line, left in place.
+  def self.pending_head; @head; end
 
   # The head promised for the next dialogue line, handed over once.
   def self.take_head
@@ -142,6 +162,19 @@ module PokeAccess
   # A line as said with its head, or the line alone.
   def self.led(head, line)
     head.nil? || head.to_s.empty? ? line : "#{head}: #{line}"
+  end
+
+  # A message about to be shown, read whole or, where its window can be followed, taken over page by page; whether it was
+  # taken over. A failure of the reading's own leaves the game its message.
+  def self.message_opening(msgwindow, message, args)
+    paged = false
+    PokeAccess::Hooks.run_body("pbMessageDisplay") do
+      lead_with_message_speaker(message)
+      paged = PokeAccess::DialoguePages.open(msgwindow, message, letter_by_letter(args))
+      say_dialogue(message) unless paged
+      drop_message_speaker
+    end
+    paged
   end
 
   # Remembers a line for the repeat key without speaking it, so the dedup window swallows the copy the engine is
@@ -168,10 +201,7 @@ begin
         PokeAccess::Hooks.keep_bound(self, :pbMessageDisplay) do |_again|
           alias_method :pbMessageDisplay__access_orig, :pbMessageDisplay
           def pbMessageDisplay(msgwindow, message, *args, &block)
-            PokeAccess.lead_with_message_speaker
-            paged = PokeAccess::DialoguePages.open(msgwindow, message, PokeAccess.letter_by_letter(args))
-            PokeAccess.say_dialogue(message) unless paged
-            PokeAccess.drop_message_speaker
+            paged = PokeAccess.message_opening(msgwindow, message, args)
             PokeAccess.message_enter
             begin
               pbMessageDisplay__access_orig(msgwindow, message, *args, &block)
@@ -199,10 +229,7 @@ begin
         PokeAccess::Hooks.keep_bound(self, :pbMessageDisplay) do |_again|
           alias_method :pbMessageDisplay__pa_inst, :pbMessageDisplay
           def pbMessageDisplay(msgwindow, message, *args, &block)
-            PokeAccess.lead_with_message_speaker
-            paged = PokeAccess::DialoguePages.open(msgwindow, message, PokeAccess.letter_by_letter(args))
-            PokeAccess.say_dialogue(message) unless paged
-            PokeAccess.drop_message_speaker
+            paged = PokeAccess.message_opening(msgwindow, message, args)
             PokeAccess.message_enter
             begin
               pbMessageDisplay__pa_inst(msgwindow, message, *args, &block)

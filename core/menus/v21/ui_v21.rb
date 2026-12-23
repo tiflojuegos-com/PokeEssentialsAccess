@@ -24,6 +24,13 @@ module PokeAccess
       @party_opening = false
     end
 
+    # The Box Link line a party screen writes for the button that opens the boxes, whether it names the button
+    # ("[Special]: To Boxes") or its key ("[D]: Cajas del PC"), with the key the player has it on once moved.
+    def self.box_link_hint(scene)
+      line = PokeAccess.clean((PokeAccess.sprite(scene, "storagetext").text rescue "").to_s)
+      line.sub(/\A\[([^\]]+)\]/) { "[#{PokeAccess::KeyHints.key(:z, $1)}]" }
+    end
+
     # Whether a party read interrupts: every cursor move does, the opening's own read does not.
     def self.party_interrupt?; !@party_opening; end
 
@@ -57,14 +64,16 @@ module PokeAccess
     # A party member as its panel shows it (Party.member_line, pokerus in the state slot, its annotation where one
     # applies); an egg as an egg, since Pokemon#name gives an egg's species.
     # param annotation the panel's annotation text, or nil/blank when none applies
-    def self.party_member(pk, annotation = nil)
+    # param chosen true for the panel a destination mode tints as its origin
+    def self.party_member(pk, annotation = nil, chosen = false)
       return nil unless pk
       if (pk.egg? rescue false)
         t = PokeAccess::Party.egg_word(pk)
         t += ", " + annotation.to_s if annotation && !annotation.to_s.empty?
+        t += ", " + PokeAccess::I18n.t(:swap_chosen) if chosen
         return t
       end
-      PokeAccess::Party.member_line(pk, :annotation => annotation, :pokerus_slot => true)
+      PokeAccess::Party.member_line(pk, :annotation => annotation, :pokerus_slot => true, :chosen => chosen)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -76,9 +85,11 @@ module PokeAccess
     end
 
     # A reminder entry ([move_id, label] pair, id or move object) at the learn move reading's level: the row label
-    # first from medium, the move with pk's display_* values (Hidden Power's own type); the info key keeps it whole.
+    # first from medium, the move with pk's display_* values (Hidden Power's own type) and its row's place after its
+    # name; the info key keeps the move whole.
     # param pk the Pokemon the list is for, or nil for the move's plain data
-    def self.move_from_entry(m, pk = nil)
+    # param place the row's index and how many the list has, or nil to leave its place out
+    def self.move_from_entry(m, pk = nil, place = nil)
       return nil unless m
       id = m.is_a?(Array) ? m[0] : (m.id rescue m)
       lbl = m.is_a?(Array) ? entry_label(m) : ""
@@ -98,6 +109,7 @@ module PokeAccess
       full = PokeAccess::MoveInfo.line(*args)
       PokeAccess::Info.set_info(:text, lbl.empty? ? full : "#{lbl}. #{full}")
       line = PokeAccess::MoveInfo.leveled(:learn_move, *args)
+      line = PokeAccess::MoveList.placed(line, args[0], *place) if place
       lbl = "" unless PokeAccess::Verbosity.keep?(:learn_move, :medium)
       lbl.empty? ? line : "#{lbl}. #{line}"
     rescue StandardError => e
@@ -119,7 +131,8 @@ module PokeAccess
     # A new choice after a sub-screen or command: says the member under the cursor again, queued; quiet on the
     # opening's own choice or when a member was said since the last choice.
     # param initial pbChoosePokemon's initialsel, where the cursor goes
-    def self.retake_party(scene, initial = nil)
+    # param switching pbChoosePokemon's switching, which tints the slot the cursor was on once this has spoken
+    def self.retake_party(scene, initial = nil, switching = false)
       if @party_fresh
         @party_fresh = false
         return
@@ -131,11 +144,9 @@ module PokeAccess
       reset(:party)
       pk = PokeAccess.ivar(sprite, :@pokemon)
       if pk && PokeAccess::Party.party_slot?(PokeAccess.ivar(scene, :@party), idx)
-        ann = PokeAccess.ivar(sprite, :@text)
-        PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { party_member(pk, ann) })
-        speak_changed(:party, party_member(pk, ann), sprite.object_id, false)
+        say_member(sprite, pk, false, switching && idx == PokeAccess.ivar(scene, :@activecmd))
       else
-        speak_changed(:party, PokeAccess::Party.button_label(sprite), sprite.object_id, false)
+        say_button(sprite, sprite.object_id, false)
       end
     end
 
@@ -145,18 +156,46 @@ module PokeAccess
     # A party panel the cursor landed on: the member it shows, set for the info key and said once per landing.
     def self.say_panel(panel)
       pk = PokeAccess.ivar(panel, :@pokemon)
-      return unless pk
-      ann = PokeAccess.ivar(panel, :@text)
-      PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { party_member(pk, ann) })
-      speak_changed(:party, party_member(pk, ann), panel.object_id, party_interrupt?)
+      say_member(panel, pk, party_interrupt?) if pk
     end
 
-    # The move reminder's opening read: its first move, dedup cleared.
+    # Says the member a panel shows, with the panel at hand for what a game draws on it (Party.panel).
+    # param chosen whether the panel is the origin a destination mode tints: its tint, unless a choice is about to paint it
+    def self.say_member(panel, pk, interrupt, chosen = (panel.preselected rescue false))
+      ann = PokeAccess.ivar(panel, :@text)
+      PokeAccess::Party.reading_panel(panel) do
+        PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { party_member(pk, ann, chosen) })
+        speak_changed(:party, party_member(pk, ann, chosen), panel.object_id, interrupt)
+      end
+    end
+
+    # Says a button past the last member, its row kept for the info key and Ctrl+T; key is its slot for the dedup.
+    def self.say_button(sprite, key, interrupt)
+      label = PokeAccess::Party.button_label(sprite)
+      speak_changed(:party, PokeAccess::Party.plain_row(label), key, interrupt) if label
+    end
+
+    # The move reminder's opening read, dedup cleared: the Pokemon it paints above the list, then its first move, queued.
     def self.reminder_opening(screen)
       UIV21.reset(:reminder)
       moves = PokeAccess.ivar(screen, :@moves)
-      first = moves.is_a?(Array) ? moves[0] : nil
-      speak_changed(:reminder, move_from_entry(first, PokeAccess.ivar(screen, :@pokemon))) if first
+      return unless moves.is_a?(Array) && moves[0]
+      head = PokeAccess::MoveList.pokemon_head(screen)
+      PokeAccess.speak(head) if head
+      say_reminder(move_from_entry(moves[0], PokeAccess.ivar(screen, :@pokemon), [0, moves.length]), head.nil?)
+    end
+
+    # Says a move of the reminder when it changes, keeping it as the last line said for its list.
+    def self.say_reminder(text, interrupt = true)
+      @reminder_heard = PokeAccess.last_spoken if speak_changed(:reminder, text, nil, interrupt)
+    end
+
+    # The reminder's list taking the keys: its focused move again, queued, unless it is still the last thing said (the
+    # opening, or a move just taught); a declined question goes back to the list and repaints nothing.
+    def self.reminder_looped(vis)
+      return if @reminder_heard == PokeAccess.last_spoken
+      reset(:reminder)
+      say_reminder(reminder_move(vis), false)
     end
 
     # The focused move in the move reminder visuals (its list holds [move_id, "Nv. X"] pairs).
@@ -164,7 +203,7 @@ module PokeAccess
       moves = PokeAccess.ivar(vis, :@moves)
       idx = (vis.index rescue (vis.instance_variable_get(:@index) rescue 0))
       return nil unless moves && idx && idx >= 0 && idx < moves.length
-      move_from_entry(moves[idx], PokeAccess.ivar(vis, :@pokemon))
+      move_from_entry(moves[idx], PokeAccess.ivar(vis, :@pokemon), [idx, moves.length])
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -188,8 +227,7 @@ end
 # The Cancel and Confirm buttons (PokemonPartyConfirmCancelSprite, not panels), keyed by sprite like the panels.
 PokeAccess::Hooks.after_hook("PokemonPartyConfirmCancelSprite", :selected=, :optional => true) do |sprite, _r, args|
   if args[0] && !PokeAccess::UIV21.scene_reports_party?
-    PokeAccess::UIV21.speak_changed(:party, PokeAccess::Party.button_label(sprite), sprite.object_id,
-                                    PokeAccess::UIV21.party_interrupt?)
+    PokeAccess::UIV21.say_button(sprite, sprite.object_id, PokeAccess::UIV21.party_interrupt?)
   end
 end
 
@@ -202,13 +240,12 @@ PokeAccess::Hooks.after_hook("PokemonParty_Scene", :pbSelect, :optional => true)
   if PokeAccess::Party.party_slot?(PokeAccess.ivar(scene, :@party), idx)
     PokeAccess::UIV21.say_panel(sprite) if sprite
   else
-    PokeAccess::UIV21.speak_changed(:party, PokeAccess::Party.button_label(sprite), sprite ? sprite.object_id : idx,
-                                    PokeAccess::UIV21.party_interrupt?)
+    PokeAccess::UIV21.say_button(sprite, sprite ? sprite.object_id : idx, PokeAccess::UIV21.party_interrupt?)
   end
 end
 
 PokeAccess::Hooks.around_hook("PokemonParty_Scene", :pbChoosePokemon, :optional => true) do |scene, nxt, args|
-  PokeAccess::UIV21.retake_party(scene, args[1])
+  PokeAccess::UIV21.retake_party(scene, args[1], args[0])
   begin; nxt.call; ensure; PokeAccess::UIV21.party_choice_done; end
 end
 
@@ -217,15 +254,18 @@ end
 PokeAccess::Hooks.around_hook("PokemonParty_Scene", :pbStartScene) do |scene, nxt, _a|
   PokeAccess::UIV21.reset(:party)
   r = PokeAccess::UIV21.opening_party { nxt.call }
-  hint = PokeAccess::KeyHints.localize(PokeAccess.clean((PokeAccess.sprite(scene, "storagetext").text rescue "").to_s))
+  hint = PokeAccess::UIV21.box_link_hint(scene)
   PokeAccess.speak(hint, false) if PokeAccess::Verbosity.hints? && !hint.empty?
   r
 end
 
-# Move reminder (UI::MoveReminderVisuals): the focused move on each index change; the first is read on open
-# (menus/v21/move_reminder_open_v21).
+# Move reminder (UI::MoveReminderVisuals): the focused move on each index change, and on going back to the list; the
+# first is read on open (menus/v21/move_reminder_open_v21).
 PokeAccess::Hooks.after_hook("UI::MoveReminderVisuals", :refresh_on_index_changed) do |vis, _r, _a|
-  PokeAccess::UIV21.speak_changed(:reminder, PokeAccess::UIV21.reminder_move(vis))
+  PokeAccess::UIV21.say_reminder(PokeAccess::UIV21.reminder_move(vis))
+end
+PokeAccess::Hooks.before_hook("UI::MoveReminderVisuals", :navigate, :optional => true) do |vis, _a|
+  PokeAccess::UIV21.reminder_looped(vis)
 end
 
 # Region map: the bottom bar's location text changes as the cursor moves over the map (deduped).

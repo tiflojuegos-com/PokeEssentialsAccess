@@ -1,8 +1,9 @@
 # Sirius Sewers (maps 193, 195, 196 and 197): sprite-less control panels flip a pair of sectors each (switches 67, 68,
 # 69, 70 and 72: the odd sector's gates lowered while on, the even one's raised), the "Switch Gate" events read them,
 # and coming in from Sirius City (map 181) raises every pair again. Nine gang members raise variable 105 from 1 to 10 (their
-# self switch A once beaten), and then the showdown in the south of map 197 (event 27) shows up; with variable 100 at 9
-# every gate stands open. The assist's step comes from the regions the gates split each map into, read off the maps.
+# self switch A once beaten), and then the showdown in the south of map 197 (event 27) shows up, with the battle against
+# the leader chosen there and Detective Dent's reward; Alexis' scene in the south of map 196 then puts variable 100 at 9
+# and every gate stands open. The assist's step comes from the regions the gates split each map into, read off the maps.
 module PokeAccess
   module SoulstonesSewers
     MAPS = [193, 195, 196, 197]
@@ -111,7 +112,13 @@ module PokeAccess
                         82 => [8..31], 83 => [8..15, 27..32], 84 => [8..15, 27..27, 31..32], 85 => [8..13],
                         86 => [8..13], 87 => [8..13], 88 => [8..13], 89 => [8..13] } }]
     }
-    GOAL = [197, 15, 27]
+    # What comes once the nine are beaten, by variable 105, as [map, region, event, hint key]: the showdown, the leader
+    # chosen (Marcus; Tyrone with switch 73), Dent, and Alexis' scene from then on.
+    AFTER = { 10 => [197, 15, 27, :ss1_sewers_step_goal], 11 => [197, 15, 23, :ss1_sewers_step_leader],
+              12 => [197, 15, 25, :ss1_sewers_step_dent] }
+    TYRONE = 24
+    TYRONE_CHOSEN = 73
+    LAST = [196, 27, 29, :ss1_sewers_step_alexis]
     CITY = [193, 2]
     GANG_DONE = 10
 
@@ -145,13 +152,24 @@ module PokeAccess
       (ROOMS[map][1][k] || []).find { |g| g.include?(region) } || [region]
     end
 
-    # What ends the search in a group of regions: a gang member still standing there, then the showdown.
+    # Whether the story of the sewers is over, every gate open.
+    def self.over?; $game_variables[100].to_i >= 9; end
+
+    # What comes now once the nine are beaten, as AFTER gives it.
+    def self.after
+      n = $game_variables[105].to_i
+      row = AFTER[n] || LAST
+      n == 11 && $game_switches[TYRONE_CHOSEN] ? [row[0], row[1], TYRONE, row[3]] : row
+    end
+
+    # What ends the search in a group of regions: a gang member still standing there, then what comes after them.
     def self.goal(map, group)
       if $game_variables[105].to_i < GANG_DONE
         t = ROOMS[map][4].find { |r, ev| group.include?(r) && !$game_self_switches[[map, ev, "A"]] }
         t ? [:thug, map, t[1]] : nil
       else
-        map == GOAL[0] && group.include?(GOAL[1]) ? [:goal, map, GOAL[2]] : nil
+        to = after
+        map == to[0] && group.include?(to[1]) ? [:goal, map, to[2], to[3]] : nil
       end
     end
 
@@ -171,7 +189,7 @@ module PokeAccess
       out
     end
 
-    # The first step from a region toward the next gang member, then the showdown, fewest steps first, or nil.
+    # The first step from a region toward the next gang member, then what comes after them, fewest steps first, or nil.
     def self.plan(map, region, mask)
       start = [map, comp(map, region, mask), mask]
       seen = { start => true }
@@ -189,8 +207,10 @@ module PokeAccess
       nil
     end
 
-    # The step from where the player stands, kept until they change region or a switch or the gang count moves.
+    # The step from where the player stands, kept until they change region or a switch or the gang count moves; nil once
+    # the story is over.
     def self.step
+      return nil if over?
       map = $game_map.map_id
       region = region_at(map, $game_player.x, $game_player.y)
       return nil unless region
@@ -215,13 +235,13 @@ module PokeAccess
         [:ss1_sewers_step_press, { :a => odd, :b => odd + 1 }]
       when :door then :ss1_sewers_step_door
       when :thug then :ss1_sewers_step_thug
-      else :ss1_sewers_step_goal
+      else s[3]
       end
     end
 
     # The events the assist may point at, on any of the maps.
     def self.step_events
-      ids = [GOAL[2]]
+      ids = [LAST[2], TYRONE] + AFTER.values.map { |row| row[2] }
       MAPS.each do |m|
         r = ROOMS[m]
         ids.concat(r[2].map { |d| d[1] }).concat(r[3].map { |p| p[1] }).concat(r[4].map { |t| t[1] })
@@ -239,11 +259,12 @@ module PokeAccess
       PokeAccess::I18n.t(:ss1_sewers_lowered, :list => PokeAccess::Routes::Text.and_list(lowered.map { |n| n.to_s }))
     end
 
-    # The name of a panel: the pair of sectors it flips, or nil for no panel.
+    # The name of a panel, all alike: with the assist, the pair of sectors it flips; nil for no panel.
     def self.panel_label(ev)
       sw = (PANELS[$game_map.map_id] || {})[ev.id]
       pair = sw && PAIRS.find { |s, _o| s == sw }
-      pair ? [:ss1_sewers_panel, { :a => pair[1], :b => pair[1] + 1 }] : nil
+      return nil unless pair
+      PokeAccess::Puzzles.assist? ? [:ss1_sewers_panel, { :a => pair[1], :b => pair[1] + 1 }] : :rbn_control_panel
     end
   end
 end
@@ -265,6 +286,6 @@ PokeAccess::Game.define("soulstones1") do
     arrival_hint :ss1_sewers_rule, :once => true
     info { sewers.info }
     hint lambda { sewers.hint }
-    solved { $game_variables[100].to_i >= 9 }
+    solved { sewers.over? }
   end
 end

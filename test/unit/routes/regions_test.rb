@@ -556,12 +556,14 @@ class RegionsTest < PokeAccessTest
     PokeAccess::Config.regions_background = true
     settled_room
     Regions.forget
-    pass_frames(9)
-    Regions.tick
-    assert_equal 0, walked(Regions.foot), "nine frames after it, nothing walked"
-    pass_frames(1)
-    Regions.tick
-    assert_operator walked(Regions.foot), :>, 0, "the tenth walks on"
+    with_still_clock do
+      pass_frames(9)
+      Regions.tick
+      assert_equal 0, walked(Regions.foot), "nine frames after it, nothing walked"
+      pass_frames(1)
+      Regions.tick
+      assert_operator walked(Regions.foot), :>, 0, "the tenth walks on"
+    end
   end
 
   private
@@ -712,6 +714,17 @@ class RegionsTest < PokeAccessTest
     yield
   ensure
     $game_player = was
+  end
+
+  # Runs the block with the clock stopped, so that no walk runs out of time however busy the machine is.
+  def with_still_clock
+    mod = class << PokeAccess; self; end
+    was = PokeAccess.method(:clock)
+    now = PokeAccess.clock
+    mod.send(:define_method, :clock) { now }
+    yield
+  ensure
+    mod.send(:define_method, :clock, was) if was
   end
 
   # Counts n more map frames, as the engine's would, the world marked unsettled.

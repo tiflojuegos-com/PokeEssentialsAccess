@@ -1,11 +1,12 @@
 # The arcane clock (ItemsM), a ring of gem pictures with no text: entries are [picture, label, function], the picture
-# blank while the gem is missing. The focused gem is said by its label as the selector moves, the first one queued.
+# blank while the gem is missing. The focused gem is said as the selector moves, by its label, which names its picture; a
+# blank slot shows nothing of which gem goes there, so it is only said empty. The first one is queued, and the one said
+# again after a message.
 module PokeAccess
   module ClaraClock
     # An entry as the ring shows it: the gem's label, or that its slot is empty.
     def self.entry_text(item)
-      name = PokeAccess.clean(item[1].to_s)
-      item[0].to_s.empty? ? PokeAccess::I18n.t(:clara_gem_empty, :name => name) : name
+      item[0].to_s.empty? ? PokeAccess::I18n.t(:clara_gem_empty) : PokeAccess.clean(item[1].to_s)
     end
 
     # Keeps the focused entry for the info key.
@@ -32,5 +33,8 @@ end
 
 PokeAccess::Game.define("clara_common") do
   after("ItemsM", :redrawSelector, :optional => true) { |menu, _r, _a| PokeAccess::ClaraClock.focus(menu) }
+  around("ItemsM", :pbUpdate, :optional => true) do |menu, nxt, _a|
+    PokeAccess::MenuReturn.over(lambda { PokeAccess::Cursor.again(menu, :clara_clock) }) { nxt.call }
+  end
   clear_info_on("ItemsM", :pbEndScene)
 end

@@ -31,6 +31,19 @@ module PokeAccess
       end
     end
 
+    # The wait whose window can be taken however late it is.
+    ANYTIME = 2
+
+    # True from the moment a wait's window opens while the player stands there to its end: whoever arrives with it already
+    # open may be too late, and waits for the next.
+    def self.opened?(i, there)
+      @shut ||= {}
+      return @shut[i] = false unless there
+      now = clear?(i)
+      @shut[i] = true unless now
+      now && (@shut[i] || i == ANYTIME)
+    end
+
     # A guard's name with the way it faces, during the escape alone.
     def self.guard(ev)
       escape? ? [:rbb_s7_guard, { :dir => PokeAccess::Puzzles.face_name(ev.direction) }] : nil
@@ -53,7 +66,7 @@ PokeAccess::Game.define("reborn") do
     s7::WAITS.each_with_index do |w, i|
       spot :at => [w[0], w[1]], :label => w[2], :assist => true, :onto => true, :when => lambda { s7.escape? }
       box = at(w[0], w[0], w[1], w[1])
-      phase lambda { s7.escape? && box.call && s7.clear?(i) }, :hint => :rbb_s7_now
+      phase lambda { s7.opened?(i, s7.escape? && box.call) }, :hint => :rbb_s7_now
     end
     active { s7.escape? }
     solved(nil, :quiet => true) { $game_switches[528] }

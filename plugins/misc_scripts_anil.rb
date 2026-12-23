@@ -60,3 +60,9 @@ end
 PokeAccess::Hooks.before_hook("StarterMenu_Scene", :pbSelectElement, :optional => true) do |scene, _a|
   PokeAccess::StartersV21.open(scene)
 end
+
+# A No to the choice leaves the list as it was: the region again.
+PokeAccess::Hooks.around_hook("StarterMenu_Scene", :pbSelectElement, :optional => true) do |scene, nxt, _a|
+  again = lambda { PokeAccess::StartersV21.read(scene) if PokeAccess::Cursor.again(scene, :starter_region) }
+  PokeAccess::MenuReturn.over(again) { nxt.call }
+end

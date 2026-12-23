@@ -9,27 +9,60 @@ module PokeAccess
       # The index in DIRS of each direction.
       DIR_INDEX = DIRS.inject({}) { |h, s| h[s[2]] = DIRS.index(s); h }
       NONE = [].freeze
+      # The states a route takes with the estimate it is given before it counts the presses left (rest_to), and those it
+      # takes looking for the best of its style before it hurries: the presses left then weigh WEIGHT times.
+      GUESSED = 500
+      EXACT = 3000
+      WEIGHT = 2
 
-      # The route to goal by cost and est, as a SearchResult replayed to check it ends on goal; nil, for the search to
-      # answer, when the router cannot tell or its route ends elsewhere (a walking NPC the regions let through).
+      # The route to goal by cost and est over the regions walked with the moves of mode, as a SearchResult replayed to
+      # check it ends on goal. When it ends elsewhere, for someone who walks about and stands in its way now (standing), the
+      # route round them all, or no way: with one who fills the only passage, no search has to go over the map to tell so.
+      # nil, for the search to answer, when the router cannot tell or a route ends elsewhere still (a boulder the regions
+      # let through).
       def self.searched(goal, cost, mode, est)
-        return nil unless mode == Moves::LEDGE
-        r = foot.route(goal, est, cost)
-        return nil unless r
-        route, taken, g = r
-        return SearchResult.new(:exhausted, nil, taken, :regions) if route == :none
-        pf = PokeAccess::Pathfinder
-        last = Moves.trace($game_player.x, $game_player.y, pf.bridge_level, route, pf.replay_mode).last
-        ends = route.empty? || (last && (goal.hit?(last.x, last.y, nil, last.level) ||
-                                         (last.entry && last.entry == goal.entry)))
-        ends ? SearchResult.new(:found, route, taken, :regions, g) : nil
+        variant = VARIANTS.keys.find { |v| VARIANTS[v][0] == mode }
+        return nil unless variant
+        reg = self.for(variant)
+        taken = 0
+        [nil, true].each do |round|
+          shut = round && standing
+          return nil if round && shut.empty?
+          route, n, g = round && !reg.way_round?(goal, shut) ? [:none, 0] : reg.route(goal, est, cost, shut)
+          return nil unless route
+          taken += n
+          return(reg.sure_no? ? SearchResult.new(:exhausted, nil, taken, :regions) : nil) if route == :none
+          return SearchResult.new(:found, route, taken, :regions, g) if ends?(route, goal, mode)
+        end
+        nil
+      end
+
+      # Whether route, replayed from the player with the moves of mode as the engine lets them now, ends on goal.
+      def self.ends?(route, goal, mode)
+        return true if route.empty?
+        last = Moves.trace($game_player.x, $game_player.y, PokeAccess::Pathfinder.bridge_level, route, mode).last
+        last && (goal.hit?(last.x, last.y, nil, last.level) || (last.entry && last.entry == goal.entry)) ? true : false
+      end
+
+      # The tiles (pkey => true) of those the regions take for no wall (lendable_walkers) and the engine does now, as they are
+      # not lent through.
+      def self.standing
+        events = PokeAccess::World::Events
+        lendable_walkers.inject({}) do |h, ev|
+          events.stopped(events.tiles_of(ev), (ev.name rescue nil)).each do |x, y|
+            h[Routes.pkey(x, y)] = true unless PokeAccess::World::Probe.lent_at?(x, y)
+          end
+          h
+        end
       end
 
       # The route from the player's state to goal by cost and est, as [route, states taken, cost], route :none when
-      # there is none; nil when the regions cannot tell. Its states close, prune and pay the tiles they cross
-      # (Moves.costed?) as Search.run's, so costs match, and a move onto the goal's entry ends a route as there
-      # (Search.pressed prices the press through a doorway after its end).
-      def route(goal, est, cost)
+      # there is none; nil when the regions cannot tell. A long one is steered by the presses left (GUESSED), and past
+      # EXACT it may take more turns than it needs, in the shortest style never more presses. Its states close, prune and
+      # pay the tiles they cross (Moves.costed?) as Search.run's, so costs match, and a move onto the goal's entry ends a
+      # route as there (Search.pressed prices the press through a doorway after its end). No move of it lands on a tile of
+      # shut (pkey => true).
+      def route(goal, est, cost, shut = nil)
         return nil if @dropped || !done? || $game_player.nil?
         pf = PokeAccess::Pathfinder
         src = @id[pf.skey($game_player.x, $game_player.y, pf.bridge_level)]
@@ -45,6 +78,8 @@ module PokeAccess
         settled = {}
         heap = []
         taken = 0
+        rest = nil
+        weight = 1
         pf.heap_push(heap, [cost.least(presses_left(goal, est, src)), 0, start])
         until heap.empty?
           cur = pf.heap_pop(heap)
@@ -60,6 +95,11 @@ module PokeAccess
           if first
             taken += 1
             settled[i] = g
+            if taken == GUESSED || taken == EXACT
+              rest ||= rest_to(goal)
+              weight = WEIGHT if taken == EXACT
+              heap = reordered(heap, rest, cost, weight)
+            end
           end
           t = @keys[i] >> 2
           x = t / PKEY_STRIDE
@@ -103,29 +143,84 @@ module PokeAccess
               warp = false
               landed = false
               pick = nil
+              gated = false
             else
-              j, b, presses, warp, landed, pick = specials[k - 4]
+              j, b, presses, warp, landed, pick, gated = specials[k - 4]
               k += 1
               next unless first || b == from
             end
             ns = j * 5 + b
-            next if closed[ns]
+            next if closed[ns] || (shut && shut[@keys[j] >> 2])
             extra = 0
             if priced
               tj = @keys[j] >> 2
               extra = Moves.crossed_extra(x, y, tj / PKEY_STRIDE, tj % PKEY_STRIDE, DIRS[b], @keys[j] & 1, landed)
             end
-            ng = g + cost.step(presses, from != 4 && from != b, false, extra)
+            ng = g + cost.step(presses, from != 4 && from != b, gated, extra)
             s2 = settled[j]
             next if s2 && ng >= s2 + unit
             old = least[ns]
             next unless old.nil? || ng < old
+            left = rest ? rest[j] : presses_left(goal, est, j)
+            next unless left
             least[ns] = ng
             came[ns] = pick ? [s, b, presses, warp, pick] : [s, b, presses, warp]
-            pf.heap_push(heap, [ng + cost.least(presses_left(goal, est, j)), -ng, ns])
+            pf.heap_push(heap, [ng + weight * cost.least(left), -ng, ns])
           end
         end
         [:none, taken, nil]
+      end
+
+      # Whether the player gets to goal with no move landing on a tile of shut (pkey => true): every state gone to in turn,
+      # with no prices, far cheaper than the route that looks for it in vain.
+      def way_round?(goal, shut)
+        src = root
+        return true unless src
+        out = moves_out
+        ends = entering(goal.entry)
+        aims = goal.tiles.inject({}) { |h, t| h[Routes.pkey(t[0], t[1])] = true; h }
+        seen = Array.new(@keys.length)
+        seen[src] = true
+        queue = [src]
+        k = 0
+        while k < queue.length
+          i = queue[k]
+          k += 1
+          return true if ends[i] || aims[@keys[i] >> 2]
+          m = @mask[i]
+          b = 0
+          while b < 4
+            j = (m & (1 << b)) == 0 ? nil : @step[i * 4 + b]
+            b += 1
+            next if j.nil? || seen[j] || shut[@keys[j] >> 2]
+            seen[j] = true
+            queue.push(j)
+          end
+          (out[i] || NONE).each do |mv|
+            j = mv[0]
+            next if seen[j] || shut[@keys[j] >> 2]
+            seen[j] = true
+            queue.push(j)
+          end
+        end
+        false
+      end
+
+      # The presses left to goal from each state the walk reached, by state index (nil with no way there), which no
+      # estimate betters.
+      def rest_to(goal)
+        spread(links(true), states_on(goal.tiles), EMPTY, 0, entry_presses(goal.entry))
+      end
+
+      # The frontier of route ordered afresh by the presses left (rest) weighed, the states with no way to the goal left
+      # out.
+      def reordered(heap, rest, cost, weight)
+        out = []
+        heap.each do |_f, back, s|
+          left = s < 0 ? 0 : rest[s / 5]
+          PokeAccess::Pathfinder.heap_push(out, [weight * cost.least(left) - back, back, s]) if left
+        end
+        out
       end
 
       # The fewest presses from the player's state to any of tiles (on either bridge level), or onto entry's tile by a
@@ -155,10 +250,25 @@ module PokeAccess
         @dist = spread(links(false), [src], {}, 0)
       end
 
-      # The fewest presses from each state the walk reached to any of tiles, or onto entry's tile by a move that is taken
-      # on elsewhere (entering), by state key, along its moves taken backward; stepping onto a tile of dear costs price
-      # more. A state with no way there is FAR once a whole walk tells so (sure_no?), else left out. nil while the
-      # regions cannot tell.
+      # The fewest presses from the player's state to each tile the walk reached (on either bridge level), by tile key
+      # (Routes.pkey), for a question about many tiles at once; nil while the regions cannot tell (presses_from_player).
+      def presses_by_tile
+        return Regions.for(@variant).presses_by_tile if @dropped
+        best = presses_from_player
+        return best && @by_tile if best.nil? || @by_tile_of.equal?(best)
+        @by_tile_of = best
+        @by_tile = {}
+        best.each_with_index do |d, i|
+          k = d && @keys[i] >> 2
+          @by_tile[k] = d if k && (@by_tile[k].nil? || d < @by_tile[k])
+        end
+        @by_tile
+      end
+
+      # The fewest presses from each state the walk reached to any of tiles, or onto entry's tile by a move that is
+      # taken on elsewhere (entering), by state key, along its moves taken backward; stepping onto a tile of dear costs
+      # price more, or with no price is not done. A state with no way there is FAR once a whole walk tells so
+      # (sure_no?), else left out. nil while the regions cannot tell.
       def presses_back(tiles, dear, price, entry = nil)
         return Regions.for(@variant).presses_back(tiles, dear, price, entry) if @dropped
         return nil unless root
@@ -255,7 +365,8 @@ module PokeAccess
       end
 
       # The fewest presses along links from the states of first, and those of later (index => presses) from as many, to
-      # each state, by state index (nil if unreached); going on from a state on a tile of dear costs price more.
+      # each state, by state index (nil if unreached); going on from a state on a tile of dear costs price more, or with
+      # no price ends there.
       def spread(links, first, dear, price, later = EMPTY)
         best = Array.new(@keys.length)
         first.each { |i| best[i] = 0 }
@@ -275,7 +386,9 @@ module PokeAccess
             next unless best[i] == d
             adj = links[i]
             next unless adj
-            base = dear[@keys[i] >> 2] ? d + price : d
+            held = dear[@keys[i] >> 2]
+            next if held && price.nil?
+            base = held ? d + price : d
             e = 0
             while e < adj.length
               j = adj[e]
@@ -330,7 +443,7 @@ module PokeAccess
       end
 
       # The moves other than plain steps, by the state they leave: i => [[to, index in DIRS, presses, transfer, landed
-      # without a walk, the menu option it takes or nil], ...], kept while the walk stands.
+      # without a walk, the menu option it takes or nil, assisted], ...], kept while the walk stands.
       def moves_out
         return @moves_out if @moves_out_version == @version
         out = {}
@@ -338,7 +451,7 @@ module PokeAccess
         k = 0
         while k < m.length
           (out[m[k]] ||= []).push([m[k + 1], DIR_INDEX[m[k + 2]], m[k + 3], (m[k + 4] & 1) == 1, (m[k + 4] & 2) != 0,
-                                   @picks[k]])
+                                   @picks[k], (m[k + 4] & 4) != 0])
           k += 5
         end
         @moves_out_version = @version

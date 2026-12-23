@@ -46,6 +46,15 @@ class RelearnerShownGdTest < PokeAccessTest
     assert_equal bare, row(Struct.new(:id).new(:RETURN)), "a move object"
   end
 
+  test "a row at its place in the list says it after the name, from medium, and the info key keeps the move alone" do
+    placed = PokeAccess::I18n.t(:list_entry, :name => "MoveRETURN", :n => 3, :tot => 7)
+    whole = row([:RETURN, "Nv. 12"])
+    said = vb_levels { [PokeAccess::UIV21.move_from_entry([:RETURN, "Nv. 12"], nil, [2, 7]), PokeAccess::Info.info_text] }
+    assert_equal "MoveRETURN", said[0][0], "brief"
+    assert_equal [true, true], said[1..2].map { |line, _| line.start_with?("Nv. 12. #{placed}. ") }, "medium and full"
+    assert_equal [whole] * 3, said.map { |_, info| info }, "the info key"
+  end
+
   test "no entry, or a move the game's data does not know, is no row" do
     assert_nil row(nil), "no entry"
     with_unknown_move(:GHOSTMOVE) { assert_nil row([:GHOSTMOVE, "Nv. 3"]), "an unknown move" }

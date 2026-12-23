@@ -24,7 +24,7 @@ con su lector de pantalla.
 ## Qué es
 
 Un mod que hace accesibles los fangames de **Pokémon Essentials** que funcionan con **mkxp-z**. Cubre desde la era
-gen-6 (Essentials v16 y v17) hasta la v22 y sus variantes, incluido el motor de Reborn, Rejuvenation y Desolation.
+gen-6 (Essentials v16 a v18) hasta la v22 y sus variantes, incluido el motor de Reborn, Rejuvenation y Desolation.
 
 No cambia los scripts del juego. Se carga con el `preloadScript` de mkxp-z, así que al desinstalarlo el juego queda
 como estaba.
@@ -134,8 +134,8 @@ En «Opciones de navegación y del buscador de rutas» decides cómo funciona la
 
 - La ruta cuenta con las mecánicas de serie, como las rocas que se empujan con Fuerza, en cualquier juego.
 - Los puzles propios de un juego se preparan uno a uno. De momento hay soporte en todos los juegos con perfil salvo
-  Pokémon Relict, Pokémon World Frontier, Pokémon Golden Crown y Pokémon Decades. Dentro de un puzle, `T` dice su
-  estado.
+  Pokémon World Frontier, Pokémon Golden Crown y Pokémon Decades; Pokémon Relict no tiene ninguno. Dentro de un puzle,
+  `T` dice su estado.
 - La opción «Ayuda en puzles», apagada de serie, da las pistas y las rutas que los resuelven. En el minijuego del
   puzle de piezas dice también la jugada siguiente.
 
@@ -211,14 +211,14 @@ de salida están en `commands.txt`, en la raíz del zip.
 Cada juego tiene su perfil en `games/`. La lista con la que el launcher reconoce los juegos es
 [`games/catalog.json`](games/catalog.json).
 
-- **Era gen-6** (Essentials v16 y v17): Pokémon Z, Pokémon Ópalo, Pokémon Reminiscencia, Pokémon Armonía, Pokémon
+- **Era gen-6** (Essentials v16 a v18): Pokémon Z, Pokémon Ópalo, Pokémon Reminiscencia, Pokémon Armonía, Pokémon
   Realidea, Pokémon Africanus, Pokémon Awakening, Pokémon Soulstones, Pokémon HGSS: Sevii Islands, Pokémon Edas, Pokémon
   Perseida, Pokémon GS Vitro, Pokémon Iberia y Pokémon Xenoverse (con su `snGame_n.exe`), además de los que se
   convierten al instalar: Pokémon Insurgence, Pokémon Uranium, Pokémon Solar Light & Lunar Dark, Pokémon Zeta y Omicron,
   Pokémon Beyond DX y Pokémon This Gym of Mine (una versión de desarrollo de la v18.1, aún con los datos de la gen-6).
 - **Motor de Reborn** (basado en Essentials v16, con Ruby 3): Pokémon Reborn, Pokémon Rejuvenation y Pokémon
   Desolation.
-- **Era GameData** (Essentials v18 en adelante): Pokémon Añil, Pokémon Royal, Pokémon Relict, Pokémon Eternal
+- **Era GameData** (Essentials v19 en adelante): Pokémon Añil, Pokémon Royal, Pokémon Relict, Pokémon Eternal
   Emerald, Pokémon Grueling Gold, Pokémon Infinite Fusion, Pokémon Infinite Fusion 2 Hoenn, Pokémon Fire Ash, Pokémon
   Soulstones 2, Pokémon Revival, Pokémon Dark Horizon, Pokémon World Frontier, Pokémon Golden Crown, Pokémon Keishou,
   Pokémon Ashen Frost, Pokémon Decades, Pokémon Hero Legacy, Pokémon SL & LD - Anime Chronicles, Pokémon Ancient
@@ -245,6 +245,7 @@ con la suya y la acción del juego pasa a otra:
 | Awakening | `Alt` + `T` | Guardar | `T`: detalle de lo enfocado |
 | Decades | `Alt` + `T` | Tabla de tipos, en combate | `T`: detalle de lo enfocado |
 | Decades | `Tab` | Búsqueda del DexNav, captura segura y saltar combates de desafío; el `Ctrl` ya no lo hace | `Ctrl`: modificador del mod |
+| Hero Legacy | `Tab` | Zoom del mapa de la región; el `Ctrl` ya no lo hace | `Ctrl`: modificador del mod |
 | Realidea | `Alt` + `M` | Despejar la niebla; en puzles y minijuegos, reiniciar, repetir la frase o ver la guía | `M`: coordenadas |
 | Insurgence | `Alt` + `M` | Acelerar el juego | `M`: coordenadas |
 | Insurgence | `Alt` + `T` | Objeto registrado n.º 4 | `T`: detalle de lo enfocado |
@@ -366,7 +367,7 @@ fila. Además:
 
 | Combinación | Qué hace |
 |-------------|----------|
-| `Ctrl` + `Alt` + `F8` | Enciende o apaga el mod. Apagado, también calla el sonar; al encenderlo, lo rehace y vuelve a conectar con el lector |
+| `Ctrl` + `Alt` + `F8` | Enciende o apaga el mod entero: la voz, las teclas, la navegación y los sonidos. Apagado no se lee nada, tampoco los menús, los diálogos ni los combates; al encenderlo, rehace el sonar y vuelve a conectar con el lector |
 | `Ctrl` + `Alt` + `F9` | Guarda un diagnóstico en un archivo, útil si encuentras una pantalla, un puzle o un mapa que no es accesible |
 | `Ctrl` + `Alt` + `F10` | Diagnóstico hablado rápido, útil si algo se queda en silencio |
 | `F12` | Reinicia el juego: se cierra y se vuelve a abrir, con el mod |

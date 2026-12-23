@@ -1,7 +1,7 @@
 # PokeAccess.clock paces every cue in wall-clock seconds whatever the engine's clocks say; uptime_scale measures
 # System.uptime's units against it, and freq_to_seconds turns a 0-100 frequency into the seconds between cues.
 class ClockTest < PokeAccessTest
-  STATE = [:@epoch, :@uptime0, :@uptime_scale].freeze
+  STATE = [:@epoch, :@uptime0, :@uptime_scale, :@clock_last].freeze
 
   test "counts the seconds of wall time since it started" do
     clock_started(2.0, nil) { assert_in_delta 2.0, PokeAccess.clock, 0.25 }
@@ -9,6 +9,17 @@ class ClockTest < PokeAccessTest
 
   test "starts at zero on its first read" do
     clock_started(nil, nil) { assert_in_delta 0.0, PokeAccess.clock, 0.25 }
+  end
+
+  test "goes on from its last read when the system clock is set back, and keeps counting" do
+    clock_started(7200.0, nil) do
+      before = PokeAccess.clock
+      rewind_clock(-3600.0)
+      after = PokeAccess.clock
+      assert_in_delta before, after, 0.05, "the hour the system clock lost is not taken off"
+      rewind_clock(10.0)
+      assert_in_delta before + 10.0, PokeAccess.clock, 0.05, "ten seconds later"
+    end
   end
 
   test "is not moved by a System.uptime that leaps between two reads" do
@@ -51,6 +62,15 @@ class ClockTest < PokeAccessTest
         rewind_clock(20.0)
         uptime[0] = 27.0
         assert_in_delta 1.0, PokeAccess.uptime_scale, 0.05
+      end
+    end
+  end
+
+  # The speed-ups of v21 games answer System.uptime multiplied by the stage chosen (Delta Speed Up).
+  test "tells the units apart whatever pace a game's speed-up gives System.uptime" do
+    { 2.0 => 1.0, 2.5 => 1.0, 0.5 => 1.0, 3_000_000.0 => 1_000_000.0 }.each do |pace, scale|
+      with_uptime(lambda { 100.0 + pace * 3600.0 }) do
+        clock_started(3600.0, 100.0) { assert_equal scale, PokeAccess.uptime_scale, "uptime at #{pace} a second" }
       end
     end
   end
@@ -104,6 +124,7 @@ class ClockTest < PokeAccessTest
     PokeAccess.instance_variable_set(:@epoch, secs && Time.now - secs)
     PokeAccess.instance_variable_set(:@uptime0, origin)
     PokeAccess.instance_variable_set(:@uptime_scale, nil)
+    PokeAccess.instance_variable_set(:@clock_last, nil)
     yield
   ensure
     STATE.each_with_index { |iv, i| PokeAccess.instance_variable_set(iv, saved[i]) }

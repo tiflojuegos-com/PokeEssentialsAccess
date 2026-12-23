@@ -31,7 +31,7 @@ class HallOfFameBwTest < PokeAccessTest
     whole = [t.t(:hofbw_entry, :n => 7), t.t(:list_pos, :i => 2, :n => 2), "Rocoso", "Onix ♂", t.t(:hofbw_level, :n => 51),
              t.t(:hofbw_types, :t => "TipoROCK/TipoGROUND"), t.t(:hofbw_ot, :name => "Rojo"), t.t(:hofbw_id, :n => "00123"),
              t.t(:hofbw_caught, :map => "Ruta 3")]
-    assert_equal [[whole.join(", "), true]], SpeakCapture.log
+    assert_equal [["#{whole.join(", ")}. #{t.t(:hofbw_keys)}", true]], SpeakCapture.log, "the viewer's keys as it opens"
   end
 
   test "says where a member was caught by its text, else its map's name, else an unknown place" do
@@ -62,8 +62,9 @@ class HallOfFameBwTest < PokeAccessTest
     place = t.t(:list_pos, :i => 2, :n => 2)
     level = t.t(:hofbw_level, :n => 51)
     caught = t.t(:hofbw_caught, :map => t.t(:hofbw_unknown_place))
-    assert_equal [[entry, "Rocoso", "Onix"].join(", "), [entry, place, "Rocoso", "Onix", level].join(", "),
-                  [entry, place, "Rocoso", "Onix ♂", level, caught].join(", ")], rows
+    keys = ". #{t.t(:hofbw_keys_one)}"
+    assert_equal [[entry, "Rocoso", "Onix"].join(", "), [entry, place, "Rocoso", "Onix", level].join(", ") + keys,
+                  [entry, place, "Rocoso", "Onix ♂", level, caught].join(", ") + keys], rows
   end
 
   test "names the entry at brief only as the cursor reaches it" do
@@ -93,8 +94,8 @@ class HallOfFameBwTest < PokeAccessTest
     PokeAccess::Config.verbosity = :medium
     with_hall([team], 1) { PokeAccess::HallOfFameBW.read(viewer(team, 0, 0)) }
     t = PokeAccess::I18n
-    assert_equal [[t.t(:hofbw_entry, :n => 1), t.t(:list_pos, :i => 1, :n => 1), "Onix", t.t(:hofbw_level, :n => 51)].join(", ")],
-                 SpeakCapture.lines
+    line = [t.t(:hofbw_entry, :n => 1), t.t(:list_pos, :i => 1, :n => 1), "Onix", t.t(:hofbw_level, :n => 51)].join(", ")
+    assert_equal ["#{line}. #{t.t(:hofbw_keys_one)}"], SpeakCapture.lines
   end
 
   test "says nothing on a redraw of the same member" do

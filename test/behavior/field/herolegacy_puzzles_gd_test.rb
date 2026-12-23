@@ -3,8 +3,8 @@
 # scouting, Kopiranga's school and quest 36's gravestones. Without the assist, what the screen shows; with it, the way.
 # Gamedata pass.
 class HerolegacyPuzzlesGdTest < PokeAccessTest
-  MAPS = [4, 98, 121, 127, 137, 228, 208, 256, 300, 306, 319, 321, 335, 336, 344, 358, 360, 361, 362, 363, 364, 418]
-  SWITCHES = [125, 128, 144, 145, 146, 147, 148] + (151..167).to_a
+  MAPS = [4, 98, 121, 127, 137, 228, 208, 256, 300, 306, 319, 321, 335, 336, 344, 358, 360, 361, 362, 363, 364, 418, 419]
+  SWITCHES = [125, 128, 144, 145, 146, 147, 148] + (151..167).to_a + (258..260).to_a
   VARS = (45..51).to_a + [58, 63, 64, 67] + (68..72).to_a + (92..95).to_a
 
   class << self
@@ -13,22 +13,14 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
+    @size = [$game_map.width, $game_map.height]
+    $game_map.width, $game_map.height = 80, 60
   end
 
   def teardown
-    World.clear_events
-    reset_flags
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
+    $game_map.width, $game_map.height = @size
     super
   end
 
@@ -128,10 +120,12 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
     assert_empty listed
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:hl_q2_hole, :x => 13, :y => 7, :gx => 14, :gy => 7)
+    put(25, 27, 12, "StrengthBoulder 6", 1, "Object boulder")
+    put(28, 22, 23, "StrengthBoulder 3", 1, "Object boulder")
     [162, 163, 165].each { |sw| $game_switches[sw] = true }
     assert_includes info_key, t(:hl_q2_crack, :x => 27, :y => 12, :gx => 24, :gy => 12)
     $game_switches[167] = true
-    assert_includes info_key, t(:hl_q2_far, :x => 22, :y => 23, :gx => 15, :gy => 17)
+    assert_includes info_key, t(:hl_q2_hole, :x => 22, :y => 23, :gx => 15, :gy => 17)
     on_map(364)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:hl_q2_below_missing, :name => frigometri)
@@ -147,7 +141,8 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:hl_boulder_to, :x => 21, :y => 19, :gx => 21, :gy => 17)
     [151, 155, 156, 157].each { |sw| $game_switches[sw] = true }
-    assert_includes info_key, t(:hl_boulder_to, :x => 8, :y => 10, :gx => 13, :gy => 13)
+    put(23, 8, 11, "StrengthBoulder 3", 1, "Object boulder")
+    assert_includes info_key, t(:hl_boulder_to, :x => 8, :y => 11, :gx => 13, :gy => 13)
     on_map(358)
     put(30, 10, 54, "StrengthBoulder", 1, "Object boulder")
     refute_includes info_key.to_s, t(:hl_boulder)
@@ -155,7 +150,19 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:hl_boulder_to, :x => 10, :y => 54, :gx => 12, :gy => 54)
     $game_self_switches[[358, 1, "A"]] = true
-    assert_includes info_key, t(:hl_boulder_to, :x => 7, :y => 49, :gx => 5, :gy => 49)
+    put(33, 6, 49, "StrengthBoulder 2", 1, "Object boulder")
+    assert_includes info_key, t(:hl_boulder_to, :x => 6, :y => 49, :gx => 5, :gy => 49), "from where it stands now"
+  end
+
+  test "chamber 3 asks again for the boulder that shuts the way on when a new visit has put it back" do
+    on_map(362)
+    PokeAccess::Config.puzzle_assist = true
+    [151, 152, 155, 156, 157, 158, 159].each { |sw| $game_switches[sw] = true }
+    put(24, 24, 5, "StrengthBoulder 5", 1, "Object boulder")
+    put(49, 33, 18, "StrengthBoulder 6", 1, "Object boulder")
+    assert_includes info_key, t(:hl_boulder_to, :x => 24, :y => 5, :gx => 30, :gy => 9)
+    put(24, 30, 9, "StrengthBoulder 5", 1, "Object boulder")
+    assert_includes info_key, t(:hl_boulder_to, :x => 33, :y => 18, :gx => 28, :gy => 15)
   end
 
   test "Nepia's candles say which candle of a row burns blue, and the assist the steps each plate still needs" do
@@ -214,6 +221,59 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
     refute_includes listed, [first[1][0], first[1][1], t(:hl_banette_next_doll)]
   end
 
+  test "Martin's farm says with the assist the pens left to see, the sixth on the north half of the route" do
+    pens = [:SKIDDO, :PONYTA, :TAUROS].map { |id| species(id) }
+    on_map(418)
+    $game_switches[175] = true
+    refute_includes info_key.to_s, t(:hl_farm_left, :list => "")
+    PokeAccess::Config.puzzle_assist = true
+    [[418, 17], [418, 21]].each { |m, ev| $game_self_switches[[m, ev, "A"]] = true }
+    north = t(:hl_farm_north, :name => species(:BOUFFALANT))
+    assert_includes info_key, t(:hl_farm_left, :list => (pens + [north]).join("; "))
+    on_map(419)
+    $game_switches[175] = true
+    put(7, 36, 21, "EV007 size(5,1)", 1)
+    assert_equal t(:hl_farm_pen, :name => species(:BOUFFALANT)), PokeAccess::Puzzles.piece_name(@events[7])
+    [14, 16, 17, 21, 22].each { |ev| $game_self_switches[[418, ev, "A"]] = true }
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, t(:hl_farm_left, :list => north)
+    $game_variables[78] = 6
+    refute_includes info_key.to_s, north
+  end
+
+  test "Johannes's dolls send the player out when the next push has no tile to be made from" do
+    on_map(321)
+    $game_variables[63] = 1
+    PokeAccess::Config.puzzle_assist = true
+    { 46 => [31, 9], 42 => [29, 7] }.each { |id, (x, y)| put(id, x, y, "StrengthBoulder", 1, "Object boulder") }
+    refute_includes info_key, t(:hl_banette_offplan)
+    [[33, 9], [32, 8], [32, 10]].each_with_index { |(x, y), i| put(200 + i, x, y, "wall", 0, "wall").blocking = true }
+    @events[46].blocking = true
+    PokeAccess::Caches.reset_all
+    assert_includes info_key, t(:hl_banette_offplan)
+  end
+
+  test "the pen that answers only facing up is listed by the tile below it until it has answered" do
+    on_map(418)
+    $game_switches[175] = true
+    put(17, 50, 13, "EV017", 0)
+    pen = [:WOOLOO, :MAREEP].map { |id| species(id) }.join(", ")
+    assert_equal [[50, 14, t(:hl_farm_pen_up, :name => pen)]], listed
+    $game_self_switches[[418, 17, "A"]] = true
+    assert_equal [[50, 13, t(:hl_farm_pen, :name => pen)]], listed
+  end
+
+  test "the tile where the shiny Tauros attacks is named with the assist alone, while Martin waits for it" do
+    on_map(418)
+    put(39, 59, 18, "EV039", 1)
+    $game_variables[79] = 3
+    assert_nil PokeAccess::Puzzles.piece_name(@events[39])
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal t(:hl_farm_pen, :name => species(:TAUROS)), PokeAccess::Puzzles.piece_name(@events[39])
+    $game_variables[79] = 4
+    assert_nil PokeAccess::Puzzles.piece_name(@events[39])
+  end
+
   test "the maze's real item and decoys, the farm's pens and the fossil traces are named with the assist where nothing shows them" do
     on_map(127)
     ball(25, 17, 43)
@@ -229,6 +289,11 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
     assert_equal t(:hl_farm_pen, :name => species(:SKIDDO)), PokeAccess::Puzzles.piece_name(@events[14])
     on_map(98)
     put(1, 42, 16, "Fossil-Check", 1)
+    PokeAccess::Config.puzzle_assist = true
+    assert_empty listed, "before the museum asks for them"
+    PokeAccess::Config.puzzle_assist = false
+    $game_variables[52] = 17
+    PokeAccess::World::Mechanics.forget
     assert_nil PokeAccess::Puzzles.piece_name(@events[1])
     PokeAccess::Config.puzzle_assist = true
     assert_equal t(:hl_fossil_spot), PokeAccess::Puzzles.piece_name(@events[1])
@@ -256,6 +321,23 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
     on_map(335)
     put(1, 24, 19, "EV001 size(3,2)", 0, "statue_regice")
     assert_equal t(:hl_statue, :name => species(:REGICE)), PokeAccess::Puzzles.piece_name(@events[1])
+  end
+
+  test "what Mawera's statues and doors ask for is said with the assist until each has it" do
+    asked = { 335 => { 1 => :REGICE, 2 => :REGISTEEL, 3 => :REGIROCK }, 336 => { 1 => "D", 9 => "E" } }
+    asked.each do |map, wanted|
+      on_map(map)
+      wanted.each_key { |id| put(id, 24, 28 + id, "Eigene Tür", 1, "e4wall") }
+      use = lambda { |id| frame { mechanics.used(@events[id]) } }
+      assert_equal [], wanted.keys.map { |id| use.call(id) }.flatten
+      PokeAccess::Config.puzzle_assist = true
+      lines = wanted.values.map do |w|
+        map == 335 ? t(:hl_statue_hint, :name => species(w)) : t(:hl_unown_door_hint, :name => species(:UNOWN), :letter => w)
+      end
+      assert_equal lines, wanted.keys.map { |id| use.call(id) }.flatten
+      map == 335 ? (258..260).each { |sw| $game_switches[sw] = true } : [1, 9].each { |id| $game_self_switches[[336, id, "A"]] = true }
+      assert_equal [], wanted.keys.map { |id| use.call(id) }.flatten
+    end
   end
 
   test "the school's exhibits go by number, and the assist lists those left to read, then who gives the prize" do
@@ -294,8 +376,9 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
       on_map(137)
       put(41, 51, 27, "EV041 size(2,1)", 0)
       assert_equal t(:hl_gravestone), PokeAccess::Puzzles.piece_name(@events[41])
-      assert_empty listed
+      assert_equal [[51, 27, t(:hl_gravestone)]], listed, "a gravestone nobody has asked for yet"
       PokeAccess::Config.puzzle_assist = true
+      assert_empty listed
       assert_nil epitaph(41)
       $game_variables[67] = 4
       assert_equal [[51, 27, t(:hl_gravestone)]], listed
@@ -307,6 +390,11 @@ class HerolegacyPuzzlesGdTest < PokeAccessTest
       PokeAccess::Config.puzzle_assist = false
       assert_nil epitaph(41)
       $game_self_switches[[137, 41, "A"]] = true
+      assert_equal [[51, 27, t(:hl_gravestone)]], listed, "filled, it looks the same"
+      PokeAccess::Config.puzzle_assist = true
+      assert_empty listed
+      PokeAccess::Config.puzzle_assist = false
+      $game_variables[67] = 7
       assert_empty listed
       on_map(306)
       put(47, 16, 52, "EV047 size(2,1)", 0)

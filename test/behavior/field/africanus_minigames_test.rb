@@ -29,7 +29,8 @@ class TablesScreen
   include AfrMgLoop
   def mainLoop; run_frames; end
   def can_access_table?(_index); true; end
-  def showImage(_select); end
+  attr_reader :info
+  def showImage(_select); @info = PokeAccess::Info.info_text; end
 end
 
 %w[tablas minigames].each do |name|
@@ -227,12 +228,13 @@ class AfricanusMinigamesTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "showing a table says its transcription, cutting in, and keeps it for the info key" do
+  test "showing a table says its transcription, cutting in, and keeps it for the info key while it is up" do
     scene = tables_screen("tablo_eng", 16, 24)
     scene.showImage(1)
     text = PokeAccess::AfricanusTablas::TEXTS["tablo_eng2"]
     assert_equal [[text, true]], SpeakCapture.log
-    assert_equal text, PokeAccess::Info.info_text
+    assert_equal text, scene.info
+    assert_nil PokeAccess::Info.info_text, "the grid again"
   end
 
   test "a picture with no transcription is said as a full-screen image" do

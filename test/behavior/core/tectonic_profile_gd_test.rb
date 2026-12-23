@@ -22,6 +22,9 @@ class TectonicProfileGdTest < ProfileProcessTest
     end
     class TilingCardsPauseMenu_Scene < TilingCardsMenu_Scene; end
 
+    # v19 has no Battle::Scene, by whose absence the core knows its battle scene.
+    Battle.send(:remove_const, :Scene)
+
     # Chasm Battle's command buttons: the picture rows of each mode.
     class CommandMenuDisplay
       MODES = [[0, 8, 2, 1, 11, 3], [0, 8, 12, 1, 11, 9], [0, 8, 2, 1, 11, 4], [5, 7, 2, 6, 11, 3], [0, 8, 2, 1, 11, 3],
@@ -36,7 +39,17 @@ class TectonicProfileGdTest < ProfileProcessTest
       def updateTurnCountReminder(*a); nil; end
       def setAvatarTargetReticleOnIndex(*a); nil; end
       def pbChooseTarget(*_a); PokeAccess::Battle.doubles?(Object.new); end
-      def pbCommandMenu(_i, _first); nil; end
+      def pbCommandMenu(index, _first); pbCommandMenuEx(index, ["", "Fight", "Dex", "Ball", "Pokémon", "Info", "Run"], 0); end
+      def pbCommandMenuEx(_index, texts, mode = 0)
+        window = CommandMenuDisplay.new
+        window.setTexts(texts)
+        window.setIndexAndMode(0, mode)
+      end
+      def pbHPChanged(_battler, _old, _anim = false); nil; end
+
+      # Both animations read the number to float over each battler and leave it at 0.
+      def pbDamageAnimation(battler, _effectiveness = 0, _fast = false); battler.damageState.displayedDamage = 0; end
+      def pbHitAndHPLossAnimation(targets, _fast = false); targets.each { |t| t[0].damageState.displayedDamage = 0 }; end
     end
     class BattleInfoDisplay; def refresh; nil; end; end
     Predictor = Struct.new(:effectiveness, :power) do
@@ -88,26 +101,68 @@ class TectonicProfileGdTest < ProfileProcessTest
       def pbDrawMoveList; nil; end
       def pbEndScene; nil; end
     end
+    # The MoveDex's list, redrawn as its own loops redraw it: on a move of the cursor, and as an entry, the search grid
+    # or a search ends. The grid's block answers each search it runs: the list it finds, or nil for one that finds none.
     class MoveDex_Scene
+      def initialize(ids); @moveList = ids.map { |i| { :move => i } }; @scroll = 0; end
       def pbRefresh; nil; end
-      def pbDexSearch; nil; end
+      def at(row); @scroll = row; pbRefresh; end
+      def leave; at(-1); end
+      def entry; @scroll = yield(@scroll); pbRefresh; end
+      def results(ids); @moveList = ids.map { |i| { :move => i } }; @scroll = 0; @searchResults = true; end
       def updateSearchCursor(_i); nil; end
+      def acceptSearchResults2
+        found = yield
+        results(found) if found
+        found ? true : false
+      end
+      def pbDexSearch
+        updateSearchCursor(0)
+        nil until acceptSearchResults2 { yield }
+        pbRefresh
+      end
       def pbEndScene; nil; end
     end
+
+    # An entry's pages and the loops that scroll its learners and its details, a key a frame, over thirteen details of
+    # which ten show at a time; Back returns each to the top and repaints as its loop ends.
     class MoveDex_Entry_Scene
-      def initialize
+      attr_accessor :keys
+      def initialize(page = 1)
         @currentSpeciesList = [[[:BULBASAUR, 12], [:ODDISH, 0]], [[:PIKACHU, 20]]]
         @partyPokemonSpecies = [:PIKACHU]
         @ownedPokemonSpecies = [:ODDISH]
+        @moveDetailsText = (1..13).map { |i| "<u>Line</u> #{i}" }
+        @detailLinesToShow = 9
         @index = 0
-        @page = 1
+        @page = page
         @scroll = 0
         @columnSelected = 0
       end
-      def drawPage(_p = nil); pbDrawTextPositions(nil, [["BY LEVEL", 10, 4], ["Bulbasaur", 30, 60]]); end
-      def pbScrollSpeciesList
-        [[0, 1], [1, 0]].each { |c, r| @columnSelected = c; @scroll = r; drawPage }
+      def drawPage(_p = nil)
+        rows = [["BY LEVEL", 10, 4], ["Bulbasaur", 30, 60]]
+        rows = @moveDetailsText[@scroll..@scroll + 9].each_with_index.map { |l, i| [l, 36, 60 + 30 * i] } if @page == 4
+        pbDrawTextPositions(nil, rows)
       end
+      def scrolling
+        @scroll = 0
+        loop do
+          Input.update
+          key = @keys.shift || :back
+          if key == :back
+            @scroll = 0
+            drawPage
+            break
+          end
+          yield key
+          drawPage
+        end
+      end
+      def pbScrollSpeciesList
+        @columnSelected = 0
+        scrolling { |c, r| @columnSelected = c; @scroll = r }
+      end
+      def pbScrollDetailsList; scrolling { |top| @scroll = top }; end
       def pbEndScene; nil; end
     end
     class PokemonPokedex_Scene
@@ -116,8 +171,58 @@ class TectonicProfileGdTest < ProfileProcessTest
       def acceptSearchResults2; yield; end
     end
     module System; def self.show_settings; :open; end; end
-    class NewDexNav; def openMainDexNavScreen(_g); nil; end; end
-    class PokemonBag_Scene; def pbRefreshIndexChanged; nil; end; end
+
+    # The DexNav down to its loop: the icons by encounter group, a key a frame, and the command menu, whose answer opens
+    # the MasterDex, stars the species or searches for it, which leaves the search's window over the map.
+    DexIcon = Struct.new(:species, :form)
+    class NewDexNav
+      attr_accessor :keys
+      def initialize(groups, labels)
+        @pkmnsprites = groups
+        @encounterlabels = labels
+        @encounterTypesCompletion = {}
+        labels.each { |l| @encounterTypesCompletion[l] = false }
+        @navigationRow = 0
+        @navigationColumn = 0
+      end
+      def updateNavArrow; nil; end
+      def frames(n); n.times { Input.update }; end
+      def openMainDexNavScreen(_groups)
+        loop do
+          Input.update
+          updateNavArrow
+          key = @keys.shift
+          return if key.nil?
+          @navigationColumn += 1 if key == :right
+          next unless key == :use
+          command = pbMessage("Do what with this species?")
+          icon = @pkmnsprites[@navigationRow][@navigationColumn]
+          $PokemonGlobal.starred.push(icon.species) if command == :star
+          pbFadeOutIn { frames(3) } if command == :masterdex
+          next unless command == :search
+          pbMessage("Oh!")
+          frames(3)
+          $PokemonTemp = Struct.new(:currentDexSearch).new([GameData::Species.get(:"#{icon.species}_#{icon.form}"), nil, 0, nil])
+          return $search_overlay = DexNav_SearchOverlay.new
+        end
+      end
+    end
+    class DexNav_SearchOverlay
+      def initialize; @sprites = { "search" => Struct.new(:text).new("") }; drawSearchOverlay; end
+      def drawSearchOverlay
+        found = $PokemonTemp.currentDexSearch[0]
+        @sprites["search"].text = "#{found.name}\nSticky Hold\nNo item\nMirror Coat\n"
+        Input.update
+      end
+    end
+    def searchActive?; $PokemonTemp && $PokemonTemp.currentDexSearch.is_a?(Array); end
+    def pbMessage(_text); $menu_answers.shift; end
+    def pbFadeOutIn; yield; end
+    class PokemonBag_Scene
+      def pbRefreshIndexChanged; nil; end
+      def pbChooseItem(_open = false); nil; end
+      def pbChooseItemEx; nil; end
+    end
     class PokemonStorageScene; def pbSetCursorMode(v); @cursormode = v; end; end
     class PokemonStorageScreen
       attr_reader :multiSelectedSlots
@@ -215,8 +320,14 @@ class TectonicProfileGdTest < ProfileProcessTest
         def pseudo_type; @i == :QMARKS; end
       end
       class Species
-        Form = Struct.new(:species, :type1, :type2, :name, :get_prevolutions)
-        def self.get_species_form(sp, _form); Form.new(sp, :GRASS, :GHOST, "Species#{sp}", []); end
+        Form = Struct.new(:species, :type1, :type2, :name, :get_prevolutions, :form) do
+          def id; form.to_i > 0 ? :"#{species}_#{form}" : species; end
+        end
+        def self.get_species_form(sp, form); Form.new(sp, :GRASS, :GHOST, "Species#{sp}", [], form); end
+        def id; @i; end
+        def name; "Species#{@i.to_s.sub(/_\d+\z/, '')}"; end
+        def form; @i.to_s[/_(\d+)\z/, 1].to_i; end
+        def form_name; { :SHELLOS => "West Sea", :SHELLOS_1 => "East Sea" }[@i].to_s; end
       end
       class Avatar
         def self.get_from_pokemon(bars); Struct.new(:num_health_bars).new(bars); end
@@ -289,6 +400,11 @@ class TectonicProfileGdTest < ProfileProcessTest
   RUBY
 
   PLAY = <<-'RUBY'
+    probe(:detail_types) do
+      pk = TestPoke.build(:name => "Tester")
+      def pk.types; [:FIRE]; end
+      [PokeAccess::Data.pokemon_types(pk).length, PokeAccess::Summary.detail_types(pk)]
+    end
     probe(:profile_name) { PokeAccess::Game.profile_name }
 
     probe(:cards) do
@@ -495,7 +611,70 @@ class TectonicProfileGdTest < ProfileProcessTest
 
     probe(:mdx_entry) do
       entry = MoveDex_Entry_Scene.new
-      [said { entry.drawPage }, said { entry.pbScrollSpeciesList }, said { entry.drawPage }]
+      page = said { entry.drawPage }
+      entry.keys = [[0, 1], [1, 0]]
+      [page, said { entry.pbScrollSpeciesList }, said { entry.drawPage }]
+    end
+
+    probe(:mdx_details) do
+      entry = MoveDex_Entry_Scene.new(4)
+      entry.drawPage
+      entry.keys = [1, 3, 2, 0, 3]
+      scrolled = said { entry.pbScrollDetailsList }
+      entry.keys = [1]
+      entry.define_singleton_method(:drawPage) { |*a| super(*a); ($mdx_info ||= []).push(PokeAccess::Info.info_text) }
+      entry.pbScrollDetailsList
+      [scrolled, $mdx_info]
+    end
+
+    probe(:mdx_list) do
+      list = MoveDex_Scene.new([:SPLASH, :SLAM, :GROWL])
+      out = { :open => said { list.pbRefresh }, :down => said { list.at(1) } }
+      out[:entry] = said { list.entry { |row| row } }
+      list.at(0)
+      out[:sort] = said { list.results([:TACKLE, :SLAM, :SPLASH]); list.pbRefresh }
+      out[:close] = said { list.leave }
+      out
+    end
+
+    probe(:mdx_grid) do
+      list = MoveDex_Scene.new([:SPLASH, :SLAM])
+      list.pbRefresh
+      searches = [nil, [:SLAM]]
+      said { list.pbDexSearch { searches.shift } }
+    end
+
+    probe(:dexnav) do
+      trainer = $Trainer
+      global = $PokemonGlobal
+      map = $game_map
+      $game_map = Struct.new(:name).new("Feebas' Fin")
+      dex = Struct.new(:seen) { def seen?(sp); seen.include?(sp); end; def owned?(_sp); false; end }
+      $Trainer = Struct.new(:pokedex, :party).new(dex.new([:SHELLOS, :ODDISH]), [])
+      $PokemonGlobal = Struct.new(:starred) { def speciesStarred?(sp); starred.include?(sp); end }.new([])
+      icons = [["SHELLOS", 0], ["SHELLOS", 1], ["ODDISH", 0], ["MEW", 0]].map { |s, f| DexIcon.new(s.to_sym, f) }
+      play = lambda do |keys, answers|
+        nav = NewDexNav.new([icons], ["Puddle"])
+        nav.keys = keys
+        $menu_answers = answers
+        said { pbFadeOutIn { nav.openMainDexNavScreen([]) } }
+      end
+      begin
+        out = { :grid => play.call([:right, :right, :right], []) }
+        out[:menu] = play.call([:use, :use, :use], [:cancel, :masterdex, :star])
+        $PokemonGlobal.starred.clear
+        out[:search] = play.call([:right, :use], [:search])
+        $game_map = nil
+        out[:map] = PokeAccess::Info.map_text
+        $PokemonTemp.currentDexSearch = nil
+        out[:over] = PokeAccess::Info.map_text
+        out
+      ensure
+        $game_map = map
+        $Trainer = trainer
+        $PokemonGlobal = global
+        $PokemonTemp = $search_overlay = nil
+      end
     end
 
     probe(:texts) do
@@ -625,15 +804,106 @@ class TectonicProfileGdTest < ProfileProcessTest
       own = ["resettrainer(4)stinkable", "distanttrainer(3)", "update -- flying bird", "updatesize(2,1)",
              "size(1,2) - Brazier", "resettrainer(4)condensedlightstinkable", "Prof. Pinewood",
              "distantresettrainer(4)stinkable", "resettrainer(4)ace", "trainer(4) factory nerd 1",
-             "timeteleporterfake -- past", "size(4,2)DARKBLOCK", "FollowerPkmn"].map do |n|
+             "timeteleporterfake -- past", "size(4,2)DARKBLOCK", "FollowerPkmn", "size(3,3)hiddenitem", "secret switch",
+             "hidden ladder center"].map do |n|
         loc.own_name(ev.new(n, ""))
       end
       names = [["candyrock", "", nil], ["crystalglow", "", nil], ["hiddenitem crystalglow", "", nil],
                ["OutdoorLight", "", nil], ["pushboulder", "Object_Strength", nil],
-               ["update", "zAvatar_TENTACRUEL", nil], ["Nurse", "NPC 01", nil]].map { |n, g, _x| PokeAccess::TecNaming.name(ev.new(n, g)) }
+               ["update", "zAvatar_TENTACRUEL", nil], ["Nurse", "NPC 01", nil],
+               ["size(8,4)hiddenitem", "Object_PlayerBoat", nil]].map { |n, g, _x| PokeAccess::TecNaming.name(ev.new(n, g)) }
       hidden = [["BoxPlaceholder", "00Overworld Placeholder"], ["BoxPlaceholder", "Followers/EEVEE"],
                 ["follower(:BLACKBELT,\"Leo\")", "00Overworld Placeholder"]].map { |n, g| loc.hidden?(ev.new(n, g)) }
       [own, names, hidden]
+    end
+
+    probe(:sheets) do
+      ev = Struct.new(:name, :character_name)
+      sheets = [["masked villain imogene clone", "MASKEDVILLAIN"], ["Farid true", "RANGER_M4"], ["yez 5", "Trainer_Yezera"],
+                ["imogene4", "TRAINER_ImogeneB"], ["vanyatt1", "CHALLENGER_Vanya"], ["Tamarind in the villa", "PROFTAHMARIND"],
+                ["Goldeen trade", "GENTLEMAN2"], ["Personality Traits Lesbian", "NPC03"], ["Raikou guard 2", "ARTIST3"],
+                ["Fight Club Arthur", "DRAGONTAMER"], ["Aimless swimmer", "SWIMMER_F2"], ["Beacon", "FORMERCHAMP_Chara"], ["sang", "Trainer_Sang_Masked"]]
+      sheets.map { |n, g| PokeAccess::Locator.own_name(ev.new(n, g)) }
+    end
+    probe(:masked) do
+      ev = Struct.new(:name, :character_name)
+      [["masked villain imogene clone", "MASKEDVILLAIN2"], ["sang", "Trainer_Sang_Masked"]].map { |n, g| PokeAccess::TecNaming.name(ev.new(n, g)) }
+    end
+    probe(:looks) do
+      require File.join(Harness::ROOT, "test", "support", "world_builder")
+      [["Personality Traits Lesbian", "NPC03"], ["evo stone vendor", "NPC_114_Mart_F"], ["condensedlight", "NPC21"],
+       ["size(1,2)hiddenitem -- Binoculars", ""], ["spacetimeshard", "Object_SpaceTimeShard"],
+       ["raggedjournal2", "Object_LoosePaperTattered"]].map do |name, sheet|
+        page = TestPage.new(:trigger => 0, :sprite => sheet, :list => [TestCmd.new(101, ["Hi."]), TestCmd.new(0, [])])
+        event = TestGameEvent.new(:id => 60, :x => 5, :y => 5, :name => name, :pages => [page])
+        PokeAccess::Locator.clear_verdicts
+        PokeAccess::Locator.target_name(event)
+      end
+    end
+
+    probe(:healing_machines) do
+      require File.join(Harness::ROOT, "test", "support", "world_builder")
+      was = $game_map.map_id
+      heal = [TestCmd.new(355, ["pbSetPokemonCenter"]), TestCmd.new(314, [0]), TestCmd.new(0, [])]
+      out = [[235, 1], [259, 3], [259, 4]].map do |map, id|
+        $game_map.map_id = map
+        page = TestPage.new(:trigger => 0, :sprite => "", :list => heal)
+        event = TestGameEvent.new(:id => id, :x => 5, :y => 5, :name => "size(2,1)", :pages => [page])
+        event.instance_variable_set(:@map_id, map)
+        PokeAccess::Locator.target_name(event)
+      end
+      $game_map.map_id = was
+      out
+    end
+
+    # A page that runs one script call, touched, as an unseen border or a door of the game's.
+    way_out = lambda do |id, call, sheet|
+      ev = Struct.new(:name, :character_name, :id, :x, :y, :direction, :pattern, :opacity).new("size(3,1)", sheet, id, 9, 10, 2, 0, 255)
+      ev.instance_variable_set(:@list, [Struct.new(:code, :parameters, :indent).new(355, [call], 0)])
+      ev.instance_variable_set(:@trigger, 1)
+      ev
+    end
+
+    probe(:ways) do
+      calls = ["mapTransitionTransfer(56,38,54)", "swingingDoorTransfer(278,20,27)", "slidingDoorTransfer(269,18,14,Down)",
+               "openDoorTransfer(128,18,26)", "ajarDoorTransfer(254,13,20)", "avatarChamberDoor(:CHAMBER7KEY,291,17,16)"]
+      loc = PokeAccess::Locator
+      calls.each_with_index.map do |call, i|
+        ev = way_out.call(700 + i, call, i == 0 ? "" : "doors")
+        [loc.script_transfer_dest(call), loc.transfer_event?(ev), loc.in_category?(ev, :exits)]
+      end
+    end
+
+    probe(:plots) do
+      was = [$PokEstate, $PokemonStorage, $catching_minigame]
+      Object.const_set(:FALLBACK_RETURN_POSITION, [136, 20, 40])
+      Settings.const_set(:NUM_STORAGE_BOXES, 40)
+      $PokEstate = Struct.new(:estate_box).new(0)
+      box = Struct.new(:own) { def getName(n); own || "Box #{n + 1}"; end }
+      $PokemonStorage = Hash.new(box.new(nil)).merge(1 => box.new("Starters"))
+      loc = PokeAccess::Locator
+      sides = ["transferToWesterEstate()", "transferToEasterEstate()", "swingingDoorTransfer(278,20,27)"].each_with_index.map do |call, i|
+        ev = way_out.call(710 + i, call, "")
+        [loc.target_name(ev), loc.in_category?(ev, :exits), PokeAccess::Routes::Effects.transfer_effect(loc.script_transfer_dest(call), 151)]
+      end
+      gate = lambda { loc.script_transfer_dest("$PokEstate.truckChoices()")[0] }
+      stand_in = gate.call
+      $PokEstate.instance_variable_set(:@estate_teleport, [59, 3, 4, 2])
+      $catching_minigame = Object.new
+      $catching_minigame.instance_variable_set(:@returnLocation, [37, 8, 165])
+      [sides, stand_in, gate.call, loc.script_transfer_dest("$catching_minigame.endMinigame()")[0]]
+    ensure
+      $PokEstate, $PokemonStorage, $catching_minigame = was
+      Settings.send(:remove_const, :NUM_STORAGE_BOXES)
+      Object.send(:remove_const, :FALLBACK_RETURN_POSITION)
+    end
+
+    probe(:growth) do
+      ev = Struct.new(:name, :character_name, :id)
+      $game_self_switches ||= {}
+      grown = lambda { |id| $game_self_switches[[$game_map.map_id, id, "A"]] = true; id }
+      [["hiddenitemcrystalglowsize(1,2)", "", 17], ["RCC -- purple left", "", 12], ["RCC -- purple left", "", grown.call(13)],
+       ["latentsoil", "berrytreewet", 22], ["latentsoil", "berrytreeAGUAVBERRY", 22]].map { |a| PokeAccess::TecNaming.name(ev.new(*a)) }
     end
 
     probe(:followers) do
@@ -676,13 +946,13 @@ class TectonicProfileGdTest < ProfileProcessTest
     end
 
     probe(:shiny_variant) do
-      pk = Struct.new(:hp, :variant)
+      pk = Struct.new(:hp, :variant, :totalhp)
       pk.send(:define_method, :shiny?) { true }
       pk.send(:define_method, :shiny_variant?) { variant }
       party = PokeAccess::Party
-      variant = pk.new(30, true)
+      variant = pk.new(30, true, 40)
       [party.shiny_word(variant), party.shiny_word(pk.new(30, false)), PokeAccess::Summary.header_icons(variant),
-       party.pc_details(variant).first]
+       party.pc_details(variant)[1]]
     end
 
     probe(:held_items) do
@@ -789,6 +1059,27 @@ class TectonicProfileGdTest < ProfileProcessTest
        PokeAccess::Tectonic.intl(labels[3])]
     end
 
+    # The MasterDex's header (PokemonPokedex_Scene.rb), over the whole list and over a search's results.
+    probe(:dex_header) do
+      count = lambda { |label, n, y| [[_INTL(label), 42, y], [n.to_s, 182, y]] }
+      list = [["MasterDex", 64, -2], [_INTL("ACTION/Z to search."), 507, -2]].concat(count.call("Seen:", 1, 302))
+      list.concat(count.call("Owned:", 1, 334))
+      found = [["MasterDex", 64, -2], [_INTL("Search results"), 112, 302], ["12", 112, 334],
+               [_INTL("ACTION/Z to search further."), 507, -2]]
+      begin
+        [:full, :brief].map do |level|
+          PokeAccess::Config.verbosity = level
+          [list, found].map do |rows|
+            scene = PokemonPokedex_Scene.new
+            scene.define_singleton_method(:header_rows) { rows }
+            said { scene.pbRefresh }
+          end
+        end
+      ensure
+        PokeAccess::Config.verbosity = :full
+      end
+    end
+
     probe(:multiselect) do
       screen = PokemonStorageScreen.new
       scene = PokemonStorageScene.new
@@ -815,13 +1106,42 @@ class TectonicProfileGdTest < ProfileProcessTest
       [two, said { scene.pbCommandMenu(0, true) }]
     end
 
+    # Onix hit by number, its 100 hit points down to left, over which the option shows the numbers (0) or not.
+    HitState = Struct.new(:displayedDamage, :substitute, :hpLost)
+    HitFoe = Struct.new(:name, :index, :hp, :totalhp, :damageState)
+    def foe_at(left, number); HitFoe.new("Onix", 1, left, 100, HitState.new(number, false, 0)); end
+    def with_numbers(option)
+      $Options = Struct.new(:damage_numbers).new(option)
+      said { yield PokeBattle_Scene.new }
+    end
+    def animated(scene, foe, old); scene.pbHitAndHPLossAnimation([[foe, old, 1]], true); end
+    probe(:numbers) do
+      [0, 1].map do |option|
+        with_numbers(option) do |scene|
+          animated(scene, foe_at(58, 42), 100)
+          animated(scene, foe_at(0, 90), 30)
+          animated(scene, foe_at(70, 20), 70)
+        end
+      end
+    end
+    probe(:indirect_numbers) do
+      with_numbers(0) do |scene|
+        foe = foe_at(100, 12)
+        scene.pbDamageAnimation(foe, 0, true)
+        foe.hp = 88
+        scene.pbHPChanged(foe, 100)
+        foe.hp = 98
+        scene.pbHPChanged(foe, 88)
+      end
+    end
+
     probe(:title) do
       [said { IntroEventScene.new.open_title_screen("OUT OF DATE") }, said { IntroEventScene.new.open_title_screen("") }]
     end
 
     probe(:speaker) do
       box = Struct.new(:text, :visible) { def disposed?; false; end }
-      ask = lambda { PokeAccess.message_speakers.map { |b| PokeAccess.speaker_from(b) } }
+      ask = lambda { PokeAccess.message_speakers.map { |b| PokeAccess.speaker_from(b) }.reject { |n| n.empty? } }
       $SpeakerNameWindow = box.new("Tamarind", false)
       set = ask.call
       $SpeakerNameWindow.visible = true
@@ -1005,9 +1325,23 @@ class TectonicProfileGdTest < ProfileProcessTest
         PokeAccess::Battle.marks_of(["Graphics/Pictures/Battle/#{f}"])
       end
     end
+
+    probe(:first_member) do
+      trainer = $Trainer
+      begin
+        $Trainer = Struct.new(:party).new([Struct.new(:name).new("Pikachu")])
+        PokeAccess.dialogue_text("You too,  \\pfp.  I should be heading out.")
+      ensure
+        $Trainer = trainer
+      end
+    end
   RUBY
 
   profile "tectonic", WORLD, PLAY, "gamedata"
+
+  test "the summary's move cursor says no types of the Pokemon's own, which its page leaves out" do
+    assert_equal [1, []], played(:detail_types)
+  end
 
   test "loads whole and binds what it declares" do
     assert_equal [[], []], [played(:load_errors), played(:missing_hooks)]
@@ -1157,11 +1491,56 @@ class TectonicProfileGdTest < ProfileProcessTest
   test "a MoveDex entry page is said as painted, and while its learners scroll, the species under the cursor" do
     page, scrolled, again = played(:mdx_entry)
     assert_equal [["BY LEVEL. Bulbasaur", false]], page
-    oddish = PokeAccess::Data.species_name(:ODDISH)
-    pika = PokeAccess::Data.species_name(:PIKACHU)
-    assert_equal [["#{oddish}, #{t(:tec_evo_move)}, #{t(:dex_caught)}, 2 de 2", true],
+    bulba, oddish, pika = [:BULBASAUR, :ODDISH, :PIKACHU].map { |sp| PokeAccess::Data.species_name(sp) }
+    assert_equal [["#{bulba}, #{t(:tec_level, :n => 12)}, 1 de 2", true],
+                  ["#{oddish}, #{t(:tec_evo_move)}, #{t(:dex_caught)}, 2 de 2", true],
                   ["#{pika}, #{t(:tec_level, :n => 20)}, #{t(:tec_in_party)}, 1 de 1", true]], scrolled
     assert_equal [], again
+  end
+
+  test "scrolling a MoveDex entry's details says the lines each step brings into view, and the info key what shows" do
+    scrolled, info = played(:mdx_details)
+    assert_equal [["Line 11", true], ["Line 12. Line 13", true], ["Line 3", true], ["Line 1. Line 2", true],
+                  ["Line 11. Line 12. Line 13", true]], scrolled, "and nothing on Back, which returns to the top"
+    assert_equal [(2..11), (1..10)].map { |r| r.map { |i| "Line #{i}" }.join(". ") }, info
+  end
+
+  test "the MoveDex list says its move on every repaint: opening, moving, back from an entry, sorted, never on closing" do
+    said = played(:mdx_list)
+    assert_match(/\AMoveDex \(3\)\. MoveSPLASH/, said[:open][0][0])
+    assert_equal [1, false], [said[:open].length, said[:open][0][1]]
+    { :down => /\AMoveSLAM/, :entry => /\AMoveSLAM/, :sort => /\AMoveDex \(3\)\. MoveTACKLE.*ACTION\/Z to search further\./ }.each do |step, line|
+      assert_match line, said[step][0][0], step.to_s
+      assert_equal [1, true], [said[step].length, said[step][0][1]], step.to_s
+    end
+    assert_equal [], said[:close]
+  end
+
+  test "the MoveDex's search grid says its button again after a search that finds nothing, and the list once it closes" do
+    title, first, back, list = played(:mdx_grid)
+    assert_equal [["Choose a Search", false], ["Name, 1 de 6", false]], [title, first]
+    assert_equal ["Name, 1 de 6", true], back
+    assert_match(/\AMoveDex \(1\)\. MoveSLAM/, list[0])
+  end
+
+  test "the DexNav names each form its icons show of a species the map has in several, and hides an unseen one" do
+    west, east = shellos
+    assert_equal [["DexNav: Feebas' Fin", false], ["Puddle. #{west}, 1 de 4", false],
+                  ["#{east}, 2 de 4", true], ["SpeciesODDISH, 3 de 4", true], ["Unknown, 4 de 4", true]], played(:dexnav)[:grid]
+  end
+
+  test "back on the DexNav from the species' menu or the MasterDex, the species is said again, with its new star" do
+    west = shellos[0]
+    assert_equal [["#{west}, 1 de 4", true], ["#{west}, 1 de 4", true], ["#{west}, #{t(:tec_starred)}, 1 de 4", true]],
+                 played(:dexnav)[:menu][2..-1]
+  end
+
+  test "a DexNav search says what its window shows once found, and the info key keeps it on the map while it lasts" do
+    out = played(:dexnav)
+    found = "#{shellos[1]}. Sticky Hold. No item. Mirror Coat"
+    assert_equal [["#{shellos[1]}, 2 de 4", true], [found, false]], out[:search][2..-1]
+    assert_equal 0, out[:map].index(found), out[:map]
+    refute_includes out[:over].to_s, "Sticky Hold"
   end
 
   test "an item's text screen says and keeps each window it paints, and the scrollable choice its text and place once" do
@@ -1235,12 +1614,35 @@ class TectonicProfileGdTest < ProfileProcessTest
 
   test "an editor name's flags and the mapper's note are no name; a flag names its object, a sheet its avatar" do
     own, names, hidden = played(:naming)
-    assert_equal ["Trainer", "Trainer", "", "", "", "Trainer", "Prof. Pinewood", "Trainer", "Trainer", "Trainer", "", "", ""],
+    assert_equal ["Trainer", "Trainer", "", "", "", "Trainer", "Prof. Pinewood", "Trainer", "Trainer", "Trainer", "", "", "", "", "", ""],
                  own, "a trainer flag names a trainer by its battle whatever the mapper wrote beside it; a fake time " \
-                      "teleporter, a shadow block and the follower's slot give no name of their own"
+                      "teleporter, a shadow block, the follower's slot and what an event hides give no name of their own"
     assert_equal [t(:tec_candy_rock), t(:tec_warp_crystal), nil, t(:tec_light), t(:loc_big_rock), "SpeciesTENTACRUEL",
-                  nil], names
+                  nil, t(:tec_boat)], names
     assert_equal [true, false, false], hidden
+  end
+
+  test "the healing machines of two houses, which the map draws under an event with no name, are said" do
+    machine = t(:loc_healing_machine)
+    assert_equal [machine, machine, t(:loc_object)], played(:healing_machines)
+  end
+
+  test "a border crossed by script and a door of the game's own are exits to the map their call names" do
+    dests = [[56, 38, 54], [278, 20, 27], [269, 18, 14], [128, 18, 26], [254, 13, 20], [291, 17, 16]]
+    assert_equal dests.map { |d| [d, true, true] }, played(:ways)
+  end
+
+  test "a PokEstate's sides are exits named as the sign of the plot they lead to, its gate and the contest's pier lead back" do
+    sides, stand_in, back, contest = played(:plots)
+    exit_to = lambda { |plot| t(:loc_exit_to, :map => plot) }
+    assert_equal [[exit_to.call("PokÉstate 40"), true, [:exit]], [exit_to.call("PokÉstate 2 - Starters"), true, [:exit]]], sides[0, 2]
+    refute_match(/PokÉstate/, sides[2][0], "a door is named as any other")
+    assert_equal [136, 59, 165], [stand_in, back, contest]
+  end
+
+  test "a crystal reservoir, its crystals and the canyon's soil are named by what they are now, not by their flags" do
+    assert_equal [:tec_mirror_reservoir, :tec_crystal_buds, :tec_crystal_climb, :tec_latent_soil, :tec_latent_seedling].map { |k| t(k) },
+                 played(:growth)
   end
 
   test "a trainer's Pokemon is named by its cry with its trainer, a class and a name as the trainer, flags as nothing" do
@@ -1248,8 +1650,19 @@ class TectonicProfileGdTest < ProfileProcessTest
     mine = lambda { |who| t(:tec_follower_of, :pokemon => "SpeciesMACHOP", :trainer => who) }
     assert_equal [mine.call("Johnate"), mine.call("Eko"), "SpeciesMACHOP", "SpeciesWIGGLYTUFF", nil,
                   "Recluta Aqua Leah", nil, "SpeciesFROSLASS", "SpeciesVESPIQUEN", "SpeciesAGEODUDE",
-                  mine.call("Johnate"), nil], named, "a follower is named by the sheet it shows when its page plays no cry"
+                  mine.call("Johnate"), "SpeciesTORNADUS"], named, "a follower is named by the sheet it shows when its page plays no cry"
     assert_equal ["", "", "", "", "", "", "Yezera"], own, "a follower(...) flag leaves nothing of the mapper's label"
+  end
+
+  test "one of the cast goes by their name alone, a note on what someone is for by none, and a masked villain by neither" do
+    assert_equal ["", "Farid", "Yezera", "Imogene", "Vanya", "Tamarind", "", "", "Raikou guard", "Arthur", "Aimless swimmer",
+                  "Beacon", ""], played(:sheets)
+    assert_equal ["Villano enmascarado"] * 2, played(:masked), "their class as the game names it"
+  end
+
+  test "whoever the editor names by a note is said by what their sheet draws, and a light on someone names no one" do
+    assert_equal [t(:loc_look_old_woman), t(:loc_shopkeeper), t(:loc_look_man), t(:tec_binoculars), t(:tec_space_time_shard),
+                  t(:rv_thing_paper)], played(:looks)
   end
 
   test "the title says its version and the out-of-date notice after its prompt, as painted" do
@@ -1261,10 +1674,10 @@ class TectonicProfileGdTest < ProfileProcessTest
 
   test "the speaker setSpeaker names leads a message only while showSpeaker paints its box, and none once removed" do
     set, shown, hidden, removed = played(:speaker)
-    assert_equal [""], set, "setSpeaker leaves the box hidden: a script's pbMessage after it paints no name"
+    assert_equal [], set, "setSpeaker leaves the box hidden: a script's pbMessage after it paints no name"
     assert_equal ["Tamarind"], shown
-    assert_equal [""], hidden, "hidden again after each message: an item's notice after a spoken line has no speaker"
-    assert_equal [""], removed
+    assert_equal [], hidden, "hidden again after each message: an item's notice after a spoken line has no speaker"
+    assert_equal [], removed
   end
 
   test "the keys the game paints are said as painted, and the notes that only say what is seen name it" do
@@ -1287,8 +1700,8 @@ class TectonicProfileGdTest < ProfileProcessTest
   test "an avatar with several health bars says how many still hold hit points, as its box draws them" do
     pct = lambda { |n| t(:bt_hp_pct, :n => n) }
     bars = lambda { |n| t(:tec_hp_bars, :n => n, :tot => 3) }
-    assert_equal ["#{pct.call(83)}, #{bars.call(3)}", "#{pct.call(66)}, #{bars.call(2)}", "#{pct.call(0)}, #{bars.call(0)}",
-                  pct.call(50), pct.call(50), "#{pct.call(66)}, #{bars.call(2)}"], played(:bars),
+    assert_equal ["#{pct.call(84)}, #{bars.call(3)}", "#{pct.call(67)}, #{bars.call(2)}", "#{pct.call(0)}, #{bars.call(0)}",
+                  pct.call(50), pct.call(50), "#{pct.call(67)}, #{bars.call(2)}"], played(:bars),
                  "101 hit points split as 33.67 a bar: 67 leaves the third bar empty"
   end
 
@@ -1379,8 +1792,19 @@ class TectonicProfileGdTest < ProfileProcessTest
 
   test "in a double battle the command menu names the Pokemon choosing, which only its bouncing box shows" do
     two, one = played(:commander)
-    assert_equal [["Onix", false]], two
-    assert_equal [], one
+    assert_equal [["Onix", false], ["Fight", false]], two
+    assert_equal [["Fight", false]], one
+  end
+
+  test "a hit under a damage number is said in hit points, and the number too where it is another, as in a knockout" do
+    shown, hidden = played(:numbers)
+    assert_equal [figures(:bt_lose, 42, 58), figures(:bt_lose, 30, 0), t(:zdmg_number, :n => 90), t(:zdmg_number, :n => 20)],
+                 shown.map(&:first)
+    assert_equal [share(:bt_lose, 42, 58), share(:bt_lose, 30, 0)], hidden.map(&:first)
+  end
+
+  test "damage that is no move's has its number too, a heal none" do
+    assert_equal [figures(:bt_lose, 12, 88), share(:bt_gain, 10, 98)], played(:indirect_numbers).map(&:first)
   end
 
   test "a MasterDex search that changes nothing says again the button the cursor stayed on" do
@@ -1390,8 +1814,15 @@ class TectonicProfileGdTest < ProfileProcessTest
     assert_equal [], done
   end
 
+  test "the MasterDex's header says its search key last, and leaves it out while key hints are off" do
+    list, found = "MasterDex, Seen: 1, Owned: 1", "MasterDex, Search results 12"
+    assert_equal [[["#{list}, ACTION/Z to search.", false]], [["#{found}, ACTION/Z to search further.", false]]],
+                 played(:dex_header)[0]
+    assert_equal [[[list, false]], [[found, false]]], played(:dex_header)[1]
+  end
+
   test "the controls help names the quicksave and bicycle keys its Q and Space pictures show" do
-    assert_equal ["Q", t(:key_space), "F1", nil], played(:help_keys)
+    assert_equal ["Q", t(:key_space), "F1", "C"], played(:help_keys)
   end
 
   test "the town map's jump keys go through the Totems its waypoint screen draws, and the fly points in fly mode" do
@@ -1418,7 +1849,7 @@ class TectonicProfileGdTest < ProfileProcessTest
     bars = lambda { |n| t(:tec_hp_bars, :n => n, :tot => 3) }
     shielded = lambda { |n| t(:tec_hp_bars_shielded, :n => n) }
     assert_equal ["#{pct.call(100)}, #{bars.call(3)}, #{shielded.call(2)}",
-                  "#{pct.call(50)}, #{bars.call(2)}, #{shielded.call(1)}", "#{pct.call(16)}, #{bars.call(1)}"], hp
+                  "#{pct.call(50)}, #{bars.call(2)}, #{shielded.call(1)}", "#{pct.call(17)}, #{bars.call(1)}"], hp
     assert_equal [[], [t(:tec_golden_name)]], marks
   end
 
@@ -1448,8 +1879,29 @@ class TectonicProfileGdTest < ProfileProcessTest
     assert_match(/MoveTACKLE/, resorted[0][0])
   end
 
+  test "a message names the party's first member where the game writes its code" do
+    assert_equal "You too, Pikachu. I should be heading out.", played(:first_member)
+  end
+
   test "the databox's shiny variant, trap and item icons are marks, a Super Item's and a greyed one's apart" do
     assert_equal [[t(:tec_shiny_variant)], [t(:tec_trapped)], [t(:pty_item)], [t(:tec_item_super)],
                   [t(:tec_item_inactive)], [t(:tec_item_super_inactive)]], played(:box_marks)
+  end
+
+  private
+
+  # Shellos' two forms, as the DexNav says each.
+  def shellos
+    ["West Sea", "East Sea"].map { |form| t(:enc_form, :name => "SpeciesSHELLOS", :form => form) }
+  end
+
+  # The line of a change of Onix's hit points under a number, in hit points.
+  def figures(verb, n, left)
+    t(:bt_hp_change, :name => "Onix", :verb => t(verb), :n => n, :rest => t(:bt_hp_pct, :n => left))
+  end
+
+  # The line of a change of Onix's hit points with no number, as the share of its bar.
+  def share(verb, n, left)
+    t(:bt_hp_change_pct, :name => "Onix", :verb => t(verb), :n => n, :rest => t(:bt_hp_pct, :n => left))
   end
 end

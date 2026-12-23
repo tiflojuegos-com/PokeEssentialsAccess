@@ -96,6 +96,17 @@ class IceBridgeTest < PokeAccessTest
     assert_equal [1, 2], [s.x, s.y], "and the step onto the ice lands there"
   end
 
+  test "where the engine forces the steps a slide meets the event of its last tile alone" do
+    with_forced_steps do
+      { 4 => [6, 1], 2 => [6, 1], 6 => [1, 2] }.each do |x, want|
+        ice_row("#@.....#", 2..5, "#......#")
+        World.touch(:id => 61, :x => x, :y => 1, :list => [TestCmd.new(201, [0, $game_map.map_id, 1, 2])])
+        s = Moves.step(1, 1, 0, RIGHT, 0)
+        assert_equal want, [s.x, s.y], "a warp pad at x #{x}"
+      end
+    end
+  end
+
   test "on a map whose events cannot be read, a slide goes by the tiles alone" do
     old = $game_map
     $game_map = EventlessIceMap.new
@@ -175,7 +186,7 @@ class IceBridgeTest < PokeAccessTest
       PF.invalidate_cache(true)
       seen = []
       goal = Object.new
-      goal.define_singleton_method(:hit?) { |x, y, _moved = nil| [x, y] == [5, 3] }
+      goal.define_singleton_method(:hit?) { |x, y, _moved = nil, _lvl = nil| [x, y] == [5, 3] }
       goal.define_singleton_method(:bound) { |x, y, _moved = nil, lvl = nil| seen.push([x, y, lvl]); 0 }
       goal.define_singleton_method(:entry) { nil }
       assert PokeAccess::Routes::Pushes.route(goal)

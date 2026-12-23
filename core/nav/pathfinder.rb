@@ -175,7 +175,7 @@ module PokeAccess
       mode
     end
 
-    # The mode a route is replayed and checked with (Routes::Moves.trace and ok?): ledge hops, and the border tiles
+    # The mode a route is replayed and checked with (Routes::Moves.trace): ledge hops, and the border tiles
     # with edge_relax, as the search allowed them.
     def self.replay_mode
       moves_mode(true, (PokeAccess::Config.edge_relax rescue false))

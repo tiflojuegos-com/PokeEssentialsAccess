@@ -10,10 +10,11 @@ VpSpecCombination = Struct.new(:name, :description, :bonus)
 VpSpecFound = Struct.new(:combination)
 VpSpecWindow = Struct.new(:text)
 
-# The screen: the wager, the combination found and its own test of a card.
+# The screen: the wager, the combination found, its own test of a card and whether double or nothing is on.
 class VpSpecScreen
-  attr_accessor :wager, :combination_found
+  attr_accessor :wager, :combination_found, :doubling
   def initialize(cards); @cards = cards; end
+  def in_double_or_nothing?; @doubling ? true : false; end
   def hand_card_in_combination?(i); @cards.include?(i); end
 end
 
@@ -32,6 +33,9 @@ class VpSpecLoopScene < VpSpecScene
   def double_or_nothing_cursor_select; run_frames; end
   def show_result(_earnings); nil; end
   def show_result_as_draw; nil; end
+  def flip_hand_animation(new_hand, flip_array = [])
+    5.times { |i| @hand[i] = new_hand[i] unless flip_array[i] == false }
+  end
   def update_all; nil; end
   def run_frames; (@frames || []).each { |change| change.call(self); update_all }; end
 end
@@ -361,6 +365,34 @@ class VideoPokerCombinationTest < PokeAccessTest
     assert_equal [[["Empate", true]], [["Empate", true]]], said
   end
 
+  test "the cards drawn are said together once turned up, and the round's result waits behind them" do
+    scene = dealt_scene
+    scene.flip_hand_animation([1, 13, 5, 99, 7].map { |v| VpSpecCard.new(v, 1) }, [false, true, false, true, false])
+    scene.show_result(0)
+    drawn = "#{t(:vp_card_bare, :value => t(:vp_king), :suit => t(:vp_hearts))}, #{t(:vp_joker, :state => '').sub(/, \z/, '')}"
+    assert_equal [[drawn, true], ["Has perdido", false]], SpeakCapture.log
+  end
+
+  test "the deal, a hand kept whole and the reference card turn up unsaid, and the result cuts in" do
+    { "the deal" => [[], false], "a hand kept whole" => [[false] * 5, false],
+      "the reference card" => [[true, false, false, false, false], true] }.each do |what, (flips, doubling)|
+      scene = dealt_scene(doubling)
+      SpeakCapture.clear
+      scene.flip_hand_animation(Array.new(5) { VpSpecCard.new(3, 1) }, flips)
+      scene.show_result(0)
+      assert_equal [["Has perdido", true]], SpeakCapture.log, what
+    end
+  end
+
+  test "a hand whose first card alone is drawn says it, and double or nothing says the card picked" do
+    { false => [true, false, false, false, false], true => [false, false, true, false, false] }.each do |doubling, flips|
+      scene = dealt_scene(doubling)
+      SpeakCapture.clear
+      scene.flip_hand_animation(Array.new(5) { VpSpecCard.new(3, 1) }, flips)
+      assert_equal [[t(:vp_card_bare, :value => "3", :suit => t(:vp_hearts)), true]], SpeakCapture.log, "doubling #{doubling}"
+    end
+  end
+
   test "the wager settled puts the pay table on the info key until the player leaves the machine" do
     scene = wager_scene(5, 95)
     screen = VpSpecLoopScreen.new(scene)
@@ -436,6 +468,14 @@ class VideoPokerCombinationTest < PokeAccessTest
     screen.combination_found = VpSpecFound.new(VpSpecCombination.new("Pareja", "", 2))
     s.instance_variable_set(:@screen, screen)
     s.instance_variable_set(:@sprites, { "message_window" => VpSpecWindow.new(text) })
+    s
+  end
+
+  # The plugin's own scene past its deal, five twos in the hand and a lost round's line in the message window, which its
+  # frames have not said yet; in double or nothing or not.
+  def dealt_scene(doubling = false)
+    s = message_scene("Has perdido", loop_scene { |l| l.instance_variable_set(:@hand, Array.new(5) { VpSpecCard.new(2, 1) }) })
+    PokeAccess.ivar(s, :@screen).doubling = doubling
     s
   end
 

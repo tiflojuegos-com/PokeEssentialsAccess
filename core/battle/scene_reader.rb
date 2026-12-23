@@ -16,7 +16,7 @@ module PokeAccess
     # v22 command symbol (menu.command) => i18n key; that menu is reorderable, so it is read by symbol.
     CMD_SYMS = { :fight => :bt_cmd_fight, :fight2 => :bt_cmd_fight, :bag => :bt_cmd_bag,
                  :pokemon => :bt_cmd_pokemon, :run => :bt_cmd_run, :call => :bt_cmd_call,
-                 :cancel => :pc_cancel, :shift => :bt_shift,
+                 :cancel => :pc_cancel, :shift => :bt_cmd_shift,
                  :throw_ball => :bt_cmd_ball, :throw_ball_contest => :bt_cmd_ball,
                  :throw_bait => :bt_cmd_bait, :throw_rock => :bt_cmd_rock }
 
@@ -35,11 +35,6 @@ module PokeAccess
     def self.scene_kind?(obj, inner)
       k = PokeAccess.const_at(scene_name(inner))
       k.is_a?(Module) && obj.is_a?(k) ? true : false
-    end
-
-    # True on v22, whose scene hands its messages and prompts to pbMessageDisplay, which the dialogue reader says.
-    def self.visuals?
-      namespace == "Battle::Visuals"
     end
 
     # A battle menu's cursor set through index=: reads the option it lands on. On v22 a target menu opening also sets
@@ -63,6 +58,12 @@ module PokeAccess
       read_menu(menu, false) if k
     end
 
+    # The shift button (triple battles) coming up available on a fight menu, 0 to 1: said, queued.
+    def self.shift_mode(menu, v)
+      PokeAccess.speak(PokeAccess::I18n.t(:bt_shift), false) if v == 1 && menu.instance_variable_get(:@access_shift) != 1
+      menu.instance_variable_set(:@access_shift, v)
+    end
+
     # Reads the focused option of a command, fight or target menu, and hands the info key the foe, move or text.
     # param interrupt false on open, so the read does not cut the hp and turn lines
     def self.read_menu(menu, interrupt = true)
@@ -77,7 +78,12 @@ module PokeAccess
       end
       if t && !t.to_s.empty?
         if foe
-          PokeAccess::Info.set_info(:battle_foe, nil)
+          balls = PokeAccess::BattleLineup.menu_line(menu)
+          if balls
+            PokeAccess::Info.set_info(:text, PokeAccess.sentences([PokeAccess::Battle.foe_info, balls]))
+          else
+            PokeAccess::Info.set_info(:battle_foe, nil)
+          end
         elsif move
           PokeAccess::Info.set_info(:move, move)
           @fight_line = [(menu.battler.index rescue nil), (menu.index rescue nil), t.split(". ")]
@@ -97,10 +103,16 @@ module PokeAccess
       texts = PokeAccess.ivar(menu, :@texts)
       return PokeAccess.clean(texts[idx]) if texts.is_a?(Array) && idx && texts[idx] && !texts[idx].to_s.empty?
       sym = (menu.command rescue nil)
-      return PokeAccess::I18n.t(CMD_SYMS[sym] || sym.to_s) if sym.is_a?(Symbol)
+      return command_word(CMD_SYMS[sym] || sym.to_s) if sym.is_a?(Symbol)
       mode = (menu.mode rescue 0)
       labels = CMD_MODES[mode] || CMD_MODES[0]
-      PokeAccess::I18n.t((idx && labels[idx]) || :bt_cmd_run)
+      command_word((idx && labels[idx]) || :bt_cmd_run)
+    end
+
+    # The word a command's button paints, by the key of core's word for it: the one the game's profile declares in its
+    # place (Config.command_names), else core's.
+    def self.command_word(key)
+      PokeAccess::I18n.t(PokeAccess::Config.command_names[key] || key)
     end
 
     # The move object under the fight cursor.
@@ -131,15 +143,27 @@ module PokeAccess
     # The move panel went away, hidden or repainted while off: its next line opens it again.
     def self.panel_shut; @panel_shut = true; end
 
-    # The focused target's name from @texts (by battler index); an empty slot cannot be selected, so it reads as a
-    # spread move in mode 1, else as a numbered position.
+    # Runs a modern scene's pbChooseTarget (the block) for the battler choosing: kept while it runs, for the side its
+    # targets are said with, the choice as Battle.choosing_target runs it.
+    def self.choosing_target(scene, index, &choice)
+      @chooser = index
+      PokeAccess::Battle.choosing_target(scene, &choice)
+    ensure
+      @chooser = nil
+    end
+
+    # The focused target, or every one the menu lights for a move with no single target (mode 1), each by its name in
+    # @texts ("" for a position with no battler) and its side; a position that cannot be chosen, by its number.
     def self.target_label(menu)
-      texts = PokeAccess.ivar(menu, :@texts)
+      texts = PokeAccess.ivar(menu, :@texts) || []
       idx = (menu.index rescue 0)
-      t = (texts && texts[idx] && !texts[idx].to_s.empty?) ? PokeAccess.clean(texts[idx]) : nil
-      return t if t
-      return PokeAccess::I18n.t(:bt_target_spread) if PokeAccess.ivar(menu, :@mode) == 1
-      idx ? PokeAccess::I18n.t(:bt_target_n, :n => idx + 1) : nil
+      lit = PokeAccess.ivar(menu, :@mode) == 1 ? (0...texts.length).reject { |i| texts[i].nil? } : [idx]
+      return (idx ? PokeAccess::I18n.t(:bt_target_n, :n => idx + 1) : nil) if lit == [idx] && (idx.nil? || texts[idx].nil?)
+      lit.map do |i|
+        name = PokeAccess.clean(texts[i].to_s)
+        name = PokeAccess::I18n.t(:bt_empty_slot) if name.empty?
+        "#{name}, #{PokeAccess::I18n.t(PokeAccess::Battle.target_side_key(i, @chooser))}"
+      end.join(". ")
     end
 
     # The category the fight menu shows for this user: target_category, else display_category, else its own. A fork
@@ -150,15 +174,23 @@ module PokeAccess
       c.is_a?(Integer) ? c : PokeAccess::MoveInfo.category_of(move)
     end
 
+    # The type the fight menu shows for this user: display_type, else the move's own; a plugin that paints another
+    # overrides this.
+    # param battler the user, or nil for none
+    def self.fight_type(move, battler)
+      (battler ? move.display_type(battler) : move.type) rescue (move.type rescue nil)
+    end
+
     # Describes a battle move at the battle_move level: name, type, category, power (power from v21, baseDamage
-    # before; none if neither), accuracy and pp. battler (may be nil) gives the in-battle type.
+    # before; none if neither), accuracy and pp; the type and the category are kept for the move's sheet
+    # (MoveInfo.keep_shown). battler (may be nil) gives the in-battle type.
     def self.move_text(move, battler)
       return nil unless move
       nm = (move.name rescue nil); nm = PokeAccess::I18n.t(:info_move) if nm.nil? || nm.to_s.empty?
-      tsym = (battler ? move.display_type(battler) : move.type) rescue (move.type rescue nil)
-      ty = (GameData::Type.get(tsym).name rescue nil)
+      ty = (GameData::Type.get(fight_type(move, battler)).name rescue nil)
       pp = (move.pp rescue nil); tot = (move.total_pp rescue nil)
       cat = PokeAccess::MoveInfo.category_word(fight_category(move, battler))
+      PokeAccess::MoveInfo.keep_shown(move, ty, cat)
       PokeAccess::MoveInfo.leveled(:battle_move, nm.to_s, ty, PokeAccess.attr_of(move, :power, :baseDamage),
                                    (move.accuracy rescue 0), :cat => cat, :pp => pp, :total_pp => tot)
     rescue StandardError => e
@@ -236,28 +268,5 @@ module PokeAccess
 
     # Frames a held strip waits for its line: the battle often plays the ability's animation in between.
     STRIP_WAIT = 120
-
-    # Whether the hook on a battle scene's message method says the message it was just handed: not on v22, whose scene
-    # hands it to pbMessageDisplay, which the dialogue reader says; a game whose scene may swallow one overrides it.
-    # param args the arguments of the scene's message method
-    def self.message_shown?(_scene, _args)
-      !visuals?
-    end
-
-    # Spoken hp change for a battler (lost for damage): in hit points for the player's own and, for a foe, whose box
-    # paints only its bar, as the change of the percentage left unless the game paints the figures.
-    def self.hp_change_text(battler, amt, lost)
-      return nil unless battler && amt && amt.to_i > 0
-      bt = PokeAccess::Battle
-      foe = (battler.opposes? rescue false)
-      vars = { :name => battler.name, :verb => PokeAccess::I18n.t(lost ? :bt_lose : :bt_gain), :n => amt.to_i,
-               :rest => bt.hp_phrase(battler.hp, battler.totalhp, foe) }
-      return PokeAccess::I18n.t(:bt_hp_change, vars) unless foe && !bt.foe_change_painted?(battler)
-      old = lost ? battler.hp + amt.to_i : battler.hp - amt.to_i
-      bt.percent_change_text(old, battler.hp, battler.totalhp, vars)
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
-    end
   end
 end

@@ -21,10 +21,13 @@ Each part of the code has one job:
 - `core/puzzles/` says what `World::Mechanics` models.
 - The locator and the guide get a plan from `Locator.route_plan` and say it through `Routes::Text`.
 
-Dependencies run one way: the World layer never calls a route, and nothing in `core/world/` or `core/routes/` speaks.
+Nothing in `core/world/` or `core/routes/` speaks. The World layer stands below the rest and asks little of it. Its
+events ask the locator whether a sheet or an event shows, its flags and its lens ask `FieldMoves` about moves and items,
+and `World::Lens` alone reads a route: `Lens.show_cut` and `Lens.renew_cut` replay the one a plan hands them
+(`Routes::Moves.trace`) to cut it where the lens has to be used, the first with the puzzle assist alone.
 
 The code runs on the mod's two beats ([Loading](loading.md)). Every pulse and every map frame marks the world
-unsettled (`Epoch.dirty!`). The map frame's `:world` stage notices the end of a running event
+unsettled (`Epoch.dirty!`). The map frame's `:world` stage notices the [end of an event](#the-end-of-an-event)
 (`Locator.refresh_on_event_end`), and its `:nav` stage runs `Puzzles.tick`, `Routes::Regions.tick` and
 `Pathfinder.hpa_tick` and `World::Neighbours.warm` (`core/input/frame.rb`).
 
@@ -43,6 +46,23 @@ tells each memo when it stops holding; a memo registers what drops it with `Epoc
 The first question after a mark settles the world and notices a new map. The fingerprint dumps the whole map with
 `Marshal`, so it is compared only when due: after an event's end (`Epoch.tiles_due!`), or when a reader about to
 read tiles asks with `Epoch.settle(true)`, and then once per mark at most.
+
+### The end of an event
+
+`Locator.refresh_on_event_end` renews what an event may have changed: the route caches, the volatile facets, the verdicts
+the locator keeps of each event, the listed surfaces, the target list and a guide's plan with no way or held at an
+obstacle. It takes two kinds of event as ended:
+
+- One the last map frame saw running (`running?` of the map's interpreter) and this one does not. An event with a message,
+  a wait or a move to wait for runs over several frames.
+- One the player fired, by the action button or a touch, that ran whole before the next map frame, such as a floor plate
+  that plays a sound and turns a switch. The interpreter's `setup` tells it started (`Puzzles::Auto.fired`,
+  `Locator.event_fired`). It counts once a page the routes read has turned since (`Events.turns`), which the engine has
+  already shown, as its interpreter refreshes the pages before it comes to rest. An event that turns nothing, as a bridge's
+  ramp or a boulder pushed against with the arrow held, renews nothing.
+
+Autoruns, parallel events and common events are not told, so a map that runs them each frame renews nothing for them. State
+that no page shows and only a game's script reads, changed by an event of the second kind, is read again at the next end.
 
 ### Map memory
 
@@ -69,10 +89,11 @@ A bridge tile reads as the water below while the player is off the bridge, so it
 older than v16, such as Insurgence, keep the bridge height on `$PokemonMap` instead of `$PokemonGlobal`
 ([Engine eras](engine-eras.md)).
 
-A profile changes the terrain with two rules. `Terrain.label_rule` names a game's own surfaces, or with `false` names
-none where a tag would give a look away (Opalo's trap floor, drawn as the floor round it, is no rock), and
-`Terrain.surf_rule` decides where the player can surf now. `Terrain.flag?` reads the flags a plugin adds to the modern
-tag object, such as a current or a slide.
+A profile changes the terrain with three rules. `Terrain.label_rule` names a game's own surfaces, or with `false` names
+none where a tag would give a look away (Opalo's trap floor, drawn as the floor round it, is no rock);
+`Terrain.surf_rule` decides where the player can surf now; and `Terrain.wild_rule` tells the game's own tags whose steps
+can start an encounter (Soulstones' desert sand), which the routes avoid as they avoid grass. `Terrain.flag?` reads the
+flags a plugin adds to the modern tag object, such as a current or a slide.
 
 `Terrain.water_on_map?` tells whether any tile of the map is water, asking about each kind of tile once. With the player up
 on a bridge, which hides the water below from the engine, any bridge tile counts as water. The answer is kept until new
@@ -99,7 +120,8 @@ The passability probe asks the way the game would:
   columns, so the question is asked with the player's stair lent off (`Probe.stair_end_now?`).
 - A step into the player's own tile, which every engine refuses, is asked again with the player placed on the step's
   origin. `Probe.place_player_when` has every step asked that way while its block holds; Insurgence needs it afloat,
-  as its passability answers from where the player stands.
+  as its passability answers from where the player stands. `Probe.standing` asks an event so whether it fires under the
+  player (`Effects.fires_on_arrival?`), which on water changes as the surf starts and ends.
 - Afloat, a step out of a tile that is not water is asked on foot, since the engine ends the surf there
   (`Probe.ashore?`). `Probe.afloat` runs a block afloat and `Probe.on_foot` runs one off the bike.
 - An engine error is `ERROR`. A route takes it as closed and the sound cues as open (`Probe.step?` and its
@@ -128,7 +150,8 @@ is there to rule out how the game was asked.
 meanwhile and puts every event back afterwards; `Probe.lend` does the same with each event's own flag. Assisted searches lend obstacles and boulders through, and the regions
 lend walkers through. Nothing read meanwhile is kept, so what each step of a walk looks up is read before the outermost
 lend: `Probe.before_lending` registers it, which `Routes::Effects.read_ahead` does for its indexes. `Probe.event_movable?` asks the engine's strict check, where it has one, whether a boulder can
-move, or the plain check where the profile declares `loose_pushes` (the Reborn engine, Sevii, Infinite Fusion).
+move, or the plain check where the profile declares `loose_pushes` (the Reborn engine, Sevii, Infinite Fusion) and, in every
+game, for a boulder its own page steps (Insurgence's rolling boulders), which a move route moves by the plain one.
 
 The answers go with new tiles, a reset and the tiles of any event that changes. At an event's end they all go, unless
 the profile declares `plain_passability`.
@@ -246,6 +269,12 @@ as it says a jump or a slide (`Moves.one_way`'s `:swept`), and one that warps as
 autorun or parallel page turns off at once is no lasting change (`EventPages.reset_at_once?`), as the currents do to
 fire again.
 
+Two more kinds of page act by where the player stands, not by touch. A parallel page that compares the player's place
+with a number and transfers them there (`Effects.place_facet`), as a road sending off whoever strays from it, has its
+`:exit` or `:warp` on each tile of the line it tests. A platform that carries the player between stops as it runs by
+itself, a lift (`Routes::Rides`), rides from each stop to the other: a move onto a stop is asked with the platform
+resting there, and lands on the stop the ride ends at.
+
 Action-button events that carry the player (a climb) or move them within the map, field-move obstacles and pushables
 are indexed apart (`Effects.act_index`, `gate_index`, `boulder_index`). Each index is built from the facets and kept
 until an event changes.
@@ -254,9 +283,9 @@ until an event changes.
 
 `Routes::Moves.step` makes one move from a search state as the game plays it. It answers a `Moves::Step`: the
 tile and bridge level the press ends on, its presses, an assisted step's gate, whether it crossed a transfer, and its
-kind (`:walk`, `:jump`, `:slide`, `:carry`, `:warp`, `:run`, `:ramp`, `:assist` or `:surf`). The mode bits choose what
-a press may do: `LEDGE` hops ledges, `ASSIST` allows assisted steps, `RELAX` takes a passable border tile as a step
-(`edge_relax`), and `SURF_PLAN` allows surfing.
+kind (`:walk`, `:jump`, `:slide`, `:carry`, `:warp`, `:run`, `:ramp`, `:assist`, `:surf` or `:exit`, a press that ends
+the route off the map). The mode bits choose what a press may do: `LEDGE` hops ledges, `ASSIST` allows assisted steps,
+`RELAX` takes a passable border tile as a step (`edge_relax`), and `SURF_PLAN` allows surfing.
 
 A press resolves in the game's order:
 
@@ -264,8 +293,8 @@ A press resolves in the game's order:
 2. A rule that owns the tile being left decides.
 3. A ledge ahead is hopped with `LEDGE`. The landing is asked of the engine with the player placed on the origin, as a
    jump asks it.
-4. An open step lands on the next tile. Ice slides the player on, a surfer moving down onto a waterfall's crest is
-   carried down the fall, and a rule that owns the tile moves the player as it says.
+4. An open step lands on the next tile. Ice slides the player on, a surfer moving down onto falling water that carries
+   (`Moves.carries_down?`) goes down the fall, and a rule that owns the tile moves the player as it says.
 5. The touch event on the landing tile fires: an exit or a barrier refuses the move, a ramp or a floor stair changes
    the level, and a carry or a warp lands the player elsewhere, a carry that sets the floor switch on the other floor. The Step then keeps the tile stepped on (`Step#entry`). A route to a
    target on that very tile (`Goal#entry`) ends on that press, in every search: A*, the flood, the regions and their
@@ -273,10 +302,16 @@ A press resolves in the game's order:
 6. A closed step bumps the event in front, which may carry or warp the player. With `ASSIST`, an assisted step may get
    past it.
 
+A slide over ice follows one rule whatever sets it off (`Moves.ice_slide`): a step, a hop, a landing ashore or a push
+that leaves the player on the ice. A touch event it passes takes over, as the engine's loop meets it. An engine that
+moves the player as forced steps (`Moves.forced_steps?`) looks for events on the tile the slide stops at alone
+(`Moves.met_sliding`), and so do its water currents.
+
 A carry can land on another touch event, which takes over (arrow floors), and the steps that ask for one depend on the
 engine. One that hands the player to an exit, as the door at the top of Consonancia's diagonal stair in the Glacio Cave,
 can end a route to that exit with the press onto the carry (`Moves.carried_out`), and no other route goes on past it.
-The walk takes it only for a doorway no walk gets into (`Planner.exited_by_carry`): a doorway walked into keeps its routes. From
+The walk takes it only for a doorway no walk gets into (`Planner.exited_by_carry`): a doorway walked into keeps its routes.
+The regions are asked for that way in from the start (`Goal#way_in`), so they never call such a doorway unreachable. From
 Essentials 19 on, `Game_Character#update_command` takes a route's next command a frame after the player arrives, so
 every step asks. Before it, the next step starts the frame they arrive, so only a step the route rests after asks
 (`EventPages.every_step_fires?`, `Outcome#stops`): Z's diagonal stairs carry the player over the tile of the event that
@@ -287,8 +322,8 @@ undone the same way: a change of floor (`:floor`), a jump, a slide, or a landing
 dry ground, `Probe.dry?`), each read on the floor the press starts from. The guide follows a route through `trace`, and route text names those presses.
 
 `Moves.try(x, y, lvl, d, mode)` answers the `Step` one press from any tile and bridge level makes now, or nil where it
-cannot be taken, in a search of its own with the engine pointed at that level. `Moves.ok?`, the free camera's moves
-and the trail ([The free camera's trail](#the-free-cameras-trail)) ask it.
+cannot be taken, in a search of its own with the engine pointed at that level. The free camera's moves and the trail
+([The free camera's trail](#the-free-cameras-trail)) ask it.
 
 `Moves.fast` answers most moves without `step`. It keeps a class per tile (ledge, ice, falling water, a rule's tile, an
 event's tile, a bridge tile, the border) and answers a plain step from the classes and the passability probe alone;
@@ -455,7 +490,7 @@ caller gives; `Search.fresh` runs it as A* in the route style, past the regions 
 
 `Pathfinder.searching` opens one budget for the outermost call, and every nested search shares it. Each stop is
 counted (`Limits#cuts`), and the planner tells a cut from no route by those counts. A target farther than `route_reach`
-tiles (Manhattan) is never searched.
+tiles (Manhattan) is searched only by the regions router, once the regions on foot are walked whole (`Planner.routed?`).
 
 ### The flood
 
@@ -477,6 +512,7 @@ Each variant has its own walk, kept per map, mode of the passability probe and w
 - `:foot`: walking, ledge hops included.
 - `:assist`: with the assisted steps, obstacles and boulders lent through.
 - `:water`: with surfing allowed.
+- `:over`: with both, for a way that surfs and takes an assisted step; never walked by the map frames.
 
 `Regions#status` answers `:yes` with the rooms away, `:no` once the walk is whole and reached none of the tiles, or
 `:unknown`, which is also the `:assist` walk's answer for `:no` where a boulder may stop a slide (`sure_no?`,
@@ -488,8 +524,16 @@ has the player still too (`Regions.slice_ms`). That time goes first to telling w
 (`Terrain.water_on_map?`), and `:water` is passed over on a map with none.
 
 The regions lend walkers through, so a walking character is no wall to them, unless its touch does something or it
-stands where it would stop a slide. A walker that comes, goes or steps keeps the walk; any other change of the events
-drops it.
+stands where it would stop a slide. One that only hops on the spot is no walker, unless its route may let the player
+through it (`Events.mover?`). The line of a scene no one sees, solid until a touch plays it and sends it away, is lent
+with them (`Uses.unseen`): the route goes over it as over plain ground, and the player meets the scene as anyone would. A
+walker that comes, goes or steps keeps the walk; any other change of the events drops it.
+
+`Regions.working?` tells whether that walk is still under way in the map frames and will come to an end: the background
+is on, the regions on foot are not walked whole, and the walk has neither stood still for `IDLE_FRAMES` map frames nor
+been dropped halfway more than `DROPS` times on this map. A walk dropped whole, as an event ends, starts over as on arrival,
+and reading whether the map has water, which goes before the walk, is no stand for `READ_FRAMES` frames. While it holds, a
+target beyond `route_reach` is told as the map still being worked out ([The planner](#the-planner)).
 
 The regions give four answers the rest of the mod relies on:
 
@@ -505,9 +549,18 @@ The regions give four answers the rest of the mod relies on:
 
 The default `path_algorithm`, `:regions`, routes over the walk itself. Once the walk on foot is whole, an A* over the
 moves it kept, priced as `Search.run` prices its own (with what the tiles cost), finds the route without asking the
-engine again. The route is
-replayed with `Moves.trace` and taken only if it ends on the goal, since a walker the regions lend through may stand in
-the way.
+engine again. The route is replayed with `Moves.trace` and taken only if it ends on the goal, since a walker the regions
+lend through may stand in the way. Then the router answers once more with the tiles of all of them shut
+(`Regions.standing`): with the way round them or, where `Regions#way_round?` tells there is none, with no route, and the
+planner goes through them. So one who fills the only passage of a large map sends no search over the whole of it.
+
+The assisted regions answer an assisted search the same way once they are walked whole, each assisted step priced as the
+search prices it; a way through a boulder they lent through fails its replay and is left to the search.
+
+A long way keeps its cost down in two steps. Past `Regions::GUESSED` states the estimate gives way to the presses left
+from every tile (`Regions#rest_to`), counted once over the kept moves, which prunes every state with no way to the goal.
+Past `Regions::EXACT` states those presses weigh `Regions::WEIGHT` times: the way is still one of the fewest presses in
+the shortest style, but it may turn more than it needs.
 
 ## HPA* over clusters
 
@@ -532,19 +585,27 @@ its budget on it. A change of tiles or of an event rebuilds the clusters around 
 - `:company`: a way by water the game bars while someone walks along.
 - `:none`: no way.
 - `:cut`: a search stopped short before it could tell.
-- `:far`: beyond `route_reach`, not searched.
+- `:far`: beyond `route_reach`, with no way the regions know.
 
 A plan is made in this order:
 
 1. On foot. The search keeps off the tiles where a step would change the map's puzzle, and crosses them only when
    their presses leave the rest of the route open. When it finds nothing while the regions say the target can be
-   reached, it runs again with the walkers lent through. A way that steps where watchers see gives way to one round
-   them, when there is one ([Watchers](#watchers)).
-2. A target beyond `route_reach` is `:far`.
+   reached, it runs again with the walkers lent through. A walker is a wall to it only when its round is shown to let the
+   player by nowhere (`Planner.barring`). The round has to be known for sure (`Sight.lap`): its own page's route, which
+   repeats, never skips a step, and holds plain steps, turns and waits alone. Then the player and the walker are taken
+   through every place each can be in, over the regions' own moves, with each standing still while the other is in its way
+   (`Regions#passes_round?`). In doubt, as with a walker a profile counts in that never moves (Realidea's jets of lava), it
+   is lent. A way that steps where watchers see gives way to one round them, when there is one ([Watchers](#watchers)).
+2. A target beyond `route_reach` is `:far`. The reach bounds the searches, not what is known: once the regions on foot
+   are all walked, their router answers however far the target is (`Planner.routed?`), so on a large map the way turns up
+   as soon as the map frames end the walk. Until then the target is told as the map still being worked out, not as out of
+   range (`Planner.working?`, asked as the line is made, so a kept plan never says it once the walk is over).
 3. Assisted, unless the search on foot was cut ([Assisted steps](#assisted-steps)).
 4. Through a puzzle's controls, with the puzzle assist on ([Puzzles](#puzzles)).
 5. By water ([Water and surfing](#water-and-surfing)).
-6. Otherwise `:cut` if a search stopped short and `:none` if none did. The stops on foot do not count once the regions
+6. By water and with an assisted step ([Surfing and climbing on one way](#surfing-and-climbing-on-one-way)).
+7. Otherwise `:cut` if a search stopped short and `:none` if none did. The stops on foot do not count once the regions
    tell the target cannot be reached on foot.
 
 `Plan#stats` records how the search went: the algorithm that answered on foot, the states, the cuts and the time.
@@ -553,8 +614,10 @@ Route text says them with `route_stats` on.
 The planner keeps its last `Planner::SIZE` plans. The key (`Planner.key_for`) holds everything a plan depends on
 besides the tiles: the map, the vehicle and the events, the player's tile and bridge level, the target, the route
 settings, the puzzle assist, whether Strength is in use, whether the player may surf with company and what the
-watchers see (`Sight.stamp`). A cut is not kept when asking again would go on where the regions and the flood stopped,
-nor under a time limit, where the clock decided it. What the clock of `Limits#wider` cut is kept: asking again from
+watchers see (`Sight.stamp`). A plan is not kept when asking again would go on where the regions and the flood stopped: one
+whose search on foot was left unsettled, or one with no way while the regions by water, or those with surfing and the
+assisted steps together, are walked halfway (`Regions.halfway?`). Nor is a cut under a time limit, where the clock decided
+it. What the clock of `Limits#wider` cut is kept: asking again from
 that tile would hold the game as long for the same answer.
 
 ### Watchers
@@ -602,10 +665,11 @@ and the first one otherwise, marked `Plan#crosses_sight`: with `avoid_trainers` 
 that it crosses a watcher's sight. A way round found wanting is not looked for again under the same map, regions, sight
 (`Sight.stamp`) and goal, wherever the player stands, since the guide asks again at each step.
 
-A tile counts as crossed where a press ends. Before the GameData era the engine also checks trainers on each tile of an
-ice slide (its scene map update runs the player's step checks while it slides), so there the tiles a slide passes count
-too, and the A* keeps off slides that pass a tile seen (`Moves.with_closed` with `passing`). From the GameData era on,
-the checks wait for the slide to stop. A carry runs under the interpreter, which checks no trainer. A patrol whose round
+A tile counts as crossed where a press ends. Up to Essentials 20 the engine also checks trainers on each tile of an ice
+slide (its scene map update runs the player's step checks while it slides), so there the tiles a slide passes count
+too, and the A* keeps off slides that pass a tile seen (`Moves.with_closed` with `passing`). An engine that moves a
+sliding player as forced steps (`Moves.forced_steps?`, `$PokemonGlobal.forced_movement?` from 21.1 on) holds the checks
+till the slide stops. A carry runs under the interpreter, which checks no trainer. A patrol whose round
 closes every way, as the termites and the Hippopotas of Pokémon Armonía, leaves the route as it was, and only the
 timing is left to the player.
 
@@ -618,7 +682,8 @@ way on foot from any tile and bridge level, which the route key asks while the f
 - When the tile lies in the player's zone on foot and the regions tell the goal cannot be reached, the answer is
   `:none` with no search.
 - Otherwise one A* runs from that tile (`Search.fresh` with the origin), and again through the walkers in the way when
-  it ran out of ways while the regions tell the goal can be reached.
+  it ran out of ways while the regions tell the goal can be reached, but for those whose round lets nobody by, as for the
+  player (`Planner.past_walkers`).
 
 It answers `:walk`, `:none` or `:cut`: no assisted steps, no surf and no puzzle controls. Its plans are kept with the
 others, under the tile, the level and the target.
@@ -629,7 +694,8 @@ An assisted step is what the player does where walking stops. Each carries a gat
 there and how to get past:
 
 - `:field`: an obstacle cleared with a field move or an item (a tree for Cut, a waterfall climbed with Waterfall), a
-  boulder pushed out of the way, or, with `:bump`, an obstacle bumped into for the battle it starts.
+  boulder pushed out of the way, with `:bump`, an obstacle bumped into for the battle it starts, or, with `:use`, one that
+  goes away once used ([What goes away once used](#what-goes-away-once-used)).
 - `:pull`: a pushable pulled with the action button.
 - `:act`: the action button pressed at an event that carries the player (a climb) or moves them within the map.
 - `:dismount`: off the bike where it cannot go on, such as tall grass or ice.
@@ -654,6 +720,30 @@ profile adds an obstacle its game clears with an item of its own with `field_gat
 an item that stands in (`field_move_item`, `field_move_tool`), the badge. It answers `nil` when it cannot tell, and
 `nil` never counts as no. Route text names what clears the obstacle, or that it is needed; under the
 [generic profile](../reference/glossary.md) it names the obstacle alone (`field_moves_unnamed`).
+
+### What goes away once used
+
+An item ball in a corridor, a sleeping Pokémon or a door that takes a card stops the player until they use it.
+`Routes::Uses` finds these: a solid event worked by the action button, or a trainer still to battle, whose page, walked
+from each of its four sides and answered yes (an item taken, a battle won), leaves it erased or on a page that stops
+nobody. Its switches count set by a command or by a call: `pbSetSelfSwitch` or `$game_self_switches` on itself,
+`pbSetEventTime`, or a temporary switch its pages ask for (`setTempSwitchOn`, `Links.temp_switches`). What the page asks for (a switch, an item in the bag) is read live, so a door opens the way once the player holds
+its card. An assisted search sets them aside with the other obstacles, and the route stops before the first with a
+`:field` gate marked `:use` (the action button) or `:bump` (walked into, for the battle).
+
+They count only while one of them keeps the player from ground they cannot walk to (`Uses.opening?`): it stands beside
+ground the regions on foot reach and, on another side, beside ground they do not. That is asked once for each walk of the
+regions, on the events that may turn their own page alone, so the many items that lie about cost nothing and bring no
+assisted search on a map that had none. The target itself is never set aside (`Uses.sparing`): it is acted on from beside
+it. To the searches that push boulders all of them stay walls (`Uses.left_standing`).
+
+One that fights is told with its battle (the gate's `:battle`), as one bumped into is. Without the puzzle assist, only
+what the screen shows to go once used is told (`Uses.seems?`): what looks like an item lying there, a wild Pokémon seen for
+what it is, or a door told to be shut. An item is told by its sheet, by the item it gives, by what its game's profile calls
+it, or by looking like the items of its map (`Uses.seems_item?`). A battle passed off as an item (a Voltorb among the item
+balls) is passed with the action button as the real ones are, and only the puzzle assist says it fights: a target left
+without a route there would give it away. Someone who may leave once talked to or beaten, scenery that opens and what the
+lists leave out are told with the puzzle assist alone; without it the target keeps the answer it has.
 
 ### The Lens of Truth
 
@@ -698,6 +788,16 @@ the puzzle assist a route may move only the boulder that cuts the path, as often
 `astar_max` and `Pushes::SECONDS` at most (`Limits#wider`): a state is cheap on Ruby 3.1 and six to eight times dearer on 1.8.7
 and on some games' 3.0 and 3.1 builds, where the same states would hold the game for seconds.
 
+The search lends the other obstacles through, as any assisted one, while the game stops a boulder before anything solid. So
+a way found is held against what stands (`Pushes.held`). When one of its pushes sets a boulder on an obstacle the way has not
+cleared before (`Pushes.landed_on`), it is looked for again, for one part in `FIRM_SHARE` of the budget, with every obstacle
+stopping the boulders (`Pushes.firmly`). That search remembers in its state what the player has cleared near a boulder, so
+it finds the way that breaks a rock, goes round and pushes a boulder onto its tile. With no such way there is none, unless
+the search stopped short of telling: then the first way stands, but for one whose very first push the game would refuse,
+for which that search gets the whole budget instead of a part. A
+map without such a push pays nothing for it. The search for a piece alone (`Pushes::Solo`) lends nothing but the piece and
+asks each push the same way (`Pushes.pushes?`).
+
 A route for the player starts from what the assisted regions walked, once they are all walked. `sure_no?` fails with boulders
 about on a walk that meets a tile that moves the player: a boulder may stop a slide wherever a push leaves it, and the walk,
 which lends them through, never takes those slides.
@@ -713,7 +813,28 @@ which lends them through, never takes those slides.
   way at a push's price and weighs `Pushes::WEIGHT` times the presses already made (`Pushes.reweighed` orders the frontier afresh,
   nothing walked is lost). A route may then take a few more presses or pushes.
 
-A route for a boulder (`RockGoal`) stays an A* throughout, on its own field of pushes: with a weight, the longest carry of Ashen
+A piece carried to a puzzle's goal (`RockGoal`), when each push moves it one tile, alone, is planned by its pushes
+(`Pushes::Solo`): the states are where the piece stands and the side it was last pushed from, not the tiles the player
+walks, so a carry across a whole gym (Valencia's in Iberia) takes tens of states instead of thousands and fits a frame on
+Ruby 1.8.7. Between two pushes the player walks by the game's own moves (`Moves.step`), from where the push left them, first
+near the piece (`Solo::NEAR`), then over all the floor (`Solo::FAR_OFF`), and takes no transfer. The plan has the fewest
+pushes of those that take such walks, and the presses walked choose among them (`Solo::PUSH`). A plan from the sides the
+player comes to soon is taken at once when no other can have fewer pushes, and otherwise gives way to one from every side
+they can get to, if there is time to look (`Solo#planned`). It is kept: while the piece stands where it had it, the next
+push is only walked to (`Solo.resumed`), and of a tile the plan has the piece on twice, the last push that can be. When
+every push was looked at
+and nothing else on the map can open a way (`Solo#sure_no?`), there is no route. When Solo cannot tell, because another
+boulder is in the way or an obstacle has to be cleared, the search over tiles goes on. Each has a budget and a goal of its
+own (`Pushes.alone`, `RockGoal#afresh`): the time Solo took is not taken from the other, and the field Solo walked with the
+other boulders solid is not the one the other goes by.
+
+A piece that can be pulled too may get there by fewer moves than Solo's pushes (`Pushes.either_way`). The search over tiles
+is asked first, for `Pushes::SHORT` states alone, so few that any machine looks at them all. Its plan or Solo's is taken when
+it makes as few moves as the field allows (`RockGoal#fewest?`), so each move leaves one less to make, whichever finds the
+next one. Failing that the search over tiles goes on with its whole budget, and Solo's plan stands where it stops short (the
+box of Perseida's Mirror Ruins, 23 pushes across a hall).
+
+That search for a boulder stays an A* throughout, on its own field of pushes: with a weight, the longest carry of Ashen
 Frost's Well Temple stops reaching its spot within the cap. The field walks back from the box as the game moves the boulder: a
 push or pull of one tile, or all a long push sends it as one push, whatever lies between and however its route turns.
 
@@ -721,7 +842,7 @@ A pushable is found by the script its page runs (a profile's `push_script` first
 touch page that steps the event the way the player faces (Insurgence's rolling boulders), by a touch page that sends it
 off with Through on depending on the player's facing (`Effects.long_pushes`: the crystals of Z and Realidea, the Staryu of
 Soulstones 1), or by the locator's name for a Strength boulder. `pull_script` marks the scripts that also let the player
-pull. `long_pushes` walks the page as the interpreter would (`EventPages`), so a self switch that has spent the push reads
+pull; with its `tap`, one that a held press would push is pulled too, faced with a short press (the gate's `:tap`). `long_pushes` walks the page as the interpreter would (`EventPages`), so a self switch that has spent the push reads
 as no push, and a page the push opens that stops nobody (`Mechanics::Links.live_page`) reads as the boulder gone. A move of
 the player, a battle or a condition it cannot answer on the way rules it out, and so does a page with no branch on the
 facing, which is someone walking off in a scene.
@@ -747,20 +868,47 @@ Launches are kept per target, player tile, events and route style (`Pathfinder.l
 
 The same holds afloat. There the regions on foot are the water the player floats on and the ground it comes ashore on,
 so the launch is the first push-off after a landing. The plan is then the route over the water, ashore and on foot to
-that shore. A way that alternates ground and water is thus planned one crossing at a time: on each shore the guide asks
+that shore. Water shallow enough to walk on is swum over from the water, but from the ground come ashore on it is a
+push-off as any other (`Moves.wades?`): the player is on foot there, and the deep past it asks for Surf again. In Tectonic a step onto water starts the surf
+(`Moves.steps_surf!`), and there it is no push-off. A way that alternates ground and water is thus planned one crossing at a time: on each shore the guide asks
 for Surf, and once afloat it plans the next crossing. Each plan costs what one crossing does on foot, one launch search
 and one route to its shore.
 
 The water moves follow the engine:
 
-- Pushing off asks whether the shore tile lets the player out that way and whether the jump lands afloat.
+- Pushing off asks whether the shore tile lets the player out that way (`Probe.surfs_from?`, which the notice of the
+  water ahead asks too) and whether the jump lands afloat. That tile alone is asked of the map as the game's own Surf
+  asks it: for the player, whom neither ice nor a bridge overhead stops (`Probe.open?`), or, before Essentials 17, for
+  nobody in particular. Uranium, Reborn and Rejuvenation, on that older engine, ask the surfer's whole step
+  (`Probe.surfs_across?`), which their profiles say with an override; at the map's edge, with the water on the next map, the
+  shore alone is asked.
 - Water to water is a step asked afloat, after which a current or a touch event moves the surfer as it would on
-  foot. Coming ashore needs an open tile with nothing solid on it, and the step afloat that way open, as the engine
-  checks it before it ends the surf.
-- A planned surf never stops on falling water (`Moves.surf_water?`). Moving down onto a waterfall's crest carries the
-  surfer down the fall; where a game's falls have no crest, any of their tiles carries (`Moves.crestless_falls!`,
-  Insurgence). Moving up into a fall climbs it unless the party surely cannot use Waterfall; while the player
-  already surfs, that climb is an assisted step.
+  foot. Coming ashore needs a tile open to the player (`Probe.open?`) with nothing solid on it, and the step afloat that
+  way open, as the engine checks it before it ends the surf. Onto ice, the player slides on.
+- A planned surf never stops on falling water (`Moves.surf_water?`). Moving down onto a waterfall carries the surfer down
+  the fall where the engine does (`Moves.carries_down?`): from any of its tiles where it moves them as forced steps, from
+  its crest with more of the fall below before that, and from any tile above another in a game whose own step check says
+  so (`Moves.crestless_falls!`: Insurgence, Uranium and both Infinite Fusions). A tile of a fall alone, none above nor below, holds the
+  surfer, who moves on off it with a second press. In Tectonic a step onto a fall slides the
+  player down it whichever way it is taken, on foot too, so none is climbed (its own `terrain_rule`). Moving up
+  into a fall climbs it unless the party surely cannot use Waterfall; while the player already surfs, that climb is an
+  assisted step.
+
+### Surfing and climbing on one way
+
+A cliff climbed on the far shore, or a tree cut before the water, needs both kinds of move, and neither the assisted
+search nor the one by water gets there. `Planner.over` looks for such a way last, once the regions by water, walked
+whole, rule the target out and an assisted step may lead on to it (`Regions#leads_to?`). That question looks only at what
+lies past what the player gets to on the walk by water: where an assisted step lands, asked where a plain step is shut
+toward a tile something could assist onto, and where both kinds of step go from there, up to `PAST` states. The walk also
+holds the ground of every other place they stood at on this map, the far side of a cliff already climbed among it, and
+that still lies past. It is kept while the walk and the player's zone stand. Only
+when the target is there, or more lies past than was looked at, does it walk a fourth variant of the regions, `:over`,
+with surfing and the assisted steps together and the boulders as walls. The regions router answers over that walk, and
+the plan stops at whichever comes first on the way (`Launch.first_stop`): the push-off, as any `:surf` plan, or the step,
+as any `:assisted` one. The push-off is told where the ground walked on foot ends (`Pathfinder.walked_ground?`), as for a
+route by water, so shallows the player walks are walked, and the way there is a route on foot of its own. Past it the next
+plan goes on from there.
 
 ### Surfing with company
 
@@ -833,6 +981,40 @@ says them. `Puzzles` also answers the [info key](../reference/glossary.md) and l
 Spoilers follow one policy, `Puzzles.assist?`, the only code that reads `puzzle_assist`. With it off, the mod
 describes the room and its state; with it on, it adds the hints and plans the puzzle for the player.
 
+### Rooms of boulders
+
+`Puzzles::Boulders` answers for a room where boulders are pushed a tile at a time and a wrong push may shut the player in:
+whether its goal can still be reached from where the boulders stand, else its way out, the next push toward either, and the
+pushes at hand after which neither could. It is given what the room is and says nothing; a profile puts the words
+(`RockRoom` in `games/rocks_common/`, Sevii's `puzzles/altering_cave.rb`). The goal is a tile to walk to or, with `:under`,
+boulders to leave on some tiles. Other questions take one boulder to a tile
+(`toward`), open the way to one (`opening`), clear it (`passing`) or put some tiles under boulders (`covering`, `spoiling`).
+
+- `BoulderFloor` reads the floor once a map, with every event lent through: the steps by `Probe.step?`, a ledge hopped, and
+  the pushes by `Pushes.rolls?`, the test the routes push by. While nothing asks for an answer now it reads `Boulders::SLICE`
+  tiles a frame. The tiles other events close, those that lead out and the obstacles to break are laid over it, and what was
+  worked out goes only as they change.
+- `BoulderSearch` goes over the states: where the boulders stand, whichever they are, the ground at hand, all of it, as a ledge
+  makes two grounds share a part, what is broken and which boulders are left pressed against another. Led
+  by the way to the goal, a boulder on it priced by how it can be got past, it looks at `LED` tiles at most. A room where no
+  push could open the way even with every boulder that moves gone is told at once. With the way out found and the goal not, its
+  search goes on up to `FULL` tiles before the way out is told in its place. Where both run out
+  of tiles, one search with no lead goes through every state left, `ALL` tiles at most, to tell there is no way: it ends as
+  `:lost`, or as `:unsure` when the tiles run out first.
+- A search is kept where it stopped (`Hunt`), so what is asked frame by frame, `answer(false)` and `fatal(false)`, is worked out
+  `Boulders::LOOKS` tiles at a time and answers nil until then; the key takes what is left at once. A phase asks `ready?`,
+  which holds meanwhile.
+- A boulder whose page moves it by a route that waits for the step (one not to be skipped) and that meets another stays trying:
+  it rolls onto the tile as soon as the other leaves it, with no push. Insurgence's do; those moved by `pbPushThisBoulder`
+  stay put. `Boulders` reads it from the event's route and the search rolls it in after the push that frees it (`pushed`).
+- Each state found on a way keeps its next push, and a later search that meets one joins it, in its turn or once
+  `BoulderSearch::SOON` tiles have found nothing nearer. So a state is worked out once, the pushes answered one after another
+  always end, and a push off them is planned afresh. A way given with `:way` is taken in the same (`teach`), each push of it
+  tried first: for a room whose way is long to find, as Uranium's boulder trial.
+
+On Ruby 1.8.7 a tile takes some 6 microseconds: half the states of Insurgence's rooms take under 40 milliseconds, and the
+worst some 600, on the key alone. `Pushes::Solo` stays apart: it reads only the floor near its one piece, while this reads the whole room first.
+
 ### Routes through a puzzle
 
 A route on foot keeps off the tiles where a step would change the puzzle: the plates some wall reads, every tile of
@@ -844,8 +1026,10 @@ With the puzzle assist on, three more plans exist:
 
 - `Routes::Controls` finds the fewest control presses, up to `Controls::DEPTH`, that open the walls between the player
   and the target, read off the controls' and the walls' pages. It reads the floor with every wall set aside, up to
-  `Controls::TILES` tiles, and stops as a cut once the presses tried have walked `Controls::VISITS` tiles or the
-  deadline has passed. The route walks to the first control and is cut there, and its gate names every press in turn.
+  `Controls::TILES` tiles, a floor of more counting as a cut when no way is found on it, and stops as a cut once the
+  presses tried have walked `Controls::VISITS` tiles or the deadline has passed. A press sets every watched flag its page
+  writes, so each wall of a group with a flag of its own needs its `watch`. The route walks to the first control and is
+  cut there, and its gate names every press in turn.
 - `Planner.carry` plans the pushes that take a phase's tracked piece into its goal box, with the same search
   `Routes::Pushes` runs for a boulder.
 - A mechanic's `way` block plans the route to a target itself, for a puzzle whose floor changes with state the

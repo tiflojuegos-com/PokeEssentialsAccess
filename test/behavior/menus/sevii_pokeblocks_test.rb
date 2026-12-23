@@ -160,7 +160,7 @@ class PokeBlock
 end
 
 class SeviiPokeblocksTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "pokeblocks.rb")
+  Harness.evaluate("games/sevii/pokeblocks.rb")
 
   def setup
     super
@@ -358,7 +358,6 @@ class SeviiPokeblocksTest < PokeAccessTest
   end
 
   test "a scene with nothing drawn and no trainer raises nothing: a color alone, the cancel, no feeding" do
-    self.class.bind
     $Trainer = nil
     bare = Object.new
     reader = PokeAccess::SeviiPokeblocks
@@ -433,7 +432,6 @@ class SeviiPokeblocksTest < PokeAccessTest
 
   # The case opened on its grid, its first frame run.
   def open_case
-    self.class.bind
     s = PokeBlock.new
     s.pbStart_item
     s.first_choice
@@ -442,7 +440,6 @@ class SeviiPokeblocksTest < PokeAccessTest
 
   # The pokemon condition screen opened, its first frame run.
   def condition_screen
-    self.class.bind
     s = PokeBlock.new
     s.pbStart_pokemon
     s.check_party_pokemon
@@ -495,15 +492,5 @@ class SeviiPokeblocksTest < PokeAccessTest
   def feed_block(s)
     s.instance_variable_set(:@process, 8)
     s.increase_condition
-  end
-
-  # Evaluates pokeblocks.rb once, the profile list put back as it was.
-  def self.bind
-    return if @bound
-    @bound = true
-    profiles = PokeAccess::Game.profiles.dup
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
   end
 end

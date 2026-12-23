@@ -34,6 +34,37 @@ class MessageSpeakerTest < PokeAccessTest
     assert_equal ["Brock: Hola."], SpeakCapture.lines
   end
 
+  test "a box that takes the message is given it, one that takes none is asked alone" do
+    with_boxes(lambda { nil }, lambda { |message| message.index("Hola") ? "Erika" : nil }) do
+      show_message("Hola.")
+      show_message("Adiós.")
+    end
+    assert_equal ["Erika: Hola.", "Adiós."], SpeakCapture.lines
+  end
+
+  test "a name the message hook promised and its message did not take leads no later line" do
+    names = ["Erika", "Erika", nil]
+    with_boxes(lambda { names.shift }) do
+      Kernel.pbMessageDisplay(nil, "Hola.")
+      Kernel.pbMessageDisplay(nil, "Hola.")
+      Kernel.pbMessageDisplay(nil, "Has obtenido una MT.")
+    end
+    assert_equal ["Erika: Hola.", "Has obtenido una MT."], SpeakCapture.lines
+  end
+
+  test "a reading that fails leaves the game its message" do
+    failing_bodies_expected
+    said = PokeAccess.method(:say_dialogue)
+    shown = Kernel.method(:pbMessageDisplay__access_orig)
+    depth = PokeAccess.message_depth
+    PokeAccess.define_singleton_method(:say_dialogue) { |_m| raise ArgumentError, "invalid byte sequence" }
+    Kernel.define_singleton_method(:pbMessageDisplay__access_orig) { |_win, text, *_args| "shown: #{text}" }
+    assert_equal ["shown: Hola.", depth], [Kernel.pbMessageDisplay(nil, "Hola."), PokeAccess.message_depth]
+  ensure
+    PokeAccess.define_singleton_method(:say_dialogue, said)
+    Kernel.define_singleton_method(:pbMessageDisplay__access_orig, shown)
+  end
+
   private
 
   # Runs the block with these boxes registered after any already there, which stay alone after.
@@ -48,7 +79,7 @@ class MessageSpeakerTest < PokeAccessTest
 
   # A message as the wrapped pbMessageDisplay says it: its speaker asked first, and dropped if the line left it.
   def show_message(text)
-    PokeAccess.lead_with_message_speaker
+    PokeAccess.lead_with_message_speaker(text)
     PokeAccess.say_dialogue(text)
     PokeAccess.drop_message_speaker
   end

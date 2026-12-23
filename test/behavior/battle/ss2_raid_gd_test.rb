@@ -1,7 +1,6 @@
 # Soulstones 2's edited DBK Raid Battles, read from its profile: in battle the cheer menu, the boss's barrier and the
-# turn and knock out counters its box paints (also on the boss's HP key line, never on the battle info panel's, which
-# paints none), on the overworld the den's entry screen and its rewards page. The profile's HP line is kept aside and
-# put in only for the tests that read it, so the other tests keep core's.
+# turn and knock out counters its box paints (all on the boss's HP key line too, never on the battle info panel's, which
+# paints none), on the overworld the den's entry screen and its rewards page.
 module GameData
   class Cheer
     attr_reader :id, :command_index
@@ -187,28 +186,13 @@ end
 
 raid_box_made = !Battle::Scene.const_defined?(:RaidPokemonDataBox, false)
 Battle::Scene.const_set(:RaidPokemonDataBox, SS2RaidCounterBox) if raid_box_made
-raid_meta = PokeAccess::Battle.singleton_class
-raid_core_state = raid_meta.instance_method(:battler_state)
-raid_overrides = PokeAccess::Hooks.overrides.length
-raid_bound = PokeAccess::Hooks.instance_variable_get(:@bound).length
-begin
-  eval(Harness.source(File.join(Harness::ROOT, "games/soulstones2/raid_cheer.rb")), TOPLEVEL_BINDING,
-       File.join(Harness::ROOT, "games/soulstones2/raid_cheer.rb"))
-  SS2_RAID_HP_LINE = raid_meta.instance_method(:battler_state)
-ensure
-  raid_meta.send(:define_method, :battler_state, raid_core_state)
-  PokeAccess::Hooks.overrides.slice!(raid_overrides..-1)
-  PokeAccess::Hooks.instance_variable_get(:@bound).slice!(raid_bound..-1)
-  Battle::Scene.send(:remove_const, :RaidPokemonDataBox) if raid_box_made
-end
-eval(Harness.source(File.join(Harness::ROOT, "games/soulstones2/raid_den.rb")), TOPLEVEL_BINDING,
-     File.join(Harness::ROOT, "games/soulstones2/raid_den.rb"))
+Harness.evaluate("games/soulstones2/raid_cheer.rb")
+Battle::Scene.send(:remove_const, :RaidPokemonDataBox) if raid_box_made
+Harness.evaluate("games/soulstones2/raid_den.rb")
 
 # The battle info panel's line (plugins/enhanced_ui_v1.rb), with Soulstones 2's edit to what it says of a foe.
-unless defined?(PokeAccess::SS2EnhancedUI)
-  rel = File.join(Harness::ROOT, "games", "soulstones2", "enhanced_ui.rb")
-  eval(Harness.source(rel), TOPLEVEL_BINDING, rel)
-end
+rel = File.join(Harness::ROOT, "games", "soulstones2", "enhanced_ui.rb")
+eval(Harness.source(rel), TOPLEVEL_BINDING, rel)
 
 class Ss2RaidGdTest < PokeAccessTest
   I18n = PokeAccess::I18n
@@ -219,8 +203,8 @@ class Ss2RaidGdTest < PokeAccessTest
   SUPER_POTION = "A super potion that restores 60 HP."
   # A raid battle as the cheer menu and the barrier read it: the sides' cheer levels and the raid's rules.
   RaidBattle = Struct.new(:cheerLevel, :raidRules)
-  # A battler with a barrier of shieldHP bars, standing on the foe's side or not.
-  ShieldedBattler = Struct.new(:shieldHP, :foe) do
+  # A battler with a barrier of shieldHP bars, standing on the foe's side or not, in its battle.
+  ShieldedBattler = Struct.new(:shieldHP, :foe, :battle) do
     def opposes?; foe; end
   end
   # A raid battle as its boss's box, the battle info panel and the HP key read it: the raid's rules, the turn and the
@@ -232,9 +216,10 @@ class Ss2RaidGdTest < PokeAccessTest
     def opposes?; true; end
     def pbOwnedByPlayer?; false; end
   end
-  # A foe as the HP key reads it, the raid boss or not.
-  HpFoe = Struct.new(:index, :name, :level, :hp, :totalhp, :status, :pokemon, :boss, :battle) do
+  # A foe as the HP key reads it, the raid boss or not, behind a barrier of shieldHP bars or with none.
+  HpFoe = Struct.new(:index, :name, :level, :hp, :totalhp, :status, :pokemon, :boss, :battle, :shieldHP) do
     def isRaidBoss?; boss; end
+    def opposes?; true; end
   end
 
   test "says the cheer level as the menu opens, then each button the cursor lands on, the first queued" do
@@ -293,21 +278,22 @@ class Ss2RaidGdTest < PokeAccessTest
 
   test "says the bars left when the barrier animates, queued, only while it stands on the foe's side" do
     {
-      "three bars of five" => [5, ShieldedBattler.new(3, true), [[bars_line(3, 5), false]]],
-      "the last bar of five" => [5, ShieldedBattler.new(1, true), [[bars_line(1, 5), false]]],
-      "a one-bar barrier" => [1, ShieldedBattler.new(1, true), [[bars_line(1, 1), false]]],
-      "a broken barrier" => [5, ShieldedBattler.new(0, true), []],
-      "the player's side" => [5, ShieldedBattler.new(3, false), []],
-      "a raid with no shield size" => [nil, ShieldedBattler.new(3, true), []]
-    }.each do |label, (max, battler, log)|
+      "three bars of five" => [5, [3, true], [[bars_line(3, 5), false]]],
+      "the last bar of five" => [5, [1, true], [[bars_line(1, 5), false]]],
+      "a one-bar barrier" => [1, [1, true], [[bars_line(1, 1), false]]],
+      "a broken barrier" => [5, [0, true], []],
+      "the player's side" => [5, [3, false], []],
+      "a raid with no shield size" => [nil, [3, true], []]
+    }.each do |label, (max, (bars, foe), log)|
       SpeakCapture.clear
-      cheer_scene(0, [], max).pbAnimateRaidShield(battler, 4)
+      scene = cheer_scene(0, [], max)
+      scene.pbAnimateRaidShield(ShieldedBattler.new(bars, foe, PokeAccess.ivar(scene, :@battle)), 4)
       assert_equal log, SpeakCapture.log, label
     end
   end
 
   test "gives no barrier count for a battler that does not say its side" do
-    assert_nil PokeAccess::SS2Cheer.shield_text(cheer_scene(0, []), Struct.new(:shieldHP).new(3))
+    assert_nil PokeAccess::SS2Cheer.shield_text(Struct.new(:shieldHP).new(3))
   end
 
   test "says the turn and knock out counters as the raid boss's box is first painted, queued" do
@@ -380,17 +366,34 @@ class Ss2RaidGdTest < PokeAccessTest
       PokeAccess::Battle.set_battle(hp_foe(boss, :turn_count => 7, :ko_count => 3).battle)
       heard = vb_levels do
         SpeakCapture.clear
-        with_raid_hp_line { PokeAccess::Battle.announce_hp(true) }
+        PokeAccess::Battle.announce_hp(true)
         SpeakCapture.log.dup
       end
       assert_equal [[[line, true]]] * 3, heard, "boss: #{boss}"
     end
   end
 
+  test "the HP key says the bars left on a foe's barrier after the counters, the raid boss or not, while it is up" do
+    rules = { :turn_count => 7, :ko_count => 3, :shield_hp => 5 }
+    { [true, 3] => "#{foe_state}, #{counters_line(7, 3)}, #{bars_line(3, 5)}", [false, 3] => "#{foe_state}, #{bars_line(3, 5)}",
+      [true, 0] => "#{foe_state}, #{counters_line(7, 3)}" }.each do |(boss, bars), line|
+      foe = hp_foe(boss, rules)
+      foe.shieldHP = bars
+      assert_equal line, PokeAccess::Battle.battler_state(foe, true), "boss: #{boss}, bars: #{bars}"
+    end
+  end
+
+  test "a repaint of the boss's box says nothing of its barrier, which its bars' animation says" do
+    foe = CounterFoe.new("Jefe", true, CounterBattle.new({ :turn_count => 7, :ko_count => 3, :shield_hp => 5 }, 0))
+    foe.define_singleton_method(:shieldHP) { 3 }
+    SS2RaidCounterBox.new(foe).draw_plugin_elements
+    assert_equal [[counters_line(7, 3), false]], SpeakCapture.log
+  end
+
   test "the HP key puts the raid boss's counters before the stat changes that close its line" do
     boss = hp_foe(true, :turn_count => 7, :ko_count => -1)
     boss.instance_variable_set(:@stages, { :ATTACK => 1 })
-    line = with_raid_hp_line { PokeAccess::Battle.battler_state(boss, true) }
+    line = PokeAccess::Battle.battler_state(boss, true)
     assert_equal "#{foe_state}, #{turns_line(7)}#{I18n.t(:bt_changes, :list => 'StatATTACK +1')}", line
   end
 
@@ -604,16 +607,6 @@ class Ss2RaidGdTest < PokeAccessTest
   # hp_foe's state as core's HP key says it.
   def foe_state
     I18n.t(:bt_state, :name => "Jefe", :level => 70, :hp => I18n.t(:bt_hp_pct, :n => 50))
-  end
-
-  # The block's value with the profile's HP line in core's place, core's put back after.
-  def with_raid_hp_line
-    meta = PokeAccess::Battle.singleton_class
-    core = meta.instance_method(:battler_state)
-    meta.send(:define_method, :battler_state, SS2_RAID_HP_LINE)
-    yield
-  ensure
-    meta.send(:define_method, :battler_state, core)
   end
 
   # The boss as the entry screen shows it without type icons: a silhouette and its rank.

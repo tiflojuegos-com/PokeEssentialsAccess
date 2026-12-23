@@ -1,40 +1,57 @@
-# Abandoned Subway (map 396): fourteen control panels, each turning its lever through two or three positions (variables
-# 251 to 264, from 0, said as each is pressed); Cara (event 2) checks the nine true ones and boards the train with switch
-# 177 once they stand at 0, 0, 1, 0, 1, 2, 1, 1, 2, and "Reset Tracks" puts them all back at 0, said in her own words.
-# The five "Fake" panels move rails that lead nowhere. The panels are numbered in reading order, as the screen shows them.
+# Abandoned Subway (map 396): fourteen control panels, each turning the junction beside it through two or three positions
+# (variables 251 to 264, from 0); Cara (event 2) checks the nine true ones and boards the train with switch 177 once they
+# stand at 0, 0, 1, 0, 1, 2, 1, 1, 2, the way from the train in the south to the cracked wall at the north end, and "Reset
+# Tracks" puts them all back at 0, said in her own words. The five "Fake" panels turn junctions off that way. The panels
+# are numbered in reading order, and each is named with its lever's position and the rails its junction draws there.
 module PokeAccess
   module SoulstonesSubway
-    # Panels in reading order: [event, variable, positions, right position or nil for a fake one].
-    PANELS = [[98, 258, 2, 1], [109, 259, 3, 2], [131, 261, 3, nil], [149, 263, 2, nil], [87, 257, 3, 1],
-              [74, 256, 3, 2], [118, 260, 2, nil], [140, 262, 2, nil], [64, 255, 2, 1], [160, 264, 3, nil],
-              [48, 254, 2, 0], [32, 253, 3, 1], [12, 251, 2, 0], [22, 252, 2, 0]]
+    # Panels in reading order: [event, variable, right position or nil for a fake one, the junction drawn at each
+    # position]. A junction is two pairs of sides (the letters of the :dir_ keys): its straight rail, then its curve.
+    PANELS = [[98, 258, 1, %w[nsne oese]], [109, 259, 2, %w[nsno nsne oeno]], [131, 261, nil, %w[oeno nsno nsne]],
+              [149, 263, nil, %w[nsso oeso]], [87, 257, 1, %w[oeso nsno oene]], [74, 256, 2, %w[oeno oene nsne]],
+              [118, 260, nil, %w[oeno oene]], [140, 262, nil, %w[oene nsne]], [64, 255, 1, %w[oese oene]],
+              [160, 264, nil, %w[nsno nsne oeno]], [48, 254, 0, %w[oeso oese]], [32, 253, 1, %w[oeso nsne oeno]],
+              [12, 251, 0, %w[oeso oese]], [22, 252, 0, %w[oene oeno]]]
     BOARDED = 177
+    # The cracked wall the last track runs into, until the train breaks it (switch 178).
+    WALL = 170
+    BROKEN = 178
 
-    # The panel's number in reading order, from 1.
-    def self.number(ev_id)
-      PANELS.index { |p| p[0] == ev_id }.to_i + 1
+    # A panel's row by its event, with its number from 1.
+    def self.panel(ev_id)
+      i = PANELS.index { |p| p[0] == ev_id }
+      [PANELS[i], i + 1]
     end
 
-    # The name of a panel: its number, and with the assist whether it is a fake one.
+    # A panel with its lever at position pos: its number, the position and how its junction lies.
+    def self.at(ev_id, pos)
+      row, n = panel(ev_id)
+      a, b, c, d = row[3][pos].split(//).map { |side| PokeAccess::I18n.t("dir_#{side}".to_sym) }
+      track = PokeAccess::I18n.t(:ss1_subway_track, :a => a, :b => b, :c => c, :d => d)
+      [:ss1_subway_panel, { :n => n, :pos => pos, :track => track }]
+    end
+
+    # The name of a panel: as it stands now or, with the assist, that it is a fake one.
     def self.label(ev)
-      fake = PANELS.find { |p| p[0] == ev.id }[3].nil?
-      [fake && PokeAccess::Puzzles.assist? ? :ss1_subway_fake : :ss1_subway_panel, { :n => number(ev.id) }]
+      row, n = panel(ev.id)
+      return [:ss1_subway_fake, { :n => n }] if row[2].nil? && PokeAccess::Puzzles.assist?
+      at(ev.id, $game_variables[row[1]].to_i)
     end
 
-    # What pressing a panel shows, said as its page starts: the position its lever moves to; nothing once aboard, as the
-    # panels no longer move.
+    # What pressing a panel shows, said as its page starts: how it is left; nothing once aboard, as the panels no longer
+    # move.
     def self.press_line(ev)
       return nil if $game_switches[BOARDED]
-      panel = PANELS.find { |p| p[0] == ev.id }
-      [:ss1_subway_moved, { :n => number(ev.id), :pos => ($game_variables[panel[1]].to_i + 1) % panel[2] }]
+      row = panel(ev.id)[0]
+      at(ev.id, ($game_variables[row[1]].to_i + 1) % row[3].length)
     end
 
     # The presses each true panel still needs, as [[number, presses], ...].
     def self.presses
       out = []
-      PANELS.each_with_index do |(_ev, var, size, right), i|
+      PANELS.each_with_index do |(_ev, var, right, tracks), i|
         next if right.nil?
-        n = (right - $game_variables[var].to_i) % size
+        n = (right - $game_variables[var].to_i) % tracks.length
         out.push([i + 1, n]) if n > 0
       end
       out
@@ -59,6 +76,8 @@ PokeAccess::Game.define("soulstones1") do
 
     name sub::PANELS.map { |p| p[0] }, lambda { |ev| sub.label(ev) },
          :when => lambda { |_ev| !$game_switches[sub::BOARDED] }
+    spot(:event => sub::WALL, :label => :ss1_subway_wall, :when => lambda { !$game_switches[sub::BROKEN] })
+    info { PokeAccess::I18n.t(:ss1_subway_goal) }
     arrival_hint :ss1_subway_rule, :once => true
     hint lambda { sub.hint }
     solved { $game_switches[sub::BOARDED] }

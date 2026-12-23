@@ -38,10 +38,21 @@ module PokeAccess
       PokeAccess.sentences(words.concat(kept))
     end
 
-    # Says the panel as the screen opens, queued ahead of the first row, and keeps it for the info key.
+    # What the panel's icons show of the Pokemon: its ball, its state, Pokerus got over and the shiny star.
+    def self.icons(pk)
+      return nil if pk.nil?
+      ball = PokeAccess::Summary.ball_name(pk)
+      parts = [ball && PokeAccess::I18n.t(:sum_ball, :b => ball), PokeAccess::Party.status_slot(pk, true)]
+      parts.push(PokeAccess::I18n.t(:pk_pokerus_cured)) if PokeAccess::Summary.pokerus_cured?(pk)
+      parts.push(PokeAccess::Party.shiny_word(pk)) if PokeAccess::Party.shiny?(pk)
+      parts.compact.join(", ")
+    end
+
+    # Says the panel as the screen opens, with its icons, queued ahead of the first row, and keeps it for the info key.
     def self.read_panel(scene, painted)
       t = panel(painted)
       return if t.empty?
+      t = PokeAccess.sentences([t, icons(PokeAccess.ivar(scene, :@pokemon))])
       scene.instance_variable_set(:@access_cons_panel, t)
       PokeAccess.speak(t, false)
     rescue StandardError => e

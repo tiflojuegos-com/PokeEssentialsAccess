@@ -7,12 +7,13 @@ module PokeAccess
     def self.arm(tag)
       @tag = tag
       @rows = []
+      @shades = []
     end
 
     # Records one painted string with the call that painted it (the source) and, when given, where (x, y).
     def self.note(text, source = :dtex, x = nil, y = nil)
       t = text.to_s
-      return if t.strip.empty?
+      return if @unseen || t.strip.empty?
       remember(t, source)
       @rows.push([t, source, x, y]) if @tag
     rescue StandardError => e
@@ -22,10 +23,33 @@ module PokeAccess
 
     def self.note_positions(rows)
       return unless rows.is_a?(Array)
-      rows.each { |r| note(r[0], :positions, r[1], r[2]) if r.is_a?(Array) }
+      rows.each do |r|
+        next unless r.is_a?(Array)
+        note(r[0], :positions, r[1], r[2])
+        @shades.push([r[0].to_s, r[1], [r[4], r[5]].map { |c| [c.red, c.green, c.blue] rescue nil }]) if @tag && !@unseen
+      end
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Runs the block with no string it paints kept, captured or recent: a password box paints its text once before it
+    # masks it.
+    def self.unseen
+      was = @unseen
+      @unseen = true
+      yield
+    ensure
+      @unseen = was
+    end
+
+    # Whether the capture just taken painted a column of five words or more, as the labels of a stats page, in more than
+    # one colour; nil when it painted no such column, or its colours cannot be read.
+    def self.tinted_column?
+      words = (@shades || []).select { |s| s[1].is_a?(Numeric) && s[0] =~ /[^\d\s\/%.,-]/ && s[2].compact.length == 2 }
+      column = words.group_by { |s| s[1] }.values.max { |a, b| a.length <=> b.length }
+      return nil if column.nil? || column.length < 5
+      column.map { |s| s[2] }.uniq.length > 1
     end
 
     # Keeps the last RECENT_MAX distinct strings painted, captured or not, a repainted one moving to the end.
@@ -42,11 +66,12 @@ module PokeAccess
       @recent || []
     end
 
-    # The texts of take_pairs rows in reading order (by y, then x); rows without a position follow in paint order.
+    # The texts of take_pairs rows in reading order (by y, then x), one painted again on its own place once; rows without a
+    # position follow in paint order.
     def self.laid_out(pairs)
       placed = []
       loose = []
-      (pairs || []).each_with_index do |r, i|
+      (pairs || []).uniq.each_with_index do |r, i|
         if r[2].is_a?(Numeric) && r[3].is_a?(Numeric)
           placed.push([r, i])
         else
@@ -56,15 +81,15 @@ module PokeAccess
       placed.sort_by { |r, i| [r[3], r[2], i] }.map { |r, _i| r[0] } + loose.map { |r| r[0] }
     end
 
-    # take_pairs rows as the lines a page lays out, top to bottom, each height's rows joined left to right; rows
-    # without a position are left out, and an optional block filters the rows.
+    # take_pairs rows as the lines a page lays out, top to bottom, each height's rows joined left to right; one painted
+    # again on its own place counts once, rows without a position are left out, and an optional block filters the rows.
     def self.lines(pairs, &filter)
       cells(pairs, &filter).map { |c| c.join(" ") }
     end
 
     # As lines, but each line's texts kept apart, left to right.
     def self.cells(pairs)
-      rows = (pairs || []).select { |r| r[2].is_a?(Numeric) && r[3].is_a?(Numeric) }
+      rows = (pairs || []).uniq.select { |r| r[2].is_a?(Numeric) && r[3].is_a?(Numeric) }
       rows = rows.select { |r| yield(r) } if block_given?
       rows.map { |r| r[3] }.uniq.sort.map do |y|
         rows.select { |r| r[3] == y }.sort_by { |r| r[2] }.map { |r| PokeAccess.clean(r[0]) }.reject { |t| t.empty? }
@@ -84,6 +109,37 @@ module PokeAccess
         end
       end
       out
+    end
+
+    # Rows with a table's figures each after its column's word: a row of words ("HP ATK DEF") over rows of a label and
+    # figures ("BASE STATS: 045 049 049") goes into them ("BASE STATS: HP 45, ATK 49, DEF 49"), a figure past the last
+    # word (an unnamed total) said alone; the rest stay as they are.
+    def self.pair_figures(rows)
+      words = nil
+      out = []
+      rows.each_with_index do |row, i|
+        label, figures = figure_row(row)
+        if figures && words
+          out.push("#{label} #{figures.zip(words).map { |n, w| w ? "#{w} #{n}" : n.to_s }.join(', ')}")
+          next
+        end
+        words = column_words(row, rows[i + 1])
+        out.push(row) unless words
+      end
+      out
+    end
+
+    # The words of a row that heads the figures of the one below, one for each but at most the last, else nil.
+    def self.column_words(row, below)
+      figures = figure_row(below)
+      words = row.to_s.split
+      figures && row !~ /[\d:]/ && words.length >= figures[1].length - 1 ? words : nil
+    end
+
+    # A row's label and its figures when it holds three or more after a colon, else nil.
+    def self.figure_row(row)
+      m = row.to_s.match(/\A([^\d:]+:)((?:\s+\d+){3,})\s*\z/)
+      m && [m[1], m[2].split.map { |n| n.to_i }]
     end
 
     # True while tag is armed, rows or not.
@@ -165,12 +221,12 @@ module PokeAccess
 
     # What the block paints, as take_pairs gives it, under its own tag; a capture already armed is restored after.
     def self.sample
-      saved = [@tag, @rows]
+      saved = [@tag, @rows, @shades]
       arm(:sample)
       yield
       take_pairs(:sample)
     ensure
-      @tag, @rows = saved
+      @tag, @rows, @shades = saved
     end
 
     # The strings the block paints with pbDrawShadowText (command-list rows), which armed captures leave out.
@@ -184,6 +240,7 @@ module PokeAccess
     end
 
     def self.note_shadow(text)
+      return if @unseen
       t = text.to_s
       remember(t, :shadow) unless t.strip.empty?
       @shadow.push(t) if @shadow
@@ -236,6 +293,11 @@ PokeAccess::Hooks.wrap_kernel("pbDrawTextPositions", "paint_capture_positions", 
 end
 PokeAccess::Hooks.wrap_kernel("drawTextEx", "paint_capture_dtex", :before) do |args, _r|
   PokeAccess::PaintCapture.note(args[5], :dtex, args[1], args[2])
+end
+
+# The v22 screens' own text (BitmapSprite#draw_themed_text), which paints on the bitmap past the functions above.
+PokeAccess::Hooks.before_hook("BitmapSprite", :draw_themed_text, :optional => true) do |_sprite, args|
+  PokeAccess::PaintCapture.note(args[0], :positions, args[1], args[2])
 end
 
 # Formatted paragraphs (drawFormattedTextEx), captured as :formatted.

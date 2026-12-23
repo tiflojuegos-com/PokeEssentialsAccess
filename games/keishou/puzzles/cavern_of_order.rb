@@ -1,8 +1,7 @@
 # Cavern of Order (map 219, Miraijima Cavern): three tiles at (23..25, 48) open with Xerneas and Yveltal in the party, which
-# only the assist names, as the tiles speak of life and destruction alone; three
-# at (23..25, 35) open the row of letters with Unown of forms G, A, R, D and E in the party, in any order. The Zygarde Cube
-# is picked up from the socket at (24, 53) facing up and set on the one at (24, 24); with 100 Zygarde Cells in the bag it
-# makes Zygarde appear at (24, 20).
+# only the assist names, as the tiles speak of life and destruction alone; three at (23..25, 35) open the row of letters with
+# Unown of forms G, A, R, D and E in the party, in any order. The Zygarde Cube is picked up from the socket at (24, 53) facing
+# up and set on the one at (24, 24); with 100 Zygarde Cells in the bag it makes Zygarde appear at (24, 20).
 PokeAccess::Game.define("keishou") do
   mechanic(:state, 219) do
     auto

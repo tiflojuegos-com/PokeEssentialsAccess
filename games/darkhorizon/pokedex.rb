@@ -1,6 +1,6 @@
 # Dark Horizon's Pokedex, its edited BW copy over the MUI Data Page: the list paints a species' caught ball by
 # owned_shadow_pokemon? (the dex counts Shadow Pokemon caught), and the entry opens on page 4, the Data Page, without
-# naming it in @page_id.
+# naming it in @page_id and with a seen species' data painted, not only a caught one's.
 module PokeAccess
   module DarkHorizonDex
     # Whether the list paints the species' caught ball; nil when the player cannot answer.
@@ -30,5 +30,9 @@ PokeAccess::Game.define("darkhorizon") do
   end
   override("PokeAccess::PokedexInfoV21", :page_id) do |_mod, original, args|
     (args[1] == 4 && PokeAccess.ivar(args[0], :@page_id).nil?) ? :page_data : original.call
+  end
+  override("PokeAccess::PokedexInfoV21", :data_text) do |_mod, original, args|
+    args[2] = $player.seen?(args[1].species)
+    original.call
   end
 end

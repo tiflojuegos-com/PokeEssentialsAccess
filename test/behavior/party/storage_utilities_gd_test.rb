@@ -68,6 +68,17 @@ class StorageUtilitiesGdTest < PokeAccessTest
     assert_equal [], poll_and_flush(scene)
   end
 
+  test "a block put down where it does not fit is told so, behind the slot said again" do
+    scene = rectangle(CORNER, [0, 1])
+    grabber = scene.instance_variable_get(:@grabber)
+    grabber.carrying = true
+    grabber.carried_mons = [[Poke.build, 0, 0]]
+    poll_and_flush(scene)
+    SU.no_room
+    assert_equal [[PokeAccess::I18n.t(:su_no_room), false]], poll_and_flush(scene), "the count unchanged keeps the line"
+    assert_equal [], poll_and_flush(scene)
+  end
+
   test "says the count on the frame after the arrow's move, behind the slot line that move repaints" do
     scene = PokemonStorageScene.new(storage([0, 1]))
     scene.instance_variable_set(:@grabber, Grabber.new([[0, 0], [1, 0]], 0, false, []))

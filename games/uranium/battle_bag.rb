@@ -8,9 +8,6 @@ module PokeAccess
     # Width of one box in the confirmation's selection frame, whose source x starts two boxes in.
     CONFIRM_BOX = 466
 
-    # The bag whose use/don't-use confirmation is open, or nil.
-    def self.confirming; @confirm; end
-
     # Forgets what the bag last said, so its opening reads the focused button again.
     def self.opened(bag)
       PokeAccess::Cursor.reset(bag, :ura_bag)
@@ -29,13 +26,17 @@ module PokeAccess
       end
     end
 
-    # A main-screen button: a pocket by the name its header paints, the last-used item with its name, or back.
+    # A main-screen button: a pocket by the name its header paints, the last-used item with its name, or back; also the info
+    # key's.
     def self.main_text(bag, idx)
-      case idx
-      when 0, 1, 2, 3 then (pbPocketNames[POCKETS[idx]] rescue nil)
-      when 4 then "#{PokeAccess::I18n.t(:bb_last)}, #{PBItems.getName(PokeAccess.ivar(bag, :@lastUsed))}"
-      when 5 then PokeAccess::I18n.t(:bb_back)
-      end
+      last = PokeAccess.ivar(bag, :@lastUsed)
+      text = case idx
+             when 0, 1, 2, 3 then (pbPocketNames[POCKETS[idx]] rescue nil)
+             when 4 then "#{PokeAccess::I18n.t(:bb_last)}, #{PBItems.getName(last)}"
+             when 5 then PokeAccess::I18n.t(:bb_back)
+             end
+      idx == 4 && last.to_i > 0 ? PokeAccess::Info.set_info(:item, last) : PokeAccess::Info.set_info(:text, text)
+      text
     end
 
     # Inside a pocket: the focused item or back, headed by the pocket name and page when the page changes.
@@ -44,7 +45,7 @@ module PokeAccess
       item = PokeAccess.ivar(bag, :@item).to_i
       key = back ? "back" : "i#{PokeAccess.ivar(bag, :@selPocket)}-#{item}"
       PokeAccess::Cursor.announce(bag, :ura_bag, key) do
-        [header(bag, item), (back ? PokeAccess::I18n.t(:bb_back) : entry(bag, item))].compact.join(". ")
+        [header(bag, item), (back ? PokeAccess::Menus.close_row(:bb_back) : entry(bag, item))].compact.join(". ")
       end
     end
 

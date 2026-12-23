@@ -1,6 +1,7 @@
 module PokeAccess
   # Uranium's marks on its party and Black/White summary: DEAD for a fainted Pokemon under the Nuzlocke rule, RAD
-  # for a corrupted Nuclear one, the memo page's date and place and each stat's IVs and EVs.
+  # for a corrupted Nuclear one, pokerus beside a status, the flag of a Pokemon from another language, the green name of
+  # a neutral trainer, the memo page's date and place and each stat's IVs and EVs.
   module UraniumSummary
     # True for a fainted Pokemon while the Nuzlocke rule is on, which the party and summary mark DEAD.
     def self.dead?(pk)
@@ -15,11 +16,27 @@ module PokeAccess
       false
     end
 
-    # The summary header's icons as this game draws them: the RAD mark last (DEAD comes in the state slot).
+    # The summary header's icons as this game draws them (drawStatusIcons), each its own: after the core's, pokerus
+    # beside a status or a faint, which the core's one slot leaves out, the flag of another language and the RAD mark
+    # (DEAD comes in the state slot).
     # param icons the header's icons as the core words them, joined with ", "
     def self.icons(pk, icons)
-      return icons unless corrupted?(pk)
-      [icons.to_s, PokeAccess::I18n.t(:ura_rad)].reject { |p| p.empty? }.join(", ")
+      party = PokeAccess::Party
+      sick = party.pokerus?(pk) && party.status_slot(pk) ? PokeAccess::I18n.t(:pk_pokerus) : nil
+      rad = corrupted?(pk) ? PokeAccess::I18n.t(:ura_rad) : nil
+      [icons.to_s, sick, flag(pk), rad].compact.reject { |p| p.empty? }.join(", ")
+    end
+
+    # The flag drawn for a Pokemon from a game in another language than the player's, by its language number (0 and
+    # any out of the sheet's: a question mark); nil for the player's own.
+    def self.flag(pk)
+      lang = (pk.language rescue nil)
+      own = ($Trainer.language rescue nil)
+      return nil if lang.nil? || own.nil? || lang == own
+      PokeAccess::I18n.t("ura_flag_#{lang.between?(0, 11) ? lang : 0}".to_sym)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
     # Notes the memo page's date and place for the Pokemon it is about to draw.
@@ -70,6 +87,9 @@ PokeAccess::Game.define("uranium") do
   end
   override("PokeAccess::Party", :status_slot) do |_mod, original, args|
     PokeAccess::UraniumSummary.dead?(args[0]) ? PokeAccess::I18n.t(:ura_dead) : original.call
+  end
+  override("PokeAccess::Summary", :ot_sex) do |_mod, original, args|
+    (args[0].otgender rescue nil) == 2 ? PokeAccess::I18n.t(:ura_ot_neutral) : original.call
   end
   before("PokemonSummaryScene", :drawPageTwo) do |scene, args|
     PokeAccess::UraniumSummary.memo_of(PokeAccess::SummaryGen6.subject(scene, args))

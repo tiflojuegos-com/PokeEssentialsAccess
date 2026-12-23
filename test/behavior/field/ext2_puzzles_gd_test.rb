@@ -11,26 +11,13 @@ class Ext2PuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @x = $game_player.x
-    @y = $game_player.y
     stub_missing_keys
   end
 
   def teardown
     drop_stubbed_keys
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    $game_player.x = @x
-    $game_player.y = @y
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

@@ -140,7 +140,7 @@ class VitroMapTest < ProfileProcessTest
 
     # The info key's line of the puzzle on this map.
     def puzzle_line
-      PokeAccess::Puzzles.state_line(PokeAccess::World::Mechanics.instance.spec)
+      PokeAccess::Puzzles.info_line
     end
 
     def tarot_play
@@ -245,7 +245,7 @@ class VitroMapTest < ProfileProcessTest
         [29, 32, 98, 100, 101, 33].map do |map_id|
           on_map(map_id) do
             first = puzzle_frame
-            [first, puzzle_frame, PokeAccess::Puzzles.active?, PokeAccess::Puzzles.has_locator_targets?]
+            [first, puzzle_frame, PokeAccess::Info.map_text, PokeAccess::Puzzles.has_locator_targets?]
           end
         end
       end
@@ -274,7 +274,7 @@ class VitroMapTest < ProfileProcessTest
             puzzle_frame
             switches.map do |id|
               $game_switches[id] = true
-              one = [puzzle_frame.length, puzzle_line]
+              one = [puzzle_frame.length, PokeAccess::Puzzles.state_line(PokeAccess::World::Mechanics.instance.spec)]
               $game_switches[id] = false
               puzzle_frame
               one
@@ -345,18 +345,33 @@ class VitroMapTest < ProfileProcessTest
           puzzle_frame
           was = PokeAccess::Config.puzzle_assist
           PokeAccess::Config.puzzle_assist = true
-          with = puzzle_line
+          doors = { 13 => [151, 154, 155, 157, 158, 160], 14 => [151, 152, 153, 154, 155, 156], 15 => [152, 153, 154, 156, 157, 159] }
+          (151..160).each { |id| $game_switches[id] = doors[15].include?(id) }
+          after = lambda do |pressed, x, y|
+            $game_player.instance_variable_set(:@x, x)
+            $game_player.instance_variable_set(:@y, y)
+            pressed.each { |button| doors[button].each { |id| $game_switches[id] = !$game_switches[id] } }
+            line = puzzle_line
+            pressed.each { |button| doors[button].each { |id| $game_switches[id] = !$game_switches[id] } }
+            line
+          end
+          stood = [$game_player.x, $game_player.y]
+          with = [[], [13], [14], [15], [13, 14, 15], [14, 14]].map { |pressed| after.call(pressed, 9, 12) }
+          above = [[], [13], [14], [15], [13, 14, 15]].map { |pressed| after.call(pressed, 27, 6) }
+          far = after.call([13, 14, 15], 20, 21)
+          $game_player.instance_variable_set(:@x, stood[0])
+          $game_player.instance_variable_set(:@y, stood[1])
           PokeAccess::Config.puzzle_assist = was
-          [with, puzzle_line]
+          [with, puzzle_line, above, far]
         end
       end
       probe(:door_area) do
         on_map(128) do
           y = $game_player.y
           $game_player.instance_variable_set(:@y, 10)
-          up = PokeAccess::Puzzles.active?
+          up = puzzle_line
           $game_player.instance_variable_set(:@y, 40)
-          down = PokeAccess::Puzzles.active?
+          down = puzzle_line
           $game_player.instance_variable_set(:@y, y)
           [up, down]
         end
@@ -367,7 +382,7 @@ class VitroMapTest < ProfileProcessTest
       probe(:credits) do
         system = SubtitleSystem.new
         page = said do
-          system.credits([["Pokémon Essentials", :header], ["Flameguru<tab>Poccil (Peter O.)", :name], ["", :spacer], ["Maruno", :name]], 160)
+          system.credits([["Pokémon Essentials", :header], ["Flameguru<tab>Poccil (Peter O.)", :name], ["", :spacer], ["Maruno<tab=12>FL.", :name]], 160)
         end
         shown = PokeAccess::Info.info_text
         system.update
@@ -461,7 +476,7 @@ class VitroMapTest < ProfileProcessTest
     spawned, cave, other, none, word = played(:wild_names)
     assert_equal wild("Pidgey"), spawned
     assert_equal "#{wild('Zubat')}, #{word}", cave
-    assert_equal ["Pidgeotto", nil], other
+    assert_equal [PokeAccess::Data.species_name(17), nil], other
     assert_nil none, "with no Pokemon kept for it, it is left to core"
   end
 
@@ -480,13 +495,13 @@ class VitroMapTest < ProfileProcessTest
   end
 
   test "what stands on the map goes by what it is, filed as an object" do
-    names = [t(:vitro_whirlpool), t(:vitro_fallen_rock), t(:vitro_dust_cloud), t(:vitro_camera), t(:vitro_doll), "Fuego Vela",
-             "Turbina", "Armario", "Tuberia"]
+    names = [t(:vitro_whirlpool), t(:vitro_fallen_rock), t(:vitro_dust_cloud), t(:vitro_camera), t(:vitro_doll), t(:vitro_n_candle),
+             t(:vitro_n_turbine), t(:vitro_n_wardrobe), t(:vitro_n_pipe)]
     assert_equal names.map { |n| [n, :objects] }, played(:standing)
   end
 
-  test "a person keeps name and category" do
-    assert_equal ["Nina", :people, "aspas man"], played(:people_stay)
+  test "a person goes by what they look like, filed as one" do
+    assert_equal [t(:vitro_n_little_girl), :people, t(:vitro_n_man)], played(:people_stay)
   end
 
   test "a hole goes by its word and where it leads, as an exit" do
@@ -508,11 +523,13 @@ class VitroMapTest < ProfileProcessTest
     assert_equal [true, true, true, true, true, true, false, false], played(:decor)
   end
 
-  test "a dark map says so on arrival only, and leaves the info key and the list alone" do
-    played(:dark)[0, 5].each do |first, again, active, targets|
+  test "a dark map says so on arrival, and on the info key before its usual line, and lists nothing" do
+    usual = played(:dark)[5][2]
+    refute_empty usual
+    played(:dark)[0, 5].each do |first, again, info, targets|
       assert_equal [[t(:vitro_dark_area), false]], first
       assert_equal [], again
-      assert_equal [false, false], [active, targets]
+      assert_equal ["#{t(:vitro_dark_area)} #{usual}", false], [info, targets]
     end
     first, = played(:dark)[5]
     assert_equal [], first, "any other map says nothing"
@@ -538,8 +555,8 @@ class VitroMapTest < ProfileProcessTest
 
   test "every boulder's switch is watched and counted" do
     ice, gym = played(:rocks_each)
-    assert_equal [[1, "#{t(:vitro_rocks_fallen, :n => 1, :of => 4)} #{t(:vitro_rocks_ice)}"]] * 4, ice
-    assert_equal [[1, "#{t(:vitro_rocks_fallen, :n => 1, :of => 3)} #{t(:vitro_rocks_gym)}"]] * 3, gym
+    assert_equal [[1, t(:vitro_rocks_fallen, :n => 1, :of => 4)]] * 4, ice
+    assert_equal [[1, t(:vitro_rocks_fallen, :n => 1, :of => 3)]] * 3, gym
   end
 
   test "the floor below declares nothing" do
@@ -553,9 +570,9 @@ class VitroMapTest < ProfileProcessTest
             :vitro_door_exit_bottom_right, :vitro_door_of_switch]
     assert_equal keys.map { |k| t(:vitro_door_named, :door => t(k)) }, doors
     assert_equal [t(:vitro_button_green), t(:vitro_button_blue), t(:vitro_button_red), t(:vitro_door_switch)], buttons
-    assert_equal "Nina", other
+    assert_equal t(:vitro_n_little_girl), other
     assert_equal :objects, category
-    assert_equal "Nina", played(:door_elsewhere), "the same ids on another map are its own"
+    assert_equal t(:vitro_n_little_girl), played(:door_elsewhere), "the same ids on another map are its own"
   end
 
   test "each door follows its own switch" do
@@ -582,20 +599,29 @@ class VitroMapTest < ProfileProcessTest
     assert_equal [], after
   end
 
-  test "the assist tells how to open the way, only with it on" do
-    with, without = played(:door_assist)
-    assert_includes with, t(:vitro_doors_hint)
-    refute_includes without, t(:vitro_doors_hint)
+  test "the assist tells the buttons left to press as the doors stand, or that the way is open, only with it on" do
+    with, without, above, far = played(:door_assist)
+    green, blue, red = [:vitro_button_green, :vitro_button_blue, :vitro_button_red].map { |k| t(k) }
+    left = [[green, blue, red], [blue, red], [green, red], [green, blue], nil, [green, blue, red]].map do |keys|
+      keys ? t(:vitro_doors_hint, :list => keys.join(", ")) : t(:vitro_doors_way_open)
+    end
+    left.zip(with).each { |want, line| assert_includes line, want }
+    refute_includes without, left[0]
+    assert_includes far, t(:vitro_doors_way_open), "past the exit"
+    over = t(:vitro_doors_start_over)
+    [left[0], left[1], over, over, over].zip(above).each { |want, line| assert_includes line, want, "from the corridor" }
   end
 
-  test "the doors answer the info key only in their part of the map" do
-    assert_equal [true, false], played(:door_area)
+  test "the info key says how the doors stand only in their part of the map, and their rule in all of it" do
+    up, down = played(:door_area)
+    assert_includes up, t(:vitro_door_top_left)
+    assert_equal t(:vitro_doors_rule), down
   end
 
   test "each page of the credits is said queued, its lines and columns apart, and kept for the info key while one is up" do
     page, shown, kept, empty, still, kind, ticks = played(:credits)
     assert_equal 1, ticks, "a page's frame leaves the frame's other hooks on"
-    line = "Pokémon Essentials. Flameguru, Poccil (Peter O.). Maruno"
+    line = "Pokémon Essentials. Flameguru, Poccil (Peter O.). Maruno, FL."
     assert_equal [[line, false]], page
     assert_equal [line, line, line], [shown, kept, still]
     assert_equal [], empty
@@ -622,6 +648,6 @@ class VitroMapTest < ProfileProcessTest
 
   test "a Day Care event goes by the species of the Pokemon in its slot, the slot crossed as the game's call has it" do
     species = played(:day_care_species)
-    assert_equal [species, "Poke 0", "Poke 2", "Poke 1", species], played(:day_care)
+    assert_equal [species, "Poke 0", t(:vitro_n_man), "Poke 1", species], played(:day_care)
   end
 end

@@ -1,20 +1,26 @@
 # Opalo's Ancient Workshop: the energy nodes of the annex (map 152), the room whose floor changes once the power is back
-# (358), the maze of pushing tiles and platforms (357) and the message terminals (359). The floor part counts as solved while
-# the power is off, so its rule is told once, when the power is back. The four terminals read (variable 180) open the exit of
-# the messages room and end its rule and its count.
+# (358), the maze of pushing tiles and platforms (357) and the message terminals (359). The annex and the maze share their
+# pushing tiles, drawn as arrows, and platforms. The maze's exit is reached only once its lever has turned a tile of the
+# middle (switch 639). The floor part counts as solved while the power is off, so its rule is told once, when the power is
+# back, and until the new floor has been crossed (variable 179 at 25). The four terminals read (variable 180) open the exit
+# of the messages room and end its rule and its count.
 module PokeAccess
   # What the tiles of the maze do, read off the live page of each event.
   module OpaloMaze
     STEPS = { 1 => [0, 1], 2 => [-1, 0], 3 => [1, 0], 4 => [0, -1] }
+    ARROWS = { 1 => :dir_down, 2 => :dir_left, 3 => :dir_right, 4 => :dir_up }
 
-    # A tile's name, with where it takes the player, as a shift from its own tile, when the puzzle assist is on.
+    # A tile's name: a pushing one by the way its arrow points, and with the puzzle assist where each takes the player, as a
+    # shift from its own tile.
     def self.label(ev)
       list = PokeAccess.ivar(ev, :@list)
       list = [] unless list.is_a?(Array)
       jump = landing(list, ev)
       push = jump ? nil : pushed(list)
       return :op_wk_tile unless jump || push
-      return(jump ? :op_wk_platform : :op_wk_pusher) unless PokeAccess::Puzzles.assist?
+      unless PokeAccess::Puzzles.assist?
+        return jump ? :op_wk_platform : [:op_wk_pusher, { :dir => PokeAccess::I18n.t(arrow(list)) }]
+      end
       [jump ? :op_wk_platform_to : :op_wk_pusher_to, { :to => phrase(jump || push) }]
     end
 
@@ -22,6 +28,12 @@ module PokeAccess
     def self.landing(list, ev)
       cmd = list.find { |c| c.code == 201 && c.parameters[0] == 0 && c.parameters[1] == $game_map.map_id }
       cmd ? [cmd.parameters[2] - ev.x, cmd.parameters[3] - ev.y] : nil
+    end
+
+    # The way the arrow of a pushing tile points: that of its page's first step.
+    def self.arrow(list)
+      push = list.find { |c| c.code == 209 && c.parameters[0] == -1 }
+      ARROWS[push.parameters[1].list.find { |m| ARROWS[m.code] }.code]
     end
 
     # The shift of the steps a page gives the player, or nil with none.
@@ -59,6 +71,7 @@ PokeAccess::Game.define("opalo") do
   mechanic(:state, 152) do
     auto
     name [1, 6, 7], :op_wk_node
+    name 10..34, lambda { |ev| PokeAccess::OpaloMaze.label(ev) }
     count :op_wk_nodes, :var => 188, :of => 3, :announce => false
     active { $game_variables[188] < 3 }
     hint :op_wk_nodes_hint
@@ -66,8 +79,9 @@ PokeAccess::Game.define("opalo") do
 
   mechanic(:state, 358, :part => :floor) do
     auto
-    solved { !$game_switches[642] }
-    active { $game_switches[642] }
+    fresh = lambda { $game_switches[642] && $game_variables[179].to_i < 25 }
+    solved { !fresh.call }
+    active { fresh.call }
     arrival_hint :op_wk_floor, :once => true
   end
 
@@ -85,7 +99,7 @@ PokeAccess::Game.define("opalo") do
     name 25..59, lambda { |ev| PokeAccess::OpaloMaze.label(ev) }
     arrival_hint :op_wk_maze_rule
     active { true }
-    hint :op_wk_maze_hint
+    hint lambda { $game_switches[639] ? nil : :op_wk_maze_hint }
   end
 
   mechanic(:state, 359) do

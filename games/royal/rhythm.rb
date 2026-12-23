@@ -1,9 +1,13 @@
-# Royal's rhythm minigame (JuegoRitmo_Scene): the direction of the next note, once per note, polled while pbUpdate
-# (the whole song) runs. SongNote#note is a string: "up", "down", "left", "right", or "" for a rest.
+# Royal's rhythm minigame (JuegoRitmo_Scene): the direction of the next note, once per note, and a tick as it comes
+# within reach of a hit, polled while pbUpdate (the whole song) runs. SongNote#note is a string: "up", "down", "left",
+# "right", or "" for a rest.
 module PokeAccess
   module RoyalRhythm
     # The arrow buttons' names (btn_*), bare words, unlike dir_*, which carry a preposition in some languages.
     DIRS = { "up" => :btn_up, "down" => :btn_down, "left" => :btn_left, "right" => :btn_right }
+
+    # How far before the selector a press still counts as good, in pixels (the game's range_good).
+    REACH = 20
 
     # Where notes are judged, by the game's own formula (the selector_x it passes to SongNote#check).
     def self.selector_x(scene)
@@ -26,10 +30,18 @@ module PokeAccess
       end
       nil
     end
+
+    # Ticks once as note n enters the stretch before the selector where a press already counts.
+    def self.tick(scene, n)
+      return if n.nil? || n.equal?(@ticked) || n.x - selector_x(scene) >= REACH
+      @ticked = n
+      PokeAccess::Sound.gauge(1.0)
+    end
   end
 
   RoyalRhythmReader = SceneWatcher.reader("JuegoRitmo_Scene", :pbUpdate, :roy_note) do |s|
     n = PokeAccess::RoyalRhythm.pending(s)
+    PokeAccess::RoyalRhythm.tick(s, n)
     n ? [(n.id rescue nil), PokeAccess::I18n.t(PokeAccess::RoyalRhythm::DIRS[n.note])] : nil
   end
 end

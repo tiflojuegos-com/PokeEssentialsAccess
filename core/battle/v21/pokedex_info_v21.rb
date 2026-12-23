@@ -46,6 +46,16 @@ module PokeAccess
     def self.painted_rows=(r); @painted_rows = r; end
     def self.painted_rows; @painted_rows; end
 
+    # Ends the page's own capture of its box (notes_on), whose hooks stay held while the page is drawn.
+    def self.page_notes_done
+      notes_off
+      @painted_notes = notes_text
+    end
+
+    # The same paint as [text, source, x, y], for a page whose reader needs where each line is.
+    def self.painted_pairs=(r); @painted_pairs = r; end
+    def self.painted_pairs; @painted_pairs; end
+
     # The info page as painted (DexEntry.painted_entry), with the types this era's data says the page draws;
     # nil when nothing was painted.
     def self.painted_info(rows, scene, data, owned)
@@ -143,7 +153,7 @@ module PokeAccess
       case page_id(scene, page)
       when :page_area  then area_text(name, @painted, area_places(scene))
       when :page_forms then forms_text(name, data, @painted)
-      when :page_data  then data_text(name, data, owned)
+      when :page_data  then data_text(name, data, owned, @painted_notes)
       when :page_other then other_text
       when :page_height then [measure_text(name, (data.height rescue 0), :pdx_height, :h, owned), comparator_text(scene, false)].compact.join(". ")
       when :page_weight then [measure_text(name, (data.weight rescue 0), :pdx_weight, :w, owned), comparator_text(scene, true)].compact.join(". ")
@@ -226,9 +236,14 @@ module PokeAccess
       nil
     end
 
-    # The data page: types, abilities and base stats; unknown when owned is false (the MUI page hides them).
-    def self.data_text(name, data, owned = true)
-      return PokeAccess::Verbosity.info_line(:dex_page, [[name, :brief], [PokeAccess::I18n.t(:pdx_unknown_value), :brief]], ". ") if owned == false
+    # The data page: types, abilities and base stats, unknown when owned is false (the MUI page hides them), then what
+    # its box paints as it opens (the encounters' counts).
+    # param notes the box's text (notes_text), if any
+    def self.data_text(name, data, owned = true, notes = nil)
+      if owned == false
+        unknown = [[name, :brief], [PokeAccess::I18n.t(:pdx_unknown_value), :brief], [notes, :full]]
+        return PokeAccess::Verbosity.info_line(:dex_page, unknown, ". ")
+      end
       parts = [[name, :brief]]
       types = (data.types rescue nil)
       if types.is_a?(Array) && !types.empty?
@@ -247,6 +262,7 @@ module PokeAccess
         parts.push([PokeAccess::I18n.t(:pdx_stats, :hp => bs[:HP], :atk => bs[:ATTACK], :def => bs[:DEFENSE],
                     :spa => bs[:SPECIAL_ATTACK], :spd => bs[:SPECIAL_DEFENSE], :spe => bs[:SPEED]), :full])
       end
+      parts.push([notes, :full])
       PokeAccess::Verbosity.info_line(:dex_page, parts, ". ")
     end
 
@@ -378,10 +394,11 @@ module PokeAccess
 
     # The captured paragraphs as one text in reading order (top to bottom, then left to right), the box's hints after
     # them. A column of names with the column of values beside it (the stats box's three pairs) reads as pairs: "HP
-    # 45, Speed 45". With match_tag, each span painted in that tag is marked as shared with the entry's species.
-    def self.notes_text(match_tag = nil)
+    # 45, Speed 45". Each span painted in one of the marks' tags is followed by its mark.
+    # param marks { colour tag => i18n key of what that colour says }
+    def self.notes_text(marks = {})
       rows = []
-      (@notes || []).each_with_index { |r, i| rows.push([mark_matches(r[0], match_tag), r[1], r[2], i]) }
+      (@notes || []).each_with_index { |r, i| rows.push([mark_spans(r[0], marks), r[1], r[2], i]) }
       rows = rows.sort_by { |r| [r[2], r[1], r[3]] }
       out = []
       i = 0
@@ -391,7 +408,7 @@ module PokeAccess
         values = nxt ? note_lines(nxt[0]) : []
         if nxt && nxt[2] == rows[i][2] && names.length > 1 && names.length == values.length
           pairs = []
-          names.each_with_index { |n, j| pairs.push("#{unmark(n, values[j])} #{values[j]}") }
+          names.each_with_index { |n, j| pairs.push("#{unmark(n, values[j], marks)} #{values[j]}") }
           out.push(pairs.join(", "))
           i += 2
         else
@@ -404,20 +421,32 @@ module PokeAccess
       PokeAccess.sentences(out)
     end
 
-    # text with each span opened by tag, up to the next colour or line, followed by the shared mark.
-    def self.mark_matches(text, tag)
-      return text.to_s if tag.nil? || !text.to_s.include?(tag)
-      mark = PokeAccess::I18n.t(:pdx_shared)
-      parts = text.to_s.split(tag)
-      out = parts.shift.to_s
-      parts.each { |p| out << p.sub(/\A([^<\n]*[^<\n\s])/) { "#{$1} (#{mark})" } }
-      out
+    # What a colour marks: the words it opens up to the next colour or line, or for a changed stat a lone figure, since
+    # the same red also paints the total, or a row that ends in one where the total is coloured by the same rule.
+    SPAN = /\A([^<\n]*[^<\n\s])/
+    FIGURE = /\A(\s*\d+)(?=\s*(?:<|\n|\z))/
+    TOTAL = /\A([^<\n]*\d)(?=\s*(?:<|\n|\z))/
+    CHANGED = [:pdx_stat_up, :pdx_stat_down]
+
+    # Whether the stats box colours its total over or under the official one, as it does each figure. A game whose copy
+    # does says so from its profile.
+    def self.total_compared?; false; end
+
+    # text with each span opened by one of the marks' tags followed by its mark.
+    def self.mark_spans(text, marks)
+      marks.keys.inject(text.to_s) do |said, tag|
+        parts = said.split(tag)
+        out = parts.shift.to_s.dup
+        span = CHANGED.include?(marks[tag]) ? (total_compared? ? TOTAL : FIGURE) : SPAN
+        parts.each { |p| out << p.sub(span) { "#{$1} (#{PokeAccess::I18n.t(marks[tag])})" } }
+        out
+      end
     end
 
-    # A name paired with its value loses its shared mark when the value carries it, so the pair says it once.
-    def self.unmark(name, value)
-      mark = " (#{PokeAccess::I18n.t(:pdx_shared)})"
-      (name.length > mark.length && name[-mark.length..-1] == mark && value.to_s.include?(mark)) ? name[0...-mark.length] : name
+    # A name paired with its value loses its mark when the value carries it, so the pair says it once.
+    def self.unmark(name, value, marks)
+      mark = marks.values.map { |k| " (#{PokeAccess::I18n.t(k)})" }.find { |m| name.length > m.length && name[-m.length..-1] == m }
+      mark && value.to_s.include?(mark) ? name[0...-mark.length] : name
     end
 
     # A paragraph's lines, each cleaned, the blank ones left out.
@@ -426,12 +455,29 @@ module PokeAccess
     end
 
     # Reads a data-page section's name and what its box paints: the section passed in, else @cursor (the page's own
-    # rule).
+    # rule). The family one leads its box with the icons beside it.
     def self.section_read(scene, arg = nil)
-      k = SECTIONS[arg || PokeAccess.ivar(scene, :@cursor)]
+      section = arg || PokeAccess.ivar(scene, :@cursor)
+      k = SECTIONS[section]
       label = k ? PokeAccess::I18n.t(k) : nil
-      full = PokeAccess.sentences([label, notes_text])
+      box = notes_text(section == :stats ? changed_marks(scene) : {})
+      full = PokeAccess.sentences([label, section == :family ? family_icons(scene, box) : nil, box])
       data_dedup(scene, full.empty? ? nil : full)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The stages the page draws as icons, from the first to the entry's own, one never seen (no species, or its black
+    # silhouette) as unknown; nil for a species alone or where the box names every stage before it.
+    def self.family_icons(scene, box)
+      icons = %w[familyicon2 familyicon1 familyicon0].map { |k| PokeAccess.sprite(scene, k) }
+      icons = icons.select { |s| s && (s.visible rescue false) }
+      return nil if icons.length < 2
+      names = icons.map do |s|
+        s.species && !blacked?(s) ? PokeAccess::Data.species_name(s.species).to_s : PokeAccess::I18n.t(:pdx_unknown_short)
+      end
+      names[0..-2].all? { |n| box.to_s.include?(n) } ? nil : names.join(", ")
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -479,7 +525,8 @@ module PokeAccess
     end
 
     # What the focused row marks about learning the move: its level or evolving (level-up list), the machine the
-    # player holds (machine list), or the crystal beside it (Z-Move list).
+    # player holds (machine list), or the crystal beside a Z-Move, whose list the page numbers 3 or, where one of
+    # Mega Moves goes ahead of it, 4.
     def self.move_learn_mark(scene, idx, id)
       case PokeAccess.ivar(scene, :@moveListIndex)
       when 0
@@ -491,7 +538,7 @@ module PokeAccess
         held = nil
         GameData::Item.each { |it| held = it if (it.is_machine? rescue false) && it.move == id && ($bag.has?(it.id) rescue false) }
         return held.name if held
-      when 3
+      else
         crystal = (PokeAccess.ivar(scene, :@zcrystals) || []).find { |it| (it.zmove rescue nil) == id }
         return crystal.name if crystal
       end
@@ -505,24 +552,51 @@ module PokeAccess
     # base stats, same egg groups.
     MATCH_LISTS = [:stats, :egg]
 
-    # The colour tag that marks a shared value in cursor's species list (the page's third text tag), else nil; the
-    # move lists paint that colour for the move's name instead.
-    def self.match_tag(scene, cursor)
-      return nil unless MATCH_LISTS.include?(cursor || PokeAccess.ivar(scene, :@cursor))
-      return nil if PokeAccess.ivar(scene, :@viewingMoves)
+    # The colour tag that marks a shared value in cursor's species list (the page's third text tag) with its mark; none
+    # in other lists, nor in the move lists, which paint that colour for the move's name instead.
+    def self.match_marks(scene, cursor)
+      return {} unless MATCH_LISTS.include?(cursor || PokeAccess.ivar(scene, :@cursor))
+      return {} if PokeAccess.ivar(scene, :@viewingMoves)
+      tag = text_tags(scene)[2]
+      tag ? { tag => :pdx_shared } : {}
+    end
+
+    # The tags a stats box that compares with the official games (@api_data, La Base de Sky's) colours a figure with:
+    # green over theirs, red under it. None in the plugin's own box.
+    def self.changed_marks(scene)
+      tags = text_tags(scene)
+      return {} unless PokeAccess.ivar(scene, :@api_data) && tags[3]
+      { tags[3] => :pdx_stat_up, tags[1] => :pdx_stat_down }
+    end
+
+    # The page's own text colours, as the tags that open them.
+    def self.text_tags(scene)
       tags = (scene.class.const_get(:DATA_TEXT_TAGS) rescue nil)
-      tags.is_a?(Array) ? tags[2] : nil
+      tags.is_a?(Array) ? tags : []
+    end
+
+    # Whether the species list draws its focused species as a black silhouette: one the player has not caught, which a
+    # copy that lists the whole family leaves in it.
+    def self.silhouette?(scene, index)
+      blacked?((PokeAccess.sprite(scene, "pokelist").getPokemon(index.to_i) rescue nil))
+    end
+
+    # Whether a sprite's tone paints it black.
+    def self.blacked?(sprite)
+      tone = (sprite.tone rescue nil)
+      tone ? (tone.red <= -255 && tone.green <= -255 && tone.blue <= -255) : false
     end
 
     # Reads the focused cell of a data sub-list, list[page*DATA_PAGE_SIZE + index]: the heading when new, the species
-    # (back for the closing :RETURN), the page when it turns, the box beneath at the dex page's full level; the info
-    # key keeps name and box.
+    # (back for the closing :RETURN), that it is not caught where it is drawn as a silhouette, the page when it turns, the
+    # box beneath at the dex page's full level; the info key keeps all but the heading and the page.
     def self.species_list_read(scene, list, index, page, maxpage = nil, cursor = nil)
       return unless list.is_a?(Array)
       sp = list[(page.to_i * DATA_PAGE_SIZE) + index.to_i]
       data = sp ? ((GameData::Species.try_get(sp) rescue nil) || (GameData::Species.get(sp) rescue nil)) : nil
       nm = (data.name rescue nil)
       nm = PokeAccess::I18n.t(:back) if nm.nil? || nm.to_s.empty?
+      uncaught = data && silhouette?(scene, index) ? PokeAccess::I18n.t(:pdx_not_caught) : nil
       pages = maxpage.to_i + 1
       turned = pages > 1 && PokeAccess::Cursor.changed?(scene, :pdx_list_page, page.to_i)
       pg = nil
@@ -531,9 +605,10 @@ module PokeAccess
       end
       head = heading_text
       head = nil unless head && PokeAccess::Cursor.changed?(scene, :pdx_list_head, head)
-      body = notes_text(match_tag(scene, cursor))
-      PokeAccess::Info.set_info(:text, PokeAccess.sentences([nm, body]))
-      data_dedup(scene, PokeAccess::Verbosity.line(:dex_page, [[head, :brief], [nm, :brief], [pg, :brief], [body, :full]], ". "))
+      body = notes_text(match_marks(scene, cursor))
+      PokeAccess::Info.set_info(:text, PokeAccess.sentences([nm, uncaught, body]))
+      parts = [[head, :brief], [nm, :brief], [uncaught, :brief], [pg, :brief], [body, :full]]
+      data_dedup(scene, PokeAccess::Verbosity.line(:dex_page, parts, ". "))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -544,11 +619,14 @@ end
 # Reads the entry page on each drawPage (open, species change, page change), from the paint and the page argument.
 PokeAccess::Hooks.before_hook("PokemonPokedexInfo_Scene", :drawPage) do |_s, _a|
   PokeAccess::PaintCapture.arm(:pdx_page)
+  PokeAccess::PokedexInfoV21.notes_on
 end
 PokeAccess::Hooks.after_hook("PokemonPokedexInfo_Scene", :drawPage) do |scene, _r, args|
+  PokeAccess::PokedexInfoV21.page_notes_done
   pairs = PokeAccess::PaintCapture.take_pairs(:pdx_page)
   PokeAccess::PokedexInfoV21.painted = PokeAccess::PaintCapture.text(pairs.map { |r| r[0] })
   PokeAccess::PokedexInfoV21.painted_rows = PokeAccess::PaintCapture.laid_out(pairs)
+  PokeAccess::PokedexInfoV21.painted_pairs = pairs
   PokeAccess::PokedexInfoV21.read(scene, args[0])
 end
 
@@ -587,7 +665,8 @@ PokeAccess::Hooks.around_hook("PokemonPokedexInfo_Scene", :pbDrawDataList, :opti
   end
 end
 
-# The move sub-list on each redraw, with the capture armed for its painted title; entering it forgets both keys.
+# The move sub-list on each redraw, with the capture armed for its painted title; entering it forgets both keys, and
+# the section it was opened from, said again as it closes.
 PokeAccess::Hooks.around_hook("PokemonPokedexInfo_Scene", :pbDrawMoveList, :optional => true) do |s, nxt, _a|
   PokeAccess::PaintCapture.arm(:pdx_moves)
   begin
@@ -600,6 +679,7 @@ end
 PokeAccess::Hooks.before_hook("PokemonPokedexInfo_Scene", :pbChooseMove, :optional => true) do |s, _a|
   PokeAccess::Cursor.reset(s, :pdx_move)
   PokeAccess::Cursor.reset(s, :pdx_move_list)
+  PokeAccess::Cursor.reset(s, :pdx_data)
 end
 
 # Opening a species list forgets the move key, so coming back says the move again, and the page and heading, so a

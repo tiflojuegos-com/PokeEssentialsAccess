@@ -29,29 +29,6 @@ def playVideo(name)
 end unless Object.private_method_defined?(:playVideo)
 
 class ArmoniaProfileTest < PokeAccessTest
-  # What evaluating an Armonia profile file registers (the bodies on the given functions, the frame pollers), evaluated
-  # once as the loader does and taken back out at once, for a test to put in place (with_profile).
-  def self.registrations(file, functions)
-    keys = functions.map { |f| %w[before after around].map { |w| "#{f}|#{w}" } }.flatten
-    bodies = PokeAccess::Hooks.fn_bodies
-    saved = keys.map { |k| [k, bodies.delete(k)] }
-    pollers = PokeAccess::Frame.instance_variable_get(:@pollers)
-    snap = pollers.dup
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "armonia", file)
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    { :bodies => keys.map { |k| [k, bodies[k]] }.select { |_k, list| list }, :pollers => pollers[snap.length..-1] }
-  ensure
-    saved.each { |k, list| list ? bodies[k] = list : bodies.delete(k) }
-    pollers.replace(snap)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-  end
-  private_class_method :registrations
-
-  FOLLOWER = registrations("follower.rb", %w[changeFollowingSprite toggleFollowingPokemon])
-  CUTSCENES = registrations("cutscenes.rb", %w[playVideo])
-
   test "says nothing as D or A queues the party's turn" do
     turns = following(party_of("Hojarí", "Flamiwel", "Fruti")) do
       [changeFollowingSprite(1, true), changeFollowingSprite(-1, true)]
@@ -174,7 +151,7 @@ class ArmoniaProfileTest < PokeAccessTest
   end
 
   test "says where the story's video starts and where it ends, around its frames, queued" do
-    with_profile(CUTSCENES) { playVideo("animbeta") }
+    with_files("games/armonia/cutscenes.rb") { playVideo("animbeta") }
     assert_equal [[t(:arm_video_start), false], ["frames animbeta", false], [t(:arm_video_end), false]],
                  SpeakCapture.log
   end
@@ -216,13 +193,13 @@ class ArmoniaProfileTest < PokeAccessTest
     saved = [$Trainer, $Follow_Hidden]
     $Trainer = trainer
     $Follow_Hidden = false
-    with_profile(FOLLOWER) { yield }
+    with_files("games/armonia/follower.rb") { yield }
   ensure
     $Trainer, $Follow_Hidden = saved
   end
 
   # Runs the block with an intro scene showing these pictures, the title up or not, as $scene and the cutscenes'
-  # registrations in place.
+  # file evaluated.
   def intro(pictures, titled = false)
     made = !Object.const_defined?(:Scene_Intro)
     Object.const_set(:Scene_Intro, Class.new) if made
@@ -230,7 +207,7 @@ class ArmoniaProfileTest < PokeAccessTest
     $scene = Scene_Intro.new
     $scene.instance_variable_set(:@pics, pictures)
     $scene.instance_variable_set(:@screen, Object.new) if titled
-    with_profile(CUTSCENES) { yield }
+    with_files("games/armonia/cutscenes.rb") { yield }
   ensure
     $scene = saved
     Object.send(:remove_const, :Scene_Intro) if made
@@ -243,22 +220,6 @@ class ArmoniaProfileTest < PokeAccessTest
     yield
   ensure
     Input.define_singleton_method(:trigger?, trig)
-  end
-
-  # Runs the block with a profile file's registrations in place, answering its value; then takes them back out and
-  # forgets a turn the follower was left asked for.
-  def with_profile(registrations)
-    bodies = PokeAccess::Hooks.fn_bodies
-    saved = registrations[:bodies].map { |k, _list| [k, bodies[k]] }
-    registrations[:bodies].each { |k, list| bodies[k] = list }
-    pollers = PokeAccess::Frame.instance_variable_get(:@pollers)
-    snap = pollers.dup
-    pollers.concat(registrations[:pollers])
-    yield
-  ensure
-    saved.each { |k, list| list ? bodies[k] = list : bodies.delete(k) }
-    pollers.replace(snap)
-    PokeAccess::ArmoniaFollower.instance_variable_set(:@asked, false)
   end
 
   # Applies the button labels of Armonia's profile (games/armonia/constants.rb), alone of its declarations.

@@ -48,7 +48,7 @@ PokeAccess::Game.define("infinitefusion_hoenn") do
     auto
     name 13, :if_ho_scroll
     name 19, :if_ho_code_door
-    watch :switch => 2154, :label => :if_ho_code, :on => :if_ho_code_found, :off => :if_ho_code_missing
+    watch :self => [19, "A"], :label => :if_ho_code, :on => :if_ho_code_found, :off => :if_ho_code_missing
     hint lambda { $game_switches[2154] ? :if_ho_garden_hint_door : :if_ho_garden_hint }
     arrival_hint lambda { PokeAccess::Puzzles.assist? && !$game_switches[2154] ? :if_ho_garden_rule : nil }
     solved { $game_self_switches[[108, 19, "A"]] }

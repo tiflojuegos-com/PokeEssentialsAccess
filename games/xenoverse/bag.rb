@@ -37,14 +37,29 @@ module PokeAccess
       return if PokeAccess::Cursor.current(scene, :xenoverse_bag) == key
       PokeAccess::Cursor.announce(scene, :xenoverse_bag, key, true, false) do
         prefix = @pocket == pocket ? nil : PokeAccess::I18n.t(:bag_pocket, :name => label)
-        @pocket = pocket
+        prefix = PokeAccess::I18n.t(:xenoverse_sorted) if @sorted
+        @pocket, @sorted = pocket, nil
         line = row_text(scene, items, index, row, registered, moving)
         previous = PokeAccess::KeyHints.key(:l, "Q")
         following = PokeAccess::KeyHints.key(:r, "W")
         PokeAccess::Info.add_to_row(PokeAccess::I18n.t(:xenoverse_bag_pocket_controls,
           :previous => previous, :next => following), :xenoverse_bag_pockets)
+        PokeAccess::Info.add_to_row(bar_keys(scene), :xenoverse_bag_order)
         PokeAccess.sentences([prefix, line].compact)
       end
+    end
+
+    # The lower bar's Order and Sort with the keys pictured beside them.
+    def self.bar_keys(scene)
+      bar = PokeAccess::XenoversePainted.of_sprite(PokeAccess.sprite(scene, "lowerbar"))
+      PokeAccess::XenoversePainted.hint([[bar[0], :a, "Z"], [bar[1], :alt, "Alt"]])
+    end
+
+    # Has the next line say first that the pocket was put in order, though its row may be the same.
+    def self.sorting(scene)
+      return unless @scene.equal?(scene)
+      @sorted = true
+      PokeAccess::Cursor.reset(scene, :xenoverse_bag)
     end
 
     # The selected row's line, published for the info key; the pocket's emptiness when it has no item.
@@ -142,6 +157,7 @@ PokeAccess::Game.define("xenoverse") do
   after("NewBagScreen", :updatePocket, :hook_container => true) { |scene, _result, _args| PokeAccess::XenoverseBag.poll(scene) }
   after("NewBagScreen", :pbChangeSelection, :hook_container => true) { |scene, _result, _args| PokeAccess::XenoverseBag.poll(scene) }
   after("NewBagScreen", :pbRefresh, :hook_container => true) { |scene, _result, _args| PokeAccess::XenoverseBag.poll(scene) }
+  before("NewBagScreen", :setPocket) { |scene, _args| PokeAccess::XenoverseBag.sorting(scene) }
   [:pbDisplay, :pbConfirm, :pbChooseNumber, :pbShowCommands].each do |method|
     around("NewBagScreen", method) do |scene, call_next, args|
       PokeAccess::XenoverseBag.modal(scene, method, args) { call_next.call }

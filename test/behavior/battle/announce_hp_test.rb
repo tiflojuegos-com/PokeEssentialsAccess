@@ -1,5 +1,5 @@
 # Battle.announce_hp_change and its pbHPChanged entry: an HP change, queued, as a loss or a gain with what is left
-# (in HP on the player's side; on the foe's, whose box paints only its bar, both as floored percentages, a change they
+# (in HP on the player's side; on the foe's, whose box paints only its bar, both as percentages rounded up, a change they
 # do not show as less than 1 percent); no change, or nothing to read, says nothing. And the HP key (Battle.announce_hp): out of battle the party, each member's name,
 # HP and state slot; in the Safari Zone the Safari Balls on the player's side and the wild Pokemon once on the foe's.
 class AnnounceHpTest < PokeAccessTest
@@ -9,8 +9,8 @@ class AnnounceHpTest < PokeAccessTest
   # A battler with no index to read.
   Unplaced = Struct.new(:name, :hp, :totalhp)
 
-  # A battler as the HP key reads it: the Pokemon it holds, its name, level and HP.
-  Fighter = Struct.new(:pokemon, :name, :level, :hp, :totalhp)
+  # A battler as the HP key reads it: the Pokemon it holds, its name, level, HP, place and status.
+  Fighter = Struct.new(:pokemon, :name, :level, :hp, :totalhp, :index, :status)
 
   # The gen-6 Safari Zone's battle: four fake battlers over its one wild Pokemon, and the balls it counts.
   class SafariG6
@@ -49,9 +49,10 @@ class AnnounceHpTest < PokeAccessTest
     end
   end
 
-  test "the foe's change is the difference of its floored percentages, whole at full HP" do
-    cases = { [2, 3, 3] => [:bt_lose, 34, 66], [1, 1, 0] => [:bt_gain, 100, 100],
-              [66, 100, 67] => [:bt_lose, 1, 66], [39, 47, 47] => [:bt_lose, 18, 82] }
+  test "the foe's change is the difference of its percentages rounded up, so only a fainted foe has 0" do
+    cases = { [2, 3, 3] => [:bt_lose, 33, 67], [1, 1, 0] => [:bt_gain, 100, 100],
+              [66, 100, 67] => [:bt_lose, 1, 66], [39, 47, 47] => [:bt_lose, 17, 83],
+              [1, 300, 300] => [:bt_lose, 99, 1], [0, 300, 1] => [:bt_lose, 1, 0] }
     cases.each do |(hp, tot, old), (verb, n, pct)|
       SpeakCapture.clear
       PokeAccess::Battle.announce_hp_change(Battler.new("Pidgey", hp, tot, 1), old)
@@ -59,8 +60,8 @@ class AnnounceHpTest < PokeAccessTest
     end
   end
 
-  test "a foe's change that leaves its floored percentage as it was is less than 1 percent, lost or gained" do
-    cases = { [298, 300, 299] => [:bt_lose, 99], [298, 300, 297] => [:bt_gain, 99], [0, 0, 5] => [:bt_lose, 0] }
+  test "a foe's change that leaves its percentage as it was is less than 1 percent, lost or gained" do
+    cases = { [296, 300, 297] => [:bt_lose, 99], [297, 300, 296] => [:bt_gain, 99], [0, 0, 5] => [:bt_lose, 0] }
     cases.each do |(hp, tot, old), (verb, pct)|
       SpeakCapture.clear
       PokeAccess::Battle.announce_hp_change(Battler.new("Onix", hp, tot, 1), old)
@@ -137,9 +138,10 @@ class AnnounceHpTest < PokeAccessTest
   end
 
   test "the Bug Contest, which counts its balls too, says the player's own Pokemon" do
-    PokeAccess::Battle.set_battle(Contest.new(Fighter.new(Poke.build, "Bulba", 12, 30, 35), rattata, 20))
+    PokeAccess::Battle.set_battle(Contest.new(Fighter.new(Poke.build, "Bulba", 12, 30, 35, 0, 2), rattata, 20))
     PokeAccess::Battle.announce_hp(false)
     said = t(:bt_state, :name => "Bulba", :level => 12, :hp => t(:bt_hp_exact, :hp => 30, :tot => 35))
+    said = "#{said}, #{t(:st_poison)}"
     assert_equal [[said, true]], SpeakCapture.log
   end
 

@@ -90,13 +90,21 @@ class KeishouProfileTest < ProfileProcessTest
     probe(:clearer) { [moves.clearer(:move => :SURF), moves.item_name(:SURFITEM)] }
 
     ice = lambda do |name, script|
-      ev = Struct.new(:name).new(name)
+      ev = Struct.new(:name, :character_name, :tile_id).new(name, "", 0)
       ev.instance_variable_set(:@list, script ? [Struct.new(:code, :parameters).new(111, [12, script])] : [])
       ev
     end
     probe(:ice) do
       [ice.call("SmashIce", "pbIceSmash"), ice.call("SmashIce", nil), ice.call("Counter", "pbIceSmash")].map do |ev|
         [PokeAccess::Locator.ruled_name(ev), PokeAccess::Routes::Effects.gate_facet(Struct.new(:ev).new(ev))]
+      end
+    end
+
+    probe(:menu_state) do
+      [20, 0].map do |hp|
+        pk = Poke.build(:hp => hp, :totalhp => 40)
+        pk.define_singleton_method(:status) { :POISON }
+        PokeAccess::Party.menu_state(pk)
       end
     end
 
@@ -139,7 +147,7 @@ class KeishouProfileTest < ProfileProcessTest
   end
 
   test "a quest marker that shows is said, and the Day Care's egg: a question mark is not, nor a hidden one" do
-    assert_equal [t(:evind_quest), nil, nil, t(:evind_egg)], played(:quest_marks)
+    assert_equal [t(:ks_quest_main), nil, nil, t(:evind_egg)], played(:quest_marks)
   end
 
   test "its field moves go by their items, whatever the party knows, and an obstacle names the item" do
@@ -147,6 +155,10 @@ class KeishouProfileTest < ProfileProcessTest
     assert_equal [true, true], played(:with_item)
     named, item = played(:clearer)
     assert_equal item, named
+  end
+
+  test "the pause menu's party, which draws no state icon there, only tells who has fainted" do
+    assert_equal [nil, t(:pk_fainted)], played(:menu_state)
   end
 
   test "the ice is named and gated by its Ice Pick while it stands, and a broken one by nothing" do

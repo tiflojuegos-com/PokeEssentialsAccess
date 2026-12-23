@@ -47,6 +47,9 @@ end
 
 class Window_BaseDecorationsList < Window_DrawableCommand
   def initialize(bag, pocket); super([]); @bag = bag; @pocket = pocket; end
+  def pocket=(pocket); @pocket = pocket; self.index = 0; end
+  def item; (@bag.pockets[@pocket][self.index] || [])[0]; end
+  def describe; item ? GameData::SecretBaseDecoration.get(item).description : "Go back to the previous menu."; end
 end
 
 class Window_BaseDecorationsParedSueloList < Window_DrawableCommand
@@ -61,13 +64,90 @@ class PlaceDecoration_Scene
   def pbUpdate; :updated; end
 end
 
-# The scenes of the two decoration lists, which close with pbEndScene.
-class SecretBag_Scene
-  def pbEndScene; :closed; end
-end
+# The scenes of the two decoration lists as both copies script them: the category window and the decoration window, left
+# awake but for the one whose loop runs, and the loops themselves; keys holds what the player presses, one a frame.
+[:SecretBag_Scene, :SecretBagParedSuelo_Scene].each do |name|
+  Object.const_set(name, Class.new do
+    attr_reader :sprites, :bag
+    attr_accessor :keys
+    def initialize(pockets = nil, decorations = nil, bag = nil)
+      @sprites = { "pocketlistwindow" => pockets, "decorlistwindow" => decorations }
+      @bag = bag
+    end
 
-class SecretBagParedSuelo_Scene
-  def pbEndScene; :closed; end
+    def pbUpdate; @sprites.each_value { |w| w.update if w }; end
+    def pbShowPocket(text); text; end
+    def pbHidePocket; end
+    def pbShowDescription(text); text; end
+    def pbEndScene; :closed; end
+
+    def pbDisplay
+      pbUpdate
+      yield if block_given?
+    ensure
+      pbUpdate
+    end
+
+    def frame(win)
+      pbUpdate
+      key = @keys.shift || :back
+      win.index += 1 if key == :down
+      key
+    end
+
+    def running(key)
+      was = @sprites.map { |_k, w| w.active }
+      @sprites.each { |k, w| w.active = (k == key) }
+      yield
+    ensure
+      @sprites.values.each_with_index { |w, i| w.active = was[i] }
+    end
+
+    def choose_pocket(win)
+      running("pocketlistwindow") do
+        loop do
+          key = frame(win)
+          return nil if key == :back
+          next unless key == :use
+          return win.index if @bag.current_pocket_size(win.index + 1) > 0
+          pbDisplay { SpeakCapture.log.push(["There are no decorations.", false]) }
+        end
+      end
+    end
+
+    def choose_decoration(win)
+      running("decorlistwindow") do
+        loop do
+          old = win.index
+          key = frame(win)
+          pbShowDescription(win.describe) if win.index != old
+          return -1 if key == :back
+          return win.item.nil? ? -1 : win.index if key == :use
+        end
+      end
+    end
+
+    def pbChooseItem(continue_selection = false)
+      pockets = @sprites["pocketlistwindow"]
+      decorations = @sprites["decorlistwindow"]
+      pbHidePocket unless continue_selection
+      pocket = continue_selection ? pockets.index : nil
+      loop do
+        pocket ||= choose_pocket(pockets)
+        return [-1, -1] if pocket.nil?
+        kept = decorations.index
+        decorations.pocket = pocket + 1
+        decorations.index = kept if continue_selection
+        pbShowPocket("")
+        pbShowDescription(decorations.describe)
+        chosen = choose_decoration(decorations)
+        return [pocket + 1, chosen] if chosen >= 0
+        pbHidePocket
+        pocket = nil
+        continue_selection = false
+      end
+    end
+  end)
 end
 
 # No stub has the decorating screen or the list scenes, so the plugin's hooks on them, evaluated at boot, bound nothing:
@@ -75,30 +155,9 @@ end
 secret_bases_path = File.join(Harness::ROOT, "plugins", "secret_bases.rb")
 secret_bases_src = Harness.source(secret_bases_path)
 secret_bases_at = secret_bases_src.index(/^PokeAccess::Hooks\.after_hook\("PlaceDecoration_Scene"/)
-eval(secret_bases_src[secret_bases_at...secret_bases_src.index(/^\[:pbDisplay/)], TOPLEVEL_BINDING, secret_bases_path,
+secret_bases_end = secret_bases_src.index(/^%w\[SecretBaseMart_Scene/)
+eval(secret_bases_src[secret_bases_at...secret_bases_end], TOPLEVEL_BINDING, secret_bases_path,
      secret_bases_src[0, secret_bases_at].count("\n") + 1)
-
-# Royal's wall and floor shop as the game defines it, with its money window; its profile file is evaluated over it, the
-# profile's name taken back after.
-class SecretBaseMartParedSuelo_Scene
-  attr_reader :sprites
-  def initialize; @sprites = { "moneywindow" => FakeTextWin.new("Dinero:\r\n<r>$900") }; end
-  def pbStartBuyScene(*_a); :buy; end
-  def pbStartSellScene(*_a); :sell; end
-  def pbEndBuyScene; :end_buy; end
-  def pbEndSellScene; :end_sell; end
-  def pbDisplay(msg, _brief = false); msg; end
-  def pbDisplayPaused(msg); msg; end
-  def pbConfirm(_msg); false; end
-end
-
-royal_shop_profiles = PokeAccess::Game.profiles.dup
-begin
-  royal_shop_path = File.join(Harness::ROOT, "games", "royal", "secret_base_shop.rb")
-  eval(Harness.source(royal_shop_path), TOPLEVEL_BINDING, royal_shop_path)
-ensure
-  PokeAccess::Game.profiles.replace(royal_shop_profiles)
-end
 
 class SecretBasesGdTest < PokeAccessTest
   # The base's bag: pockets of [decoration, count] rows, each category's [count, maximum], and the placed slots.
@@ -108,6 +167,13 @@ class SecretBasesGdTest < PokeAccessTest
     def current_pocket_size(pocket); (@sizes[pocket] || [])[0]; end
     def max_pocket_size(pocket); (@sizes[pocket] || [])[1]; end
     def is_placed?(_pocket, i); @placed.include?(i); end
+  end
+
+  # A bag as the game keeps it: rows of [decoration, place in the base or -1], with no maximum.
+  LiveBag = Struct.new(:pockets) do
+    def current_pocket_size(pocket); pockets[pocket].length; end
+    def max_pocket_size(_pocket); -1; end
+    def is_placed?(pocket, i); pockets[pocket][i][1] >= 0; end
   end
 
   # A bag that counts a category's decorations but keeps no maximum for it.
@@ -134,6 +200,7 @@ class SecretBasesGdTest < PokeAccessTest
 
   Base = Struct.new(:decorations)
   ItemList = Struct.new(:item)
+  LEAVE = "Go back to the previous menu."
   QUESTION = "¿Así que quieres Cojín Pikachu?\nSerían $300. ¿Te parece bien?"
 
   test "says the shop's question before its choices, keeping the shop's answer" do
@@ -242,35 +309,46 @@ class SecretBasesGdTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "Royal's wall and floor shop says its question, keeping its answer" do
-    assert_equal false, SecretBaseMartParedSuelo_Scene.new.pbConfirm("¿Así que quieres Pared de ladrillo?")
-    assert_equal [["¿Así que quieres Pared de ladrillo?", false]], SpeakCapture.log
-  end
-
-  test "Royal's wall and floor shop says its money from either opening, queued" do
-    keeping_live_scene do
-      { :pbStartBuyScene => :buy, :pbStartSellScene => :sell }.each do |opener, value|
-        SpeakCapture.clear
-        assert_equal value, SecretBaseMartParedSuelo_Scene.new.send(opener, [], nil), "#{opener} runs as it would"
-        PokeAccess::InfoWindow.tick
-        assert_equal [[money("$900"), false]], SpeakCapture.log, "after #{opener}"
-      end
+  test "the row that leaves the shop says its own line once the list redraws, never the last piece's, and keeps it" do
+    [SecretBaseMart_Scene, SecretBaseMartParedSuelo_Scene].each do |mart|
+      shop = shop_on(:CHAIR, mart)
+      shop.sprites["itemtextwindow"] = FakeTextWin.new("Una silla.")
+      shop.instance_variable_set(:@leave, "Dejar de comprar.")
+      shop.update
+      SpeakCapture.clear
+      shop.sprites["itemwindow"].item = nil
+      shop.update
+      assert_nothing_spoken
+      2.times { shop.pbRefresh }
+      shop.update
+      assert_equal [["Dejar de comprar.", false]], SpeakCapture.log, mart.name
+      assert_equal "Dejar de comprar.", PokeAccess::Info.info_text, mart.name
+      shop.sprites["itemwindow"].item = :CHAIR
+      shop.update
+      assert_equal ["Dejar de comprar.", "Una silla."], SpeakCapture.lines, "back on the piece"
+      SpeakCapture.clear
     end
   end
 
-  test "Royal's wall and floor shop says no money once either close runs" do
-    keeping_live_scene do
-      [[:pbStartBuyScene, :pbEndBuyScene], [:pbStartSellScene, :pbEndSellScene]].each do |opener, closer|
-        shop = SecretBaseMartParedSuelo_Scene.new
-        shop.send(opener, [], nil)
-        PokeAccess::InfoWindow.tick
-        shop.send(closer)
-        shop.sprites["moneywindow"].text = "Dinero:\r\n<r>$100"
-        SpeakCapture.clear
-        PokeAccess::InfoWindow.tick
-        assert_nothing_spoken "after #{closer}"
-      end
+  test "both shops say the row under their cursor again as a question gives the list the keys back, not on a first read" do
+    [SecretBaseMart_Scene, SecretBaseMartParedSuelo_Scene].each do |mart|
+      shop = shop_on(:DESK, mart)
+      list = shop.sprites["itemwindow"]
+      { :cmd_focus => [0], :cmd_seq => PokeAccess.spoken_seq }.each { |slot, v| PokeAccess::Cursor.store(list, slot, v) }
+      shop.pbChooseBuyItem
+      refute PokeAccess::Cursor.pending?(list, :cmd_focus), "#{mart.name}: nothing said since it was read"
+      shop.pbConfirm("¿Comprar en #{mart.name}?")
+      shop.pbChooseBuyItem
+      assert PokeAccess::Cursor.pending?(list, :cmd_focus), "#{mart.name}: back from its question"
     end
+  end
+
+  test "Royal's wall and floor shop says its question, its money and the focused piece's description like the other" do
+    shop = shop_on(:DESK, SecretBaseMartParedSuelo_Scene)
+    shop.sprites["moneywindow"].visible = true
+    assert_equal true, shop.pbConfirm(QUESTION)
+    2.times { shop.update }
+    assert_equal [[PokeAccess.clean(QUESTION), false], [money("$1.500"), false], ["Un escritorio pequeño.", false]], SpeakCapture.log
   end
 
   test "a category row says its name and how full the base's bag is" do
@@ -337,6 +415,62 @@ class SecretBasesGdTest < PokeAccessTest
     assert_equal "Paredes, #{PokeAccess::I18n.t(:sb_qty, :cur => 2, :max => 5)}",
                  PokeAccess::Menus.focused_text(pockets)
     assert_equal "Pared de ladrillo. Una pared de ladrillo.", PokeAccess::Menus.focused_text(walls)
+  end
+
+  test "the row that leaves a decoration list says its own line, which takes the last decoration's off the info key" do
+    PokeAccess::Info.set_info(:text, "Escritorio. Un escritorio.", "Escritorio")
+    desk = ItemList.new(:DESK)
+    SecretBag_Scene.new(nil, desk).pbShowDescription("Un escritorio.")
+    assert_empty SpeakCapture.log, "a decoration's own row says it already"
+    leave = ItemList.new(nil)
+    PokeAccess::Cursor.store(leave, :cmd_focus, [1, nil, nil])
+    SecretBag_Scene.new(nil, leave).pbShowDescription("Volver al menú anterior.")
+    assert_equal [["Volver al menú anterior.", false]], SpeakCapture.log
+    assert_equal "Volver al menú anterior.", PokeAccess::Info.info_text
+  end
+
+  test "each time a category opens its decoration is said, and each time it closes, the category, in both copies" do
+    [SecretBag_Scene, SecretBagParedSuelo_Scene].each do |cls|
+      scene = decorating([[:DESK, -1]], cls)
+      said = playing(scene, [:use, :back, :use, :back, :back]) { scene.pbChooseItem }
+      assert_equal ["Sillas, 1", desk, "Sillas, 1", desk, "Sillas, 1"], said, cls.to_s
+    end
+  end
+
+  test "back from placing or tossing a decoration, the one the cursor is left on is said once" do
+    scene = decorating([[:DESK, -1], [:REDMAT, -1]])
+    assert_equal ["Sillas, 2", desk], playing(scene, [:use, :use]) { scene.pbChooseItem }
+    said = playing(scene, [:back, :back]) do
+      scene.pbDisplay { scene.bag.pockets[1].delete_at(0) }
+      scene.pbChooseItem(true)
+    end
+    assert_equal [mat, "Sillas, 1"], said
+  end
+
+  test "tossing the category's last decoration leaves the cursor on Cancel, said before its own line" do
+    scene = decorating([[:DESK, -1]])
+    playing(scene, [:use, :use]) { scene.pbChooseItem }
+    said = playing(scene, [:back, :back]) do
+      scene.pbDisplay { scene.bag.pockets[1].clear }
+      scene.pbChooseItem(true)
+    end
+    assert_equal [PokeAccess::I18n.t(:pc_cancel), LEAVE, "Sillas, 0"], said
+  end
+
+  test "an empty category answers its message and is said again, the decoration list behind it unsaid" do
+    scene = decorating([])
+    said = playing(scene, [:use, :back]) { scene.pbChooseItem }
+    assert_equal ["Sillas, 0", "There are no decorations.", "Sillas, 0"], said
+  end
+
+  test "while a question runs over the lists, the arrows that move them behind it say none of their rows" do
+    scene = decorating([[:DESK, -1], [:REDMAT, -1]])
+    playing(scene, [:use, :use]) { scene.pbChooseItem }
+    said = playing(scene, []) do
+      scene.sprites["decorlistwindow"].index = 1
+      scene.pbUpdate
+    end
+    assert_empty said
   end
 
   test "closing either decoration list takes its description off the info key" do
@@ -449,9 +583,9 @@ class SecretBasesGdTest < PokeAccessTest
     PokeAccess.clean_fields("Dinero:\r\n<r>#{amount}")
   end
 
-  # The decoration shop focused on item in its buy list, its money window hidden.
-  def shop_on(item)
-    shop = SecretBaseMart_Scene.new("$1.500")
+  # A decoration shop focused on item in its buy list, its money window hidden.
+  def shop_on(item, mart = SecretBaseMart_Scene)
+    shop = mart.new("$1.500")
     shop.instance_variable_set(:@adapter, ShopAdapter.new)
     shop.sprites["itemwindow"] = ItemList.new(item)
     shop.sprites["moneywindow"].visible = false
@@ -465,6 +599,24 @@ class SecretBasesGdTest < PokeAccessTest
     list = Window_BaseDecorationsList.new(bag, 1)
     list.index = i
     PokeAccess::Menus.focused_text(list)
+  end
+
+  # The desk and the red mat as the decoration list says them.
+  def desk; "Escritorio. Escritorio, para la base."; end
+  def mat; "Alfombra roja. Alfombra roja, para la base."; end
+
+  # The screen of a decoration list over a bag with these rows in its first category.
+  def decorating(rows, cls = SecretBag_Scene)
+    bag = LiveBag.new({ 1 => rows })
+    cls.new(Window_BasePocketsList.new(bag), Window_BaseDecorationsList.new(bag, 1), bag)
+  end
+
+  # What the screen says while the block runs with these keys pressed, one a frame.
+  def playing(scene, keys)
+    SpeakCapture.clear
+    scene.keys = keys
+    yield
+    SpeakCapture.log.map { |line| line[0] }
   end
 
   # How the cursor names a tile.

@@ -86,8 +86,8 @@ module PokeAccess
       "tablo_eng16" => "Atlantis. Atlantis, mentioned in Plato's myth, is a famous part of the classical mythology. In this city we find Alexander the Great, a Macedonian hero from the 4th century BC, which marked the history of the ancient world, being exalted and converted into a true legend. His survival is obviously false and the existence of Atlantis has not been proven... yet..."
     }
 
-    # Speaks the transcription of the table just shown, also kept for the info key, or the fullscreen-image notice
-    # for an unknown picture.
+    # Speaks the transcription of the table just shown, also kept for the info key while it is up, or the fullscreen-image
+    # notice for an unknown picture.
     def self.on_show(scene, select)
       pics = PokeAccess.ivar(scene, :@pictures)
       base = (pics.is_a?(Array) && pics[select.to_i]) ? pics[select.to_i].to_s.split("/").last : nil
@@ -106,7 +106,12 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("africanus") do
-  before("TablesScreen", :showImage, :optional => true) do |scene, args|
+  around("TablesScreen", :showImage, :optional => true) do |scene, nxt, args|
     PokeAccess::AfricanusTablas.on_show(scene, args[0])
+    begin
+      nxt.call
+    ensure
+      PokeAccess::Info.clear_text
+    end
   end
 end

@@ -21,16 +21,9 @@ class LocatorNamingTest < PokeAccessTest
   # The text box of the naming screen.
   Helper = Struct.new(:text)
 
-  # Leaves the locator's per-map caches as an empty map builds them, so a lever a test placed on the shared map is
-  # none for the tests after.
-  def teardown
-    World.clear_events
-    map_settled
-    super
-  end
-
   test "an event's name is said without the flags of the darkness script and of its shadow" do
-    named = { "glowswitch(A)/glowsize(200)" => "", "glowalways" => "", "glowstatic" => "", "glowswitchreverse" => "",
+    named = { "Board, size(2,1)" => "Board", "glowswitch(A)/glowsize(200)" => "", "glowalways" => "",
+              "glowstatic" => "", "glowswitchreverse" => "",
               "noShadow" => "", "flashlight(2)" => "", "flashlight" => "", "Trainer(3)/glowswitch(A)/glowsize(120)" => "Trainer",
               "Guard glowsize(40)" => "Guard", "Guard glowswitch(12) glowstatic" => "Guard", "Glowworm" => "Glowworm",
               "Flashlights" => "Flashlights", "noShadows" => "noShadows" }
@@ -155,6 +148,36 @@ class LocatorNamingTest < PokeAccessTest
                  [locator.target_name(fresh), locator.target_name(beaten)]
   end
 
+  test "a trainer the player has lost to is not said beaten, where only a lost battle sets the page's self switch" do
+    lost = lambda do |call, won, other|
+      fight = [TestCmd.new(111, [12, call], 0), TestCmd.new(123, [won, 0], 1), TestCmd.new(0, [], 1), TestCmd.new(411, [], 0),
+               TestCmd.new(123, [other, 0], 1), TestCmd.new(0, [], 1), TestCmd.new(412, [], 0), TestCmd.new(0, [], 0)]
+      pages = [TestPage.new(:trigger => 2, :sprite => "npc", :list => fight)]
+      %w[A B].each { |ch| pages.push(TestPage.new(:sprite => "npc", :condition => { :self_switch_valid => true, :self_switch_ch => ch })) }
+      [1, 2].map do |live|
+        PokeAccess::Locator.clear_verdicts
+        locator.trainer_name(TestGameEvent.new(:id => 17, :name => "Trainer(5)", :pages => pages, :active_page => pages[live]))
+      end
+    end
+    beaten = t(:loc_trainer_beaten, :name => "Montanero")
+    battle = "pbTrainerBattle(PBTrainers::HIKER,\"Ana\",_I(\"...\"),false,0,true)"
+    assert_equal [beaten, "Montanero"], lost.call(battle, "A", "B")
+    assert_equal ["Montanero", beaten], lost.call("!#{battle}", "A", "B")
+    assert_equal beaten, lost.call(battle, "A", "A")[0]
+  end
+
+  test "a trainer built with createTrainer goes by its class number, then the name its own line gives too, and is said beaten" do
+    script = "trainer = createTrainer(5, \"Horacio\", party)\nresult = customTrainerBattle(trainer, _I(\"Chof\"))"
+    fight = lambda { |line| TestPage.new(:trigger => 2, :sprite => "npc", :list => [TestCmd.new(101, [line]), TestCmd.new(355, [script])]) }
+    after = TestPage.new(:sprite => "npc", :list => [TestCmd.new(101, ["Vaya."])],
+                         :condition => { :self_switch_valid => true, :self_switch_ch => "A" })
+    said = [["Recién pescado.", 0], ["\\tg[Horacio]Recién pescado.", 0], ["Recién pescado.", 1]].map do |line, live|
+      pages = [fight.call(line), after]
+      locator.trainer_name(TestGameEvent.new(:id => 16, :name => "Trainer(1)", :pages => pages, :active_page => pages[live]))
+    end
+    assert_equal ["Montanero", "Montanero Horacio", t(:loc_trainer_beaten, :name => "Montanero")], said
+  end
+
   test "a trainer whose live page on a self switch battles again is not said beaten" do
     battle = [TestCmd.new(355, ["pbTrainerBattle(PBTrainers::HIKER,\"Ana\")"])]
     pages = [TestPage.new(:trigger => 0, :sprite => "hiker", :list => battle),
@@ -220,7 +243,7 @@ class LocatorNamingTest < PokeAccessTest
   test "a drawn door whose live page says it is locked is a locked door among the exits, in each game's own words" do
     doors = [["doors1", "It's locked."], ["beatvilleporte", "[old]La porta sembrerebbe chiusa a chiave..."],
              ["Ludopoliporte2", "[old] La porta sembra essere chiusa a chiave..."], ["porta1", "Está cerrada con llave."],
-             ["Porte1", "[old]La porta è chiusa..."], ["doors3", "Está firmemente cerrada."],
+             ["Porte1", "[old]La porta è chiusa..."], ["doors3", "Está firmemente cerrada."], ["door", "La puerta está bloqueada."],
              ["doors5", "Parece cerrada a cal y canto..."], ["door_house", "Closed for renovations."],
              ["doors16", "\\xn[Mordecai]\\c[49](The door is locked.)"]]
     filed = doors.each_with_index.map do |(sprite, text), i|
@@ -277,7 +300,7 @@ class LocatorNamingTest < PokeAccessTest
     assert_equal [t(:loc_sign), t(:loc_sign_bin), t(:loc_sign)], live + [locator.target_name(bin)]
   end
 
-  test "an invisible event whose live page gives an item is that item, then a sign by its text once it is taken" do
+  test "an invisible event whose live page gives an item is an object, that item with the assist, then a sign by its text" do
     potion = PokeAccess::Data.item_id(:POTION)[1]
     gifts = { "pbReceiveItem" => [TestCmd.new(355, ["pbReceiveItem(:POTION)"])],
               "a word then pbReceiveItem" => [TestCmd.new(101, ["Hay algo dentro."]), TestCmd.new(355, ["pbReceiveItem(:POTION)"])],
@@ -288,11 +311,44 @@ class LocatorNamingTest < PokeAccessTest
       left = TestPage.new(:trigger => 0, :sprite => "", :list => bin, :condition => { :self_switch_valid => true, :self_switch_ch => "A" })
       full = TestGameEvent.new(:id => 90 + 2 * i, :pages => [gift, left], :active_page => gift)
       taken = TestGameEvent.new(:id => 91 + 2 * i, :pages => [gift, left], :active_page => left)
-      [what, locator.sign_event?(full), locator.target_name(full), locator.target_name(taken)]
+      PokeAccess::Config.puzzle_assist = false
+      plain = locator.target_name(full)
+      PokeAccess::Config.puzzle_assist = true
+      [what, locator.sign_event?(full), plain, locator.target_name(full), locator.target_name(taken)]
     end
     named = t(:loc_object_named, :name => potion)
-    assert_equal [["pbReceiveItem", false, named, t(:loc_sign_bin)], ["a word then pbReceiveItem", false, named, t(:loc_sign_bin)],
-                  ["pbItemBall", false, named, t(:loc_sign_bin)], ["Change Items", false, t(:loc_object), t(:loc_sign_bin)]], said
+    want = { "Change Items" => t(:loc_object) }
+    assert_equal gifts.keys.map { |what| [what, false, t(:loc_object), want[what] || named, t(:loc_sign_bin)] }, said
+  end
+
+  test "a bin its text tells of says what it hands over with the puzzle assist alone" do
+    list = [TestCmd.new(101, ["Aquí solo hay basura."]), TestCmd.new(355, ["pbReceiveItem(:POTION)"])]
+    bin = TestGameEvent.new(:id => 96, :pages => [TestPage.new(:trigger => 0, :sprite => "", :list => list)])
+    plain = locator.target_name(bin)
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [t(:loc_sign_bin), t(:loc_object_named, :name => PokeAccess::Data.item_id(:POTION)[1])], [plain, locator.target_name(bin)]
+  end
+
+  test "an invisible event that gives an item is what its text tells it is, not what comes out of it" do
+    list = [TestCmd.new(101, ["Es una máquina expendedora."]), TestCmd.new(355, ["pbReceiveItem(:POTION)"])]
+    page = TestPage.new(:trigger => 0, :sprite => "", :list => list)
+    ev = TestGameEvent.new(:id => 95, :pages => [page], :active_page => page)
+    named = [locator.sign_event?(ev), locator.target_name(ev)]
+    PokeAccess::Config.name_signs = false
+    named.push(locator.target_name(ev))
+    PokeAccess::Config.puzzle_assist = true
+    potion = t(:loc_object_named, :name => PokeAccess::Data.item_id(:POTION)[1])
+    assert_equal [false, t(:loc_sign_vending), t(:loc_object), potion], named << locator.target_name(ev)
+  end
+
+  test "a bin and a shelf are told in Italian and German too" do
+    texts = { "Un cestino della spazzatura." => :loc_sign_bin, "Dei cestini vuoti." => :loc_sign_bin,
+              "Ein Mülleimer." => :loc_sign_bin, "Der Papierkorb ist leer." => :loc_sign_bin,
+              "Uno scaffale pieno di libri." => :loc_sign_shelf, "Ein Bücherregal.".b => :loc_sign_shelf,
+              "Ein Buch steht im Regal." => :loc_sign_shelf, "A regal figure." => :loc_sign,
+              "Do you want to mull it over?" => :loc_sign, "Cafetería y libreria." => :loc_sign }
+    said = texts.keys.each_with_index.map { |s, i| locator.target_name(event(190 + i, "", [TestCmd.new(101, [s])])) }
+    assert_equal texts.values.map { |k| t(k) }, said
   end
 
   test "an invisible event whose live page takes an item away is a sign by its text, not an object" do
@@ -300,6 +356,66 @@ class LocatorNamingTest < PokeAccessTest
                         :list => [TestCmd.new(101, ["Aquí solo hay basura."]), TestCmd.new(126, [1, 1, 0, 1])])
     ev = TestGameEvent.new(:id => 96, :pages => [page], :active_page => page)
     assert_equal [true, t(:loc_sign_bin)], [locator.sign_event?(ev), locator.target_name(ev)]
+  end
+
+  test "an event drawn at opacity 0 is read as one with no sheet: a sign by its text, a counter that sells its shop" do
+    unseen = lambda do |id, list|
+      page = TestPage.new(:trigger => 0, :sprite => "ABOMASNOW", :list => list)
+      ev = TestGameEvent.new(:id => id, :pages => [page], :active_page => page)
+      ev.define_singleton_method(:opacity) { 0 }
+      ev
+    end
+    photo = unseen.call(97, [TestCmd.new(101, ["Una foto de los dos."])])
+    till = unseen.call(98, [TestCmd.new(101, ["¿Qué deseas?"]), TestCmd.new(355, ["pbPokemonMart([:POTION])"])])
+    assert_equal [t(:loc_sign), t(:loc_shopkeeper)], [photo, till].map { |ev| locator.target_name(ev) }
+    assert_equal [true, false], [photo, till].map { |ev| locator.sign_event?(ev) }
+  end
+
+  test "an unseen event is a shopkeeper only while its live page sells, and a machine by its text" do
+    sells = [TestCmd.new(355, ["pbPokemonMart([:POTION])"])]
+    names = [["Estoy en las catacumbas.", [], sells], ["¡Una máquina expendedora!", sells, []],
+             ["¿Qué deseas?", sells, []]].each_with_index.map do |(text, live, other), i|
+      pages = [live, other].map { |rest| TestPage.new(:trigger => 0, :list => [TestCmd.new(101, [text])] + rest) }
+      locator.target_name(TestGameEvent.new(:id => 190 + i, :pages => pages, :active_page => pages[0]))
+    end
+    assert_equal [t(:loc_sign), t(:loc_sign_vending), t(:loc_shopkeeper)], names
+  end
+
+  test "the speaker of a page names whoever its sheet draws, but not a thing the profile has words for" do
+    locator.sheet_names("rocafuerzaprueba" => "Roca enorme")
+    named = lambda do |category, sheet|
+      page = TestPage.new(:trigger => 0, :sprite => sheet, :list => [TestCmd.new(101, ["Mundánez: ¡Empuja!"])])
+      with_category(category) { locator.sheet_name(TestGameEvent.new(:id => 194, :pages => [page], :active_page => page), sheet) }
+    end
+    assert_equal ["Mundánez", "Mundánez", "Roca enorme"],
+                 [named.call(:people, "rocafuerzaprueba"), named.call(:objects, "maceta"), named.call(:objects, "rocafuerzaprueba")]
+  ensure
+    PokeAccess::Locator::SHEET_WORDS.delete("rocafuerzaprueba")
+  end
+
+  test "the wearers of Essentials' own sheets of townsfolk go by what each draws, less the ones the game drew anew" do
+    words = PokeAccess::Locator::SHEET_WORDS
+    was = words.dup
+    words.clear
+    page = TestPage.new(:trigger => 0, :sprite => "NPC 09", :list => [TestCmd.new(101, ["¡Hola!"])])
+    ev = TestGameEvent.new(:id => 195, :pages => [page], :active_page => page)
+    said = lambda { ["NPC 09", "NPC 01", "NPC 25 (2)"].map { |sheet| with_category(:people) { locator.sheet_name(ev, sheet) } } }
+    before = said.call
+    locator.stock_crowd(:except => [1])
+    assert_equal [[t(:loc_person)] * 3, [t(:loc_look_cook), t(:loc_person), t(:loc_person)]], [before, said.call]
+    words.clear
+    locator.stock_crowd(:set => :redrawn)
+    assert_equal [t(:loc_look_woman), t(:loc_look_guard), t(:loc_person)], said.call, "the other set of the same names"
+  ensure
+    words.replace(was)
+  end
+
+  test "a speaker's name before a colon may hold accented letters past its first" do
+    said = ["Capitán Cid: ¡A bordo!", "Pequeño Timmy: ¡Hala!", "Aviso: \nno pasar", "él: no"].each_with_index.map do |s, i|
+      locator.text_speaker(event(170 + i, "npc", [TestCmd.new(101, [s])]))
+    end
+    assert_equal ["Capitán Cid", "Pequeño Timmy"], said[0, 2]
+    assert_nil said[3]
   end
 
   test "a two-pose event whose first page takes an item away is no container" do
@@ -320,6 +436,19 @@ class LocatorNamingTest < PokeAccessTest
     end
   end
 
+  test "a visible wild Pokemon dressed as another by its sheet is said as the one it looks like, shiny or not" do
+    with_poke_events do |klass|
+      seen = Poke.build(:name => "Ditto", :species => :DITTO, :shiny => true)
+      names = ["Followers shiny/025s", "Followers/000"].map do |sheet|
+        ev = klass.new(:id => 2)
+        ev.character_name = sheet
+        ev.pokemon = seen
+        locator.target_name(ev)
+      end
+      assert_equal [PBSpecies.getName(25), "Ditto"].map { |n| "#{t(:loc_wild, :name => n)}, #{t(:pk_shiny)}" }, names
+    end
+  end
+
   test "a name's engine notes go unsaid: how far a counter or a sight reaches, a bush depth, a trainer's range" do
     names = ["Counter(3)", "Sight(3)", "Watchog Counter(3)", "Claydol Sentry Counter(4)", "Cultist Trainer(3)",
              "wailord bush_depth(14)"]
@@ -329,6 +458,33 @@ class LocatorNamingTest < PokeAccessTest
     unnamed = locator.target_name(plain)
     assert_equal [unnamed, unnamed, "Watchog", "Claydol Sentry", "Cultist Trainer", "wailord"],
                  evs.map { |ev| locator.target_name(ev) }
+  end
+
+  test "a plant drawn ripe with its berry is that plant whatever its event is called, but not one that talks" do
+    PBItems.const_set(:ASPEARBERRY, 393) unless (had = PBItems.const_defined?(:ASPEARBERRY))
+    named = lambda do |id, list|
+      page = TestPage.new(:trigger => 0, :sprite => "berrytree_ASPEARBERRY", :list => list)
+      locator.target_name(TestGameEvent.new(:id => id, :name => "EV009", :pages => [page], :active_page => page))
+    end
+    picked = named.call(214, [TestCmd.new(355, ["pbPickBerry(:ASPEARBERRY, 2)"])])
+    assert_equal "#{t(:loc_berry_plant)}, #{PokeAccess::Berry.sheet_berry('berrytree_ASPEARBERRY')}", picked
+    refute_includes named.call(215, [TestCmd.new(101, ["Hey, you! I'm talking to you!"])]), t(:loc_berry_plant)
+  ensure
+    PBItems.send(:remove_const, :ASPEARBERRY) unless had
+  end
+
+  test "bare ground a berry can be planted in is no plant, a picked one the map left there says nothing of it" do
+    named = lambda do |id, call, data, sheet|
+      page = TestPage.new(:trigger => 0, :sprite => sheet, :list => [TestCmd.new(355, [call])])
+      ev = TestGameEvent.new(:id => id, :name => "BerryPlant", :pages => [page], :active_page => page)
+      ev.define_singleton_method(:variable) { data }
+      locator.target_name(ev)
+    end
+    said = [named.call(210, "pbBerryPlant", nil, ""), named.call(211, "pbBerryPlant", [0, 0, false, 0, 0, 0], ""),
+            named.call(212, "pbBerryPlant", [1, 0, false, 0, 0, 0], ""), named.call(213, "pbPickBerry(:ORAN)", nil, ""),
+            named.call(214, "pbBerryPlant", nil, "invisible")]
+    patch, plant = t(:loc_berry_patch), t(:loc_berry_plant)
+    assert_equal [patch, patch, "#{plant}, #{t(:berry_planted)}", plant, patch], said
   end
 
   test "names a sign, a PC, a berry plant, a beam, an item ball, a person by name and a tile target by what each is" do
@@ -515,6 +671,35 @@ class LocatorNamingTest < PokeAccessTest
     assert_nil PokeAccess::Sound::Scene.family_of(helper), "nor pinged"
   end
 
+  test "an unseen thing that shows a picture to look at is a sign, and one that asks a number or a name is examined; what dresses a scene is neither" do
+    show, take, erase = TestCmd.new(231, [1, "carta"]), TestCmd.new(232, [1, 10]), TestCmd.new(235, [1])
+    flip = TestCmd.new(121, [5, 5, 0])
+    kinds = [[show, erase], [show, take, flip], [TestCmd.new(103, [1, 4])], [TestCmd.new(303, [1, 8])], [show], [erase, show],
+             [show, erase, TestCmd.new(231, [2, "marco"])]]
+    said = kinds.each_with_index.map do |list, i|
+      ev = event(210 + i, "", list)
+      [locator.examinable?(ev), locator.sign_event?(ev), locator.in_category?(ev, :all)]
+    end
+    assert_equal [[true, true, true]] * 2 + [[true, false, true]] * 2 + [[false, false, false]] * 3, said
+  end
+
+  test "an unseen thing that hands over to a page of its own that speaks at once is a sign; to a mute one, or to none, a helper" do
+    speech = [TestCmd.new(101, ["Las reglas."])]
+    own = { :self_switch_valid => true, :self_switch_ch => "A" }
+    flag = { :switch1_valid => true, :switch1_id => 30 }
+    count = { :variable_valid => true, :variable_id => 9, :variable_value => 5 }
+    turn = TestCmd.new(123, ["A", 0])
+    hands = [[turn, own, 3, speech], [TestCmd.new(121, [30, 30, 0]), flag, 4, speech], [TestCmd.new(122, [9, 9, 0, 0, 5]), count, 3, speech],
+             [turn, own, 3, [TestCmd.new(106, [5])]], [turn, own, 0, speech], [TestCmd.new(123, ["A", 1]), own, 3, speech],
+             [TestCmd.new(121, [30, 30, 1]), flag, 3, speech], [TestCmd.new(122, [9, 9, 0, 0, 4]), count, 3, speech]]
+    said = hands.each_with_index.map do |(set, cond, trigger, list), i|
+      first = TestPage.new(:trigger => 0, :sprite => "", :list => [set])
+      later = TestPage.new(:trigger => trigger, :sprite => "", :list => list, :condition => cond)
+      locator.sign_event?(TestGameEvent.new(:id => 220 + i, :pages => [first, later], :active_page => first))
+    end
+    assert_equal [true] * 3 + [false] * 5, said
+  end
+
   test "a drawn control that sets a variable or a self switch is something to press as well" do
     [TestCmd.new(122, [5, 5, 0, 0, 1]), TestCmd.new(123, ["A", 0])].each do |cmd|
       page = TestPage.new(:trigger => 0, :sprite => "", :list => [cmd, TestCmd.new(0, [])])
@@ -532,6 +717,17 @@ class LocatorNamingTest < PokeAccessTest
     mons.each { |mon, want| assert_equal want, locator.target_name(mon), "the sprite #{mon.character_name}" }
   end
 
+  test "a species the game's table fills with question marks names no sheet" do
+    names = PokeAccess::Data
+    real = names.method(:species_name)
+    names.define_singleton_method(:species_name) { |id| id == 722 ? "????????" : real.call(id) }
+    ev = World.event(:id => 24, :sprite => "722", :name => "Trishout")
+    map_settled
+    assert_equal "Trishout", locator.target_name(ev)
+  ensure
+    names.define_singleton_method(:species_name, real)
+  end
+
   test "a trainer charset names its class, else a person or its file name's words; a name of punctuation alone is no name" do
     people = [["trchar065", "EV1", "Posadera"], ["trcharHIKER_2", "EV2", "Montanero"],
               ["trainer_HIKER_M", "EV3", "Montanero"], ["trchar099", "EV4", t(:loc_person)],
@@ -545,9 +741,10 @@ class LocatorNamingTest < PokeAccessTest
     end
   end
 
-  test "the naming grid says the character under the cursor in the tab shown, a gap as a space" do
+  test "the naming grid says the character under the cursor in the tab shown, a gap as a space and a sign by name" do
     keyboard = FourTabs.new
-    squares = { [0, 0] => "A", [1, 2] => "c", [2, 0] => "á", [3, 1] => ".", [0, 10] => t(:key_space), [0, 13] => "" }
+    squares = { [0, 0] => "A", [1, 2] => "c", [2, 0] => "á", [3, 1] => t(:key_period), [0, 10] => t(:te_space),
+                [0, 13] => "" }
     squares.each do |(mode, pos), want|
       assert_equal want, PokeAccess::CursorNaming.focus_text(keyboard, mode, pos), "tab #{mode}, square #{pos}"
     end
@@ -606,9 +803,20 @@ class LocatorNamingTest < PokeAccessTest
     assert_nothing_spoken "staying"
   end
 
+  test "a letter chosen with the name full, which takes the last one's place, is said, then the control it leaves the cursor on" do
+    scene = keyboard(FourTabs, 0, 1, "ABC")
+    PokeAccess::CursorNaming.poll(scene)
+    SpeakCapture.clear
+    scene.instance_variable_get(:@helper).text = "ABD"
+    scene.instance_variable_set(:@cursorpos, -1)
+    PokeAccess::CursorNaming.poll(scene)
+    assert_equal ["D", true], SpeakCapture.log[0]
+    assert_equal 2, SpeakCapture.log.length
+  end
+
   test "switching tabs under the cursor names the keyboard's own tab, then the character" do
     [[FourTabs, 1, 1, "#{t(:nm_lower)}. b"], [FourTabs, 1, 2, "#{t(:nm_accents)}. é"],
-     [FourTabs, 0, 1, "#{t(:nm_lower)}. a"], [ThreeTabs, 1, 2, "#{t(:nm_symbols)}. ."],
+     [FourTabs, 0, 1, "#{t(:nm_lower)}. a"], [ThreeTabs, 1, 2, "#{t(:nm_symbols)}. #{t(:key_period)}"],
      [FiveTabs, 1, 2, "2"]].each do |layout, pos, mode, want|
       scene = keyboard(layout, 0, pos, "")
       PokeAccess::CursorNaming.poll(scene)
@@ -639,7 +847,7 @@ class LocatorNamingTest < PokeAccessTest
   test "a typed character is echoed, a space as a space, then the control the cursor jumps to" do
     scene = keyboard(FourTabs, 0, 0, "")
     PokeAccess::CursorNaming.poll(scene)
-    { "A" => [["A", true]], "A " => [[t(:key_space), true]] }.each do |text, want|
+    { "A" => [["A", true]], "A " => [[t(:te_space), true]] }.each do |text, want|
       SpeakCapture.clear
       scene.instance_variable_get(:@helper).text = text
       PokeAccess::CursorNaming.poll(scene)
@@ -800,6 +1008,15 @@ class LocatorNamingTest < PokeAccessTest
   def event(id, sprite, list)
     page = TestPage.new(:trigger => 0, :sprite => sprite, :list => list)
     $game_map.events[id] = TestGameEvent.new(:id => id, :pages => [page])
+  end
+
+  # Runs the block with every event filed under one category.
+  def with_category(category)
+    filed = locator.method(:event_category)
+    locator.define_singleton_method(:event_category) { |_ev| category }
+    yield
+  ensure
+    locator.define_singleton_method(:event_category, filed)
   end
 
   # Runs the block with the gen-6 species constants given (name => number) defined on PBSpecies, removed after.

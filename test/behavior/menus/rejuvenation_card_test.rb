@@ -68,15 +68,9 @@ class RejuvenationCardTest < PokeAccessTest
   # The game's experience table, where a level starts at its cube.
   EXP_TABLE = Module.new { def self.startExperience(level, _rate); level ** 3; end }
 
-  # Evaluates the profile file once, as boot does, leaving the list of profiles as it was.
-  def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "trainer_card_gbc.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_profile
+  Harness.load_common("rv_common")
+  PokeAccess::SexesRV.bind
+  Harness.evaluate("games/rejuvenation/trainer_card_gbc.rb")
 
   test "the front on opening says the name, the ID, the money and the badges it drew, queued" do
     with_card do |card|

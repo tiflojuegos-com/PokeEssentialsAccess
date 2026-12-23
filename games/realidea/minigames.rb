@@ -1,4 +1,4 @@
-# Four of Realidea's minigames, each running its own blocking loop: held by an around-hook on that loop and read
+# Three of Realidea's minigames, each running its own blocking loop: held by an around-hook on that loop and read
 # by the per-frame poller.
 module PokeAccess
   module RealideaMinigames
@@ -13,7 +13,6 @@ module PokeAccess
       case @kind
       when :ppt     then ppt(@active)
       when :baile   then baile(@active)
-      when :postres then postres(@active)
       when :postres_baya then postres_baya(@active)
       end
     rescue StandardError => e
@@ -84,31 +83,13 @@ module PokeAccess
       key ? PokeAccess::I18n.t(key) : PokeAccess.clean(dir.to_s)
     end
 
-    # Parfait: the column under the cursor (@cursor 0..2) on every move, and the bar (@barra, full at 300) as a
-    # percentage when it changes.
-    def self.postres(scene)
-      cur = PokeAccess.ivar(scene, :@cursor)
-      if cur.is_a?(Integer)
-        PokeAccess::Cursor.announce(scene, :rea_postre_col, cur, true) do
-          PokeAccess::I18n.t(PokeAccess::Verbosity.keep?(:positions, :medium) ? :rea_col : :rea_col_bare, :n => cur + 1)
-        end
-      end
-      bar = PokeAccess.ivar(scene, :@barra)
-      return if bar.nil? || PokeAccess.ivar(scene, :@pa_barra) == bar
-      scene.instance_variable_set(:@pa_barra, bar)
-      PokeAccess.speak(PokeAccess::I18n.t(:rea_postre, :n => (bar.to_i * 100 / 300)), false)
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
-    end
-
     # The falling berries' x for each column, as sacaricono places them and the cursor sits over them.
     BERRY_COLUMNS = [115, 210, 305]
     # How many falling berry sprites the game keeps (icono0..icono4).
     BERRY_ICONS = 5
 
-    # Berry parfait (Postresjuegobaya, a different game from Postresjuego, with no @barra): the cursor's column with
-    # what is falling in it and the recipe, and each berry that starts falling in the cursor's column.
+    # Berry parfait: the cursor's column with what is falling in it and the recipe, and each berry that starts falling
+    # in the cursor's column.
     def self.postres_baya(scene)
       cur = PokeAccess.ivar(scene, :@cursor)
       return unless cur.is_a?(Integer)
@@ -274,7 +255,7 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("realidea") do
-  [["PPT", :update, :ppt], ["Bailedoki", :actu, :baile], ["Postresjuego", :actu, :postres],
+  [["PPT", :update, :ppt], ["Bailedoki", :actu, :baile],
    ["Postresjuegobaya", :actu, :postres_baya]].each do |cname, meth, kind|
     around(cname, meth) do |scene, nxt, _a|
       PokeAccess::RealideaMinigames.hold(scene, kind)

@@ -1,34 +1,9 @@
 # Sevii's party panel and PC (games/sevii/party.rb) over the gen-6 readers: the HP bar said as a share, since the
 # panel writes no figures, the ball each panel draws, and the PC's buttons drawn into its picture.
 class SeviiPartyTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "party.rb")
-  OVERRIDDEN = [:panel_hp_figures?, :panel_marks, :pc_buttons]
   T = PokeAccess::I18n
   Party = PokeAccess::Party
   MALE = " \xE2\x99\x82"
-
-  class << self
-    # The profile's methods by name: its file is evaluated once per process, and core's methods and the registries
-    # it adds to are put back at once.
-    def sevii_methods
-      @sevii_methods ||= begin
-        core = OVERRIDDEN.map { |m| Party.method(m) }
-        saved = [PokeAccess::Game.profiles.dup, PokeAccess::Hooks.overrides.dup,
-                 PokeAccess::Hooks.instance_variable_get(:@bound).dup]
-        eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-        mine = {}
-        OVERRIDDEN.each_with_index do |m, i|
-          mine[m] = Party.method(m)
-          Party.define_singleton_method(m, core[i])
-        end
-        PokeAccess::Game.instance_variable_set(:@profiles, saved[0])
-        PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-        PokeAccess::Hooks.overrides.replace(saved[1])
-        PokeAccess::Hooks.instance_variable_set(:@bound, saved[2])
-        mine
-      end
-    end
-  end
 
   test "a party member says its HP bar as a share of the total, as the panel writes no figures" do
     with_sevii do
@@ -91,14 +66,8 @@ class SeviiPartyTest < PokeAccessTest
 
   private
 
-  # Runs the block with Sevii's overrides in force, core's put back after.
-  def with_sevii
-    core = OVERRIDDEN.map { |m| Party.method(m) }
-    self.class.sevii_methods.each { |m, um| Party.define_singleton_method(m, um) }
-    yield
-  ensure
-    OVERRIDDEN.each_with_index { |m, i| Party.define_singleton_method(m, core[i]) } if core
-  end
+  # Runs the block with Sevii's party in force.
+  def with_sevii(&blk); with_files("games/sevii/party.rb", &blk); end
 
   # A male level-12 Bulba with hp of total HP left.
   def member(hp, total)

@@ -10,23 +10,11 @@ class AnilPulidoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @player = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    [176, 182].each { |i| $game_variables[i] = 0 }
-    [115, 119, 197, 198, 255, 328, 329].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @player
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -44,6 +32,13 @@ class AnilPulidoGdTest < PokeAccessTest
     refute_empty frame { $game_variables[176] = 0 }
     assert_equal [t(:anil_graveyard_item)], frame { $game_switches[119] = true }
     refute PokeAccess::Puzzles.active?
+  end
+
+  test "the Gastly beside the second tomb stays in the lists, as its sheet is drawn" do
+    on_map(71)
+    gastly = put(20, 35, 9, :sprite => "092")
+    frame
+    refute PokeAccess::Locator.hidden?(gastly)
   end
 
   test "the Rocket lab's two switches are named and counted until the barrier is off" do
@@ -90,6 +85,39 @@ class AnilPulidoGdTest < PokeAccessTest
     assert_equal [[57, 8, t(:anil_pad)], [69, 20, t(:anil_silph_pad_towards)]], listed
     $game_variables[182] = 9
     refute PokeAccess::Puzzles.active?
+  end
+
+  test "Silph's pads that lead away stay plain, and two on each side turn with the door of floor 3" do
+    ends = { 100 => [11, 12], 101 => [36, 44, 45], 102 => [30, 31] }
+    marked = lambda do |map|
+      on_map(map)
+      ends[map].each_with_index { |id, i| pad(id, 10 + i, 8, 101, 1, 1) }
+      PokeAccess::Config.puzzle_assist = true
+      [197, 198].each { |s| $game_switches[s] = true }
+      yield_state = lambda { listed.select { |r| r[2] == t(:anil_silph_pad_towards) }.map { |r| ends[map][r[0] - 10] } }
+      shut = yield_state.call
+      $game_self_switches[[101, 86, "A"]] = true
+      [shut, yield_state.call]
+    end
+    assert_equal [[11], [11, 12]], marked.call(100)
+    assert_equal [[44, 45], []], marked.call(101)
+    assert_equal [[31], [30, 31]], marked.call(102)
+  end
+
+  test "Silph's hint says who has the cards still missing, then what the marked pads are for, with the assist alone" do
+    on_map(101)
+    $game_player.place(1, 1) if $game_player.respond_to?(:place)
+    frame
+    assert_nil PokeAccess::Puzzles.info_line
+    PokeAccess::Config.puzzle_assist = true
+    atlas, atenea = t(:anil_silph_card_atlas), t(:anil_silph_card_atenea)
+    assert_equal "#{atlas} #{atenea}", PokeAccess::Puzzles.info_line
+    $game_switches[197] = true
+    assert_equal atenea, PokeAccess::Puzzles.info_line
+    $game_switches[198] = true
+    assert_equal t(:anil_silph_hint), PokeAccess::Puzzles.info_line
+    $game_variables[182] = 9
+    assert_nil PokeAccess::Puzzles.info_line
   end
 
   private

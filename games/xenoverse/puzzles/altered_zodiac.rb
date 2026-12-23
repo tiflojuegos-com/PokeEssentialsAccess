@@ -230,7 +230,7 @@ module PokeAccess
           presses.each do |d, got|
             route.push(d)
             next unless got == :back
-            route.warps = route.warps + [route.length - 1]
+            route.warps = route.warps.dup.push(route.length - 1)
             return PokeAccess::Routes::Plan.new(:walk, route)
           end
           st = [presses[-1][1][0], presses[-1][1][1], st[2]] unless presses.empty?

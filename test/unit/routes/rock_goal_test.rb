@@ -24,6 +24,17 @@ class RockGoalTest < PokeAccessTest
     end
   end
 
+  test "looks at no more of the floor than the boulder's tile takes, and tells each tile the same as if asked first" do
+    with_boulder(4, 2) do |goal|
+      near = [[goal.rock, 5, 4, false]]
+      floor = (1..7).map { |x| (1..5).map { |y| [[goal.rock, x, y, false]] } }.inject { |all, col| all.concat(col) }
+      few = asked { goal.bound(0, 0, near) }
+      many = asked { goal.bound(0, 0, []) }
+      assert_operator few * 3, :<, many, "the tile beside the box, then the one round the wall"
+      assert_equal floor.map { |moved| goal.afresh.bound(0, 0, moved) }, floor.map { |moved| goal.bound(0, 0, moved) }
+    end
+  end
+
   test "estimates by the straight distance where the field was cut, and never gives up on it" do
     goal_class = PokeAccess::Routes::Pushes::RockGoal
     was = goal_class::FIELD_CAP
@@ -39,6 +50,18 @@ class RockGoalTest < PokeAccessTest
   end
 
   private
+
+  # How many times the block asks the game whether an event moves.
+  def asked
+    probe = PokeAccess::World::Probe
+    real = probe.method(:event_movable?)
+    n = 0
+    probe.define_singleton_method(:event_movable?) { |*a| n += 1; real.call(*a) }
+    yield
+    n
+  ensure
+    probe.define_singleton_method(:event_movable?, real)
+  end
 
   def with_boulder(x, y)
     $game_map.load_grid(ROOM)

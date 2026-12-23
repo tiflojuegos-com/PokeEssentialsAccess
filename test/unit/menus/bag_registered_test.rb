@@ -69,6 +69,15 @@ class MenusBagRegisteredTest < PokeAccessTest
     end
   end
 
+  test "says a row in Modular UI Scenes' blue as a field move, and one in its grey as a move that cannot be used now" do
+    win = BagRegisteredColorWindow.new([["Vuelo", :Blue], ["Corte", :Gray], "Datos"])
+    said = (0..2).map do |row|
+      win.index = row
+      PokeAccess::Menus.focused_text(win)
+    end
+    assert_equal ["Vuelo, #{PokeAccess::I18n.t(:mn_field_move)}", "Corte, #{PokeAccess::I18n.t(:mn_field_move_off)}", "Datos"], said
+  end
+
   test "reads the party rows plain where the list keeps no colour keys" do
     win = BagRegisteredColorWindow.new(["Vuelo", "Datos"])
     win.instance_variable_set(:@colorKey, nil)

@@ -1,5 +1,5 @@
-# Reminiscencia's move relearner (MoveRelearnerScene): an override of the core gen-6 reader says the focused row
-# with its Heart Scale cost (the scales in hand on opening), and pbDrawMoveList publishes the move's detail.
+# Reminiscencia's move relearner (MoveRelearnerScene): an override of the core gen-6 reader says the focused row as core
+# does with its Heart Scale cost (the scales in hand on opening), and pbDrawMoveList publishes the move's detail.
 module PokeAccess
   module ReminMoveRelearner
     # The move id focused in the relearner list, or nil (the shared MoveList traversal).
@@ -7,37 +7,33 @@ module PokeAccess
       PokeAccess::MoveList.focused_id(scene)
     end
 
-    # The full line the info key should read for the focused move: name, type, power, accuracy,
-    # description and this game's Heart Scale cost.
+    # The whole line the info key reads for the focused move, with its cost.
     def self.detail_text(scene)
       move_id = focused_id(scene)
-      return nil if move_id.nil?
-      base = PokeAccess::MoveInfo.by_id_via_data(move_id)
+      base = move_id && PokeAccess::MoveInfo.by_id_via_data(move_id)
       return nil if base.nil? || base.to_s.empty?
-      movedata = (PBMoveData.new(move_id) rescue nil)
-      return base unless movedata
-      cost = (scene.send(:moveCost, movedata.category, movedata.basedamage, move_id) rescue nil)
-      return base if cost.nil?
-      item = PokeAccess::I18n.t(:rem_heartscale_name)
-      cost_text = PokeAccess::I18n.t(:rem_heartscale_cost, :n => cost, :item => item)
-      "#{base} #{cost_text}"
+      [base, cost_text(scene, move_id)].compact.join(" ")
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
     end
 
     # The Heart Scales a move costs here, as its row writes it under the name, or nil.
-    def self.cost(scene, move_id)
+    def self.cost_text(scene, move_id)
       movedata = (PBMoveData.new(move_id) rescue nil)
-      movedata ? (scene.send(:moveCost, movedata.category, movedata.basedamage, move_id) rescue nil) : nil
+      n = movedata && (scene.send(:moveCost, movedata.category, movedata.basedamage, move_id) rescue nil)
+      n && PokeAccess::I18n.t(:rem_heartscale_cost, :n => n, :item => PokeAccess::I18n.t(:rem_heartscale_name))
     end
 
-    # The focused row: the move and, from the learn move reading's medium level, its cost; the first one after the
-    # screen opens comes after the Heart Scales in hand.
+    # The focused row at the learn move reading's level, led by its Pokemon as core leads it: the move with its place and,
+    # from medium, its cost after the name; the first one after the screen opens comes after the Heart Scales in hand.
     def self.row_text(scene, move_id)
-      name = (PokeAccess::Data.move_name(move_id) rescue nil).to_s
-      c = PokeAccess::Verbosity.keep?(:learn_move, :medium) ? cost(scene, move_id) : nil
-      line = c ? "#{name}, #{PokeAccess::I18n.t(:rem_heartscale_cost, :n => c, :item => PokeAccess::I18n.t(:rem_heartscale_name))}" : name
+      name = PokeAccess::Data.move_name(move_id).to_s
+      rest = PokeAccess::MoveInfo.by_id_via_data(move_id, :learn_move).to_s[name.length..-1]
+      _row, idx, count = PokeAccess::MoveList.focused_row(scene)
+      entry = PokeAccess::Verbosity.list_entry(name, idx + 1, count)
+      cost = PokeAccess::Verbosity.keep?(:learn_move, :medium) ? cost_text(scene, move_id) : nil
+      line = PokeAccess::MoveList.led(scene, "#{[entry, cost].compact.join(", ")}#{rest}")
       return line if PokeAccess.ivar(scene, :@access_rem_opened)
       scene.instance_variable_set(:@access_rem_opened, true)
       have = ($PokemonBag.pbQuantity(:HEARTSCALE) rescue nil)
@@ -61,8 +57,8 @@ PokeAccess::Game.define("reminiscencia") do
     scene = args[0]
     id = (PokeAccess::MoveRelearnerGen6.focused_id(scene) rescue nil)
     if id
-      first = !PokeAccess.ivar(scene, :@access_rem_opened)
-      PokeAccess.speak(PokeAccess::ReminMoveRelearner.row_text(scene, id), !first)
+      waits = !PokeAccess.ivar(scene, :@access_rem_opened) || PokeAccess::Menus.read_queued?(scene)
+      PokeAccess.speak(PokeAccess::ReminMoveRelearner.row_text(scene, id), !waits)
     end
   end
 

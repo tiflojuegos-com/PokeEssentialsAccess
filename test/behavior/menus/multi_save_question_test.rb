@@ -7,12 +7,13 @@ class MultiSaveSpecWindow
   def initialize(text); @text = text; end
 end
 
-# Binds the plugin's hooks again, its file from the first hook on: they bound at boot, before these classes existed.
+# Binds the plugin's hooks again, which at boot bound before these classes existed: its file from the first hook to its
+# override, already bound and which would stack.
 multi_save_path = File.join(Harness::ROOT, "plugins", "multi_save.rb")
 bind_multi_save = lambda do
   src = Harness.source(multi_save_path)
   at = src.index(/^PokeAccess::Hooks\./)
-  eval(src[at..-1], TOPLEVEL_BINDING, multi_save_path, src[0, at].count("\n") + 1)
+  eval(src[at...src.index(/^PokeAccess::Hooks\.override/)], TOPLEVEL_BINDING, multi_save_path, src[0, at].count("\n") + 1)
 end
 
 # The stock save screen and save scene, as a game without the plugin has them: bound first, the plugin's methods
@@ -22,6 +23,7 @@ class PokemonSaveScreen
   def initialize(scene = Object.new); @scene = scene; @question = "Which slot to save in?"; end
 end
 class PokemonSave_Scene; end
+class PokemonLoad_Scene; end
 bind_multi_save.call
 
 # The engine's layout function, which every copy calls on its question window as soon as it is built.
@@ -41,6 +43,32 @@ class PokemonSaveScreen
 end
 class PokemonSave_Scene
   def pbUpdateSlotInfo(text); text; end
+end
+
+# The load screen's menu window.
+class MultiSaveSpecMenu
+  attr_accessor :index, :commands
+  def initialize; @index = 0; end
+end
+
+# The load screen: its menu's window is built empty and its left arrow drawn, shown or not, after (or not at all, arrow
+# nil); the menu's loop, a frame for each row the test moves to, says the row under the cursor. Infinite Fusion's copy
+# (hides) puts its arrows away off the Continue row, and back once a frame there has been said.
+class PokemonLoad_Scene
+  attr_accessor :moves, :hides
+  attr_reader :sprites
+  def pbStartScene(_commands, _show_continue, *_save); @sprites = { "cmdwindow" => MultiSaveSpecMenu.new }; end
+  def draw_arrow(arrow); @sprites["leftarrow"] = Struct.new(:visible).new(arrow) unless arrow.nil?; end
+  def pbChoose(commands, continue_idx)
+    win = @sprites["cmdwindow"]
+    win.commands = commands
+    @moves.map do |row|
+      win.index = row
+      text = PokeAccess::Menus.focused_text(win)
+      @sprites["leftarrow"].visible = win.index == continue_idx if @hides
+      text
+    end
+  end
 end
 bind_multi_save.call
 
@@ -71,6 +99,39 @@ class MultiSaveQuestionTest < PokeAccessTest
     assert_raises(ArgumentError) { PokemonSaveScreen.new.slotSelectCommands(nil, []) }
     pbBottomLeftLines(MultiSaveSpecWindow.new("Hola."), 2)
     assert_nothing_spoken
+  end
+
+  test "the load screen's Continue row says the file and the keys its arrows stand for, any other row as it is" do
+    row = PokeAccess::I18n.t(:ams_file_row, :file => "File A")
+    win = Struct.new(:index).new(0)
+    said = [" <- File A -> ", "File A"].map do |text|
+      win.instance_variable_set(:@commands, [text, "New Game"])
+      PokeAccess::Menus.focused_text(win)
+    end
+    assert_equal [row, "File A"], said
+  end
+
+  test "with the arrows drawn beside the Continue row, it says the file and their keys, and the other rows as they are" do
+    row = PokeAccess::I18n.t(:ams_file_row, :file => "Partida 1")
+    assert_equal [row, "New Game", row], rows_said(load_screen(true), "      Partida 1", [0, 1, 0])
+  end
+
+  test "while the load screen fades in, its menu still with no rows, it says nothing" do
+    assert_nil PokeAccess::Menus.focused_text(load_screen(true).sprites["cmdwindow"])
+  end
+
+  test "a copy that puts its arrows away on the other rows says them again back on the Continue row" do
+    scene = load_screen(true)
+    scene.hides = true
+    row = PokeAccess::I18n.t(:ams_file_row, :file => "File A")
+    assert_equal [row, "New Game"], rows_said(scene, "File A", [0, 1])
+    assert_equal ["New Game", row], rows_said(scene, "File A", [1, 0])
+  end
+
+  test "with no arrows drawn, or hidden for a single save, or no save to continue, no row says their keys" do
+    { "hidden" => [false, true], "none" => [nil, true], "no save" => [true, false] }.each do |what, (arrow, continue)|
+      assert_equal ["File A"], rows_said(load_screen(arrow, continue), "File A", [0]), what
+    end
   end
 
   test "a question window with no text says nothing, and no later window takes its turn" do
@@ -145,6 +206,20 @@ class MultiSaveQuestionTest < PokeAccessTest
   end
 
   private
+
+  # The load screen up, with its left arrow shown, hidden or, for nil, not drawn.
+  def load_screen(arrow, continue = true)
+    scene = PokemonLoad_Scene.new
+    scene.pbStartScene([], continue)
+    scene.draw_arrow(arrow)
+    scene
+  end
+
+  # What the load menu, first first and New Game under it, says on each row the cursor goes to.
+  def rows_said(scene, first, moves)
+    scene.moves = moves
+    scene.pbChoose([first, "New Game"], 0)
+  end
 
   # Runs the block with the paging keys (Input::JUMPUP, Input::JUMPDOWN) defined where the stubs lack them; the ones
   # it defined are removed after.

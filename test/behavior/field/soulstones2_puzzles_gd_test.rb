@@ -1,11 +1,12 @@
 # Soulstones 2's puzzles (games/soulstones2/puzzles/) on the shipped profile over events shaped like the game's: the Academy's
 # books and acolytes, the Facility Lab's enclosures, the Forgotten Tombs, Casper's rooms, the Indus statues, the crystals of
-# Rhea and the wards of Route 23C, the Power Plant's single-step tiles, the turnstiles and Mt. Oberon's boulders. Without the
-# puzzle assist what is heard is what the screen shows; the answers come with it. Gamedata pass.
+# Rhea, the wards of Route 23C, the altars of the Underwater Temple, the Power Plant's single-step tiles and computers, the
+# turnstiles and Mt. Oberon's boulders. Without the puzzle assist what is heard is what the screen shows; the answers come
+# with it. Gamedata pass.
 class Soulstones2PuzzlesGdTest < PokeAccessTest
-  MAPS = [24, 151, 173, 187, 192, 276, 337, 350, 362, 395, 442, 481, 484]
+  MAPS = [24, 151, 157, 173, 187, 192, 276, 326, 337, 350, 362, 395, 442, 481, 484, 485]
   SWITCHES = [65, 75, 92, 93, 101, 270]
-  VARS = [31, 32, 33, 37, 86, 113, 114, 142, 143, 144, 145, 146, 182, 218, 264, 405]
+  VARS = [31, 32, 33, 37, 86, 113, 114, 142, 143, 144, 145, 146, 182, 218, 226, 264, 405, 406]
   RESET = "Hay baldosas pisadas fuera del orden de la pista: para empezar de cero, sal de la planta y vuelve a entrar."
 
   class FakeBag
@@ -20,27 +21,13 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @bag = $bag
-    @x = $game_player.x
-    @y = $game_player.y
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
     $bag = @bag
-    $game_player.x = @x
-    $game_player.y = @y
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -82,7 +69,7 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
     assert_equal [], listed
   end
 
-  test "the Tombs list the tablets and inscriptions unread, say how many have been read and the assist says what is left" do
+  test "the Tombs list the tablets and inscriptions, say how many have been read and the assist says and leaves what is left" do
     on_map(192)
     $game_variables[37] = 17
     event(15, 47, 59)
@@ -91,7 +78,14 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
     assert_equal [[28, 63, "Inscripción de una tumba"], [44, 63, "Inscripción de una tumba"], [47, 59, "Lápida de pared"]], listed
     assert_includes frame { $game_variables[114] = 1 }.join(" "), "Lápidas de pared leídas: 1"
     $game_self_switches[[192, 15, "A"]] = true
+    assert_includes listed, [47, 59, "Lápida de pared"]
+    $game_self_switches[[192, 17, "A"]] = true
+    place(17, 28, 63, "Tomb Inscription", [TestCmd.new(0, [])])
+    assert_includes listed, [28, 63, "Inscripción de una tumba"], "reviewed, its page does nothing more"
     PokeAccess::Config.puzzle_assist = true
+    assert_equal [], listed
+    $game_self_switches[[192, 17, "A"]] = false
+    event(17, 28, 63)
     assert_equal [[28, 63, "Inscripción de una tumba"]], listed
     assert_includes hint_text, "Lápidas de pared por leer: 5. Inscripciones por revisar: 7."
     $game_variables[37] = 19
@@ -105,6 +99,11 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
     assert_equal [], frame
     lines = frame { $game_self_switches[[481, 19, "A"]] = true }
     assert lines.any? { |l| l.start_with?("Primera sala. En el foso, 5 rocas") }, lines.inspect
+    clock = PokeAccess::SS2Eridanus.method(:seconds)
+    PokeAccess::SS2Eridanus.define_singleton_method(:seconds) { 9 }
+    said = info_key
+    PokeAccess::SS2Eridanus.define_singleton_method(:seconds, clock)
+    assert said.start_with?("Tiempo restante: 9 s. Primera sala. En el foso, 5 rocas"), said
     $game_self_switches[[481, 19, "B"]] = true
     assert_equal [], frame { $game_self_switches[[481, 19, "A"]] = true }
     event(30, 19, 67)
@@ -130,6 +129,17 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
     $game_switches[233] = false
   end
 
+  test "the bin of Orion City with a switch is a bin like any other without the assist, and once pressed" do
+    on_map(157)
+    event(26, 18, 11, :name => "Stairwell Switch")
+    names = [false, true].map do |assist|
+      PokeAccess::Config.puzzle_assist = assist
+      listed.map { |_x, _y, n| n }
+    end
+    $game_self_switches[[157, 26, "A"]] = true
+    assert_equal [["Papelera"], ["Papelera con un interruptor escondido"], ["Papelera"]], names.push(listed.map { |_x, _y, n| n })
+  end
+
   test "Rhea's crystals hide their button without the assist, Route 23C counts its four wards and Norma lists its faulty lights" do
     on_map(337)
     event(54, 18, 11)
@@ -140,13 +150,35 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
     event(48, 15, 17)
     assert_equal [], listed
     $game_variables[218] = 14
+    PokeAccess::Config.puzzle_assist = false
     assert_equal [[15, 17, "Protección dañada"]], listed
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[15, 17, "Protección dañada: se restaura mirando hacia abajo"]], listed
     assert_includes info_key, "Protecciones restauradas: 1 de 4"
     on_map(350)
     event(39, 29, 36)
     assert_equal [], listed
     $game_variables[264] = 2
     assert_equal [[29, 36, "Farola averiada"]], listed
+  end
+
+  test "a floor of the Underwater Temple counts its altars until the last one, and the Power Plant the computers cleared" do
+    on_map(326)
+    [[5, 66, 8], [11, 35, 41], [17, 69, 69]].each { |id, x, y| event(id, x, y) }
+    [5, 11].each { |id| $game_self_switches[[326, id, "A"]] = true }
+    assert_includes info_key, "Altares de esta planta despertados: 2 de 3"
+    assert_equal [[35, 41], [66, 8], [69, 69]], listed.map { |r| r[0, 2] }, "an altar answered looks the same"
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[69, 69]], listed.map { |r| r[0, 2] }
+    PokeAccess::Config.puzzle_assist = false
+    $game_self_switches[[326, 17, "A"]] = true
+    refute_match(/Altares/, info_key.to_s)
+    on_map(485)
+    refute_match(/ordenadores/, info_key.to_s)
+    $game_variables[226] = 18
+    assert_includes info_key, "Pokémon corruptos vencidos en los ordenadores: 2 de 6"
+    $game_variables[226] = 22
+    refute_match(/ordenadores/, info_key.to_s)
   end
 
   test "the Power Plant counts the tiles stepped on, and the assist leads tile by tile, asks to start over and says when it holds" do
@@ -221,7 +253,16 @@ class Soulstones2PuzzlesGdTest < PokeAccessTest
                  TestCmd.new(122, [182, 182, 1, 0, 1], 1), TestCmd.new(412, [], 0), TestCmd.new(0, [], 0)]
     place(46, 12, 44, "Simipour Statuette Riddle", statuette)
     assert_equal "Clefairy", right_option(46, statuette, 0)
+    PokeAccess::Config.puzzle_assist = false
+    assert_empty listed
+    $game_variables[182] = 1
+    assert_equal [[12, 44, "Estatuilla con una adivinanza"]], listed
+    $game_self_switches[[442, 46, "A"]] = true
+    assert_equal [[12, 44, "Estatuilla agrietada"]], listed, "a statuette without its disc is still there"
+    PokeAccess::Config.puzzle_assist = true
+    assert_empty listed
     on_map(481)
+    PokeAccess::Config.puzzle_assist = true
     room = [TestCmd.new(111, [1, 1, 0, 0, 0], 0), TestCmd.new(101, ["How many rocks? \\ch[192, 0, 3, 5, 13, 19]"], 1),
             TestCmd.new(111, [1, 192, 0, 1, 0], 1), TestCmd.new(119, ["Correct"], 2), TestCmd.new(412, [], 1),
             TestCmd.new(411, [], 1), TestCmd.new(119, ["Incorrect"], 2), TestCmd.new(412, [], 1), TestCmd.new(412, [], 0),

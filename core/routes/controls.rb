@@ -11,8 +11,9 @@ module PokeAccess
       VISITS = 40000
 
       # The way on foot to the first control to press on the way to goal, as [steps, gate]; nil when the walls leave
-      # the way open already, when no presses within DEPTH open it, when the search is cut (presses, or the
-      # route limit's deadline, past before the floor is read or while it is), or when the control cannot be walked to.
+      # the way open already, when no presses within DEPTH open it, when the search is cut (presses, a floor of more
+      # than TILES, or the route limit's deadline, past before the floor is read or while it is), or when the control
+      # cannot be walked to.
       def self.route(goal)
         PokeAccess::World::Mechanics.instances.each do |inst|
           way = route_in(inst, goal)
@@ -26,7 +27,7 @@ module PokeAccess
         mech = PokeAccess::World::Mechanics
         return nil unless inst.spec[:obstacles] && !inst.controls.empty?
         deps = mech::Links.flags(inst)
-        ctrls = mech.pieces_in(inst, :control).select { |p| deps[mech::Links.key(inst.controls[p.ev.id])] }
+        ctrls = workable(inst).select { |p| deps[mech::Links.key(inst.controls[p.ev.id])] }
         walls = mech::Links.walls(inst)
         return nil if ctrls.empty? || walls.empty?
         limits = PokeAccess::Pathfinder.limits
@@ -34,7 +35,15 @@ module PokeAccess
         floor = PokeAccess::World::Probe.lend_through(mech::Links.standing(inst)) { floor_from($game_player.x, $game_player.y) }
         return nil unless floor
         seq = presses(inst, ctrls, floor, goal, @slid)
-        seq ? way_to(seq) : nil
+        return way_to(seq) if seq
+        floor.size > TILES ? limits.cut! : nil
+      end
+
+      # The pieces of a mechanic the player can press: its controls, and the walls that go out as they are pressed.
+      def self.workable(inst)
+        mech = PokeAccess::World::Mechanics
+        own = mech.pieces_in(inst, :obstacle).select { |p| inst.controls[p.ev.id] }
+        mech.pieces_in(inst, :control).dup.concat(own)
       end
 
       # The tiles walkable from (x, y) as the events stand, each with the tiles one step leads to and the step's entry
@@ -93,6 +102,7 @@ module PokeAccess
         links = PokeAccess::World::Mechanics::Links
         limits = PokeAccess::Pathfinder.limits
         aims = goal.tiles.map { |x, y| Routes.pkey(x, y) }
+        aims.push(goal.entry) if goal.entry
         stops = plates(inst)
         deps = links.flags(inst)
         floors = slides ? {} : nil
@@ -146,21 +156,34 @@ module PokeAccess
         pg = links.live_page(p.ev, over)
         return nil unless pg && (pg.trigger rescue 5) <= 2
         nxt = over.dup
-        take_write(nxt, inst.controls[p.ev.id], pg, over)
+        flags_of(inst, pg, p.ev.id).each { |w| take_write(nxt, w, pg, over, p.ev.id) }
         mech.self_written(pg).each do |ch, v|
           set_flag(nxt, [:self, p.ev.id, ch], v, links.self_switch(p.ev.id, ch, {}))
         end
         nxt == over ? nil : nxt
       end
 
+      # The watched flags a control's page sets as it is pressed: the control's own, then any other the page writes.
+      def self.flags_of(inst, pg, id)
+        own = inst.controls[id]
+        more = (inst.spec[:watch] || []).select do |w|
+          !w.equal?(own) && PokeAccess::World::Mechanics.writes?(pg, w)
+        end
+        [own].concat(more)
+      end
+
       # Takes into flags what a page writes to its control's flag: a variable by the value it leaves, a switch on or off, or
-      # flipped where the page may do either.
-      def self.take_write(flags, w, pg, over)
+      # flipped where the page may do either; what the flag says the event sets it to (:set_by) goes first.
+      def self.take_write(flags, w, pg, over, id)
         mech = PokeAccess::World::Mechanics
         links = mech::Links
         k = links.key(w)
-        return set_flag(flags, k, mech.var_after(pg, w, links.variable(w[:var], over)), links.variable(w[:var], {})) if w[:var]
-        vals = mech.written(pg, w).uniq
+        named = mech.set_by?(w, id)
+        if w[:var]
+          left = named ? w[:set_by][id] : mech.var_after(pg, w, links.variable(w[:var], over))
+          return set_flag(flags, k, left, links.variable(w[:var], {}))
+        end
+        vals = named ? [w[:set_by][id]] : mech.written(pg, w).uniq
         return if vals.empty?
         now = mech::State.flag(w)
         set_flag(flags, k, vals.length == 1 ? vals[0] : !(over.key?(k) ? over[k] : now), now)
@@ -213,8 +236,8 @@ module PokeAccess
         mech.instances.each do |inst|
           plates(inst).each_key { |k| off[k] = true }
           spec = inst.spec
-          avoids = spec[:avoids] || []
-          avoids += spec[:assist_avoids] if spec[:assist_avoids] && PokeAccess::Puzzles.assist?
+          avoids = (spec[:avoids] || []).dup
+          avoids.concat(spec[:assist_avoids]) if spec[:assist_avoids] && PokeAccess::Puzzles.assist?
           avoids.each do |what|
             ($game_map.events || {}).each_value do |ev|
               next unless mech.picks?(what, ev) && mech.acts?(ev)

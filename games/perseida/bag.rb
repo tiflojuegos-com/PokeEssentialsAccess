@@ -1,10 +1,11 @@
 module PokeAccess
   # Perseida's bag rows (Window_PokemonBag#drawItem, 0147_PScreen_Bag) mark an item registered to one of its three keys with
-  # that key's name: registeredItem is a list, by Input::ITEMKEYS.
+  # that key's name: registeredItem is a list, by Input::ITEMKEYS. A machine goes there, and in the PC's item storage, by its
+  # number and its move ("Tomo 96 Corte Furia"); the shops write the move alone.
   module PerseidaBag
-    # The name stands as the game gives it.
-    def self.name(_ad, _itemid)
-      nil
+    # The name the bag and the storage paint.
+    def self.name(adapter, itemid)
+      adapter.getDisplayNameBag(itemid)
     end
 
     # The key the row is registered to, as a bag mark.
@@ -25,4 +26,5 @@ end
 # The key's mark stands for the core's plain registered one.
 PokeAccess::Game.define("perseida") do
   override("PokeAccess::Menus", :bag_registered?) { |_m, _original, _a| false }
+  override("PokeAccess::Menus", :storage_name) { |_m, _original, args| PokeAccess::PerseidaBag.name(*args) }
 end

@@ -1,22 +1,22 @@
 # Zeta's and Omicron's field-move rules (games/zetaomicron/field_moves.rb): each move's story switch or badges, then a
 # Pokemon that knows it or the item that stands in. Only the profile's module is loaded here; its overrides belong to
 # the profile's process (zetaomicron_profile_test).
-unless defined?(PokeAccess::ZetaFieldMoves)
-  path = File.join(Harness::ROOT, "games", "zetaomicron", "field_moves.rb")
-  Harness.source(path).scan(/^module PokeAccess\r?\n.*?^end\r?\n/m).each { |m| eval(m, TOPLEVEL_BINDING, path) }
-end
+path = File.join(Harness::ROOT, "games", "zetaomicron", "field_moves.rb")
+Harness.source(path).scan(/^module PokeAccess\r?\n.*?^end\r?\n/m).each { |m| eval(m, TOPLEVEL_BINDING, path) }
 
 class ZetaomicronRulesTest < PokeAccessTest
   Rules = PokeAccess::ZetaFieldMoves
 
   # The game's item ids the rules ask for.
-  IDS = { :DOLLY => 580, :PICKAXE => 581, :JETPACK => 582, :SCUBAGEAR => 583, :STARGATE => 584, :SKELETONKEY => 585 }
+  IDS = { :DOLLY => 580, :PICKAXE => 581, :JETPACK => 582, :SCUBAGEAR => 583, :STARGATE => 584, :SKELETONKEY => 585,
+          :MACHETE => 586, :LAPRAS => 587 }
   DOLLY = 580
   PICKAXE = 581
   JETPACK = 582
   SCUBA = 583
   STARGATE = 584
   SKELETON_KEY = 585
+  MACHETE = 586
 
   test "takes over Cut, Surf, Strength, Rock Smash, Waterfall, Dive and the moves the events check, leaves others" do
     { :CUT => true, :SURF => true, :STRENGTH => true, :ROCKSMASH => true, :WATERFALL => true, :DIVE => true,
@@ -36,6 +36,36 @@ class ZetaomicronRulesTest < PokeAccessTest
   ensure
     $game_switches[6] = false
     $game_switches[8] = false
+  end
+
+  test "Surf takes the Instant Lapras with nobody who knows it, its switch on" do
+    $game_switches[8] = false
+    off = in_game([587]) { knowing(false) { Rules.can?(:SURF) } }
+    $game_switches[8] = true
+    assert_equal [false, true], [off, in_game([587]) { knowing(false) { Rules.can?(:SURF) } }]
+  ensure
+    $game_switches[8] = false
+  end
+
+  test "a tree whose page takes the Machete falls to it, in some maps with Cut's switch, and to Cut any other" do
+    plain, story, other = ["$PokemonBag.pbQuantity(PBItems::MACHETE) > 0", "$PokemonBag.pbQuantity(PBItems::MACHETE) > 0 && $game_switches[6]",
+                           "Kernel.pbCut"].map do |test|
+      ev = TestGameEvent.new(:id => 9, :x => 3, :y => 3, :pages => [TestPage.new(:list => [TestCmd.new(111, [12, test])])])
+      { :move => :CUT, :ev => ev }
+    end
+    got = [false, true].map do |on|
+      $game_switches[6] = on
+      [[MACHETE], []].map { |items| in_game(items) { [plain, story, other].map { |gate| Rules.machete(gate) } } }
+    end
+    assert_equal [[[true, false, nil], [false, false, nil]], [[true, true, nil], [false, false, nil]]], got
+    machete = in_game { PokeAccess::FieldMoves.item_name(:MACHETE) }
+    names = [[true, true], [true, false], [false, true], [false, false]].map do |ready, knows|
+      in_game { knowing(knows) { Rules.feller(ready, "Cut") } }
+    end
+    assert_equal [machete, machete, "Cut", PokeAccess::I18n.t(:list_or, :rest => "Cut", :last => machete)], names
+    assert_nil Rules.machete(:move => :ROCKSMASH, :ev => plain[:ev])
+  ensure
+    $game_switches[6] = false
   end
 
   test "Rock Smash waits for switch 10, then takes the Pickaxe or a Pokemon that knows the move" do

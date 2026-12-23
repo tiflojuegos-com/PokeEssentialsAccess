@@ -149,6 +149,22 @@ class UraniumRepasoTest < PokeAccessTest
     $Simon = nil
   end
 
+  test "stepping up to the dance floor, which pad each tone is" do
+    on_map(224)
+    owned = []
+    was = $Trainer
+    $Trainer = Struct.new(:owned).new(owned)
+    assert_nil(frame { $game_player.x = 63; $game_player.y = 20 }.index(t(:ura_rp_dance_rule)), "out of order")
+    owned[getID(PBSpecies, :PRASEOPUNK)] = true
+    $game_player.x = 40
+    refute_includes frame, t(:ura_rp_dance_rule)
+    refute_includes info_key.to_s, t(:ura_rp_dance_rule)
+    assert_includes frame { $game_player.x = 63; $game_player.y = 20 }, t(:ura_rp_dance_rule)
+    assert_includes info_key, t(:ura_rp_dance_rule)
+  ensure
+    $Trainer = was
+  end
+
   test "the cracked floors of the Shattered Caves say why the player fell, and the picross skips revealed tiles" do
     on_map(258)
     floor = place(35, 39, 39, "EV035", "", [TestCmd.new(201, [0, 258, 66, 64, 2, 0]), TestCmd.new(0, [])])

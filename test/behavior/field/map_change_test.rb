@@ -8,6 +8,16 @@ class MapChangeTest < PokeAccessTest
     assert_equal [["Mapa 35", false]], SpeakCapture.log
   end
 
+  test "a map its mappers named for the scene it stages is entered without a name" do
+    had = locator.instance_variable_get(:@mapinfos)
+    locator.instance_variable_set(:@mapinfos, 60 => Struct.new(:name).new("Escena 1"))
+    $game_map.map_id = 60
+    2.times { locator.announce_map_change }
+    assert_equal [], SpeakCapture.log
+  ensure
+    locator.instance_variable_set(:@mapinfos, had)
+  end
+
   test "names the new map once the map id changes" do
     $game_map.map_id = 35
     locator.announce_map_change

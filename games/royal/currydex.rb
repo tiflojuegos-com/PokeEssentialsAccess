@@ -26,7 +26,7 @@ PokeAccess::Game.define("royal") do
       PokeAccess::Info.set_info(:text, unknown)
       next unknown
     end
-    parts = [[PokeAccess::I18n.t(:dexlist_entry, :num => num, :name => cmds[i][1]), :brief]]
+    parts = [[PokeAccess::I18n.t(:dexlist_entry, :num => num, :name => _INTL(cmds[i][1])), :brief]]
     best = ($PokemonGlobal.curry_mejor_puntuacion[id] rescue nil)
     if best.is_a?(Integer) && best > -1
       parts.push([PokeAccess::I18n.t(:rcy_best, :n => best), :full])
@@ -35,7 +35,7 @@ PokeAccess::Game.define("royal") do
     end
     whole = PokeAccess::Verbosity.full_line(parts)
     desc = (ResultadosCurry::LISTADO_CURRYS[id][2] rescue nil)
-    PokeAccess::Info.set_info(:text, PokeAccess.sentences([whole, PokeAccess.clean(desc.to_s)]), whole)
+    PokeAccess::Info.set_info(:text, PokeAccess.sentences([whole, PokeAccess.clean(desc ? _INTL(desc) : "")]), whole)
     PokeAccess::Verbosity.line(:dex_entry, parts)
   end
 

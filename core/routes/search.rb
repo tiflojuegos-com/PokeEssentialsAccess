@@ -34,6 +34,10 @@ module PokeAccess
         @presses = presses
       end
 
+      # The key of the tile a way there may step onto past its tiles: the entry, else a doorway off the map's own, which a
+      # carry may hand the player to though nobody walks into it (Planner.exited_by_carry).
+      def way_in; @entry || (Planner.exit_doorway?(@tx, @ty) ? Routes.pkey(@tx, @ty) : nil); end
+
       # True when (x,y) is one of the goal's tiles, at level lvl on its floor where it has one and lvl is given; the
       # boulders a push search moved (moved) do not matter to it.
       def hit?(x, y, _moved = nil, lvl = nil)

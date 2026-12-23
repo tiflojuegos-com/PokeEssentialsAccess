@@ -123,6 +123,22 @@ class PokedexMovesGdTest < PokeAccessTest
     end
   end
 
+  test "a Z-Move names its crystal whether its list comes right after the inherited moves or after the Mega Moves" do
+    with_power_moves do
+      [3, 4].each do |list_index|
+        said = entered(z_page(list_index))
+        assert_equal 1, said.length
+        assert_includes said[0][0], ". Normastal Z. #{pos(1, 3)}. descZVARIES", "list #{list_index}"
+      end
+    end
+  end
+
+  test "a Mega Move, in the list before the Z-Moves', names no crystal" do
+    page = move_page([:TACKLE], 3)
+    page.instance_variable_set(:@zcrystals, [Struct.new(:zmove, :name).new(:ZVARIES, "Normastal Z")])
+    refute_includes entered(page)[0][0], "Normastal Z"
+  end
+
   test "a Z-Move of fixed power keeps its category, still with no PP" do
     with_power_moves do
       page = z_page
@@ -168,9 +184,9 @@ class PokedexMovesGdTest < PokeAccessTest
     page
   end
 
-  # The Z-Move list: Normastal Z's move of varying power, one of fixed power, and Tackle.
-  def z_page
-    page = move_page([:ZVARIES, :ZFIXED, :TACKLE], 3)
+  # The Z-Move list, at its number on the page: Normastal Z's move of varying power, one of fixed power, and Tackle.
+  def z_page(list_index = 3)
+    page = move_page([:ZVARIES, :ZFIXED, :TACKLE], list_index)
     page.instance_variable_set(:@zcrystals, [Struct.new(:zmove, :name).new(:ZVARIES, "Normastal Z")])
     page
   end

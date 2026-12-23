@@ -2,12 +2,17 @@
 {
   :modules => %w[
     constants
+    naming
+    leftovers
+    map_names
     pausemenu
+    quests
     minigames
     tablas
     cuadrigas
     pictures
     passability
+    climbing
     centers
     puzzles/tarraco_gym
     puzzles/cartago_nova_gym
@@ -24,6 +29,10 @@
     puzzles/constantinople_dyes
     puzzles/utica_traps
     puzzles/ibossim_temple
+    puzzles/lost_camp
+    puzzles/alesia_berries
+    puzzles/troy_chase
+    puzzles/numancia_bulls
   ],
   :plugins => %w[easy_questing logros luka_title fancy_badges]
 }

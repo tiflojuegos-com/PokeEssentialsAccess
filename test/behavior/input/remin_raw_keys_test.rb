@@ -52,18 +52,13 @@ class ReminRawKeysTest < PokeAccessTest
 
   private
 
-  # Runs the block with the extras the profile's extras block registers and nothing else; the registry and the list of
-  # profiles put back after.
+  # Runs the block with the extras the profile's extras block registers and nothing else.
   def with_profile_extras
-    extras = Remap.extras.dup
-    profiles = PokeAccess::Game.profiles.dup
-    Remap.extras.clear
-    run_profile_extras
-    yield
-  ensure
-    Remap.extras.replace(extras)
-    Remap.defaults.clear
-    PokeAccess::Game.profiles.replace(profiles)
+    Isolation.within do
+      Remap.extras.clear
+      run_profile_extras
+      yield
+    end
   end
 
   # Evaluates the profile's extras block (its first Game.define) at its own lines of the file.

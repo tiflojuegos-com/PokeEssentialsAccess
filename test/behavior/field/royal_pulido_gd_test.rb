@@ -10,24 +10,11 @@ class RoyalPulidoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @player = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    $game_variables[76] = 0
-    PokeAccess::Puzzles::Auto.instance_variable_set(:@last_used, nil)
-    [92, 93, 94].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @player
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -38,8 +25,19 @@ class RoyalPulidoGdTest < PokeAccessTest
     assert_equal [[6, 27, stone], [15, 10, stone], [24, 44, stone], [55, 12, stone], [69, 29, stone]], listed
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[6, 27, stone], [15, 10, stone(1)], [24, 44, stone(2)], [55, 12, stone], [69, 29, stone(3)]], listed
-    $game_self_switches[[116, 76, "A"]] = true
-    refute PokeAccess::Puzzles.active?
+  end
+
+  test "the megaliths' order is said by the info key with the assist alone, with how many count as read, until the belt" do
+    on_map(116)
+    { 72 => [6, 27], 73 => [15, 10], 74 => [24, 44], 75 => [55, 12], 76 => [69, 29] }.each { |id, (x, y)| put(id, x, y) }
+    frame
+    refute PokeAccess::Puzzles.active?, "with no assist the info key is not theirs"
+    PokeAccess::Config.puzzle_assist = true
+    heard = [[72, 0], [73, 1], [74, 2], [75, 0]].map { |stone, read| read_stone(stone); [read, PokeAccess::Info.map_text] }
+    heard.each { |read, line| assert_equal t(:royal_megalith_hint, :n => read), line }
+    [73, 74, 76].each { |stone| read_stone(stone) }
+    refute PokeAccess::Puzzles.active?, "the belt is out"
+    assert_equal [stone] * 5, listed.map { |_x, _y, name| name }
   end
 
   test "the mine says each rail switch as it turns, and with the assist marks the next cart or lever towards the exit" do
@@ -69,6 +67,14 @@ class RoyalPulidoGdTest < PokeAccessTest
 
   # The mechanics registry.
   def mechanics; PokeAccess::World::Mechanics; end
+
+  # What a megalith's commands do in the game (map 116): V76 counts Grass, then Water; Fire after both digs up the belt.
+  def read_stone(id)
+    read = $game_variables[76]
+    $game_variables[76] = { 73 => 1, 74 => read == 1 ? 2 : 0, 76 => read == 2 ? 2 : 0 }.fetch(id, 0)
+    $game_self_switches[[116, 76, "A"]] = true if id == 76 && read == 2
+    frame
+  end
 
   # A megalith's name, with its place in the order when given.
   def stone(n = nil); n ? t(:royal_megalith_order, :n => n) : t(:royal_megalith); end

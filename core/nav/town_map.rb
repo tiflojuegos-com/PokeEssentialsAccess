@@ -110,11 +110,14 @@ module PokeAccess
       return false unless here && here[0] && here[1]
       target = nearest(fly_cache(scene), here[0], here[1], dir)
       if target.nil?
-        PokeAccess.speak(PokeAccess::I18n.t(:tm_no_fly), true)
+        PokeAccess.speak(PokeAccess::I18n.t(none_key(scene)), true)
         return false
       end
       move(scene, target[0], target[1])
     end
+
+    # The key said when no point lies that way; a map whose points are not where the player flies overrides it.
+    def self.none_key(_scene); :tm_no_fly; end
 
     # The nearest point strictly in one direction from (x, y), or nil; ties go to the smaller sideways drift.
     def self.nearest(candidates, x, y, dir)
@@ -212,8 +215,8 @@ PokeAccess::TownMap.register(
   end
 )
 
-# The locator keys as jump directions while the map is up, not while a panel over it (@access_tm_panel) reads the keys;
-# the locator's driver does not run inside its loop.
+# The locator keys as jump directions while the map is up, not while a panel (@access_tm_panel) or a message over it, as
+# the one that asks whether to fly there, has the keys; the locator's driver does not run inside its loop.
 PokeAccess::TownMap::DIRS = [[:prev, :left], [:next, :right], [:route, :up], [:where, :down]]
 
 # Drops the open scene on a map change too, in case a close hook failed to bind and left the keys hijacked.
@@ -222,7 +225,7 @@ PokeAccess::Caches.register(:town_map_open) { PokeAccess::TownMap.closed(nil) }
 PokeAccess::Frame.each_pulse do
   scene = PokeAccess::TownMap.open_scene
   if scene && !PokeAccess.ivar(scene, :@access_tm_panel) && (PokeAccess::Keys.enabled rescue true) &&
-     (PokeAccess::Keys.focused? rescue true)
+     (PokeAccess::Keys.focused? rescue true) && !PokeAccess::Control.flag($game_temp, :message_window_showing)
     PokeAccess::TownMap::DIRS.each do |sym, dir|
       if PokeAccess::Keys.key(sym)
         PokeAccess::TownMap.jump(scene, dir)

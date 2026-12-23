@@ -78,6 +78,18 @@ module PokeAccess
       nil
     end
 
+    # The same tiles, the walk found last kept while the player does as it says, and the last place found with none.
+    def self.steps(pos, dark)
+      left = dark.keys.sort
+      at = @walk && @walk.index(pos)
+      rest = at && @walk[(at + 1)..-1]
+      return rest if rest && rest.sort == left
+      return nil if @shut == [pos, left]
+      found = route(pos, dark)
+      found ? @walk = [pos].concat(found) : @shut = [pos, left]
+      found
+    end
+
     # The key of the step from a to b.
     def self.direction(a, b)
       STEPS.find { |dx, dy, _key| a[0] + dx == b[0] && a[1] + dy == b[1] }[2]
@@ -96,14 +108,11 @@ module PokeAccess
       PokeAccess::I18n.t(:dh_o_tiles_near, :dirs => found.join(", "))
     end
 
-    # True once the player has stood in the corridor during this visit to the map, so its rule is said once per visit.
-    def self.visited?(inside)
-      events = $game_map.events
-      unless @visit.equal?(events)
-        @visit = events
-        @inside = false
-      end
-      @inside ||= inside
+    # True while the player stands in the corridor with its laser on: what is said there is the floor's.
+    def self.here?
+      x = $game_player.x
+      y = $game_player.y
+      $game_map.map_id == MAP && !$game_switches[146] && x >= BOX[0] && x <= BOX[1] && y >= BOX[2] && y <= BOX[3]
     end
 
     # True when the player is on the way in: the start tile or one already lit.
@@ -118,30 +127,36 @@ module PokeAccess
       dark = dark()
       return t.t(:dh_o_tiles_start) if !on_floor?(pos) && dark.length == TILES.length
       return t.t(:dh_o_tiles_off) unless on_floor?(pos)
-      steps = route(pos, dark)
-      return t.t(:dh_o_tiles_stuck) unless steps
-      t.t(:dh_o_tiles_next, :dir => t.t(direction(pos, steps.first)), :left => steps.length)
+      ahead = steps(pos, dark)
+      return t.t(:dh_o_tiles_stuck) unless ahead
+      t.t(:dh_o_tiles_next, :dir => t.t(direction(pos, ahead.first)), :left => ahead.length)
     end
   end
 end
 
 PokeAccess::Game.define("darkhorizon") do
-  mechanic(:state, PokeAccess::DHTileFloor::MAP, :part => :tiles) do
+  floor = PokeAccess::DHTileFloor
+  visit = PokeAccess::DHVisit.new(&at(*floor::BOX))
+  under_way = lambda { visit.been? && !$game_switches[146] }
+
+  mechanic(:state, floor::MAP, :part => :next_tile) do
     auto
-    not_control PokeAccess::DHTileFloor::TILES + [66]
+    phase under_way, :hint => lambda { floor.here? ? floor.hint : "" }
+  end
+
+  mechanic(:state, floor::MAP, :part => :tiles) do
+    auto
+    not_control floor::TILES + [66]
     name 66, :dh_o_tiles_start_name
     name 61, :dh_o_laser, :when => lambda { |_ev| !$game_switches[146] }
-    count :dh_o_tiles_count, :var => 28, :of => PokeAccess::DHTileFloor::TILES.length, :reset => lambda { PokeAccess::DHTileFloor.reset_label }
-    corridor = at(*PokeAccess::DHTileFloor::BOX)
-    phase lambda { PokeAccess::DHTileFloor.visited?(corridor.call) && !$game_switches[146] }, :title => :dh_o_tiles_rule,
-          :hint => lambda { PokeAccess::DHTileFloor.hint }
+    count :dh_o_tiles_count, :var => 28, :of => floor::TILES.length, :reset => lambda { floor.reset_label }
+    phase under_way, :title => lambda { floor.here? ? :dh_o_tiles_rule : "" }
     solved { $game_switches[146] }
   end
 
-  mechanic(:state, PokeAccess::DHTileFloor::MAP, :part => :near) do
+  mechanic(:state, floor::MAP, :part => :near) do
     auto
-    corridor = at(*PokeAccess::DHTileFloor::BOX)
-    info { PokeAccess::DHTileFloor.near_line }
-    active { corridor.call && !$game_switches[146] }
+    info { floor.near_line }
+    active { floor.here? }
   end
 end

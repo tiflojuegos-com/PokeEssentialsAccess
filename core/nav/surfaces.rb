@@ -53,7 +53,7 @@ module PokeAccess
     # game would let the player start Surf, :water where it will not now (a bike-only map, the party, the company).
     def self.water_ahead_kind(fx, fy)
       return nil unless water_ahead?(fx, fy)
-      return nil unless ($game_map.passable?($game_player.x, $game_player.y, $game_player.direction) rescue false)
+      return nil unless PokeAccess::World::Probe.surfs_from?($game_player.x, $game_player.y, $game_player.direction)
       return :water if PokeAccess::MapMeta.always_bicycle?(($game_map.map_id rescue 0))
       return :water if PokeAccess::FieldMoves.can?(:SURF) == false || !PokeAccess::Pathfinder.surf_with_company?
       :surf
@@ -70,14 +70,14 @@ module PokeAccess
       (bits & t::SURF) != 0 && (bits & t::FALLING) == 0
     end
 
-    # A generic "hidden area" line on arriving at a tile that holds a Lens-of-Truth (#EOT) event; generic because each
-    # game names the lens differently.
+    # A generic "hidden area" line on arriving at a tile that holds a Lens-of-Truth (#EOT) event to tell of
+    # (Locator.lens_told?); generic because each game names the lens differently.
     def self.lens_tile
       pos = [$game_player.x, $game_player.y]
       return if pos == @lens_pos
       @lens_pos = pos
       ev = PokeAccess::Control.event_at(pos[0], pos[1])
-      return unless ev && (PokeAccess::Locator.lens_tile?(ev) rescue false)
+      return unless ev && (PokeAccess::Locator.lens_told?(ev) rescue false)
       PokeAccess.speak(PokeAccess::I18n.t(:lens_tile_here), false)
     rescue StandardError => e
       PokeAccess.swallowed(e)

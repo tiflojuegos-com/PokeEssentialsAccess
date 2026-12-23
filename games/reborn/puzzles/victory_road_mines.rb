@@ -15,6 +15,16 @@ module PokeAccess
     LEVERS = { 784 => ATRIUM, 812 => ATRIUM, 786 => MINE1, 811 => MINE1, 788 => [], 790 => [33, 34, 35, 39],
                791 => [33, 34] }
 
+    # The switches that end the carts' work in the mines no plan covers whole, by map.
+    DONE = { 790 => [1166], 791 => [1170, 1171] }
+
+    # Whether the carts' own hint says nothing more: a plan of the mine tells its steps, or the mine is done.
+    def self.hushed?
+      map = $game_map.map_id
+      return true if PokeAccess::RebornVrMineRoute.plan[:maps].include?(map)
+      (DONE[map] || []).all? { |s| $game_switches[s] } || !PokeAccess::RebornVrCartPlans.target.nil?
+    end
+
     # The page a cart runs once used: the last whose conditions hold with its self switch A on.
     def self.ride_page(ev)
       PokeAccess::World::Mechanics::Links.live_page(ev, { [:self, ev.id, "A"] => true })
@@ -41,14 +51,15 @@ module PokeAccess
         o = params[2] == 0 ? params[3].to_i : var(params[3], sets)
         return nil if v.nil? || o.nil?
         [v == o, v >= o, v <= o, v > o, v < o, v != o][params[4].to_i]
-      when 2 then links.self_switch(ev.id, params[1], { [:self, ev.id, "A"] => true }) == (params[2] == 0)
+      when 2 then links.self_switch(ev.id, params[1], { [:self, ev.id, "A"] => true }.merge!(sets)) == (params[2] == 0)
       end
     end
 
-    # Keeps in sets what a Control Switches (121) or Control Variables (122) of the page leaves, for the branches after
-    # it: a variable set, raised or lowered by a number; any other operation leaves it untold.
-    def self.record(c, sets)
+    # Keeps in sets what a Control Switches (121), Control Variables (122) or Control Self Switch (123) of event ev's page
+    # leaves, for the branches after it: a variable set, raised or lowered by a number; any other operation leaves it untold.
+    def self.record(c, sets, ev)
       pr = c.parameters
+      return sets[[:self, ev.id, pr[0]]] = pr[1] == 0 if c.code == 123
       if c.code == 121
         (pr[0]..pr[1]).each { |s| sets[[:switch, s]] = pr[2] == 0 }
         return
@@ -97,7 +108,7 @@ module PokeAccess
           i = branch_end(list, i)
           next
         when 201 then return :away
-        when 121, 122 then record(c, sets)
+        when 121, 122, 123 then record(c, sets, ev)
         when 209
           route = (c.parameters[1].list rescue nil)
           if c.parameters[0] == 0
@@ -170,6 +181,7 @@ PokeAccess::Game.define("reborn") do
       name levers, lambda { |ev| mines.lever_label(ev) } unless levers.empty?
       arrival_hint :rbc2_mine_rule, :once => true
       hint :rbc2_mine_hint
+      active { PokeAccess::Puzzles.assist? && !mines.hushed? }
     end
   end
 end

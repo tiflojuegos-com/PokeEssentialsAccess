@@ -23,7 +23,11 @@ class ArityTest < PokeAccessTest
     # takes none and reads IntroEventScene's, and no game loads luka_title beside it.
     "Scene_Intro#cyclePics" => "the Modular Title Screen's takes none; luka_title is not loaded there, and nil splashes nothing",
     # Tectonic's town map loop takes its mode (0 the map, 1 fly, 2 Totems), absent from pbShowMap's call.
-    "PokemonRegionMap_Scene#pbMapScene" => "the mode is optional; absent, it is the plain map, 0"
+    "PokemonRegionMap_Scene#pbMapScene" => "the mode is optional; absent, it is the plain map, 0",
+    # Tectonic's bag step takes openPocketImmediately, absent from the calls that open on the pockets.
+    # ZUD's raid rewards take the Pokemon in the release for 19 (Fire Ash, Golden Crown) and none in the one for 20
+    # (Keishou), whose scene keeps it in @pkmn.
+    "MaxRaidScene#pbRaidRewardsScreen" => "the Pokemon is optional; absent, the scene's own @pkmn is read"
   }.freeze
   # Folded before comparing argument names: case and underscores go, and each synonym maps to its meaning.
   SAME_MEANING = { "msg" => "message", "message" => "message", "text" => "message", "helptext" => "message",
@@ -37,6 +41,7 @@ class ArityTest < PokeAccessTest
     # Also bound through era_scene: the modern redraw is (move_to_learn, selected_move); the gen-6 shapes the scan
     # folds in are read by summary_g6's selected_move, which takes the argument after moveToLearn.
     "summary_v21.rb drawSelectedMove[1]" => "era_scene binds the modern scene only, where args[1] is the move id",
+    "dynamax.rb drawSelectedMove[0]" => "the same modern scene, where args[0] is the move to learn",
     # The gen-6 battle reader binds PokeBattle_Scene only (era_scene), whose copies name these parameters two ways.
     "battle_g6.rb pbHPChanged[0]" => "the battler, which some gen-6 copies name pkmn",
     # The Reborn engine's (mons, anim): args[0] is then a list of [battler, old hp] pairs, and Battle.hp_changed reads

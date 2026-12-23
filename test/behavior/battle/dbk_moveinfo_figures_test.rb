@@ -69,6 +69,21 @@ class DbkMoveinfoFiguresTest < PokeAccessTest
     end
   end
 
+  test "says of each figure what its colour does: green raised, red lowered, white nothing" do
+    raised, lowered = [50, 205, 50], [248, 72, 72]
+    with_scene_colours(raised, lowered) do
+      with_capture do
+        MoveInfo.capture_on
+        rows = panel("135", "80", "+1", "20%")
+        { 2 => raised, 4 => lowered, 6 => [232, 232, 232], 8 => raised }.each { |i, c| rows[i].push(c) }
+        MoveInfo.note_draw(rows)
+        assert_equal [T.t(:dbk_raised, :v => power("135")), T.t(:dbk_lowered, :v => acc("80")),
+                      T.t(:mv_priority, :n => "+1"), T.t(:dbk_raised, :v => T.t(:mv_effect, :n => "20%"))],
+                     MoveInfo.figures(lanzallamas)
+      end
+    end
+  end
+
   test "keeps the last reading through a draw without exactly four centred values" do
     with_capture do
       MoveInfo.capture_on
@@ -125,9 +140,24 @@ class DbkMoveinfoFiguresTest < PokeAccessTest
     T.t(:mv_acc, :a => word)
   end
 
+  # Runs the block with the battle scene's two colours of a changed figure defined, taken away again after.
+  def with_scene_colours(raised, lowered)
+    made = !Object.const_defined?(:Battle)
+    Object.const_set(:Battle, Class.new) if made
+    scene = Battle.const_defined?(:Scene, false) ? Battle.const_get(:Scene, false) : nil
+    held = scene || Battle.const_set(:Scene, Class.new)
+    held.const_set(:BASE_RAISED, raised)
+    held.const_set(:BASE_LOWERED, lowered)
+    yield
+  ensure
+    [:BASE_RAISED, :BASE_LOWERED].each { |c| held.send(:remove_const, c) }
+    Battle.send(:remove_const, :Scene) unless scene
+    Object.send(:remove_const, :Battle) if made
+  end
+
   # Runs the block with the panel's capture emptied and disarmed, then puts back what it held before.
   def with_capture
-    saved = [:@painted, :@bonus, :@armed].map { |v| [v, MoveInfo.instance_variable_get(v)] }
+    saved = [:@painted, :@colours, :@bonus, :@armed].map { |v| [v, MoveInfo.instance_variable_get(v)] }
     MoveInfo.capture_on
     MoveInfo.capture_off
     yield

@@ -19,4 +19,6 @@ PokeAccess::Game.define("vitro") do
   override("PokeAccess::Menus", :mart_special) do |_mod, original, args|
     PokeAccess::VitroCreatureMart.row(args[0], args[1]) || original.call
   end
+  # Its loop is its own, not the mart's that core hooks.
+  before("PokemonCreaturesMart_Scene", :pbChooseBuyItem, :optional => true) { |scene, _a| PokeAccess::Shops.row_again(scene) }
 end

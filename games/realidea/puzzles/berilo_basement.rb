@@ -14,6 +14,11 @@ module PokeAccess
     def self.sentinel(ev)
       lambda { [:rea_berilo_sentinel, { :dir => PokeAccess::I18n.t(WORDS[ev.direction] || :dir_down) }] }
     end
+
+    # The name of the twigs, with the assist what stepping on them sets off.
+    def self.twigs
+      PokeAccess::Puzzles.assist? ? :rea_berilo_twig : :rea_purrloin_twigs
+    end
   end
 end
 
@@ -22,7 +27,7 @@ PokeAccess::Game.define("realidea") do
   mechanic(:state, 28) do
     auto
     name berilo::SENTINELS, lambda { |ev| berilo.sentinel(ev) }
-    name berilo::TWIGS, :rea_berilo_twig
+    name berilo::TWIGS, lambda { |_ev| berilo.twigs }
     count :rea_levers_pulled, :var => 34, :of => 6
     sent_back :rea_berilo_seen, :to => berilo::START, :events => berilo::SENTINELS
     arrival_hint :rea_berilo_rule

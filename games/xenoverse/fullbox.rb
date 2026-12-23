@@ -1,8 +1,9 @@
 module PokeAccess
   # The game's message box (0190_Advanced_Fullbox, the fbText of its events): Fullbox.makeSprite gets the rows already
-  # resolved, just before the box shows them; the speaker is the name on the one visible portrait.
+  # resolved, just before the box shows them; who speaks is told by the names on the portraits lit.
   module XenoverseFullbox
-    # The name on the one visible, active portrait, "?" names as unknown; empty with none or several.
+    # The names on the visible, active portraits, as a list where several speak at once, "?" names as unknown; empty with
+    # none.
     def self.speaker
       return '' unless $fullbox_mugshots.is_a?(Hash)
       names = []
@@ -15,8 +16,7 @@ module PokeAccess
         name = name =~ /\A\?+\z/ ? PokeAccess::I18n.t(:msg_speaker_unknown) : PokeAccess.clean(name)
         names.push(name) unless name.empty?
       end
-      names.uniq!
-      names.length == 1 ? names[0] : ''
+      PokeAccess::Routes::Text.and_list(names.uniq)
     end
 
     # Says the box's two rows as dialogue, after its speaker.

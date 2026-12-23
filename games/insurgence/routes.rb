@@ -75,14 +75,19 @@ module PokeAccess
     TAG = 4
 
     # The climb from (x, y) toward dir ([dx, dy, d]) as an assisted step whose gate is the rocks', cleared by the
-    # Hiking Boots; nil facing across, with no rocks in front, or without the boots.
+    # Hiking Boots; nil facing across, with no rocks in front, or without the boots where a way by water may do.
     def self.step(x, y, dir, lvl)
       return nil unless dir[0] == 0
       l = landing(x, y, dir[1])
       return nil if l.nil?
       gate = { :kind => :field, :label => :ins_rock_climb, :item => :HIKINGBOOTS, :x => x, :y => y + dir[1] }
-      return nil unless PokeAccess::FieldMoves.clear?(gate)
+      return nil if PokeAccess::FieldMoves.clear?(gate) == false && by_water?
       PokeAccess::Routes::Moves::Step.new(l[0], l[1], lvl, 1, gate)
+    end
+
+    # Whether the player can surf on this map, which a climb still wanting its boots would hide.
+    def self.by_water?
+      PokeAccess::Pathfinder.surf_allowed? && PokeAccess::World::Terrain.water_on_map? != false
     end
 
     # Where a climb from (x, y) going dy rows at a time ends: on the first tile past the rocks, or the one after it

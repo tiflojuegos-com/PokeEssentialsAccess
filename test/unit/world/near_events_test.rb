@@ -312,9 +312,11 @@ class NearEventsTest < PokeAccessTest
   end
 
   test "leaves alone a list that is no plain Hash" do
-    own = Class.new(Hash)
-    list = own.new
-    assert_nil Events.near_step(list, 1, 1, 2, 1)
+    on_room do |_pl|
+      put(30, 4, 1)
+      refute_nil Events.near_step({}, 1, 1, 2, 1), "a plain one"
+      assert_nil Events.near_step(Class.new(Hash).new, 1, 1, 2, 1)
+    end
   end
 
   test "goes up and down the map as well as along it" do

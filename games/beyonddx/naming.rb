@@ -21,6 +21,11 @@ module PokeAccess
     # Wild Pokemon that look like something the maps name elsewhere, by [map, event, editor name]: the editor name of
     # the TVs and bins they look like, so they are said as those are.
     LOOKALIKES = { [342, 1, "Rotom"] => "TV", [531, 6, "Banette"] => "Trash" }
+    # Editor names that tell what the drawing does not, with its sheet => the name of what it shows.
+    SHOWN = { ["Corrupt Police", "NPC 01"] => "Police", ["Fake Rocket", "trchar057"] => "Rocket",
+              ["Fake Rocket", "NPC 01"] => "Police", ["Rocket", "Object ball"] => "Item" }
+    # The four alike meteors around the Impact Site's rock, by the form each gives Deoxys: told with the assist.
+    METEOR = /\A(?:Normal|Attack|Defense|Speed) meteor\z/
     # A script call that hands over a Pokemon, and the species it names.
     GIFT_RE = /pbAdd\w*Pokemon\w*\(\s*(?:PBSpecies::|:)?([A-Z][A-Z0-9_]*)/
     # The sheets of a decoration with nothing to do: the elevators' walls and the glows over the cities at night.
@@ -29,13 +34,15 @@ module PokeAccess
     BALL_SHEET = "Object ball"
 
     # An editor name as said, less Beyond DX's notes: empty for one that names nobody, the look-alike's for a Pokemon in
-    # disguise (LOOKALIKES).
+    # disguise (LOOKALIKES) and what is drawn for one that tells more than that (SHOWN).
     def self.own_name(name, ev = nil)
       n = name.to_s
       look = ev ? LOOKALIKES[[PokeAccess.ivar(ev, :@map_id) || ($game_map.map_id rescue nil), ev.id, n]] : nil
+      look ||= SHOWN[[n, ev.character_name.to_s]] if ev
       return look if look
       return "" if n =~ FILLER
       return $1 if n =~ SIDE
+      return "Meteor" if n =~ METEOR && !PokeAccess::Puzzles.assist?
       n = n.sub(NOTE, "")
       n = $1 if n =~ /\ANPC\s+([a-z].*)\z/i
       n = $1 if n =~ /\A(.*[a-z])\s+NPC\z/i
@@ -53,9 +60,8 @@ module PokeAccess
       PokeAccess::Locator.text_speaker(ev)
     end
 
-    # An item ball that holds a Pokemon, a wild one that attacks or a gift: said as an item ball is, by what it holds
-    # (the wild Pokemon, the gift) where the player has items named, else as any ball with no item named; nil for
-    # another event.
+    # An item ball that holds a Pokemon: a gift said as an item is, by what it holds where the player has items named, else
+    # as any ball with no item named; nil for another event.
     def self.ball_name(ev)
       return nil unless ev.character_name.to_s == BALL_SHEET && holds_pokemon?(ev)
       held = PokeAccess::Config.name_items ? held_pokemon(ev) : nil
@@ -69,12 +75,10 @@ module PokeAccess
       end ? true : false
     end
 
-    # The Pokemon the live page fights ("Wild <species>") or hands over, as the game names it; nil for neither.
+    # The Pokemon the live page hands over, as the game names it, or nil.
     def self.held_pokemon(ev)
       loc = PokeAccess::Locator
       list = [PokeAccess.ivar(ev, :@list) || []]
-      wild = loc.script_call_find(ev, list) { |s| loc.wild_call_species(s) }
-      return PokeAccess::I18n.t(:loc_wild, :name => wild) if wild
       loc.script_call_find(ev, list) do |s|
         key = s =~ GIFT_RE ? loc.species_key($1) : nil
         name = key ? PokeAccess::Data.species_name(key) : nil
@@ -93,6 +97,7 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("beyonddx") do
+  stock_crowd
   rival = lambda { |ev| PokeAccess::Locator.own_name(ev) == "Rival" }
   name_event(:bdx_albert, :sprite => "trchar000", :when => rival)
   name_event(:bdx_julia, :sprite => "trchar001", :when => rival)

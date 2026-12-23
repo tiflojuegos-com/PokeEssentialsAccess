@@ -145,6 +145,7 @@ module PokeAccess
       return unless PokeAccess::Control.free?
       return if PokeAccess::Control.carried? || !PokeAccess::World::Probe.stable?
       loc = PokeAccess::Locator
+      loc.follow_event
       return stop(:loc_target_lost) unless loc.target_valid?
       t = loc.target
       now = PokeAccess.clock
@@ -199,11 +200,17 @@ module PokeAccess
     end
 
     # With no way, checked every RECHECK_SEC, the player standing still too: plans again once the "no way" told lapses
-    # (verdict?), as a search that ran out does CUT_SEC on and any does with the regions made anew.
+    # (verdict?), as a search that ran out does CUT_SEC on and any does with the regions made anew; at once when the map it
+    # was told in the middle of working out is done (worked_out?), before anything is said of it.
     def self.recheck_none(t, st, now)
-      return unless due?(@checked_at, now)
+      return unless due?(@checked_at, now) || worked_out?
       @checked_at = now
       plan(t, st, now) unless verdict?(st, now)
+    end
+
+    # True when the last "no way" was told in the middle of working the map out (Planner.working?), and that is over.
+    def self.worked_out?
+      @verdict && @verdict[4] && !PokeAccess::Routes::Planner.working? ? true : false
     end
 
     # True when at is unset or gap seconds have passed since it.
@@ -235,17 +242,19 @@ module PokeAccess
         @index = nil
         @tiles = {}
         reg = PokeAccess::Routes::Regions.foot
-        @verdict = [reg, reg.zone, st, now]
+        @verdict = [reg, reg.zone, st, now, made.kind == :far && PokeAccess::Routes::Planner.working?]
       end
     end
 
     # True while the last plan's "no way" holds at st: the regions unchanged and, for a :cut or :far one, within
-    # CUT_TILES tiles and CUT_SEC seconds of where it was told, else the player still in the zone it was told from.
+    # CUT_TILES tiles and CUT_SEC seconds of where it was told, or until the map it was told in the middle of working
+    # out (Planner.working?) is done, else the player still in the zone it was told from.
     def self.verdict?(st, now)
       v = @verdict
       return false if v.nil? || @plan.nil? || @plan.route
       reg = PokeAccess::Routes::Regions.foot
       return false unless v[0].equal?(reg)
+      return false if worked_out?
       if @plan.kind == :cut || @plan.kind == :far
         return (st[0] - v[2][0]).abs + (st[1] - v[2][1]).abs < CUT_TILES && now - v[3] < CUT_SEC
       end
@@ -353,14 +362,14 @@ module PokeAccess
       end
     end
 
-    # No way to the target: said once, unless just told (told?), and the cane chiming straight toward it once per tile
-    # and direction.
+    # No way to the target: said once, unless just told (told?), and once more when it was the map still being worked
+    # out and that came to an end; and the cane chiming straight toward it once per tile and direction.
     def self.no_way(t)
       stop_tone
-      unless @said_none
-        @said_none = true
-        line = PokeAccess::Routes::Text.none(@plan && @plan.kind)
+      line = PokeAccess::Routes::Text.none(@plan && @plan.kind)
+      if @said_none.nil? || (@said_none != line && @said_none == PokeAccess::I18n.t(:loc_route_working))
         PokeAccess.speak(line, false) unless told?(line)
+        @said_none = line
       end
       none_cue(t) if @cane
     end
@@ -419,7 +428,7 @@ module PokeAccess
       g = @plan && @plan.kind == :assisted ? @plan.gate : nil
       return nil if g.nil? || [:act, :dismount, :control, :lens].include?(g[:kind])
       return (g[:face] ? 10 - g[:face] : nil) if g[:kind] == :pull
-      return nil unless g[:move].nil? && g[:item].nil? && !g[:bump] && g[:x] && g[:y]
+      return nil unless g[:move].nil? && g[:item].nil? && !g[:bump] && !g[:use] && g[:x] && g[:y]
       dx = g[:x] - $game_player.x
       dy = g[:y] - $game_player.y
       dx < 0 ? 4 : (dx > 0 ? 6 : (dy < 0 ? 8 : 2))

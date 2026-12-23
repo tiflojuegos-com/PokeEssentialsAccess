@@ -141,12 +141,13 @@ module PokeAccess
       due.each { |s| snapshot(s[0], s[1]) }
     end
 
-    # The per-frame sample: the input pressed, and on change the map, position, scene (class and Control.reason,
-    # which tells overlay menus apart) and locator selection; a new map or scene queues a snapshot.
+    # The per-frame sample: the input pressed, left out in a password box, whose letters press buttons, and on change the
+    # map, position, scene (class and Control.reason, which tells overlay menus apart) and locator selection; a new map
+    # or scene queues a snapshot.
     def self.sample
       return unless @on
       flush_pending
-      gi = game_input
+      gi = PokeAccess::TextEntry.hiding? ? nil : game_input
       note("in", gi) if gi
       if $game_map && $game_player
         moved_map = on_change("map", :map, $game_map.map_id,

@@ -7,6 +7,9 @@ module PokeAccess
     # Tools a game lets the player use a field move with in place of a Pokemon that knows it, the badge still asked,
     # registered from its profile: move symbol => [sets of items, each wanted whole; whether they are the one way].
     @tools = {}
+    # What clears an obstacle no item nor move of its own does, registered from its profile: the key its gate carries in
+    # place of an item => [its name, a test of whether the player has it now, whether only the puzzle assist tells it].
+    @means = {}
     @named = true
 
     # Registers an item that lets the player use a field move without a Pokemon that knows it.
@@ -21,6 +24,11 @@ module PokeAccess
       entry[0].push(items) unless entry[0].include?(items)
       entry[1] ||= only
     end
+
+    # Registers what clears an obstacle by the key its gate carries in place of an item (field_gate): its name, a
+    # block read when it is said, and the test of whether the player has it, true / false / nil (unreadable). With
+    # assist, only the puzzle assist tells it, as the game does not.
+    def self.register_means(key, name, assist = false, &ready); @means[key] = [name, ready, assist]; end
 
     # true / false / nil: whether the player can use the move now.
     def self.can?(move)
@@ -58,22 +66,31 @@ module PokeAccess
 
     # Whether the mod names what clears an obstacle: under a game's own profile, whose field-move rules
     # test/static/field_moves_test.rb holds against the game's scripts; the generic profile turns it off, since an
-    # unknown game may clear its obstacles some other way.
-    def self.named?; @named; end
+    # unknown game may clear its obstacles some other way. Of one gate, not either where only the puzzle assist tells
+    # what clears it (register_means).
+    def self.named?(gate = nil)
+      means = gate && @means[gate[:item]]
+      @named && !(means && means[2] && !PokeAccess::Puzzles.assist?)
+    end
 
     # Turns naming what clears an obstacle on or off (the profile DSL's field_moves_unnamed).
     def self.named=(value); @named = value; end
 
-    # true / false / nil: whether the player can clear a gate's obstacle now, by its item or its move.
+    # true / false / nil: whether the player can clear a gate's obstacle now, by what its profile says (register_means),
+    # its item or its move.
     def self.clear?(gate)
+      means = @means[gate[:item]]
+      return means[1].call if means
       gate[:item] ? bag_has?(gate[:item]) : can?(gate[:move])
     end
 
-    # What clears a gate's obstacle, as the game spells it: the item that is the whole rule (the gate's, Marin's HM
-    # Items' or the Advanced Items plugin's); else what the player has ready, a registered item or set of tools before
-    # the move, the move while a held one still wants its badge; else every way the game takes, the move left out where
-    # tools are the one way.
+    # What clears a gate's obstacle, as the game spells it: what its profile says (register_means), the item that is the
+    # whole rule (the gate's, Marin's HM Items' or the Advanced Items plugin's); else what the player has ready, a
+    # registered item or set of tools before the move, the move while a held one still wants its badge; else every way
+    # the game takes, the move left out where tools are the one way.
     def self.clearer(gate)
+      means = @means[gate[:item]]
+      return means[0].call if means
       move = gate[:move]
       sole = gate[:item] || hm_items_item(move) || plugin_item(move)
       return item_name(sole) if sole
@@ -199,22 +216,21 @@ module PokeAccess
       true
     end
 
-    # The badge a move needs: Settings::BADGE_FOR_<MOVE> from v19, BADGEFOR<MOVE> on gen-6; nil without one.
+    # The badge a move needs: Settings::BADGE_FOR_<MOVE> from v19, BADGEFOR<MOVE> on gen-6, a BADGE_FOR_<MOVE> of no
+    # module on 18, or the move's in Rejuvenation's table of them (HM_TO_BADGE); nil without one.
     def self.badge_for(move)
-      if defined?(::Settings) && ::Settings.const_defined?("BADGE_FOR_#{move}")
-        return ::Settings.const_get("BADGE_FOR_#{move}").to_i
-      end
-      Object.const_defined?("BADGEFOR#{move}") ? Object.const_get("BADGEFOR#{move}").to_i : nil
+      own = "BADGE_FOR_#{move}"
+      return ::Settings.const_get(own).to_i if defined?(::Settings) && ::Settings.const_defined?(own)
+      top = ["BADGEFOR#{move}", own].find { |name| Object.const_defined?(name) }
+      return Object.const_get(top).to_i if top
+      defined?(::HM_TO_BADGE) ? ::HM_TO_BADGE[move] : nil
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
     end
 
     # The move's name as the game spells it.
-    def self.name(move)
-      n = (PokeAccess::Data.move_name(PokeAccess::Data.move_id(move)) rescue nil)
-      (n.nil? || n.to_s.empty?) ? PokeAccess::Util.capitalized(move) : n.to_s
-    end
+    def self.name(move); PokeAccess::Data.move_called(move); end
 
     # The item's name as the game spells it (Data.item_id's [id, name]).
     def self.item_name(item)

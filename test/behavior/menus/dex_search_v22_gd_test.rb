@@ -72,8 +72,11 @@ class UI::PokedexVisuals
                  :max_height => nil, :min_weight => nil, :max_weight => nil, :color => nil, :shape => nil }
   end
 
+  def refresh; end
+
   def set_page(new_page)
     @page = new_page
+    refresh
   end
 
   def show_message(text); text; end
@@ -178,8 +181,54 @@ class DexSearchV22GdTest < PokeAccessTest
       v.on_page = lambda { |page_vis, _page| [1, 2, -2, -3].each { |i| page_vis.move_cursor(i) } }
       v.navigate_sub_search(:color)
     end
-    said = ["ColorRed", "ColorBlue", t(:dxs_unset), t(:dxs_ok), t(:dxs_cancel)].map { |o| row(:dxs_color, o) }
-    assert_equal said, search_lines.drop(2)
+    said = ["ColorRed", "ColorBlue", chosen(t(:dxs_unset)), t(:dxs_ok), t(:dxs_cancel)].map { |o| row(:dxs_color, o) }
+    assert_equal said.push(row(:dxs_color, t(:dxs_unset))), search_lines.drop(2)
+  end
+
+  test "the option chosen on a filter's page is said as it is, on opening, on choosing another and past it" do
+    vis = visuals
+    vis.filters.update(:color => :Red)
+    search(vis) do |v|
+      v.move_cursor(5)
+      v.on_page = lambda do |page_vis, _page|
+        page_vis.move_cursor(1)
+        2.times { choose(page_vis, :color, :Blue) }
+        [2, 0, 1].each { |i| page_vis.move_cursor(i) }
+      end
+      v.navigate_sub_search(:color)
+    end
+    said = [chosen("ColorRed"), "ColorBlue", chosen("ColorBlue"), t(:dxs_unset), "ColorRed", chosen("ColorBlue")]
+    assert_equal said.map { |o| row(:dxs_color, o) }, search_lines[2..-2]
+    assert_equal row(:dxs_color, "ColorBlue"), search_lines.last, "the filter's row, back on the main page"
+  end
+
+  test "both types chosen are said so, one let go no longer, and the blank cell only with none left" do
+    vis = visuals
+    vis.filters.update(:type1 => :FIRE, :type2 => :WATER)
+    search(vis) do |v|
+      v.on_page = lambda do |page_vis, _page|
+        [1, 2].each { |i| page_vis.move_cursor(i) }
+        choose(page_vis, :type2, nil)
+        page_vis.move_cursor(3)
+        choose(page_vis, :type1, nil)
+      end
+      v.navigate_sub_search(:type)
+    end
+    said = ["TypeNORMAL", chosen("TypeFIRE"), chosen("TypeWATER"), "TypeWATER", t(:dxs_unset), chosen(t(:dxs_unset))]
+    assert_equal said.map { |o| row(:dxs_type, o) }, search_lines[1, 6]
+  end
+
+  test "a page closed with its choice undone says its row and not the option let go" do
+    search(visuals) do |v|
+      v.move_cursor(5)
+      v.on_page = lambda do |page_vis, _page|
+        choose(page_vis, :color, :Red)
+        page_vis.filters.update(:color => nil)
+      end
+      v.navigate_sub_search(:color)
+    end
+    assert_equal [row(:dxs_color, "ColorRed"), row(:dxs_color, chosen("ColorRed")), row(:dxs_color, t(:dxs_unset))],
+                 search_lines.drop(2)
   end
 
   test "each grid page names its options: the orders, the letters, the types and the shapes" do
@@ -195,7 +244,7 @@ class DexSearchV22GdTest < PokeAccessTest
     end
   end
 
-  test "back on the main page the row is said with the value its page set, and only when it changed" do
+  test "back on the main page the row is said with the value it has, changed or not, queued" do
     search(visuals) do |v|
       v.move_cursor(2)
       v.on_page = lambda { |page_vis, _page| page_vis.filters.update(:type1 => :FIRE) }
@@ -203,8 +252,10 @@ class DexSearchV22GdTest < PokeAccessTest
       v.on_page = nil
       v.navigate_sub_search(:type)
     end
-    assert_equal [row(:dxs_type, t(:dxs_unset)), row(:dxs_type, "TypeNORMAL"), row(:dxs_type, "TypeFIRE"),
-                  row(:dxs_type, "TypeNORMAL")], search_lines.drop(1)
+    fire = row(:dxs_type, "TypeFIRE")
+    assert_equal [row(:dxs_type, t(:dxs_unset)), row(:dxs_type, "TypeNORMAL"), fire, row(:dxs_type, "TypeNORMAL"), fire],
+                 search_lines.drop(1)
+    assert_equal [[fire, false]] * 2, SpeakCapture.log.select { |line, _| line == fire }
   end
 
   test "the height page opens on the max slider let go, and each stop is said as the sliders move" do
@@ -218,8 +269,8 @@ class DexSearchV22GdTest < PokeAccessTest
       end
       v.navigate_sub_search(:height)
     end
-    assert_equal [row(:dxs_height, t(:dxs_no_limit)), row(:dxs_height, "10.0"), row(:dxs_height, t(:dxs_no_limit)),
-                  row(:dxs_height, "0.1"), row(:dxs_height, t(:dxs_ok)), row(:dxs_height, "0.1 - 10.0")],
+    assert_equal [row(:dxs_height, max(t(:dxs_no_limit))), row(:dxs_height, max("10.0")),
+                  row(:dxs_height, min(t(:dxs_no_limit))), row(:dxs_height, min("0.1")), row(:dxs_height, t(:dxs_ok)), row(:dxs_height, "0.1 - 10.0")],
                  search_lines.drop(2)
   end
 
@@ -232,7 +283,8 @@ class DexSearchV22GdTest < PokeAccessTest
       end
       v.navigate_sub_search(:weight)
     end
-    assert_equal [row(:dxs_weight, t(:dxs_no_limit)), row(:dxs_weight, t(:dxs_no_limit)), row(:dxs_weight, "0.5"),
+    assert_equal [row(:dxs_weight, max(t(:dxs_no_limit))), row(:dxs_weight, min(t(:dxs_no_limit))),
+                  row(:dxs_weight, min("0.5")),
                   row(:dxs_weight, "0.5 - 999.9")], search_lines.drop(2)
   end
 
@@ -250,6 +302,10 @@ class DexSearchV22GdTest < PokeAccessTest
 
   private
 
+  # A slider's value after the limit it sets.
+  def min(value); "#{t(:dxs_min)}, #{value}"; end
+  def max(value); "#{t(:dxs_max)}, #{value}"; end
+
   # A Pokedex list on Bulbasaur with its search cursor built and its filters clear, as v22's initialize leaves them.
   def visuals
     vis = UI::PokedexVisuals.new([:BULBASAUR])
@@ -262,6 +318,15 @@ class DexSearchV22GdTest < PokeAccessTest
   def search(vis, &moves)
     vis.on_search = moves
     vis.navigate_search
+  end
+
+  # An option as its page says it when it is the chosen one.
+  def chosen(option); "#{option}, #{t(:dxs_chosen)}"; end
+
+  # What the confirm button does on an option: its filter set and the page drawn again, the cursor where it was.
+  def choose(vis, filter, value)
+    vis.filters[filter] = value
+    vis.refresh
   end
 
   # What a slider's arrow does: the filter set to the next stop and the cursor put on it.

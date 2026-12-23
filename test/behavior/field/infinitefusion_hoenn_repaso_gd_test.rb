@@ -3,7 +3,6 @@
 # Trick House garden with its code known on arriving, on the shipped profile over events shaped like the game's.
 # Gamedata pass.
 class InfinitefusionHoennRepasoGdTest < PokeAccessTest
-  SWITCHES = [2139, 2140, 2154, 2012, 2025, 6, 2198]
   KIDS = [[39, 16], [40, 16], [41, 16]]
   KEYS = {
     "if_ho_ball_hint" => "[next %{kick} %{gait} %{n}]", "if_ho_ball_from_kids" => "[kids %{dist}]"
@@ -15,11 +14,8 @@ class InfinitefusionHoennRepasoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @size = [$game_map.width, $game_map.height]
-    @at = [$game_player.x, $game_player.y]
     Object.send(:define_method, :hasHat?) { |id| ($ifh_hats || []).include?(id) }
     table = PokeAccess::I18n.table(PokeAccess::I18n::REFERENCE)
     texts = KEYS.dup
@@ -30,18 +26,10 @@ class InfinitefusionHoennRepasoGdTest < PokeAccessTest
   end
 
   def teardown
-    World.clear_events
     $ifh_hats = nil
     Object.send(:remove_method, :hasHat?)
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
     $game_map.width, $game_map.height = @size
-    $game_player.x, $game_player.y = @at
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     table = PokeAccess::I18n.table(PokeAccess::I18n::REFERENCE)
     @stubbed.each { |k| table.delete(k) }
     PokeAccess::Puzzles.instance_variable_set(:@told, {})
@@ -164,6 +152,18 @@ class InfinitefusionHoennRepasoGdTest < PokeAccessTest
     refute_includes info_key, t(:if_ho_nest_hint_shiny)
   end
 
+  test "Mauville Gym's assist gives the next switch on the way to Wattson, from the one pressed last" do
+    on_map(102)
+    $game_self_switches[[102, 14, "B"]] = true
+    PokeAccess::Config.puzzle_assist = true
+    steps = { 8 => t(:if_jh_next_red, :x => 14, :y => 19), 18 => t(:if_jh_next_blue, :x => 13, :y => 15),
+              20 => t(:if_jh_next_red, :x => 20, :y => 15), 21 => t(:if_jh_clear) }
+    steps.each do |id, line|
+      [8, 18, 20, 21].each { |i| $game_self_switches[[102, i, "A"]] = i == id }
+      assert_includes info_key, line, "after switch #{id}"
+    end
+  end
+
   test "Mauville Gym's starting layout is its own, told by the info key with the dead blue switch for the assist" do
     on_map(102)
     { 8 => [10, 23], 20 => [13, 15], 18 => [14, 19], 21 => [20, 15] }.each do |id, (x, y)|
@@ -175,7 +175,7 @@ class InfinitefusionHoennRepasoGdTest < PokeAccessTest
     refute_includes info_key, t(:if_jh_layout_blue)
     refute_includes info_key, t(:if_jh_layout_start_hint)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:if_jh_layout_start_hint)
+    assert_includes info_key, PokeAccess.sentences([t(:if_jh_layout_start_hint), t(:if_jh_next_red, :x => 14, :y => 19)])
     PokeAccess::Config.puzzle_assist = false
     pressed = frame do
       $game_self_switches[[102, 14, "B"]] = true

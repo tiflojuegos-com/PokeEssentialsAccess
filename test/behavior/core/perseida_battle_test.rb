@@ -265,9 +265,24 @@ class PerseidaBattleTest < ProfileProcessTest
 
       def show
         $raid_cursor.each do |step|
-          step == :pc ? pbPokeCenterPC : (@selected = step)
+          step.is_a?(Symbol) ? send(step) : (@selected = step)
           PokeAccess::Frame.run_pollers
         end
+      end
+
+      def pc; pbPokeCenterPC; end
+
+      def refused
+        PokeAccess.speak("¡Debes llevar al menos 2 pokémon sanos en el equipo!", true)
+        Kernel.pbMessage("¡Debes llevar al menos 2 pokémon sanos en el equipo!")
+      end
+
+      # Several messages, with a wait between two of them.
+      def talk
+        refused
+        refused
+        pbWait(4)
+        refused
       end
     end
 
@@ -286,7 +301,21 @@ class PerseidaBattleTest < ProfileProcessTest
       def show; end
     end
 
-    def pbPokeCenterPC; end
+    # The PC, over it with no fade: its boxes, a message of the game's and frames of its own.
+    def pbPokeCenterPC
+      PokeAccess.speak("Caja 1", true)
+      Kernel.pbMessage("Caja guardada.")
+      2.times { PokeAccess::Frame.run_pollers }
+      PokeAccess.speak("Caja 2", true)
+      PokeAccess::Frame.run_pollers
+    end
+
+    # The list of Balls, of the command menu and of the capture after a battle: the message answers $ball_chosen.
+    def pbChooseItemFromList2(message, _variable, *_balls)
+      PokeAccess.speak("Pokéball x3", true)
+      Kernel.pbMessage(message)
+      $ball_chosen
+    end
 
     # 0240_Tutoriales.
     def pbCartelesTutorial(_width, _interpad, _text, _y = 26, _height = 330); end
@@ -721,6 +750,34 @@ class PerseidaBattleTest < ProfileProcessTest
       end
     end
 
+    # What closing the ball list says with this chosen, over the command menu left on its second button or, once the
+    # battle is over, with no menu up.
+    def ball_list(chosen, up, index = 1)
+      battle = single
+      scene = battle.scene
+      at(:brief) { scene.pbCommandMenu(0) }
+      scene.sprites["commandwindow"].index = index
+      scene.sprites["commandwindow"].visible = up
+      scene.sprites["fightwindow"].visible = false
+      PokeAccess::Battle.set_battle(battle)
+      $ball_chosen = chosen
+      at(:brief) { said { pbChooseItemFromList2("Selecciona la Poké ball", 1, :POKEBALL) } }
+    ensure
+      PokeAccess::Battle.set_battle(nil)
+    end
+
+    def ball_list_play
+      probe(:ball_list_left) { [ball_list(-1, true), ball_list(0, true)] }
+      probe(:ball_list_no_button) { ball_list(-1, true, 4) }
+      probe(:ball_list_thrown) { ball_list(4, true) }
+      probe(:ball_list_after_battle) { ball_list(-1, false) }
+      probe(:ball_list_no_battle) do
+        $ball_chosen = -1
+        PokeAccess::Battle.set_battle(nil)
+        said { pbChooseItemFromList2("Escoge", 1, :POKEBALL) }
+      end
+    end
+
     def raid_play
       pk = BattlePokemon.new("Eevee", 133, 0, "El Mago")
       probe(:raid_entry) do
@@ -734,6 +791,14 @@ class PerseidaBattleTest < ProfileProcessTest
       probe(:raid_pc) do
         $raid_cursor = [1, :pc, 1]
         at(:brief) { lines(said { RaidBattles.new(pk, 1).show }) }
+      end
+      probe(:raid_refused) do
+        $raid_cursor = [0, :refused, 0, 0]
+        at(:brief) { said { RaidBattles.new(pk, 1).show } }
+      end
+      probe(:raid_talk) do
+        $raid_cursor = [0, :talk, 0]
+        at(:brief) { said { RaidBattles.new(pk, 1).show } }
       end
       probe(:raid_rewards) { at(:full) { said { RaidRewards.new(pk, 3).show } } }
       probe(:raid_rewards_info) { PokeAccess::Info.info_text }
@@ -777,6 +842,7 @@ class PerseidaBattleTest < ProfileProcessTest
     turbo_play
     keys_play
     info_play
+    ball_list_play
     raid_play
     tutorial_play
   RUBY
@@ -788,7 +854,8 @@ class PerseidaBattleTest < ProfileProcessTest
   test "loads whole, and every battle hook binds on the game's own methods" do
     assert_equal [], played(:load_errors)
     assert_equal [], played(:missing_hooks).grep(BATTLE_HOOKS)
-    absent = %w[showAbilityMessage pbDrawOutlineText pbShowBattleInfo pbPokeCenterPC pbCartelesTutorial]
+    absent = %w[showAbilityMessage pbDrawOutlineText pbShowBattleInfo pbPokeCenterPC pbCartelesTutorial
+                pbChooseItemFromList2]
     assert_equal [], played(:absent_functions) & absent
   end
 
@@ -797,7 +864,7 @@ class PerseidaBattleTest < ProfileProcessTest
   end
 
   test "moving the cursor cuts in with the label" do
-    assert_equal [["Mochila", true], ["Huir", true]], played(:menu_moves)
+    assert_equal [["Bolsa", true], ["Huir", true]], played(:menu_moves)
   end
 
   test "a menu opening past the last button says so, and the throw that leaves it there stays silent" do
@@ -811,7 +878,7 @@ class PerseidaBattleTest < ProfileProcessTest
 
   test "the keys go after the first option of a battle, once" do
     first, second = played(:menu_hint)
-    assert_equal [["Luchar", false], [t(:perseida_bt_keys, :list => "A Luchar, S Mochila, D Pokémon, F Huir", :info => "M"), false]],
+    assert_equal [["Luchar", false], [t(:perseida_bt_keys, :list => "A Luchar, S Bolsa, D Pokémon, F Huir", :info => "M"), false]],
                  first
     assert_equal [["Luchar", false]], second
   end
@@ -822,7 +889,7 @@ class PerseidaBattleTest < ProfileProcessTest
   end
 
   test "the ball list's key is said only in a single wild battle with Balls and captures" do
-    base = t(:perseida_bt_keys, :list => "A Luchar, S Mochila, D Pokémon, F Huir", :info => "M")
+    base = t(:perseida_bt_keys, :list => "A Luchar, S Bolsa, D Pokémon, F Huir", :info => "M")
     assert_equal ["Luchar", "#{base} #{t(:perseida_bt_ball, :key => "B")}"], played(:menu_hint_ball)
     assert_equal ["Luchar", base], played(:menu_hint_no_balls)
     assert_equal ["Luchar", base], played(:menu_hint_boss)
@@ -904,8 +971,8 @@ class PerseidaBattleTest < ProfileProcessTest
 
   test "the boss's own box is a mark, on battler 1 alone" do
     line, boss, mine = played(:box_boss_mark)
-    assert_equal [t(:bt_marks_entry, :name => "Eevee", :marks => t(:ss2_adv_boss))], line
-    assert_equal [[t(:ss2_adv_boss)], []], [boss, mine]
+    assert_equal [t(:bt_marks_entry, :name => "Eevee", :marks => t(:bt_mark_boss))], line
+    assert_equal [[t(:bt_mark_boss)], []], [boss, mine]
   end
 
   test "the sign icon reads as the star power at work" do
@@ -1032,10 +1099,30 @@ class PerseidaBattleTest < ProfileProcessTest
     assert_includes played(:raid_positions_off)[0], "Reconfigurar Equipo"
   end
 
-  test "back from the PC, the entry's cursor is said again" do
-    log = played(:raid_pc)
-    assert_equal 2, log.length
-    assert_equal "Reconfigurar Equipo", log[1]
+  test "back from the PC, the entry's cursor is said again, and not while the PC is up" do
+    assert_equal ["Caja 1", "Caja 2", "Reconfigurar Equipo"], played(:raid_pc)[1..-1]
+  end
+
+  test "after the refusal of a team with one able Pokemon, the entry says its option again, queued and once" do
+    log = played(:raid_refused)
+    assert_equal ["¡Debes llevar al menos 2 pokémon sanos en el equipo!", true], log[1]
+    assert_equal [["Comenzar Incursión", false]], log[2..-1]
+  end
+
+  test "several messages with a wait between them give the option again once, at the end" do
+    assert_equal [["Comenzar Incursión", false]], played(:raid_talk)[4..-1]
+  end
+
+  test "leaving the ball list with no Ball says the command under the cursor again, queued" do
+    left = [["Pokéball x3", true], ["Bolsa", false]]
+    assert_equal [left, left], played(:ball_list_left)
+    assert_equal [["Pokéball x3", true], [t(:perseida_cmd_none), false]], played(:ball_list_no_button)
+  end
+
+  test "a Ball thrown, or the list of the capture after the battle, says no command" do
+    [:ball_list_thrown, :ball_list_after_battle, :ball_list_no_battle].each do |list|
+      assert_equal [["Pokéball x3", true]], played(list), list.to_s
+    end
   end
 
   test "the rewards say the title, the Pokemon, the stars and sign, the prizes and the exit, and the info key keeps them" do

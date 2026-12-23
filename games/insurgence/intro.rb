@@ -11,6 +11,13 @@ module PokeAccess
       return nil unless pics.is_a?(Array) && i
       CARDS[pics[i.to_i].to_s]
     end
+
+    # The Pokemon the title shows, another as the story goes on, whose number the title takes from the game
+    # (Kernel.getPlaceInGame) for its cry.
+    def self.title_line
+      name = PokeAccess::Data.species_name(Kernel.getPlaceInGame[2]).to_s
+      name.empty? ? nil : PokeAccess::I18n.t(:ins_title_shows, :name => name)
+    end
   end
 end
 
@@ -22,5 +29,9 @@ PokeAccess::Game.define("insurgence") do
   before("IntroEventScene", :openPic, :optional => true) do |s, _a|
     k = PokeAccess::InsurgenceIntro.card_key(s)
     PokeAccess.speak(PokeAccess::I18n.t(k), false) if k
+  end
+  before("IntroEventScene", :openSplash, :optional => true) do |_s, _a|
+    line = PokeAccess::InsurgenceIntro.title_line
+    PokeAccess.speak(line, false) if line
   end
 end

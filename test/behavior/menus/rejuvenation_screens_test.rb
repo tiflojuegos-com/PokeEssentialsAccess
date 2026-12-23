@@ -137,11 +137,13 @@ class Scene_MoveTutor
   end
 
   def refreshMoveList; @sprites["commands"] = Window_DrawableCommand.new(@names); end
+
+  # The list with the cursor, until a move is chosen.
+  def pbChooseMove; pbUpdate; end
 end
 
 # The bag, whose pbPartyCanLearnThisMove? gives the tutor's marks.
 class PokemonBag; end
-
 # The bag's sort keys (Bag.rb:453), each sorting the pocket with a sound.
 class PokemonBag_Scene
   def pbHandleSort(_pocket, sort_by); sort_by; end
@@ -177,8 +179,6 @@ end
 class RejuvenationScreensTest < PokeAccessTest
   # The profile files of these screens, in the manifest's order.
   PROFILE_FILES = %w[level_up used_items quests achievements blessings luck_swap passwords list_sorts move_tutor]
-  # The quest plugin's readers the profile overrides.
-  QUEST_READERS = [:overview, :new_badge?, :other_lines]
 
   # A Pokemon as the stat window reads it.
   Mon = Struct.new(:stats) do
@@ -186,6 +186,8 @@ class RejuvenationScreensTest < PokeAccessTest
   end
   # A quest of the journal: its stage, where it was found and whether it shows the new badge.
   Quest = Struct.new(:id, :stage, :location, :notify)
+  # A quest as the list paints it, its name in a colour.
+  PaintedQuest = Struct.new(:id, :notify, :story, :color)
   # A quest that also keeps the time it started, which the plugin's page paints and Rejuvenation's does not.
   TimedQuest = Struct.new(:id, :stage, :location, :notify, :time)
   # The player as the achievements read it.
@@ -237,34 +239,7 @@ class RejuvenationScreensTest < PokeAccessTest
     end
   end
 
-  class << self
-    # The profile's overrides of the quest plugin's readers and of the checkbox rows, kept aside by load_profiles.
-    attr_reader :quest_readers, :checkbox_row
-  end
-
-  # Evaluates each profile file once, as boot does. The quest readers and the checkbox row it overrides are kept aside
-  # and the plugin's and core's put back, so the other tests of the process keep theirs; the profiles and overrides
-  # listed are put back too.
-  def self.load_profiles
-    ui = PokeAccess::QuestUI
-    menus = PokeAccess::Menus.singleton_class
-    plugin = QUEST_READERS.map { |m| [m, ui.method(m)] }
-    core = menus.instance_method(:checkbox_row)
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
-    PROFILE_FILES.each do |name|
-      path = File.join(Harness::ROOT, "games", "rejuvenation", "#{name}.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    end
-    @quest_readers = QUEST_READERS.map { |m| [m, ui.method(m)] }
-    @checkbox_row = menus.instance_method(:checkbox_row)
-  ensure
-    plugin.each { |m, f| ui.define_singleton_method(m, f) }
-    menus.send(:define_method, :checkbox_row, core)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-  end
-  load_profiles
+  PROFILE_FILES.each { |name| Harness.evaluate("games/rejuvenation/#{name}.rb") }
 
   test "the stat window says nothing as it comes up, then each change and its new value after the message" do
     assert_equal :window, pbStatChangeDisplayWindow(Mon.new([45, 30, 28, 33, 31, 40]), [44, 28, 28, 31, 32, 38],
@@ -333,6 +308,16 @@ class RejuvenationScreensTest < PokeAccessTest
       { :Q1 => t(:rj_quest_never), :Q2 => "End of Chapter 5", :Q3 => t(:rj_quest_never) }.each do |id, want|
         assert_equal want, PokeAccess::RejuvQuests.expiration(id), "quest #{id}"
       end
+    end
+  end
+
+  test "a quest's row says the colour of its name, but for the story's yellow and the plain gray" do
+    { "blue" => :quest_in_blue, "Magenta" => :quest_in_pink, "orange" => :quest_in_orange, "yellow" => nil, nil => nil }.each do |c, key|
+      row = nil
+      GameFunctions.with(:colorQuest => lambda { |name| "hex #{name.to_s.downcase}" }) do
+        with_quests { row = PokeAccess::QuestUI.text(quest_list(PaintedQuest.new(:Q1, false, false, "hex #{c.to_s.downcase}")), 0) }
+      end
+      assert_equal ["Quest Q1", key && t(key)].compact.join(", "), row, c.to_s
     end
   end
 
@@ -568,16 +553,14 @@ class RejuvenationScreensTest < PokeAccessTest
   end
 
   test "each password is said with its state, partly on for a bulk one listed inside, the other rows as painted" do
-    rows = with_password_rows { PasswordEntry.new.entryForPasswords(false) }
+    rows = PasswordEntry.new.entryForPasswords(false)
     assert_equal ["Bulk Speed, #{t(:rj_pw_partly)}", "Manual Entry", "Speedy, #{t(:val_on)}", "Hard Mode, #{t(:val_off)}"], rows
   end
 
   test "outside the password lists a row keeps its marks, also once a list has closed" do
-    with_password_rows do
-      assert_equal "~ Bulk Speed", PokeAccess::Menus.checkbox_row("~ Bulk Speed"), "before any list"
-      PasswordEntry.new.entryForPasswords(false)
-      assert_equal "> Speedy", PokeAccess::Menus.checkbox_row("> Speedy"), "after the lists closed"
-    end
+    assert_equal "~ Bulk Speed", PokeAccess::Menus.checkbox_row("~ Bulk Speed"), "before any list"
+    PasswordEntry.new.entryForPasswords(false)
+    assert_equal "> Speedy", PokeAccess::Menus.checkbox_row("> Speedy"), "after the lists closed"
   end
 
   test "the Move Tutor says a move's type and PP and that nobody can learn it, queued behind its name" do
@@ -603,6 +586,26 @@ class RejuvenationScreensTest < PokeAccessTest
       scene.pbUpdate
     end
     assert_nothing_spoken
+  end
+
+  test "the Move Tutor says the move again, queued, when a question gives its list back" do
+    with_tutor([:CUT], :CUT => [0, 0, 0]) do |scene|
+      scene.pbChooseMove
+      SpeakCapture.clear
+      scene.pbChooseMove
+      line = [t(:mv_type, :t => "Normal"), t(:mv_pp, :pp => 30, :tot => 30), t(:tut_nobody)].join(". ")
+      assert_equal [["Cut", false], [line, false]], SpeakCapture.log
+    end
+  end
+
+  test "the Move Tutor's list rebuilt for a move bought is said once, by its own reader" do
+    with_tutor([:CUT], :CUT => [0, 0, 0]) do |scene|
+      scene.pbChooseMove
+      scene.refreshMoveList
+      SpeakCapture.clear
+      scene.pbChooseMove
+      assert_equal 1, SpeakCapture.lines.count { |l| l =~ /\ACut\b/ }
+    end
   end
 
   test "the Move Tutor says nothing while its list does not have the cursor, as while the app fades in" do
@@ -704,18 +707,18 @@ class RejuvenationScreensTest < PokeAccessTest
     t(:rj_blessing, :name => "Swift", :rank => 1, :desc => "swift power 1 in full", :i => 1, :n => 3)
   end
 
-  # Runs the block with the profile's quest readers in place of the plugin's, the game's $quest_data and Q1 running,
-  # all put back after.
+  # The journal's list window holding one quest.
+  def quest_list(quest)
+    Object.new.tap { |win| win.instance_variable_set(:@quests, [quest]) }
+  end
+
+  # Runs the block with the game's $quest_data and Q1 running, put back after.
   def with_quests
-    ui = PokeAccess::QuestUI
-    plugin = QUEST_READERS.map { |m| [m, ui.method(m)] }
     had = $quest_data
-    self.class.quest_readers.each { |m, f| ui.define_singleton_method(m, f) }
     $quest_data = QuestData.new
     GameFunctions.with(:getActiveQuests => lambda { [:Q1] }) { yield }
   ensure
     $quest_data = had
-    plugin.each { |m, f| ui.define_singleton_method(m, f) }
   end
 
   # Runs the block on the achievements scene and its hidden window, the player holding the achievements, put back after.
@@ -731,16 +734,6 @@ class RejuvenationScreensTest < PokeAccessTest
   # Runs the block with the game's blessing helpers in place.
   def with_blessings(&blk)
     GameFunctions.with(BLESSINGS, &blk)
-  end
-
-  # The block's value with the profile's checkbox rows in place of core's, put back after.
-  def with_password_rows
-    menus = PokeAccess::Menus.singleton_class
-    core = menus.instance_method(:checkbox_row)
-    menus.send(:define_method, :checkbox_row, self.class.checkbox_row)
-    yield
-  ensure
-    menus.send(:define_method, :checkbox_row, core)
   end
 
   # Runs the block on the Move Tutor app listing moves by their names, with the engine's data provider naming types

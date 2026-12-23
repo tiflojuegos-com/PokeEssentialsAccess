@@ -7,20 +7,9 @@ module PokeAccess
     def self.installed?
       defined?(::PokemonSystem) && ::PokemonSystem.method_defined?(:only_speedup_battles) ? true : false
     end
-
-    # Runs one Input.update (the block) and says the new multiplier when the speed index moved inside it off the free
-    # map; the block's value is kept.
-    def self.around_update
-      return yield unless installed?
-      before = PokeAccess::Turbo.current_speed
-      r = yield
-      now = PokeAccess::Turbo.current_speed
-      PokeAccess::Turbo.say_speed(now) if !now.nil? && now != before && !PokeAccess::Turbo.free_map?
-      r
-    end
   end
 end
 
 PokeAccess::Hooks.wrap_singleton("Input", :update, "speed_up_key", :around) do |_args, call_next|
-  PokeAccess::SpeedUpKey.around_update { call_next.call }
+  PokeAccess::SpeedUpKey.installed? ? PokeAccess::Turbo.around_key { call_next.call } : call_next.call
 end

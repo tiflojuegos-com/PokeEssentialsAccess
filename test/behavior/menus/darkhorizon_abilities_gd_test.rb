@@ -62,12 +62,10 @@ class TrainerAbility
 end
 
 # The profile's shared helpers (constants.rb's module), loaded once and without the profile's settings.
-unless defined?(PokeAccess::DarkHorizon)
-  constants = File.join(Harness::ROOT, "games", "darkhorizon", "constants.rb")
-  src = Harness.source(constants)
-  part = src[/^module PokeAccess\r?\n.*?^end\r?\n/m]
-  eval(part, TOPLEVEL_BINDING, constants, src[0, src.index(part)].count("\n") + 1)
-end
+constants = File.join(Harness::ROOT, "games", "darkhorizon", "constants.rb")
+src = Harness.source(constants)
+part = src[/^module PokeAccess\r?\n.*?^end\r?\n/m]
+eval(part, TOPLEVEL_BINDING, constants, src[0, src.index(part)].count("\n") + 1)
 
 trainer_abilities = File.join(Harness::ROOT, "games", "darkhorizon", "trainer_abilities.rb")
 eval(Harness.source(trainer_abilities), TOPLEVEL_BINDING, trainer_abilities)

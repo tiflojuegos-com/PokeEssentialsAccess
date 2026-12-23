@@ -133,6 +133,33 @@ class SurfaceTargetsTest < PokeAccessTest
     assert_equal [[1, 4], [9, 1]], [near, walk], "three tiles straight below, round the wall; eight along the corridor"
   end
 
+  test "with the order by walking distance, a goal of its own is worked out only for a tile an event stands on" do
+    $game_map.load_grid(["##########", "#@.......#", "##########"])
+    [3, 5, 7].each { |x| $game_map.set_terrain(x, 1, 10) }
+    World.event(:id => 9, :x => 7, :y => 1, :sprite => "NPC 01")
+    PokeAccess::Config.target_order = :walk
+    asked = []
+    planner = PokeAccess::Routes::Planner
+    own = planner.method(:goal_for)
+    planner.define_singleton_method(:goal_for) { |x, y, onto| asked.push([x, y]); own.call(x, y, onto) }
+    assert_equal [3, 1], by_kind(Loc.surface_targets)[:surf_tallgrass][0, 2]
+    assert_equal [[7, 1]], asked
+  ensure
+    planner.define_singleton_method(:goal_for, own) if own
+  end
+
+  test "with the free camera open, offers each surface at the tile nearest the camera, whatever the order" do
+    $game_map.load_grid(["#" * 42, "#@" + ("." * 39) + "#", "#" * 42])
+    [3, 30].each { |x| $game_map.set_terrain(x, 1, 10) }
+    PokeAccess::Config.target_order = :walk
+    assert_equal [3, 1], by_kind(Loc.surface_targets)[:surf_tallgrass][0, 2], "the player's"
+    PokeAccess::Camera.open
+    PokeAccess::Camera.place(32, 1, 0)
+    assert_equal [30, 1], by_kind(Loc.surface_targets)[:surf_tallgrass][0, 2], "the camera's"
+  ensure
+    PokeAccess::Camera.close
+  end
+
   test "names a surface in the language chosen now, though its list was made in another" do
     $game_map.load_grid(["##########", "#@.......#", "##########"])
     $game_map.set_terrain(6, 2, 7)

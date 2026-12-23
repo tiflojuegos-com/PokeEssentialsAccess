@@ -165,6 +165,24 @@ class ControlTest < PokeAccessTest
     assert_equal [true, false, false, false], got
   end
 
+  test "the map is covered while its pause menu runs, though nothing sets a flag for it, and even when it breaks" do
+    during = nil
+    assert_raises(RuntimeError) { Control.in_pause { during = Control.on_map?; raise "boom" } }
+    assert_equal [false, true], [during, Control.on_map?]
+  end
+
+  test "the menu flag let go inside the pause menu gives the map back, and set again covers it by itself" do
+    seen = []
+    Control.in_pause do
+      seen << Control.on_map?
+      Control.menu_flag(true)
+      seen << Control.on_map?
+      Control.menu_flag(false)
+      seen << Control.on_map?
+    end
+    assert_equal [false, false, true], seen
+  end
+
   test "a Game_Temp with no menu flag, as Insurgence's, leaves the menu flag's hook out of the list of typos" do
     path = File.expand_path("../../../core/input/control.rb", File.dirname(__FILE__))
     line = File.read(path).split("\n").detect { |l| l.include?('after_hook("Game_Temp", :in_menu=') }

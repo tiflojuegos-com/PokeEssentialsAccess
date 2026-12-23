@@ -1,12 +1,12 @@
 # Opalo's Voodoo Hall (maps 284, 285 and 287): 13 pokedolls to take with a yes or no, 4 safe (switches 525 to 528) and 9 that
 # attack. The taken ones stand as statues in map 284 and go on the four altar slots (events 16 to 19) for the ritual
-# (event 24, switch 529), in an order only the assist tells.
+# (event 24, switch 529), in an order only the assist tells, until the ritual is done.
 PokeAccess::Game.define("opalo") do
   placed = lambda do |taken, statue, slot|
     lambda do
       doll = $game_map.events[statue]
       place = $game_map.events[slot]
-      PokeAccess::Puzzles.assist? && $game_switches[taken] && doll && place && (doll.x != place.x || doll.y != place.y)
+      PokeAccess::Puzzles.assist? && !$game_switches[529] && $game_switches[taken] && doll && place && (doll.x != place.x || doll.y != place.y)
     end
   end
 

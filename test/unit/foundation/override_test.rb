@@ -1,5 +1,5 @@
 # Hooks.override swaps a mod module's or a game class's method for a body handed the original: overrides stack, are
-# listed for the diag, re-raise a failing body; an absent target is missing unless optional, a refused one is marked.
+# listed for the diag, answer as the original when a body fails; an absent target is missing unless optional, a refused one is marked.
 class OverrideTest < PokeAccessTest
   Hooks = PokeAccess::Hooks
 
@@ -136,17 +136,17 @@ class OverrideTest < PokeAccessTest
     assert_equal [1, 2], Keyworded.pick(1, b: 2)
   end
 
-  test "re-raises a failing body's error to the caller, for a module's method and a class's" do
+  test "answers as the original when the body fails, for a module's method and a class's" do
+    failing_bodies_expected
     Hooks.override(Failing, :detail) { |_m, _o, _a| raise "module boom" }
     Hooks.override("OverrideTest::FailingScene", :read) { |_s, _o, _a| raise "scene boom" }
-    { "module boom" => lambda { Failing.detail }, "scene boom" => lambda { FailingScene.new.read } }.each do |text, call|
-      assert_equal text, assert_raises(RuntimeError) { call.call }.message
-    end
+    assert_equal ["core", :engine], [Failing.detail, FailingScene.new.read]
   end
 
   test "writes a failing body to the marker once, however often it fails" do
+    failing_bodies_expected
     Hooks.override(FailingTwice, :detail) { |_m, _o, _a| raise "boom" }
-    2.times { assert_raises(RuntimeError) { FailingTwice.detail } }
+    2.times { assert_equal "core", FailingTwice.detail }
     line = "hook body override OverrideTest::FailingTwice.detail: RuntimeError: boom"
     logged = marker_lines.select { |l| l.include?(line) }
     assert_equal 1, logged.length, marker_lines.last(3).inspect

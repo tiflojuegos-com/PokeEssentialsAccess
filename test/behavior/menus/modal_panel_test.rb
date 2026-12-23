@@ -1,7 +1,7 @@
-# pbTopRightWindow, the modal panel the confirm key closes, reads itself, queued, unless a caller mutes it for its
-# call, as the battle scene's pbLevelUp does. The function is an engine stub, so core binds to it at load.
+# pbTopRightWindow, the modal panel the confirm key closes, reads itself, queued, but for the first one of a caller that
+# has said it, as the battle scene's pbLevelUp has the gains. The function is an engine stub, so core binds to it at load.
 
-# A level-up that says its own line and mutes the two stat panels it raises.
+# A level-up that says its own line and mutes the first of the two stat panels it raises.
 class TopRightLevelUpScene
   def pbLevelUp(pkmn, _battler, _ohp, _oatk, _odef, _ospa, _ospd, _ospe)
     pbTopRightWindow("Max. HP<r>+3\r\nAttack<r>+2")
@@ -12,7 +12,7 @@ end
 
 PokeAccess::Hooks.around_hook("TopRightLevelUpScene", :pbLevelUp) do |_s, nxt, _a|
   PokeAccess.speak("subio de nivel", false)
-  PokeAccess::ModalPanel.muted { nxt.call }
+  PokeAccess::ModalPanel.first_muted { nxt.call }
 end
 
 # A level-up whose reader throws before it: the mute rides an around-hook of its own.
@@ -22,7 +22,12 @@ end
 
 PokeAccess::Hooks.before_hook("TopRightThrowingScene", :pbLevelUp) { |_s, _a| raise "reader boom" }
 PokeAccess::Hooks.around_hook("TopRightThrowingScene", :pbLevelUp) do |_s, nxt, _a|
-  PokeAccess::ModalPanel.muted { nxt.call }
+  PokeAccess::ModalPanel.first_muted { nxt.call }
+end
+
+# A scene with no panel of its own: it raises the function's.
+class TopRightPlainScene
+  def raise_panel; pbTopRightWindow("Speed<r>+1"); end
 end
 
 class ModalPanelTest < PokeAccessTest
@@ -46,9 +51,9 @@ class ModalPanelTest < PokeAccessTest
     assert_equal "Speed<r>+1", pbTopRightWindow("Speed<r>+1")
   end
 
-  test "a caller that speaks for the panels silences them for its call" do
+  test "a caller that speaks for the first panel silences that one alone: the new totals after it are read" do
     assert_equal :pkmn, TopRightLevelUpScene.new.pbLevelUp(:pkmn, nil, 1, 2, 3, 4, 5, 6)
-    assert_equal [["subio de nivel", false]], SpeakCapture.log
+    assert_equal [["subio de nivel", false], ["Max. HP, 44. Attack, 30", false]], SpeakCapture.log
   end
 
   test "the panel after a muted call is read again" do
@@ -58,13 +63,24 @@ class ModalPanelTest < PokeAccessTest
     assert_equal [["Speed, +1", false]], SpeakCapture.log
   end
 
+  test "a scene that only inherits the function, public as Ruby 1.8.7's engine leaves it, has its panel read once" do
+    hidden = Object.private_method_defined?(:pbTopRightWindow)
+    Object.send(:public, :pbTopRightWindow)
+    PokeAccess::ModalPanel.watch_scene("TopRightPlainScene")
+    TopRightPlainScene.new.raise_panel
+    assert_equal [["Speed, +1", false]], SpeakCapture.log
+  ensure
+    Object.send(:private, :pbTopRightWindow) if hidden
+  end
+
   test "a muted call that throws still lets the next panel be read" do
-    assert_raises(RuntimeError) { PokeAccess::ModalPanel.muted { raise "boom" } }
+    assert_raises(RuntimeError) { PokeAccess::ModalPanel.first_muted { raise "boom" } }
     pbTopRightWindow("Defense<r>+1")
     assert_equal [["Defense, +1", false]], SpeakCapture.log
   end
 
-  test "a reader that throws costs its line, not the level-up, and the panels stay muted" do
+  test "a reader that throws costs its line, not the level-up, and the first panel stays muted" do
+    failing_bodies_expected
     assert_equal :done, TopRightThrowingScene.new.pbLevelUp(nil)
     assert_nothing_spoken
   end

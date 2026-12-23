@@ -64,7 +64,8 @@ class GameApiTest < PokeAccessTest
     [:terrain_exit, [:api_owner], PokeAccess::Routes::Moves, :leave_rule, [[[:api_owner], true]]],
     [:assisted_step, [:api_owner], PokeAccess::Routes::Moves, :assist_source, [[[:api_owner], true]]],
     [:plain_passability, [], PokeAccess::World::Probe, :plain!, [[[], false]]],
-    [:pull_script, [/api_pull/], PokeAccess::Routes::Effects, :pull_script, [[[/api_pull/], false]]],
+    [:pull_script, [/api_pull/], PokeAccess::Routes::Effects, :pull_script, [[[/api_pull/, false], false]]],
+    [:pull_script, [/api_pull/, true], PokeAccess::Routes::Effects, :pull_script, [[[/api_pull/, true], false]]],
     [:on_picture, [], PokeAccess::PictureCues, :register, [[[], true]]]
   ].freeze
 

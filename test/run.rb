@@ -50,7 +50,7 @@ end
 load_failures = []
 mine.each do |f|
   begin
-    require f
+    Isolation.load_file { require f }
   rescue StandardError, ScriptError, SystemStackError => e
     load_failures.push("#{f[(TESTDIR.length + 1)..-1]}: #{e.class}: #{e.message}")
   end

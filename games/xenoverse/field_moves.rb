@@ -20,7 +20,11 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("xenoverse") do
+  # Its Kernel.pbSurf (0153_PokemonFollow.rb) asks nothing of who walks along.
+  surf_company(:anyone)
+
   field_gate(/\bpbKaiseriumN\b/, :loc_cut_tree, :KAISERIUMN)
+  field_gate(/\bpbPerseumN\b/, :loc_rock_smash, :PERSEUMN)
 
   override("PokeAccess::FieldMoves", :can?) do |_mod, original, args|
     PokeAccess::XenoverseFieldMoves::GEMS[args[0]] ? PokeAccess::XenoverseFieldMoves.won?(args[0]) : original.call

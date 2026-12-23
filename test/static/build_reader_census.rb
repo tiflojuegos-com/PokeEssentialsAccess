@@ -1,12 +1,24 @@
-# Builds ivar_census.txt, loop_census.txt and lifecycle_census.txt from the decompiled dumps (absent on CI;
-# tools/dump_scripts.rb makes one) and test_census.txt from the test tree. Run by hand after adding a reader, a
-# profile, a dump or a test file:
+# Builds test_census.txt from the test tree, then ivar_census.txt, loop_census.txt and lifecycle_census.txt from the
+# decompiled dumps (absent on CI; tools/dump_scripts.rb makes one). Run by hand after adding a reader, a profile, a dump
+# or, dumps or none, a test file:
 #   ruby test/static/build_reader_census.rb ["path\to\decompiled Scripts"]
 require File.expand_path("reader_sites", File.dirname(__FILE__))
 require File.expand_path("pinned_sources", File.dirname(__FILE__))
 
 DEFAULT_DUMPS = File.expand_path("../../../../decompiled Scripts", File.dirname(__FILE__))
 OUT = File.join(File.dirname(__FILE__), "ivar_census.txt")
+
+# The test census: every *_test.rb test/run.rb must discover, so a glob that went quiet fails. It needs no dumps, so it
+# is written before they are asked for.
+TEST_OUT = File.join(File.dirname(__FILE__), "test_census.txt")
+test_root = File.expand_path(File.join(File.dirname(__FILE__), ".."))
+test_rel = Dir.glob(File.join(test_root, "{unit,behavior,static}", "**", "*_test.rb"))
+              .map { |p| File.expand_path(p)[(test_root.length + 1)..-1].tr("\\", "/") }.sort
+File.open(TEST_OUT, "wb") do |io|
+  io.print("# Test files test/run.rb must discover. Regenerate: ruby test/static/build_census.rb\n")
+  test_rel.each { |r| io.print(r, "\n") }
+end
+puts "wrote #{TEST_OUT}: #{test_rel.length} test files"
 
 dumps = ARGV[0] || ENV["PA_DUMPS"] || DEFAULT_DUMPS
 unless File.directory?(dumps)
@@ -218,18 +230,7 @@ puts "wrote #{LOOP_OUT}: #{hooked.length} after-hook sites, #{blocking.length} b
      "#{no_evidence.length} with no dump, #{unresolved.values.flatten.length} unresolved"
 puts "blocking: #{blocking.join(', ')}" unless blocking.empty?
 
-# Third census: every *_test.rb test/run.rb must discover, so a glob that went quiet fails; needs no dumps.
-TEST_OUT = File.join(File.dirname(__FILE__), "test_census.txt")
-test_root = File.expand_path(File.join(File.dirname(__FILE__), ".."))
-test_rel = Dir.glob(File.join(test_root, "{unit,behavior,static}", "**", "*_test.rb"))
-              .map { |p| File.expand_path(p)[(test_root.length + 1)..-1].tr("\\", "/") }.sort
-File.open(TEST_OUT, "wb") do |io|
-  io.print("# Test files test/run.rb must discover. Regenerate: ruby test/static/build_census.rb\n")
-  test_rel.each { |r| io.print(r, "\n") }
-end
-puts "wrote #{TEST_OUT}: #{test_rel.length} test files"
-
-# Fourth census: per scene InfoWindow watches, the lifecycle methods the games define and those the mod declares,
+# Third census: per scene InfoWindow watches, the lifecycle methods the games define and those the mod declares,
 # which must meet; class names listed through variants or scene_classes count, and an :open constant is resolved.
 LIFE_OUT = File.join(File.dirname(__FILE__), "lifecycle_census.txt")
 LIFE_RE = /\A(?:pbStart[A-Za-z]*|pbEnd[A-Za-z]*|start|main)\z/

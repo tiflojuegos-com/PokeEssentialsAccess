@@ -99,76 +99,17 @@ module PokeAccess
       nil
     end
 
-    # The move-to-forget prompt: the move being learned, then the current moves (move_list_text); for a move an item
-    # asks for (an Ether's), whose question the game puts first, only the moves, each with its PP.
-    # param choosing true on a scene pbStartChooseMoveScreen opened
-    def self.relearn_text(pk, move_to_learn, choosing = false)
-      return move_list_text(pk, true) if choosing
-      t = ""
-      if PokeAccess::MoveInfo.real_id?(move_to_learn)
-        nm = (PokeAccess::Data.move_name(move_to_learn) rescue nil)
-        t += PokeAccess::I18n.t(:sm_learn, :move => nm) + ". " if nm && !nm.to_s.empty?
-      end
-      "#{t}#{PokeAccess::I18n.t(:sm_choose_forget)}. #{move_list_text(pk)}"
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
-    end
-
-    # What the move-to-forget loop says each time it starts: relearn_text, then, from the second time (a refused HM, a
-    # B under an Ether's question), the selection back on the first move, where the painted cursor does not go.
-    def self.forget_prompt(scene, move_to_learn)
-      pk = PokeAccess.ivar(scene, :@pokemon)
-      again = PokeAccess.ivar(scene, :@access_forget_asked)
-      scene.instance_variable_set(:@access_forget_asked, true)
-      t = relearn_text(pk, move_to_learn, PokeAccess.ivar(scene, :@access_choosing_move) ? true : false)
-      return t unless again && pk
-      first = (pk.moves[0] rescue nil)
-      PokeAccess::Info.set_info(:move, first) if first
-      at = PokeAccess::I18n.t(:sm_position, :n => 1) + ", " + PokeAccess::Summary.move_slot_name(pk, 0).to_s
-      PokeAccess.sentences([t, at])
-    end
-
-    # A move detail as drawSelectedMove paints it: the move with its data, the first since the cursor opened after
-    # the Pokemon's own types, which the page draws above the moves.
+    # A move's detail as drawSelectedMove paints it, by id (Summary.move_detail); a profile whose page has another face
+    # for the moves (a contest page) overrides it.
     def self.move_detail_text(scene, pk, mid)
-      line = PokeAccess::Info.move_by_id_info(pk, mid, :summary_move)
-      return line if PokeAccess.ivar(scene, :@access_detail_typed)
-      scene.instance_variable_set(:@access_detail_typed, true)
-      types = PokeAccess::Data.pokemon_types(pk)
-      types.empty? ? line : PokeAccess.sentences([PokeAccess::I18n.t(:sum_type, :t => types.join(' ')), line])
-    end
-
-    # The current moves by name, each with its position while positions are said and, with pp, its PP;
-    # drawSelectedMove reads one in full.
-    def self.move_list_text(pk, pp = false)
-      return PokeAccess::I18n.t(:sm_no_moves) unless pk && pk.moves
-      out = []
-      4.times do |i|
-        m = (pk.moves[i] rescue nil)
-        id = m ? PokeAccess::MoveInfo.id_of(m) : nil
-        next unless PokeAccess::MoveInfo.real_id?(id)
-        nm = (PokeAccess::Data.move_name(id) rescue nil) || PokeAccess::I18n.t(:info_move)
-        row = PokeAccess::Verbosity.keep?(:positions, :medium) ? PokeAccess::I18n.t(:sm_move_pos, :n => i + 1, :name => nm) : nm
-        left = pp ? (m.pp rescue nil) : nil
-        tot = left ? PokeAccess.attr_of(m, :totalpp, :total_pp) : nil
-        row += ", " + PokeAccess::I18n.t(:mv_pp, :pp => left, :tot => tot) if tot
-        out.push(row)
-      end
-      out.empty? ? PokeAccess::I18n.t(:sm_no_moves) : PokeAccess::I18n.t(:sm_moves, :list => out.join(", "))
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      PokeAccess::I18n.t(:sm_no_moves)
+      PokeAccess::Summary.move_detail(scene, pk, PokeAccess::Info.move_by_id_info(pk, mid, :summary_move))
     end
 
     # The scene class to hook, or "" (binding nothing) off a gen-6 engine; where both aliases exist, the ancestral
     # one, since a gen-6 fork may build only the v17 name (Engine.era_scene).
     SCENE = PokeAccess::Engine.era_scene(:gen6, "PokemonSummaryScene", "PokemonSummary_Scene")
 
-    # The screen class that runs the scene's loops, or "" off a gen-6 engine: the v16 name, else the v17 one.
-    SCREEN = PokeAccess::Engine.era_scene(:gen6, "PokemonSummary", "PokemonSummaryScreen")
-
-    # The Pokemon a page redraw is about: the first argument, else the scene's @pokemon (Awakening passes none).
+    # The Pokemon a page redraw is about: the first argument, else the scene's @pokemon (v17 and v18 pass none).
     def self.subject(scene, args)
       args[0] || PokeAccess.ivar(scene, :@pokemon)
     end
@@ -191,7 +132,7 @@ module PokeAccess
       PokeAccess::Summary.speak_page(scene, pk, 1, t, true)
     end
 
-    # A move-detail redraw as [pokemon, move id], from (pokemon, moveToLearn, moveid[, flag]) or Awakening's
+    # A move-detail redraw as [pokemon, move id], from v16's (pokemon, moveToLearn, moveid[, flag]) or v17's and v18's
     # (moveToLearn, moveid), whose Pokemon comes from the scene.
     def self.selected_move(scene, args)
       return [PokeAccess.ivar(scene, :@pokemon), args[1]] if args.length < 3
@@ -211,13 +152,13 @@ PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawPageOne, :opti
   PokeAccess::SummaryGen6.info_page(s, PokeAccess::SummaryGen6.subject(s, args))
 end
 
-# The egg page where drawPage calls drawPageOneEgg directly (Awakening); called from inside drawPageOne, this
+# The egg page where drawPage calls drawPageOneEgg directly (v17 and v18); called from inside drawPageOne (v16), this
 # hook is skipped as nested, so the page is read once.
 PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawPageOneEgg, :optional => true) do |s, _r, args|
   PokeAccess::Summary.say_egg_page(s, PokeAccess::SummaryGen6.subject(s, args))
 end
 
-# The ribbon cursor of Awakening's summary (drawSelectedRibbon(ribbonid)); other gen-6 ribbon pages are static.
+# The ribbon cursor of v17's and v18's summary (drawSelectedRibbon(ribbonid)); v16's ribbons page is static.
 PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawSelectedRibbon, :optional => true) do |s, _r, args|
   PokeAccess.speak(PokeAccess::Summary.ribbon_cell_text(s, args[0]), true)
 end
@@ -241,17 +182,21 @@ end
 PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawPageThree, :optional => true) do |s, _r, args|
   painted = PokeAccess::PaintCapture.take(:summary_stats)
   pk = PokeAccess::SummaryGen6.subject(s, args)
+  PokeAccess::Summary.note_tint(pk)
   PokeAccess::Summary.speak_page(s, pk, 3, PokeAccess::Summary.with_hints(PokeAccess::SummaryGen6.stats_text(pk, painted), painted))
 end
 
-# Summary moves page (drawPageFour lists the four moves): read them on arrival.
+# Summary moves page (drawPageFour lists the four moves): read them on arrival. The egg capture drawPage arms for every
+# page (v17 and v18) is let go here and on the ribbons page, which arm none of their own.
 PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawPageFour, :optional => true) do |s, _r, args|
+  PokeAccess::PaintCapture.take(:summary_egg)
   pk = PokeAccess::SummaryGen6.subject(s, args)
   PokeAccess::Summary.speak_page(s, pk, 4, PokeAccess::Summary.moves_text(pk))
 end
 
 # Summary ribbons page, absent from a four-page summary (Uranium's Black/White one).
 PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawPageFive, :optional => true) do |s, _r, args|
+  PokeAccess::PaintCapture.take(:summary_egg)
   pk = PokeAccess::SummaryGen6.subject(s, args)
   PokeAccess::Summary.speak_page(s, pk, 5, PokeAccess::SummaryGen6.ribbons_text(pk))
 end
@@ -260,18 +205,6 @@ end
 PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :drawSelectedMove) do |s, _r, args|
   pk, mid = PokeAccess::SummaryGen6.selected_move(s, args)
   PokeAccess.speak(PokeAccess::SummaryGen6.move_detail_text(s, pk, mid), true)
-end
-
-# Opening the move cursor: its first detail says the Pokemon's types again.
-PokeAccess::Hooks.before_hook(PokeAccess::SummaryGen6::SCENE, :pbMoveSelection, :optional => true) do |s, _a|
-  s.instance_variable_set(:@access_detail_typed, nil)
-end
-
-# An item that restores a move's PP (an Ether) asks for the move on the move-to-forget scene, under its own question:
-# marked on that scene, so its prompt is not the one for forgetting.
-PokeAccess::Hooks.before_hook(PokeAccess::SummaryGen6::SCREEN, :pbStartChooseMoveScreen, :optional => true) do |s, _a|
-  scene = PokeAccess.ivar(s, :@scene)
-  scene.instance_variable_set(:@access_choosing_move, true) if scene
 end
 
 # Each frame: keeps the info key on the Pokemon shown (up/down switches it in place) unless a detail is focused,
@@ -283,8 +216,4 @@ PokeAccess::Hooks.after_hook(PokeAccess::SummaryGen6::SCENE, :pbUpdate) do |scen
   PokeAccess::Summary.ribbon_poll(scene)
 end
 
-# Learning a move with a full moveset, or choosing one for an item: forget_prompt, queued.
-PokeAccess::Hooks.before_hook(PokeAccess::SummaryGen6::SCENE, :pbChooseMoveToForget) do |scene, args|
-  PokeAccess.speak(PokeAccess::SummaryGen6.forget_prompt(scene, args[0]), false)
-end
 PokeAccess::Hooks.clear_info_on(PokeAccess::SummaryGen6::SCENE, :pbEndScene)

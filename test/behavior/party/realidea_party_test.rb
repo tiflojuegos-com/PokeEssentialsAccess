@@ -1,30 +1,10 @@
 # Realidea's party panel (games/realidea/party.rb) over the gen-6 readers: the HP bar said as a share, since the panel
-# writes its figures off its bitmap, while the info key keeps the figures the summary paints.
+# writes its figures off its bitmap, while the info key keeps the figures the summary paints; and no marks nor
+# original trainer's sex in the summary.
 class RealideaPartyTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "realidea", "party.rb")
   T = PokeAccess::I18n
   Party = PokeAccess::Party
   MALE = " \xE2\x99\x82"
-
-  class << self
-    # The profile's panel_hp_figures?: its file is evaluated once per process, and core's method and the registries it
-    # adds to are put back at once.
-    def realidea_figures
-      @realidea_figures ||= begin
-        core = Party.method(:panel_hp_figures?)
-        saved = [PokeAccess::Game.profiles.dup, PokeAccess::Hooks.overrides.dup,
-                 PokeAccess::Hooks.instance_variable_get(:@bound).dup]
-        eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-        mine = Party.method(:panel_hp_figures?)
-        Party.define_singleton_method(:panel_hp_figures?, core)
-        PokeAccess::Game.instance_variable_set(:@profiles, saved[0])
-        PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-        PokeAccess::Hooks.overrides.replace(saved[1])
-        PokeAccess::Hooks.instance_variable_set(:@bound, saved[2])
-        mine
-      end
-    end
-  end
 
   test "a party member says its HP bar as a share of the total, as the panel writes no figures" do
     with_realidea do
@@ -53,16 +33,26 @@ class RealideaPartyTest < PokeAccessTest
     end
   end
 
+  test "the summary says no marks, which its pages leave out" do
+    marked = member(30, 35)
+    marked.define_singleton_method(:markings) { 1 }
+    marks = lambda { PokeAccess::Summary.header_icons(marked).include?(PokeAccess::Marking.shown(marked)[0]) }
+    assert_equal [true, false], [marks.call, with_realidea(&marks)]
+  end
+
+  test "the summary says the original trainer without a sex, as it paints the name in one colour" do
+    pk = member(30, 35)
+    pk.define_singleton_method(:ot) { "Laura" }
+    pk.define_singleton_method(:otgender) { 1 }
+    named = lambda { PokeAccess::Summary.trainer_facts(pk)[0] }
+    assert_equal [T.t(:sum_ot, :name => "Laura, #{T.t(:chr_female)}"), T.t(:sum_ot, :name => "Laura")],
+                 [named.call, with_realidea(&named)]
+  end
+
   private
 
-  # Runs the block with Realidea's override in force, core's put back after.
-  def with_realidea
-    core = Party.method(:panel_hp_figures?)
-    Party.define_singleton_method(:panel_hp_figures?, self.class.realidea_figures)
-    yield
-  ensure
-    Party.define_singleton_method(:panel_hp_figures?, core) if core
-  end
+  # Runs the block with Realidea's party in force; answers what the block does.
+  def with_realidea(&blk); with_files("games/realidea/party.rb", &blk); end
 
   # A male level-12 Bulba with hp of total HP left.
   def member(hp, total)

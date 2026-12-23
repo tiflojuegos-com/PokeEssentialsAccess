@@ -23,10 +23,11 @@ module PokeAccess
     end
 
     # True while the scene is browsing, not animating the entry (a redraw then interrupts): writePokemonData's
-    # second argument is a record number (-1 or absent in the animation), or the class has no pbStartSceneEntry.
+    # second argument is a record number (-1 or absent in the animation), the PC set the record it shows (@hallIndex: a
+    # record the game never numbered counts below 0, as Vitro's), or the class has no pbStartSceneEntry.
     def self.viewer?(scene, args)
       n = args[1]
-      return true if n.is_a?(Integer) && n > -1
+      return true if (n.is_a?(Integer) && n > -1) || PokeAccess.ivar(scene, :@hallIndex)
       !scene.respond_to?(:pbStartSceneEntry)
     rescue StandardError => e
       PokeAccess.swallowed(e)

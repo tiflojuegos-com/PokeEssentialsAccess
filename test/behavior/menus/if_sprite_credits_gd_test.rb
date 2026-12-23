@@ -1,5 +1,6 @@
 # Infinite Fusion's sprite credit (games/infinitefusion_common/sprite_credits.rb): the artist drawSpriteCredits paints
-# under a fused sprite is said right after the congratulations shown with it; a generated sprite credits nobody.
+# under a fused sprite is said right after the congratulations shown with it; a generated sprite credits nobody. In the
+# credits roll, the mark of a heading is not said.
 
 # The game's credit, reduced to its paint: "Sprite by <artist>", nothing for a generated sprite.
 def drawSpriteCredits(pif_sprite, _viewport)
@@ -12,10 +13,7 @@ class IfSpriteCreditsGdTest < PokeAccessTest
 
   # Evaluates the profile file once, as boot does, its hook bound to the stand-in above.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 
@@ -44,5 +42,11 @@ class IfSpriteCreditsGdTest < PokeAccessTest
     drawSpriteCredits(:AUTOGEN, nil)
     PokeAccess.say_dialogue("Congratulations! Your Pokémon were fused into Charmeleon!")
     assert_equal [["Congratulations! Your Pokémon were fused into Charmeleon!", false]], SpeakCapture.log
+  end
+
+  test "the roll's mark for a heading is not said in either column, and a heading it paints in angle brackets is" do
+    scene = Object.new
+    def scene.get_text; ["<title>Intro animation:", "Kiwikelly", "", "<Music>", "mystora<s><title>Pory"]; end
+    assert_equal ["Intro animation:", "Kiwikelly", "<Music>", "mystora, Pory"], PokeAccess::Credits.lines(scene)
   end
 end

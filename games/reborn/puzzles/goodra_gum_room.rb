@@ -180,7 +180,7 @@ PokeAccess::Game.define("reborn") do
     auto
     name gum::TARGETS.keys, lambda { |ev| gum.label(ev) }
     name gum::TERMINAL, :rbe_gum_terminal
-    count :rbe_gum_placed, :value => lambda { gum.placed }, :of => gum::TARGETS.length, :assist => true
+    count :rbe_gum_placed, :value => lambda { gum.placed }, :of => gum::TARGETS.length, :assist => true, :reset => ""
     spot :at => lambda { gum.stand }, :onto => true, :assist => true, :label => :rb1_gum_stand
     arrival_hint lambda { gum.rule }
     hint lambda { gum.hint }

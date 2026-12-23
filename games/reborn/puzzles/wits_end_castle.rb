@@ -18,6 +18,9 @@ module PokeAccess
       $game_player.x.between?(HALL[0], HALL[1]) && $game_player.y.between?(HALL[2], HALL[3])
     end
 
+    # True once Lin's knight has taken the player to the tower, variable 381 at 3.
+    def self.over?; $game_variables[381].to_i >= 3; end
+
     # A door's name: shut, or with the assist on the way on; nil leaves it its own.
     def self.door(ev)
       return :rbc_castle_door_locked if LOCKED[right?].include?(ev.id)
@@ -37,6 +40,6 @@ PokeAccess::Game.define("reborn") do
     name castle::IMPASSES, :rbc_castle_impasse
     name castle::JUMP, :rbc_castle_jump
     hint lambda { castle.right? ? :rbc_castle_hint_right : :rbc_castle_hint_left }
-    active { PokeAccess::Puzzles.assist? && !castle.in_hall? }
+    active { PokeAccess::Puzzles.assist? && !castle.in_hall? && !castle.over? }
   end
 end

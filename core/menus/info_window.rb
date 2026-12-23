@@ -31,6 +31,7 @@ module PokeAccess
     #   screen); :optional (one of two layouts); :reading [reading, level] (a focused-row window, said from
     #   that level up and always part of Ctrl+T)
     def self.watch(cname, key, slot, opts = {})
+      Declared.options("info_window #{cname}", opts, [:interrupt, :open, :close, :optional, :reading])
       k = PokeAccess.const_at(cname)
       return false unless k
       @watches.push([k, key.to_s, slot, opts[:interrupt] ? true : false, opts[:optional] ? true : false, opts[:reading]])
@@ -138,13 +139,34 @@ module PokeAccess
       return if PokeAccess.sprite(scene, "seen")
       focus = dex_focus_name(scene)
       rows = rows.reject { |r| r.to_s.strip == focus || r.to_s.strip =~ /\A\?+\z/ }
-      t = PokeAccess::PaintCapture.text(rows)
+      t = PokeAccess::PaintCapture.text(dex_header_rows(rows), false)
       return if t.to_s.strip.empty?
       return unless PokeAccess::Cursor.changed?(scene, :dex_header, t.to_s)
       PokeAccess.speak(t, false, :menu)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The painted header's rows as said: each count with its label, then the key hints on the player's keys, none while
+    # hints are off.
+    def self.dex_header_rows(rows)
+      hints, shown = rows.partition { |r| dex_hint?(r) }
+      out = []
+      shown.each do |r|
+        t = r.to_s.strip
+        if t =~ /\A\d+\z/ && !out.empty?
+          out[-1] = "#{out.last} #{t}"
+        else
+          out.push(t)
+        end
+      end
+      PokeAccess::Verbosity.hints? ? out.concat(hints.map { |r| PokeAccess::KeyHints.localize(r.to_s.strip) }) : out
+    end
+
+    # Whether a row of the painted header is a key hint; a game that writes its hints another way overrides it.
+    def self.dex_hint?(row)
+      !(row.to_s.strip =~ PokeAccess::KeyHints::HINT).nil?
     end
 
     # The name of the species the dex list is focused on, from the screen's own icon sprite, or nil.

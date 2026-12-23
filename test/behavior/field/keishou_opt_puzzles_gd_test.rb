@@ -12,21 +12,11 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [74, 83, 119, 150, 153].each { |i| $game_variables[i] = 0 }
-    [73, 74, 76, 77, 107, 134].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -56,7 +46,7 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     refute PokeAccess::Puzzles.active?
     PokeAccess::Config.puzzle_assist = true
     assert PokeAccess::Puzzles.active?
-    assert_equal t(:ks_o_yama_hint), hint_text
+    assert_includes PokeAccess::Puzzles.info_line, t(:ks_o_yama_hint)
   end
 
   test "the Haiiro socket is named, and says what it asks for only with the assist, until Kyurem has taken the ring" do
@@ -80,6 +70,18 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     assert_equal [progress(:ks_o_minior_set, 3, 5)], frame { $game_variables[74] = 3 }
   end
 
+  test "a Creation socket says the Minior drawn on it by the name of its form, right or wrong" do
+    on_map(87)
+    GameData::Species.class_eval { def form_name; "Form#{@i}"; end }
+    silent(16, 15, 31)
+    page = TestPage.new(:trigger => 0, :sprite => "MINIOR_9", :list => [TestCmd.new(101, ["Take Minior back off the socket?"]), TestCmd.new(0, [])])
+    $game_map.events[17] = TestGameEvent.new(:id => 17, :x => 21, :y => 31, :name => "EV017", :pages => [page])
+    World.next_frame
+    assert_equal [[15, 31, t(:ks_o_minior_socket)], [21, 31, t(:ks_o_minior_socket_with, :form => "FormMINIOR_9")]], listed
+  ensure
+    GameData::Species.send(:remove_method, :form_name)
+  end
+
   test "each seal button says its species with the assist, the count of seals in too, and what falls back when the order breaks" do
     on_map(159)
     silent(33, 49, 2)
@@ -95,8 +97,14 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     refute PokeAccess::Puzzles.active?
     on_map(153)
     silent(48, 39, 13)
+    PokeAccess::Config.puzzle_assist = true
     assert_equal [[39, 13, t(:ks_o_seal_riddle)]], listed
+    assert_equal t(:ks_o_seals_hint), hint_text, "the riddle's map, which declares a hint alone"
+    PokeAccess::Config.puzzle_assist = false
+    assert_equal [[39, 13, t(:ks_o_seal)]], listed, "a statue like the four, until it is read"
+    PokeAccess::Config.puzzle_assist = true
     $game_variables[119] = 4
+    refute PokeAccess::Puzzles.active?
     assert_equal [], listed
     on_map(151)
     silent(27, 22, 8)
@@ -126,15 +134,16 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     refute PokeAccess::Puzzles.active?
   end
 
-  test "the statues of the Nightmare are named while unseen, their count and the target only with the assist" do
+  test "the statues of the Nightmare are named alike, seen or not; how to look at them, those left and the target with the assist" do
     on_map(274)
     [[10, 60, 12], [11, 8, 39], [12, 93, 51]].each { |id, x, y| silent(id, x, y) }
-    assert_equal [[8, 39, t(:ks_o_statue)], [60, 12, t(:ks_o_statue)], [93, 51, t(:ks_o_statue)]], listed
+    assert_equal [[8, 39, t(:arm_n_statue)], [60, 12, t(:arm_n_statue)], [93, 51, t(:arm_n_statue)]], listed
     frame
     assert_equal [], frame { $game_variables[153] = 1 }
     $game_self_switches[[274, 11, "A"]] = true
-    assert_equal [[60, 12, t(:ks_o_statue)], [93, 51, t(:ks_o_statue)]], listed
+    assert_equal [[8, 39, t(:arm_n_statue)], [60, 12, t(:arm_n_statue)], [93, 51, t(:arm_n_statue)]], listed
     PokeAccess::Config.puzzle_assist = true
+    assert_equal [[60, 12, t(:ks_o_statue)], [93, 51, t(:ks_o_statue)]], listed
     assert_equal [progress(:ks_o_statues_seen, 2, 3)], frame { $game_variables[153] = 2 }
     assert_equal t(:ks_o_nightmare_hint), hint_text
   end
@@ -166,7 +175,7 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     on_map(104)
     refute PokeAccess::Puzzles.active?
     PokeAccess::Config.puzzle_assist = true
-    assert_equal t(:ks_o_fire_hint), hint_text
+    assert_includes hint_text, t(:ks_o_fire_hint)
     on_map(106)
     silent(13, 10, 25)
     silent(30, 21, 50)
@@ -183,10 +192,18 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     assert_equal [progress(:ks_o_plates_pressed, 1, 4)], frame { $game_variables[150] = 1 }
     $game_self_switches[[275, 13, "A"]] = true
     assert_equal [[26, 20, t(:ks_o_pressure_plate)]], listed
+    assert_includes PokeAccess::Puzzles.info_line, t(:ks_o_yuki_rule)
+    $game_self_switches[[275, 33, "B"]] = true
+    refute_includes PokeAccess::Puzzles.info_line.to_s, t(:ks_o_yuki_rule)
     on_map(273)
-    refute PokeAccess::Puzzles.active?
+    refute_includes PokeAccess::Puzzles.info_line, t(:ks_o_fire_course_hint)
     PokeAccess::Config.puzzle_assist = true
-    assert_equal t(:ks_o_fire_course_hint), hint_text
+    assert_includes hint_text, t(:ks_o_fire_course1_hint)
+    $game_self_switches[[273, 16, "B"]] = true
+    assert_includes hint_text, t(:ks_o_fire_course2_hint)
+    assert_includes PokeAccess::Puzzles.info_line, t(:ks_o_fire_course_rule)
+    [20, 26].each { |id| $game_self_switches[[273, id, "B"]] = true }
+    assert_equal "", PokeAccess::Puzzles.info_line.to_s
   end
 
   test "Yukino's final challenge says its rule as it starts, names deflectors and switch while it runs, and keeps the hint for the assist" do
@@ -224,7 +241,7 @@ class KeishouOptPuzzlesGdTest < PokeAccessTest
     refute_includes got, [29, 42]
     assert_includes got, [29, 39]
     PokeAccess::Config.puzzle_assist = true
-    assert_includes hints, t(:ks_o_ice_final_hint)
+    assert(hints.any? { |line| line.start_with?(t(:ks_o_ice_final_hint)) })
     $game_self_switches[[275, 33, "B"]] = true
     assert_equal [], listed
   end

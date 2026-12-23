@@ -3,7 +3,8 @@
 # EV27) and V68 at 5 opens the door (EV6) north. There four statues (EV1, EV7, EV8, EV9) are pushed with pbPushThisBoulder,
 # each to its own hole, which a parallel event checks and marks with its switch (120 to 123); stepping on a hole sounds its
 # cry. The tile events are the progress, so the map leaves out what the core says of a control (a shut passage). Each hole adds
-# one to V69 and the scene of the fourth sets it to 5, which ends the statues' rule and their line on the info key.
+# one to V69 and the scene of the fourth sets it to 5, which ends the statues' rule and their line on the info key. The
+# four are listed; which to push next is the assist's.
 module PokeAccess
   module PerseidaBard
     MAP = 135
@@ -77,9 +78,11 @@ end
 PokeAccess::Game.define("perseida") do
   bard = PokeAccess::PerseidaBard
   mechanic(:state, bard::MAP, :part => :statues) do
+    name bard::STATUES.map { |s| s[0] }, lambda { |ev| bard.event_name(ev.id) },
+         :when => lambda { |_ev| bard.open? && !PokeAccess::Puzzles.assist? }
     count :perseida_bard_statues, :switches => bard::STATUES.map { |s| s[1] }
     bard::STATUES.each do |ev, switch, x, y|
-      phase lambda { bard.open? && !$game_switches[switch] },
+      phase lambda { PokeAccess::Puzzles.assist? && bard.open? && !$game_switches[switch] },
             :hint => lambda { [:perseida_bard_push_hint, { :statue => bard.event_name(ev) }] },
             :track => { :event => ev, :label => lambda { bard.event_name(ev) }, :goal => [x, y, x, y],
                         :goal_label => lambda { [:perseida_bard_hole_of, { :statue => bard.event_name(ev) }] } }

@@ -6,8 +6,8 @@
 # the counts, the way on, the right options and the timed step.
 class IberiaPuzzlesTest < PokeAccessTest
   MAPS = [21, 35, 41, 42, 72, 75, 76, 90, 91, 100, 121, 122, 123, 144, 145, 147, 168, 186, 188, 211, 212, 220]
-  SWITCHES = [33, 55, 78, 80, 82, 120, 121, 123, 125, 137, 155, 156, 157, 177, 212, 213, 214, 215, 226, 227, 228, 229,
-              230, 249, 288, 301, 311]
+  SWITCHES = [33, 55, 78, 79, 80, 82, 83, 120, 121, 123, 125, 137, 155, 156, 157, 177, 212, 213, 214, 215, 226, 227, 228, 229,
+              230, 248, 249, 282, 283, 284, 288, 301, 311]
   VARS = [35, 106]
 
   class << self
@@ -16,25 +16,14 @@ class IberiaPuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    $game_player.x, $game_player.y = @at
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::IberiaMurciaGym.reset
+    PokeAccess::IberiaCue.reset
     PokeAccess::IberiaEncierro.tick
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -45,20 +34,24 @@ class IberiaPuzzlesTest < PokeAccessTest
     assert_equal [[3, 21, t(:ib_murcia_diglett)]], listed
     gym = PokeAccess::IberiaMurciaGym
     assert_equal [], pulses(gym, 3, 311), "nothing without the assist"
+    trap_event = put(gym::TRAP_EVENTS[0], 3, 20, :sprite => "", :list => [TestCmd.new(201, [0, 21, 12, 27]), TestCmd.new(0, [])])
+    assert PokeAccess::Locator.hidden?(trap_event), "no passage to the start in the lists"
     PokeAccess::Config.puzzle_assist = true
     gym.reset
-    lead = (gym::LANDING - 8 - (gym::REACTION * Graphics.frame_rate).round) % gym::ROUND
+    lead = gym.lead
     $game_switches[311] = false
-    assert_equal [], pulses(gym, 1, 311)
+    side = t(:puzzle_track_rel, :label => t(:ib_murcia_trap), :dist => "1 #{t(:dir_up)}")
+    assert_equal [side], pulses(gym, 1, 311), "which side the step is on, on coming beside it"
+    PokeAccess::IberiaCue.reset
     $game_switches[311] = true
     heard = pulses(gym, lead + gym::SLACK + 4, 311)
-    assert_equal [t(:ib_murcia_go)], heard, "once a round"
+    assert_equal [t(:ib_go)], heard, "once a round"
     $game_switches[311] = false
     pulses(gym, 2, 311)
     $game_switches[311] = true
     gym.tick
     early = SpeakCapture.lines.dup
-    assert_empty early.select { |l| l == t(:ib_murcia_go) }, "not as it peeks out" if lead > 0
+    assert_empty early.select { |l| l == t(:ib_go) }, "not as it peeks out" if lead > 0
     $game_player.x = 6
     gym.reset
     $game_switches[311] = false
@@ -93,7 +86,7 @@ class IberiaPuzzlesTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     gym = PokeAccess::IberiaMurciaGym
     at_rate(40) do
-      assert_equal 7, gym.lead, "8 frames walking and 16 of reaction land a step mid-hidden at 40 fps"
+      assert_equal 3, gym.lead, "3 frames to turn, 8 walking, 1 to the check and 16 of reaction are checked mid-hidden at 40 fps"
       assert gym::OUT / 2.0 / 40 - gym::MARGIN >= 0
     end
     at_rate(130) do
@@ -101,49 +94,62 @@ class IberiaPuzzlesTest < PokeAccessTest
       heard = pulses(gym, 1, 311)
       $game_switches[311] = true
       heard += pulses(gym, gym::ROUND, 311)
-      assert_equal [t(:ib_murcia_turbo)], heard
+      assert_equal [t(:ib_murcia_turbo)], heard.reject { |l| l == t(:puzzle_track_rel, :label => t(:ib_murcia_trap), :dist => "1 #{t(:dir_up)}") }
     end
   end
 
   test "The bull run lists its finish while it runs and says the nearest Tauros as it comes a band closer" do
-    on_map(100, 50, 39)
-    put(33, 50, 33, :sprite => "128", :trigger => 2)
-    put(52, 19, 8, :trigger => 1, :list => [TestCmd.new(121, [137, 137, 1]), TestCmd.new(0, [])])
+    on_map(100, 10, 8)
+    put(33, 10, 2, :sprite => "128", :trigger => 2)
+    put(52, 4, 8, :trigger => 1, :list => [TestCmd.new(121, [137, 137, 1]), TestCmd.new(0, [])])
     run = PokeAccess::IberiaEncierro
     assert_empty listed
     $game_switches[137] = true
-    assert_includes listed, [19, 8, t(:ib_encierro_finish)]
+    assert_includes listed, [4, 8, t(:ib_encierro_finish)]
     SpeakCapture.clear
     run.tick
-    @events[33].y = 35
+    @events[33].y = 4
     run.tick
     assert_equal [t(:ib_encierro_bull, :where => "4 #{t(:dir_up)}")], SpeakCapture.lines
     PokeAccess::Config.puzzle_assist = true
     SpeakCapture.clear
-    @events[33].y = 37
+    @events[33].y = 6
+    $game_player.x = 9
     run.tick
-    assert_equal [t(:ib_encierro_flee, :where => "2 #{t(:dir_up)}", :leg => leg(7, :dir_down))], SpeakCapture.lines
-    $game_player.x, $game_player.y = 22, 46
+    assert_equal [leg(5, :dir_left)], SpeakCapture.lines
     SpeakCapture.clear
+    @events[33].x = 9
+    $game_player.x = 8
     run.tick
-    assert_equal [leg(1, :dir_up)], SpeakCapture.lines, "at the turn of the way"
-    assert_equal leg(2, :dir_up), run.leg([18, 10])
-    assert_equal leg(1, :dir_right), run.leg([18, 8]), "the last leg steps onto the finish"
-    assert_nil run.leg([19, 8])
+    @events[33].x = 8
+    run.tick
+    assert_equal [t(:ib_encierro_flee, :where => "2 #{t(:dir_up)}", :leg => leg(4, :dir_left))], SpeakCapture.lines
     $game_switches[137] = false
     run.tick
-    $game_switches[137] = true
-    $game_player.x, $game_player.y = 50, 40
-    @events[33].y = 20
-    SpeakCapture.clear
+  end
+
+  test "The bull run's first leg waits behind the call that starts it, and the next ones cut in" do
+    on_map(100, 10, 8)
+    put(52, 4, 8, :trigger => 1, :list => [TestCmd.new(121, [137, 137, 1]), TestCmd.new(0, [])])
+    PokeAccess::Config.puzzle_assist = true
+    run = PokeAccess::IberiaEncierro
     run.tick
-    assert_equal [leg(6, :dir_down)], SpeakCapture.lines, "the leg a run starts on"
+    $game_switches[137] = true
+    said = [[10, 8], [10, 7]].map do |x, y|
+      SpeakCapture.clear
+      $game_player.x, $game_player.y = x, y
+      run.tick
+      SpeakCapture.log.map { |_text, interrupt| interrupt }
+    end
+    $game_switches[137] = false
+    run.tick
+    assert_equal [[false], [true]], said
   end
 
   test "The bull run says each leg in the order its language writes one" do
-    on_map(100, 50, 39)
+    declare_puzzles
     with_entry("loc_leg", "%{dir}: %{n}") do
-      assert_equal "#{t(:dir_up)}: 2", PokeAccess::IberiaEncierro.leg([18, 10])
+      assert_equal "#{t(:dir_up)}: 2", PokeAccess::IberiaEncierro.leg_text([8, 2])
     end
   end
 
@@ -199,6 +205,16 @@ class IberiaPuzzlesTest < PokeAccessTest
     assert_nil PokeAccess::Puzzles.info_line
   end
 
+  test "Barcelona's statues let the info key go once both ways are open" do
+    on_map(121, 20, 26)
+    put(3, 13, 29, :sprite => "quagsirestatua")
+    refute_nil PokeAccess::Puzzles.info_line
+    $game_switches[156] = true
+    refute_nil PokeAccess::Puzzles.info_line, "the four at the back are left"
+    $game_switches[157] = true
+    assert_nil PokeAccess::Puzzles.info_line
+  end
+
   test "Barcelona's assist follows the way round the back statues fewer turns away" do
     on_map(121, 20, 26)
     gym = PokeAccess::IberiaBarcelonaGym
@@ -244,14 +260,23 @@ class IberiaPuzzlesTest < PokeAccessTest
 
   test "Team Talante's lasers and Hilario's keypad hint at what is missing as things stand" do
     on_map(72, 26, 13)
+    $game_switches[79] = true
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key.to_s, t(:ib_talante_hint_cell)
     $game_switches[80] = true
     assert_includes info_key.to_s, t(:ib_talante_hint_panel)
     $game_switches[82] = true
-    assert_nil PokeAccess::Puzzles.info_line
+    assert_includes info_key.to_s, t(:ib_talante_hint_open)
+    PokeAccess::Config.puzzle_assist = false
+    assert_nil PokeAccess::Puzzles.info_line, "nothing without the assist"
+    PokeAccess::Config.puzzle_assist = true
+    $game_switches[83] = true
+    assert_nil PokeAccess::Puzzles.info_line, "over once in the last room"
     on_map(147, 22, 44)
     PokeAccess::Config.puzzle_assist = true
+    $game_switches[213] = true
+    assert_includes info_key.to_s, t(:ib_hilario_hint_upper)
+    $game_switches[212] = true
     assert_includes info_key.to_s, t(:ib_hilario_hint_papers)
     $game_switches[215] = true
     assert_includes info_key.to_s, t(:ib_hilario_hint_keypad)
@@ -282,18 +307,18 @@ class IberiaPuzzlesTest < PokeAccessTest
     assert_equal t(:puzzle_answer, :a => "Cristiano"), answered(8, question_page(288), 0)
   end
 
-  test "Valladolid says how its doors work and, with the assist, names its hidden Pokemon and routes round them" do
-    on_map(123, 8, 37)
-    { 7 => [7, 36], 9 => [41, 22], 10 => [7, 22] }.each { |id, (x, y)| put(id, x, y, :trigger => 2) }
+  test "Valladolid says how its doors work and hints, with the assist alone, until the Monarchs are beaten" do
+    on_map(123, 24, 36)
+    pad(14, 23, 29, 123, [41, 22])
+    pad(15, 26, 29, 123, [24, 22])
     assert_equal [t(:ib_valladolid_rule)], frame
     assert_empty listed
-    refute keep_off?(7, 36)
     refute_includes info_key.to_s, t(:ib_valladolid_hint)
     PokeAccess::Config.puzzle_assist = true
-    trap = t(:ib_valladolid_trap)
-    assert_equal [[7, 22, trap], [7, 36, trap], [41, 22, trap]], listed
-    assert keep_off?(7, 36)
+    assert_equal [[23, 29, t(:ib_valladolid_trap_door)], [26, 29, t(:puzzle_right_way)]], listed
     assert_includes info_key.to_s, t(:ib_valladolid_hint)
+    walk_to(41, 36)
+    assert_includes info_key.to_s, t(:ib_valladolid_hint_both)
     $game_switches[177] = true
     assert_nil PokeAccess::Puzzles.info_line
   end
@@ -354,7 +379,11 @@ class IberiaPuzzlesTest < PokeAccessTest
     assert_equal wants, reached(8, inscription_page, 0)
     assert_includes info_key.to_s, wants
     $game_switches[249] = true
-    assert_nil PokeAccess::Puzzles.info_line
+    put(2, 41, 33, :tile_id => 7255, :trigger => 1, :list => [TestCmd.new(201, [0, 186, 75, 37, 0, 0]), TestCmd.new(0, [])])
+    assert_includes info_key.to_s, t(:ib_gallega_hint_hole)
+    assert_includes listed, [41, 33, t(:puzzle_right_way)]
+    $game_switches[248] = true
+    assert_nil PokeAccess::Puzzles.info_line, "over once Raikou is come upon"
   end
 
   test "The Palmeral's hidden entrance stays out of the lists without the assist and is named with it" do
@@ -374,8 +403,15 @@ class IberiaPuzzlesTest < PokeAccessTest
     put(9, 35, 14)
     panels = [[5, 3, t(:ib_leones_puzzle)], [35, 14, t(:ib_leones_puzzle)]]
     assert_equal panels, listed
+    refute_includes info_key.to_s, t(:ib_leones_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_equal panels, listed
+    assert_includes info_key.to_s, t(:ib_leones_hint)
+    assert_equal [progress(:ib_leones_solved, 1, 2)], frame { $game_switches[282] = true }
+    $game_switches[283] = true
+    assert_includes info_key.to_s, t(:ib_leones_hint_door)
+    $game_switches[284] = true
+    assert_nil PokeAccess::Puzzles.info_line, "over once the Unown is found"
   end
 
   private
@@ -385,7 +421,7 @@ class IberiaPuzzlesTest < PokeAccessTest
   # The mechanics registry.
   def mechanics; PokeAccess::World::Mechanics; end
 
-  # Declares the profile's puzzles on their maps, loading its files once per process.
+  # Declares the profile's puzzles on their maps, loading its files once.
   def declare_puzzles
     self.class.declared ||= begin
       Harness.load_puzzles("iberia")

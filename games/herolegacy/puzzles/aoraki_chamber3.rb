@@ -15,31 +15,40 @@ module PokeAccess
       (0...3).any? { |z| $game_map.data[x, y, z] == SWITCH_TILE }
     end
 
-    # Each boulder, where it stands then, the tile it goes to and the switch, in an order whose every push plan was
-    # found against the map, each from the entrance (21, 24); three boulders serve two tiles in turn.
-    STEPS = [[3, [21, 19], [21, 17], 151], [13, [16, 21], [12, 20], 155], [13, [12, 20], [10, 17], 156],
-             [23, [8, 11], [8, 10], 157], [23, [8, 10], [13, 13], 152], [31, [15, 15], [12, 5], 158],
-             [24, [24, 5], [30, 9], 159], [49, [33, 18], [28, 15], 160], [51, [26, 19], [27, 15], 161],
-             [58, [28, 13], [27, 10], 154], [31, [12, 5], [21, 5], 153]]
+    # Each boulder's step (HeroLegacyBoulders), in an order that gets there from the entrance (21, 24) whichever ice an
+    # earlier visit left broken; three boulders serve two tiles in turn.
+    STEPS = [[3, [21, 17], 151, [[[21, 19], "U2"]]], [13, [12, 20], 155, [[[16, 21], "D1 L5 U2 R1"]]],
+             [13, [10, 17], 156, [[[12, 20], "L1 U3 L1"], [[16, 21], "D1 L5 U5 L1"]]],
+             [23, [8, 10], 157, [[[8, 11], "U1"]]], [23, [13, 13], 152, [[[8, 11], "U1 R2 D4 R3 U1"]]],
+             [31, [12, 5], 158, [[[15, 15], "U10 L3"]]], [24, [30, 9], 159, [[[24, 5], "R4 D1 R3 D3 L1"]]],
+             [49, [28, 15], 160, [[[33, 18], "L2 U3 L3"]]], [51, [27, 15], 161, [[[26, 19], "U3 R1 U1"]]],
+             [58, [27, 10], 154, [[[28, 13], "R2 U2 L3 U1"]]], [31, [21, 5], 153, [[[12, 5], "R9"], [[15, 15], "U10 R6"]]]]
+    # The boulder that shuts the way on from its start, where each visit puts it back, though its ice stays broken, and
+    # from most tiles of its way.
+    PLUG = 24
+
+    # Whether a step is still to be done: its switch off, or the plug short of its tile on its way there.
+    def self.pending?(step)
+      return true unless $game_switches[step[2]]
+      rock = step[0] == PLUG ? $game_map.events[PLUG] : nil
+      rock && PokeAccess::HeroLegacyBoulders.left(step[3], rock.x, rock.y) ? true : false
+    end
   end
 end
 
 PokeAccess::Game.define("herolegacy") do
+  switches = PokeAccess::HeroLegacySwitchChamber
   mechanic(:state, 362) do
     auto
     name(/\ASpikes\z/, :hl_spikes)
     name(/\AEisblock/, :hl_ice_block)
-    PokeAccess::HeroLegacySwitchChamber::STEPS.each do |step|
-      ev, from, goal, sw = step
-      phase lambda { PokeAccess::Puzzles.assist? && !$game_switches[sw] && !$game_switches[146] }, :quiet => true,
-            :hint => [:hl_boulder_to, { :x => from[0], :y => from[1], :gx => goal[0], :gy => goal[1] }],
-            :track => { :event => ev, :label => :hl_boulder, :goal => [goal[0], goal[1], goal[0], goal[1]],
-                        :goal_label => :hl_switch_tile }
+    switches::STEPS.each do |step|
+      phase lambda { PokeAccess::Puzzles.assist? && !$game_switches[146] && switches.pending?(step) },
+            PokeAccess::HeroLegacyBoulders.phase(switches::STEPS, step, :hl_boulder_to, :hl_switch_tile)
     end
     arrival_hint :hl_q3_rule
     solved { $game_switches[146] }
   end
-  switches = PokeAccess::HeroLegacySwitchChamber
   camera_tile(:maps => switches::SWITCH_MAPS, :tiles => lambda { |x, y| switches.switch_tile?(x, y) }) do |_x, _y|
     PokeAccess::I18n.t(:hl_switch_tile)
   end

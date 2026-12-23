@@ -31,7 +31,7 @@ class RebornProfileTest < PokeAccessTest
     def getAbilityName(a, short = false); $cache.abil[a] ? $cache.abil[a].fullName : ""; end
     def getAbilityDesc(a); $cache.abil[a] ? $cache.abil[a].fullDesc : ""; end
     def getNatureName(n); $cache.natures[n] ? $cache.natures[n].name : ""; end
-    def getItemName(i); i == :CHARCOAL ? "Charcoal" : ""; end
+    def getItemName(i); { :CHARCOAL => "Charcoal", :GLITTERBALL => "Glitter Ball", :PREMIERBALL => "Premier Ball", :LUXURYBALL => "Luxury Ball", :CHERISHBALL => "Cherish Ball" }[i].to_s; end
     def getMonName(s, f = 0); s.to_s; end
 
     def tts(text, _interrupt = false); text; end
@@ -44,6 +44,13 @@ class RebornProfileTest < PokeAccessTest
     def canCheckPulseDex?(notes); !notes.nil? && notes != []; end
     def pbShowInspect(_msgwindow, _commands, _cancel); :inspected; end
     def pbShowBattleStats; :stats; end
+
+    # A message window that has drawn the whole of a painted text.
+    RebornWorld::PagedBox = Class.new do
+      def initialize(painted); @textchars = painted.split(//); @curchar = painted.length; end
+      def pausing?; false; end
+      def busy?; false; end
+    end
     RebornWorld::Box = Struct.new(:text)
 
     RebornWorld::Arrow = Struct.new(:gone) do
@@ -144,6 +151,63 @@ class RebornProfileTest < PokeAccessTest
       end
     end
     RebornWorld::FIGURES = ["175", "---"]
+
+    GAMEVERSION = "19.5.43"
+
+    # The game's Exp table, shaped for the test: a hundred Exp per level, up to level 100.
+    module PBExp
+      def self.startExperience(level, _growth); [level, 100].min * 100; end
+    end
+
+    # The bag's screen: its sort puts the pocket in another order under the same cursor.
+    class PokemonBag_Scene
+      attr_reader :sprites
+      def initialize; @sprites = { "itemwindow" => Window_DrawableCommand.new(["Potion", "Antidote"]) }; end
+      def pbHandleSort(_pocket, _order); @sprites["itemwindow"].commands = ["Antidote", "Potion"]; end
+    end
+
+    # The Field Notes list: two groups under painted headings, a field not seen yet and the way back.
+    class Window_CommandPokemonWhiteArrow < Window_AdvancedCommandPokemon; end
+    class Scene_FieldNotes
+      def initialize
+        @menu = [{ :label => "<c3=f8c471,8a461e>General", :field => :INDOOR },
+                 { :label => "<c3=5fade2,1b4f72>Elemental Fields", :skip => true },
+                 { :label => "      Electric Terrain", :field => :ELECTERRAIN }, { :label => "      ???" },
+                 { :label => "<c3=52dc5c,006205>Telluric Fields", :skip => true },
+                 { :label => "      Desert Field", :field => :DESERT }, { :label => "Back", :back => true }]
+        @sprites = { "command_window" => Window_CommandPokemonWhiteArrow.new(@menu.map { |m| m[:label] }) }
+      end
+      def list; @sprites["command_window"]; end
+    end
+
+    # The options: a text box empty as it opens, then written with the row the cursor is on, a frame after the move.
+    class PokemonOptionScene
+      Row = Struct.new(:index) { def [](_i); 0; end }
+      HELP = [nil, nil, "Enables a delay before text skipping begins.", "Volume of Background Music."]
+      def pbStartScene
+        @sprites = { "textbox" => FakeTextWin.new, "option" => Row.new(0) }
+        pbUpdate
+      end
+      def move(row)
+        @sprites["option"].index = row
+        @sprites["textbox"].text = HELP[row]
+        pbUpdate
+      end
+      def pbEndScene; end
+    end
+
+    # A page of the PULSE Dex and the species' nest, each said through tts alone.
+    class Scene_PulseDex_Info
+      attr_reader :key
+      def main
+        ["PULSE Dex", "PULSE 01: Magnezone."].each { |l| tts(l) }
+        @key = PokeAccess::Info.info_text
+      end
+    end
+    class PokemonNestMapScene
+      def pbStartScene(_species); ["Pidgey's nest:", "Route 1"].each { |l| tts(l) }; end
+      def pbEndScene; end
+    end
   RUBY
 
   # The scenes, each a method of RebornScenes whose plain-data value is reported under its name; each starts from the
@@ -276,6 +340,14 @@ class RebornProfileTest < PokeAccessTest
           :switch => Stage.credits(3, false, true) }
       end
 
+      # The play time with 7500 seconds kept in the save, as frames at 40 a second, and loaded ten minutes ago.
+      def self.playtime
+        loaded = Process.clock_gettime(Process::CLOCK_MONOTONIC) - 600
+        Graphics.define_singleton_method(:time_passed) { 300_000 }
+        Graphics.define_singleton_method(:start_playing) { loaded }
+        PokeAccess::Util.playtime_seconds
+      end
+
       def self.final_battle_levels
         battler = Struct.new(:index, :level)
         boxes = [0, 1, 2, 3].map { |i| battler.new(i, 100) }
@@ -338,6 +410,94 @@ class RebornProfileTest < PokeAccessTest
         { :heard => Stage.heard }
       ensure
         $reb_blank_cert = nil
+      end
+
+      def self.messages
+        ["wh3r3 4ll gl1tch3s g0 t0 d13" + 92.chr + "tts[where all glitches go to die]",
+         "T3RR4: hi" + 92.chr + "tts[]", "<>- Main Street" + 92.chr + "n^v -9th Street",
+         "<- Opal Bridge" + 92.chr + "n^ - 8th Street >- Main Street", "^~Big Top" + 92.chr + "n <~ Amphitheatre",
+         "A <3 for v - you", "^ Ametrine Mountain, Calcenon City" + 92.chr + "n> Agate Circus" + 92.chr + "nv Fiore Mansion",
+         "< Calcenon City"].map { |m| PokeAccess.say_dialogue(m); Stage.heard }
+      end
+
+      def self.paged_messages
+        PokeAccess::Config.dialogue_pages = true
+        [["wh3r3 4ll gl1tch3s", "wh3r3 4ll gl1tch3s" + 92.chr + "tts[where all glitches]"], ["Hi there.", "Hi there."]].map do |painted, m|
+          Kernel.pbMessageDisplay(RebornWorld::PagedBox.new(painted), m)
+          Stage.heard
+        end
+      ensure
+        PokeAccess::Config.dialogue_pages = false
+      end
+
+      def self.slot_machine
+        mg = PokeAccess::Minigames
+        { :symbols => (0..7).map { |n| mg.slot_symbol(n) }, :info => mg.slot_info_line(50, 0),
+          :pays => [[5, 5, 5], [5, 6, 6], [3, 3, 3], [2, 2, 2], [0, 0, 3], [0, 3, 0], [7, 7, 7], [1, 2, 3]].map { |s| mg.slot_line_pay(s) } }
+      end
+
+      def self.roulette
+        table = PokeAccess::FLRoulette
+        { :columns => (1..4).map { |n| table.column_name(n) }, :rows => (1..3).map { |n| table.row_name(n) }, :cell => table.cell(2, 4) }
+      end
+
+      def self.voltorb_keys
+        { :keys => PokeAccess::Minigames.vf_keys }
+      end
+
+      def self.bag_sort
+        scene = PokemonBag_Scene.new
+        scene.sprites["itemwindow"].update
+        Stage.heard
+        [:name, :type].map do |order|
+          scene.pbHandleSort(1, order)
+          scene.sprites["itemwindow"].update
+          Stage.heard
+        end
+      end
+
+      def self.field_list
+        was = $scene
+        $scene = Scene_FieldNotes.new
+        [0, 1, 2, 3, 4, 5, 3, 6].map do |i|
+          $scene.list.index = i
+          2.times { $scene.list.update }
+          Stage.heard.map { |text, _i| text }
+        end
+      ensure
+        $scene = was
+      end
+
+      def self.options_help
+        scene = PokemonOptionScene.new
+        scene.pbStartScene
+        { :rows => [2, 3, 1].map { |row| scene.move(row); PokeAccess::Info.info_text } }
+      end
+
+      def self.load_panel
+        row = [["Pok" + 233.chr("UTF-8") + "dex", nil, 32, 144], ["12/34", nil, 240, 144], ["Badges", nil, 32, 112],
+               ["3", nil, 240, 112]]
+        { :lines => PokeAccess::LoadPanel.lines_of(row), :extras => PokeAccess::LoadPanel.extras(nil, []) }
+      end
+
+      def self.card_lines
+        ["Pok" + 233.chr("UTF-8") + "dex 12/34", "Money ???"].map { |l| PokeAccess::TrainerCard.line_text(l) }
+      end
+
+      def self.exp_bar
+        pk = Struct.new(:level, :exp, :growthrate)
+        [[10, 1045], [100, 10000]].map { |lv, exp| PokeAccess::Battle.exp_fraction(pk.new(lv, exp, :Fast)) }
+      end
+
+      def self.own_reader_pages
+        dex = Scene_PulseDex_Info.new
+        dex.main
+        after = PokeAccess::Info.info_text
+        nest = PokemonNestMapScene.new
+        nest.pbStartScene(:PIDGEY)
+        shown = PokeAccess::Info.info_text
+        nest.pbEndScene
+        { :pulse => dex.key, :nest => shown, :closed => [after, PokeAccess::Info.info_text] }
       end
 
       def self.theme_teams
@@ -484,6 +644,10 @@ class RebornProfileTest < PokeAccessTest
     assert_equal want, observed(:credits)[:switch]
   end
 
+  test "the play time is the save's own and the real time since it was loaded, as its card counts it" do
+    assert_in_delta 8100, observed(:playtime), 5
+  end
+
   test "in the final battle a foe's box says the 999 it paints, the player's side its own level" do
     assert_equal [100, 999, 100, 999], observed(:final_battle_levels)[:on]
   end
@@ -549,6 +713,94 @@ class RebornProfileTest < PokeAccessTest
 
   test "a Pokedex certificate with nothing written on it says nothing" do
     assert_equal [], observed(:blank_dex_certificate)[:heard]
+  end
+
+  test "a message with a spoken text of its own is said by it, and one whose spoken text is empty as painted" do
+    assert_equal [[["where all glitches go to die", false]], [["T3RR4: hi", false]]], observed(:messages)[0, 2]
+  end
+
+  test "a street sign's arrows are said as the directions they point to" do
+    left, right, up, down = [:dir_left, :dir_right, :dir_up, :dir_down].map { |k| t(k) }
+    signs = ["#{left}, #{right}: Main Street. #{up}, #{down}: 9th Street",
+             "#{left}: Opal Bridge. #{up}: 8th Street. #{right}: Main Street", "#{up}: Big Top. #{left}: Amphitheatre"]
+    assert_equal signs.map { |s| [[s, false]] }, observed(:messages)[2, 3]
+  end
+
+  test "a sign whose arrows stand before a name with no hyphen says them as directions too" do
+    left, right, up, down = [:dir_left, :dir_right, :dir_up, :dir_down].map { |k| t(k) }
+    signs = ["#{up}: Ametrine Mountain, Calcenon City. #{right}: Agate Circus. #{down}: Fiore Mansion", "#{left}: Calcenon City"]
+    assert_equal signs.map { |s| [[s, false]] }, observed(:messages)[6, 2]
+  end
+
+  test "read page by page, a message with a spoken text of its own is still said by it, whole" do
+    assert_equal [[["where all glitches", false]], [["Hi there.", true]]], observed(:paged_messages)
+  end
+
+  test "a line that does not open with an arrow keeps its marks as painted" do
+    assert_equal [["A <3 for v - you", false]], observed(:messages)[5]
+  end
+
+  test "the slot machine's reels are named by the pictures Reborn draws on them" do
+    alolan = t(:reb_slot_alolan, :name => "VULPIX")
+    assert_equal [t(:mg_slot_cherry), "UNOWN", "VULPIX", "ABSOL", alolan, t(:mg_slot_seven_red), t(:mg_slot_seven_blue),
+                  t(:mg_slot_replay)], observed(:slot_machine)[:symbols]
+  end
+
+  test "each line of the slot machine pays what the engine's pays, not the stock machine's" do
+    assert_equal [[500, 2], [150, 1], [30, 0], [20, 0], [10, 0], [5, 0], [0, 0], [0, 0]], observed(:slot_machine)[:pays]
+  end
+
+  test "the slot machine's info gives the prizes painted under Reborn's reels" do
+    table = t(:reb_slot_paytable, :a => "UNOWN", :b => "VULPIX", :c => "ABSOL", :d => t(:reb_slot_alolan, :name => "VULPIX"))
+    assert_equal "#{t(:mg_slot_credit, :n => 50)}. #{table}", observed(:slot_machine)[:info]
+  end
+
+  test "the roulette says the balls and the colours Reborn's table draws" do
+    seen = observed(:roulette)
+    assert_equal ["Glitter Ball", "Premier Ball", "Luxury Ball", "Cherish Ball"], seen[:columns]
+    assert_equal [t(:rba_bg_red), t(:rba_bg_blue), t(:flr_purple)], seen[:rows]
+    assert_equal "Cherish Ball, #{t(:rba_bg_blue)}", seen[:cell]
+  end
+
+  test "Voltorb Flip's hint names the A button for the memo" do
+    assert_equal "#{t(:mg_vf_memo_key, :key => 'Z')}. #{t(:piano_exit, :key => 'X')}", observed(:voltorb_keys)[:keys]
+  end
+
+  test "sorting the bag says the order, cutting in, with the row under the cursor queued behind it" do
+    assert_equal [[[t(:rj_sorted_name), true], ["Antidote", false]], [t(:rj_sorted_type), true]],
+                 [observed(:bag_sort)[0], observed(:bag_sort)[1][0]]
+  end
+
+  test "the field notes list leads a field with its heading as the cursor enters its group, and leaves headings unsaid" do
+    unknown = "Elemental Fields, #{t(:pdx_unknown_short)}"
+    assert_equal [["General"], [], ["Elemental Fields, Electric Terrain"], [t(:pdx_unknown_short)], [],
+                  ["Telluric Fields, Desert Field"], [unknown], ["Back"]], observed(:field_list)
+  end
+
+  test "the first row with help the cursor reaches in the options gives it to the info key, as the rest, and one with none nothing" do
+    assert_equal ["Enables a delay before text skipping begins.", "Volume of Background Music.", nil], observed(:options_help)[:rows]
+  end
+
+  test "the continue panel words its Pokedex counts and adds the version painted in the corner" do
+    counts = "Pokédex #{t(:rv_dex_counts, :owned => 12, :seen => 34)}"
+    assert_equal [["Badges 3", counts], [t(:reb_load_version, :v => "19.5.43")]],
+                 observed(:load_panel).values_at(:lines, :extras)
+  end
+
+  test "the trainer card words its Pokedex counts, and a figure hidden behind question marks" do
+    assert_equal ["Pokédex #{t(:rv_dex_counts, :owned => 12, :seen => 34)}", "Money #{t(:pdx_unknown_short)}"],
+                 observed(:card_lines)
+  end
+
+  test "the Exp bar of the player's box is worked out from the engine's own table, empty at the top level" do
+    assert_equal [0.45, 0.0], observed(:exp_bar)
+  end
+
+  test "the info key keeps the page the game's reader reads out while it is up, and neither once closed" do
+    pages = observed(:own_reader_pages)
+    shown = ["PULSE Dex. PULSE 01: Magnezone.", "Pidgey's nest: Route 1"]
+    assert_equal shown, pages.values_at(:pulse, :nest)
+    assert_equal [], pages[:closed] & shown
   end
 
   test "the Theme Teams pick says the trainer under its arrow as it is drawn, queued, and after each move, cutting in" do

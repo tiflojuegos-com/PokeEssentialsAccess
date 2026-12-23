@@ -64,6 +64,7 @@ class CachesRegistryTest < PokeAccessTest
   end
 
   test "after a map change the hidden-area notice is said again on the same tile" do
+    PokeAccess::Config.puzzle_assist = true
     World.event(:name => "Misterio#EOT_HIDE", :id => 5, :x => $game_player.x, :y => $game_player.y)
     surfaces = PokeAccess::Surfaces
     surfaces.reset_map_state

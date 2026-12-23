@@ -40,25 +40,20 @@ module PokeAccess
       alias_method :Call, :call
     end
 
-    # Installs the stand-ins the running game needs.
+    # Installs the stand-ins the running game needs. The screenshot's under Ruby 1.8 alone: a save folder with an accent
+    # exists on disk as its file calls read it, which the engine's own UTF-8 file calls do not find.
     def self.apply
       if defined?(::Bitmap) && defined?(::Graphics) && hacks?(::Bitmap, ::Graphics)
         patch_bitmap(::Bitmap)
         patch_snapshot(::Graphics)
       end
-      patch_screenshot(::Graphics) if defined?(::Graphics) && ansi_paths?
+      patch_screenshot(::Graphics) if defined?(::Graphics) && PokeAccess::Paths.ansi_files?
       patch_dlls(::Win32API) if defined?(::Win32API)
     end
 
     # True when the game carries the player's memory hacks: a pointer method on Bitmap, or Zeus81's GDI capture.
     def self.hacks?(bitmap, graphics)
       POINTERS.any? { |m| bitmap.method_defined?(m) } || graphics.const_defined?(:GetDIBits)
-    end
-
-    # True under Ruby 1.8, whose file calls hand the path's bytes to Windows' codepage calls: a save folder with an
-    # accent exists on disk under that reading, which the engine's own UTF-8 file calls do not find.
-    def self.ansi_paths?
-      RUBY_VERSION < "1.9"
     end
 
     # Copies the pixels through mkxp-z's raw_data; the pointer methods raise Unavailable.

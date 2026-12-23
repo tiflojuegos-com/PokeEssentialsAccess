@@ -6,16 +6,10 @@ class RealideaDescartesTest < PokeAccessTest
   def setup
     super
     Harness.load_puzzles("realidea")
-    @map = $game_map.map_id
   end
 
   def teardown
     $game_map.singleton_class.send(:remove_method, :terrain_tag) if @tagged
-    World.clear_events
-    $game_switches[500] = false
-    $game_map.map_id = @map
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

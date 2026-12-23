@@ -4,6 +4,8 @@
   :imports => %w[lostie_common],
   :modules => %w[
     constants
+    naming
+    gogoat_walls
     puzzles/sanctuary
     puzzles/ship
     puzzles/gym3
@@ -29,15 +31,24 @@
     puzzles/gym6
     puzzles/le_chonk
     puzzles/desenlace_cave
+    puzzles/yantra_library
+    puzzles/western_catacombs
+    puzzles/circus_nightmare
+    puzzles/lighthouse
+    puzzles/regi_rooms
     battle_bag
+    battle_box
     pokedex
     picture_cues
+    picture_titles
+    region_map
+    title
     ball_key
     damage_numbers
-    turbo
     animated_pokemon
     trainer_sensor
     passability
   ],
-  :plugins => %w[incubator item_crafting logros summary_habilidades dp_pausemenu simple_encounter_list bag_search_entry slide_banners luka_title fancy_badges]
+  :plugins => %w[incubator item_crafting logros summary_habilidades dp_pausemenu simple_encounter_list
+                 bag_search_entry slide_banners luka_title fancy_badges]
 }

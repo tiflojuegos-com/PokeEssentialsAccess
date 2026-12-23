@@ -247,6 +247,32 @@ class AwakeningPuzzlesTest < PokeAccessTest
     end
   end
 
+  test "the rocks of the cave of the waterfall, which the editor gave no name, are named too" do
+    on_map(411)
+    rock = TestPage.new(:trigger => 0, :sprite => "Brillo", :list => [TestCmd.new(0, [])])
+    [[8, 30], [9, 39]].each do |id, y|
+      $game_map.events[id] = TestGameEvent.new(:id => id, :x => 11, :y => y, :name => "EV00#{id}", :pages => [rock], :active_page => rock)
+    end
+    World.next_frame
+    assert_equal 2, listed.count(t(:awk_hook_rock))
+  end
+
+  test "Angard's rocks are named by their side, and old Angard's throws, which ask for no item, with the assist" do
+    on_map(266)
+    rock = TestPage.new(:trigger => 0, :sprite => "Brillo", :list => [TestCmd.new(0, [])])
+    $game_map.events[19] = TestGameEvent.new(:id => 19, :x => 26, :y => 33, :name => "Roca izq", :pages => [rock], :active_page => rock)
+    World.next_frame
+    assert_includes listed, t(:awk_hook_rock)
+    on_map(426)
+    throw = TestPage.new(:trigger => 1, :sprite => "", :list => [TestCmd.new(111, []), TestCmd.new(0, [])])
+    $game_map.events[12] = TestGameEvent.new(:id => 12, :x => 33, :y => 18, :pages => [throw], :active_page => throw)
+    World.next_frame
+    refute_includes listed, t(:awk_hook_throw, :dir => t(:face_north))
+    PokeAccess::Config.puzzle_assist = true
+    World.next_frame
+    assert_includes listed, t(:awk_hook_throw, :dir => t(:face_north))
+  end
+
   def teardown
     $game_self_switches = @selfs_before if defined?(@selfs_before)
     super

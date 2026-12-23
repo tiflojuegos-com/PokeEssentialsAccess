@@ -3,7 +3,8 @@
 # stairs (21,7), and 235's (9,9), on the way to the door (10,4). The way on is by the guide's order, from each part of
 # map 235: its north-west only leaves by the lift tile (event 34), the east reaches the second lever, the stairs (36,18)
 # serve the east part around (36,23), and the north part holds the third lever and the door. Switch 491, set by the scene
-# past that door, ends it: what is left on these floors is reached without the levers.
+# past that door, ends it: what is left on these floors is reached without the levers. Which tile a lever turned, far from
+# it, is told with the assist.
 PokeAccess::Game.define("pokemon_z") do
   factory_open = lambda { !$game_switches[491] }
   factory_nw = lambda { me = $game_player; (me.x <= 5 || (me.x <= 11 && me.y >= 12)) && me.y <= 19 }
@@ -16,10 +17,13 @@ PokeAccess::Game.define("pokemon_z") do
     me = $game_player
     (me.x >= 14 && me.x <= 28 && me.y <= 20) || (me.x >= 7 && me.x <= 32 && me.y <= 11)
   end
+  told = lambda { |assisted, plain| lambda { PokeAccess::Puzzles.assist? ? assisted : plain } }
+  off = told.call(:z_factory_lever_off, :z_lanto_lever_off)
   mechanic(:state, 235) do
-    watch :switch => 484, :label => :z_factory_lever_nw, :on => :z_factory_lever_nw_on, :off => :z_factory_lever_off
-    watch :switch => 485, :label => :z_factory_lever_mid, :on => :z_factory_lever_mid_on, :off => :z_factory_lever_off
-    watch :switch => 488, :label => :z_factory_lever_ne, :on => :z_factory_lever_ne_on, :off => :z_factory_lever_off
+    [[484, :z_factory_lever_nw, :z_factory_lever_nw_on], [485, :z_factory_lever_mid, :z_factory_lever_mid_on],
+     [488, :z_factory_lever_ne, :z_factory_lever_ne_on]].each do |switch, lever, on|
+      watch :switch => switch, :label => lever, :on => told.call(on, :z_lanto_lever_on), :off => off
+    end
     controls
     [[lambda { !$game_switches[484] }, 12, :z_factory_go_nw],
      [factory_nw, 34, :z_factory_lift],

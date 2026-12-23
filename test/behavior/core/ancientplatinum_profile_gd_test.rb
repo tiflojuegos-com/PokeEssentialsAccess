@@ -1,6 +1,6 @@
 # The Pokemon Ancient Platinum profile loaded whole, over doubles with the shape of its scripts: its keys and Surf, the
 # Rock Climb of its HM Catalogue, the events its editor misnames, the IVs page of its summary, the moves page of its
-# Pokedex entry, its edited New DexNav and badge case, and the DiegoWT's Starter Selection reader it brings along. In a
+# Pokedex entry, its edited New DexNav (and the menu key that closes its search) and badge case, and the DiegoWT's Starter Selection reader it brings along. In a
 # process of its own, since its overrides would reach every other test here and Dark Horizon's and Grueling Gold's
 # tests define the same classes.
 class AncientplatinumProfileGdTest < ProfileProcessTest
@@ -20,6 +20,22 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
         def self.get_species_form(i, _form); new(i); end
         def moves; [[1, :TACKLE], [5, :GROWL], [5, :LEER]]; end
       end
+    end
+
+    # Its trainer types, by the classes the battles name.
+    GameData::TrainerType::NAMES.update(:HIKER => "Hiker", :COOLTRAINER_M => "Ace Trainer", :VETERANM => "Veteran",
+                                        :ELITEFOUR_Aaron => "Elite Four")
+    # Its items, two machines teaching the same move among them.
+    class GameData::Item
+      MACHINES = { :TM05 => :ROAR, :TM85 => :ROAR, :HM01 => :CUT }
+      def self.each; [:POTION].concat(MACHINES.keys).each { |i| yield new(i) }; end
+      def move; MACHINES[@i]; end
+    end
+
+    # The menu key's scene, which closes a search's panel while the switch says one is up.
+    module NavNums; Dispose = 350; end
+    class PokemonPauseMenu_Scene
+      def pbStartScene; $game_switches[NavNums::Dispose] = false; end
     end
 
     # The HM Catalogue, whose reader then declares a Surf that asks nothing of who walks along.
@@ -78,13 +94,14 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
       def disposed?; @gone ? true : false; end
     end
 
-    # The DexNav, down to what its hooks see: main makes the name window and runs one frame for each place in frames
+    # The DexNav, down to what its hooks see: built, it stays a frame on screen and, with no encounters, a while more
+    # (waited keeps what was said by then), before main makes the name window and runs one frame for each place in frames
     # (:gone disposes the window and moves the arrow to the last place), keeping what the info key holds after each,
     # then main2 when a search found one, found being [whether the ability is the hidden one, the item it may hold].
     class NewDexNav
       NAMES = { :STARLY => "Starly", :BIDOOF => "Bidoof", :KRICKETOT => "Kricketot" }
       ItemIcon = Struct.new(:item)
-      attr_reader :infos
+      attr_reader :infos, :waited
 
       def initialize(area, species, frames, found = false)
         @encarray = species
@@ -93,10 +110,13 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
         @found = found
         @navChoice = 0
         @infos = []
+        2.times { PokeAccess::Frame.run_pollers }
+        @waited = SpeakCapture.log.dup
+        main
       end
 
       def main
-        return :closed if @encarray.empty?
+        return if @encarray.empty?
         @sprites["navMon"] = NewDexNavWindow.new("<c2=FFCADE00>#{NAMES[@encarray[0]]}</c2>")
         PokeAccess::Frame.run_pollers
         @frames.each do |i|
@@ -111,7 +131,6 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
           @infos.push(PokeAccess::Info.info_text)
         end
         main2 if @found
-        :closed
       end
 
       def main2
@@ -225,9 +244,104 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
       PokeAccess::Locator.ruled_name(ev)
     end
 
+    # An event of the game on a map, one page of commands ([code, parameters] each) per list: what the locator calls it
+    # on the page given, how it files it and whether it leaves it out.
+    def ap_event(map, id, editor, sprite, pages, opts = {})
+      World.clear_events
+      $game_map.map_id = map
+      made = pages.each_with_index.map do |list, i|
+        cond = i > 0 ? { :self_switch_valid => true, :self_switch_ch => "A" } : {}
+        TestPage.new(:sprite => sprite, :trigger => opts.fetch(:trigger, 0), :condition => cond,
+                     :list => list.map { |c, *ps| TestCmd.new(c, ps) }.push(TestCmd.new(0)))
+      end
+      ev = TestGameEvent.new(:id => id, :name => editor, :x => opts.fetch(:x, 5), :y => opts.fetch(:y, 5), :pages => made,
+                             :active_page => made[opts.fetch(:page, 0)])
+      $game_map.events[id] = ev
+      PokeAccess::Locator.clear_verdicts
+      loc = PokeAccess::Locator
+      [loc.target_name(ev), loc.event_category(ev), loc.hidden?(ev) ? true : false]
+    end
+
+    probe(:trainers) do
+      fight = lambda do |type, who, name|
+        ["pbTrainerIntro(:#{type})", "pbNoticePlayer(get_self)", "Dialogue.call(:#{who},:#{name})", "pbTrainerEnd"].map { |c| [355, c] }
+      end
+      beaten = [[101, "\\bGood luck!"]]
+      justin = [94, 14, "Trainer(4)", "dp_man_13", [fight.call("HIKER", "Hiker", "Justin"), beaten]]
+      bill = [123, 7, "Trainer(6)", "dp_man_18", [fight.call("COOLTRAINER_M", "AceTrainer_M", "Bill"), []]]
+      edgar = [218, 33, "Trainer(4)", "NPC_074", [fight.call("VETERANM", "Veteran_M", "Edgar"), beaten]]
+      named = [justin, bill, edgar].map { |who| ap_event(*who, :trigger => 2)[0] }
+      after = ap_event(*justin, :page => 1)[0]
+      story = PokeAccess::Locator.script_calls([TestCmd.new(355, ["Dialogue.call(:Barry,:school)"])])
+      [named, after, story]
+    end
+
+    probe(:unmet) do
+      $game_self_switches ||= {}
+      look = lambda { |map, id, editor, sprite| ap_event(map, id, editor, sprite, [[]])[0] }
+      before = look.call(118, 23, "Cheryl", "dp_cheryl")
+      $game_self_switches[[118, 38, "A"]] = true
+      after = look.call(118, 23, "Cheryl", "dp_cheryl")
+      $game_self_switches[[118, 38, "A"]] = false
+      [before, after, look.call(120, 16, "Cyrus", "dp_galactic_boss"), look.call(149, 3, "Cyrus", "dp_galactic_boss"),
+       look.call(272, 2, "Looker", "NPC_135_Looker")]
+    end
+
+    probe(:roles) do
+      calls = lambda { |id| [[117, id]] }
+      till = [[111, 12, "Badges.count == 8"], [355, "pbPokemonMart(["], [655, "  :POKEBALL,:GREATBALL"], [655, "  ])"], [411], [412]]
+      [ap_event(99, 2, "Mart", "NPC 19", [calls.call(9)])[0], ap_event(96, 4, "Mart", "NPC 19", [calls.call(6)])[0],
+       ap_event(239, 6, "Cashier bottom", "NPC 19", [till])[0],
+       ap_event(246, 2, "Prize vendor left", "NPC 07", [[[101, "\\CN\\bWe exchange your coins for prizes."]]])[0],
+       ap_event(186, 13, "Gogita", "NPC 11", [[[101, "\\rHe's very strange."]]])[0],
+       ap_event(10, 3, "EV003", "NPC 01", [[[101, "\\bHello."]]])[0]]
+    end
+
+    # The Elite Four in the League's rooms, by event, as their two pages are: the battle ahead, and after it.
+    probe(:elite) do
+      pages = lambda do |who|
+        [["pbTrainerIntro(:ELITEFOUR_Aaron)", "Dialogue.call(:#{who},:Battle)", "pbTrainerEnd"].map { |c| [355, c] },
+         [[355, "Dialogue.call(:#{who},:After)"]]]
+      end
+      said_as = lambda do |id, who, n, page|
+        ap_event(251, id, who, "dp_elite_4_0#{n}", pages.call(who), :page => page)[0]
+      end
+      four = [[13, "Aaron", 1], [14, "Bertha", 2], [15, "Flint", 3], [16, "Lucian", 4]]
+      ahead, after = [0, 1].map { |page| four.map { |id, who, n| said_as.call(id, who, n, page) } }
+      $game_switches[12] = true
+      again = four.map { |id, who, n| said_as.call(id, who, n, 0) }
+      $game_switches[12] = false
+      [ahead, after, again]
+    end
+
+    probe(:things) do
+      gives = lambda { |call| [[111, 12, call]] }
+      ball = lambda { |map, id, editor, call, sheet = "Object ball"| ap_event(map, id, editor, sheet, [gives.call(call)]) }
+      scarf = [276, 4, "EV004", "pbReceiveItem(:SILKSCARF)"]
+      stone = [94, 28, "MegaStone", "pbReceiveItem(:MEDICHAMITE)", "MEGASTONE"]
+      named = [ball.call(80, 19, "Itemball", "pbFindTM(:ROAR)"), ball.call(*scarf), ball.call(*stone),
+               ball.call(254, 5, "Mythical", "pbGiveRandomMythical")]
+      PokeAccess::Config.name_items = false
+      plain = [ball.call(*scarf), ball.call(*stone)]
+      PokeAccess::Config.name_items = true
+      spots = [[116, 4, "size(2,2)", "pbHoneyTree"], [141, 1, "size(14,1)", "pbMiningGame"]].map do |map, id, editor, c|
+        ap_event(map, id, editor, "", [[[355, c]]])[0]
+      end
+      rocks = ap_event(94, 7, "EV007", "Object boulder", [[]])
+      note = ap_event(120, 19, "EV019", "", [[[101, "A note from Rad Rickshaw"], [111, 12, "pbReceiveItem(:BICYCLE)"]]])[0]
+      [named, plain, spots, rocks, note, ap_event(80, 13, "EV013", "", [[[101, "The doors are locked..."]]])[0]]
+    end
+
+    probe(:parked) do
+      at = lambda { |map, id, who, sheet, x, y| ap_event(map, id, who, sheet, [[]], :x => x, :y => y)[2] }
+      [at.call(154, 12, "Barry", "dp_rival", 0, 0), at.call(154, 12, "Barry", "dp_rival", 19, 20),
+       at.call(94, 17, "Dawn", "dp_heroine", 71, 31), at.call(94, 17, "Dawn", "dp_heroine", 50, 6),
+       at.call(123, 9, "Cheryl", "dp_cheryl", 40, 40), at.call(123, 9, "Cheryl", "dp_cheryl", 18, 24)]
+    end
+
     probe(:names) do
       [ap_named(250, 2, "Maylene", "dp_gym_08"), ap_named(248, 27, "Maylene", "dp_gym_06"),
-       ap_named(285, 2, "Not volo", "dp_gym_08"), ap_named(244, 2, "Controls", ""), ap_named(244, 4, "Wall middle", "elevatorwall"),
+       ap_named(244, 2, "Controls", ""), ap_named(244, 4, "Wall middle", "elevatorwall"),
        ap_named(173, 20, "My dude", "dp_man_10"), ap_named(250, 2, "Maylene", ""), ap_named(250, 3, "Maylene", "dp_gym_08")]
     end
 
@@ -265,16 +379,13 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
       [opened, moves, asked, again, s.pbChoiceBoxes(1), kept]
     end
 
-    # What the DexNav says over the area given with Starly caught and Bidoof seen, at the verbosity given.
-    def ap_dexnav_marks(area, species, verbosity)
+    # What the DexNav says over the area given with Starly caught and Bidoof seen.
+    def ap_dexnav_known(area, species)
       pl = PokeAccess::Engine.player
       pl.define_singleton_method(:seen?) { |sp| [:STARLY, :BIDOOF].include?(sp) }
       pl.define_singleton_method(:owned?) { |sp| sp == :STARLY }
-      was = PokeAccess::Config.verbosity
-      PokeAccess::Config.verbosity = verbosity
-      said { NewDexNav.new(area, species, [1, 2]).main }.map { |l| l[0] }
+      said { NewDexNav.new(area, species, [1, 2]) }.map { |l| l[0] }
     ensure
-      PokeAccess::Config.verbosity = was
       [:seen?, :owned?].each { |m| pl.singleton_class.send(:remove_method, m) }
     end
 
@@ -282,13 +393,27 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
       area = "<ac><c2=43F022E8>Route 201</c2></ac><al><c2=FFCADE00>Total encounters for area: 3</c2></al>" \
              "<c2=63184210>-----------------------------------------</c2>"
       species = [:STARLY, :BIDOOF, :KRICKETOT]
-      nav = NewDexNav.new(area, species, [2, 2, 1], [true, :ORANBERRY])
-      browsed = said { nav.main }
+      nav = nil
+      browsed = said { nav = NewDexNav.new(area, species, [2, 2, 1], [true, :ORANBERRY]) }
       closed_info = PokeAccess::Info.info_text
       nav.instance_variable_set(:@navChoice, 0)
-      [browsed, said { PokeAccess::Frame.run_pollers }, said { NewDexNav.new(area, species, [:gone]).main },
-       ap_dexnav_marks(area, species, :full), ap_dexnav_marks(area, species, :brief),
-       said { NewDexNav.new(area, species, [], [false, nil]).main }.last, nav.infos, closed_info]
+      [browsed, said { PokeAccess::Frame.run_pollers }, said { NewDexNav.new(area, species, [:gone]) },
+       ap_dexnav_known(area, species), said { NewDexNav.new(area, species, [], [false, nil]) }.last, nav.infos, closed_info]
+    end
+
+    probe(:dexnav_empty) do
+      empty = "<ac><c2=43F022E8>Gate</c2></ac><al><c2=FFCADE00>This area has no encounters</c2></al><c2=63184210>-----</c2>"
+      nav = nil
+      after = said { nav = NewDexNav.new(empty, [], []) }
+      [nav.waited, after]
+    end
+
+    probe(:dexnav_closed) do
+      scene = PokemonPauseMenu_Scene.new
+      [true, false].map do |up|
+        $game_switches[NavNums::Dispose] = up
+        said { scene.pbStartScene }.select { |l| l[0] =~ /DexNav/ }
+      end
     end
 
     probe(:badge_case) do
@@ -342,10 +467,48 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
   end
 
   test "the leaders, Volkner and the elevator's parts and workers are named for what they are, by place and sheet" do
-    volkner, byron, lighthouse, panel, wall, worker, no_sheet, other = played(:names)
-    assert_equal [t(:ap_ev_volkner), t(:ap_ev_byron), t(:ap_ev_volkner), t(:ap_ev_elevator_panel),
-                  t(:ap_ev_elevator_wall), t(:ap_ev_worker)], [volkner, byron, lighthouse, panel, wall, worker]
+    volkner, byron, panel, wall, worker, no_sheet, other = played(:names)
+    assert_equal [t(:ap_ev_volkner), t(:ap_ev_byron), t(:ap_ev_elevator_panel), t(:ap_ev_elevator_wall),
+                  t(:ap_ev_worker)], [volkner, byron, panel, wall, worker]
     assert_equal [nil, nil], [no_sheet, other]
+  end
+
+  test "a trainer whose battle the game's dialogue holds is said by their class, and beaten after it" do
+    named, after, story = played(:trainers)
+    assert_equal ["Hiker", "Ace Trainer", "Veteran"], named
+    assert_equal t(:loc_trainer_beaten, :name => "Hiker"), after
+    assert_equal ["Dialogue.call(:Barry,:school)"], story, "a character's lines are no battle"
+  end
+
+  test "whoever has not said their name is said by their looks until they do" do
+    assert_equal [t(:loc_look_woman), "Cheryl", t(:loc_look_man), "Cyrus", t(:loc_look_man)], played(:unmet)
+  end
+
+  test "clerks are said as shopkeepers where they sell, the Centers' desk as a clerk, and the editor's labels, sides and jokes left out" do
+    assert_equal [t(:loc_shopkeeper), t(:ap_ev_desk), t(:loc_shopkeeper), "Prize vendor", t(:loc_look_old_woman),
+                  t(:loc_look_guard)], played(:roles)
+  end
+
+  test "the Elite Four who have not said their name are said by their class, until their battle or once the League is won" do
+    ahead, after, again = played(:elite)
+    names = %w[Aaron Bertha Flint Lucian]
+    assert_equal ["Elite Four", "Elite Four", "Flint", "Elite Four"], ahead, "Volkner has named Flint by then"
+    assert_equal [names, names], [after, again]
+  end
+
+  test "what lies on the floor is said by what it holds while items are named, and the spots by what they offer" do
+    named, plain, spots, rocks, note, shut = played(:things)
+    held = ["ItemTM85 MoveROAR", "ItemSILKSCARF", "ItemMEDICHAMITE"].map { |n| t(:loc_object_named, :name => n) }
+    assert_equal held.push(t(:loc_object)), named.map { |n| n[0] }, "a Mythical's ball does not say so"
+    assert_equal [:objects], named.map { |n| n[1] }.uniq
+    assert_equal [t(:loc_object), "Mega Stone"], plain.map { |n| n[0] }
+    assert_equal [t(:ap_ev_honey_tree), t(:ap_ev_mining_wall)], spots
+    assert_equal [t(:ap_ev_rocks), :objects, false], rocks
+    assert_equal [t(:loc_sign), t(:loc_sign_locked)], [note, shut]
+  end
+
+  test "an actor waiting for their scene in a corner of the map is left out until it brings them in" do
+    assert_equal [true, false] * 3, played(:parked)
   end
 
   test "the IVs page says each stat's individual value and the ability; a stock page keeps core's body" do
@@ -386,27 +549,35 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
     assert_equal 2, gone.length, "a disposed name window says nothing"
   end
 
+  test "an area with no encounters is said while the DexNav stays on screen, once" do
+    waited, after = played(:dexnav_empty)
+    assert_equal [["Gate. This area has no encounters", false]], waited
+    assert_equal waited, after
+  end
+
+  test "the menu key says it closes a search's panel, and nothing of it when it opens the menu" do
+    assert_equal [[[t(:ap_dexnav_closed), true]], []], played(:dexnav_closed)
+  end
+
   test "the search panel says a plain ability as painted and no item where the panel shows none" do
-    assert_equal ["Bidoof. Simple", false], played(:dexnav)[5]
+    assert_equal ["Bidoof. Simple", false], played(:dexnav)[4]
   end
 
   test "the info key keeps the species under the arrow while the DexNav is open, and forgets it on closing" do
-    infos, closed = played(:dexnav)[6, 2]
+    infos, closed = played(:dexnav)[5, 2]
     assert_equal [list_place_entry("Kricketot", 3), list_place_entry("Kricketot", 3), list_place_entry("Bidoof", 2)], infos
     assert_nil closed
   end
 
-  test "the DexNav marks a species caught or seen as the Pokedex reading does, and not at brief" do
-    full, brief = played(:dexnav)[3, 2]
-    marks = ["Starly, #{t(:dex_caught)}", "Bidoof, #{t(:dex_seen)}", "Kricketot"]
-    assert_equal marks.each_with_index.map { |m, i| PokeAccess::Verbosity.list_entry(m, i + 1, 3) }, full[1..-1]
-    assert_equal "Starly", brief[1], "brief drops the mark and the place"
+  test "the DexNav, whose icons are all in colour, says nothing of a species caught or seen" do
+    names = %w[Starly Bidoof Kricketot]
+    assert_equal names.each_with_index.map { |n, i| list_place_entry(n, i + 1) }, played(:dexnav)[3][1..-1]
   end
 
-  test "the badge case names each badge, held or not, with its place, and reads its page with the type" do
+  test "the badge case names each badge held and tells of the others, with their place, and reads a page with the type" do
     first, second, page, again, missing = played(:badge_case)
     assert_equal [["Coal Badge, #{t(:case_held)}, #{t(:loc_count, :n => 1, :total => 2)}", false]], first
-    assert_equal [["Forest Badge, #{t(:case_missing)}, #{t(:loc_count, :n => 2, :total => 2)}", true]], second
+    assert_equal [["#{t(:case_missing)}, #{t(:loc_count, :n => 2, :total => 2)}", true]], second
     assert_equal [["BADGE INFO. Coal Badge. Obtained At. Main Type TypeROCK. Location Oreburgh City. Leader Roark. " \
                    "ACE POKEMON Cranidos", true]], page
     assert_equal [], again
@@ -416,8 +587,8 @@ class AncientplatinumProfileGdTest < ProfileProcessTest
 
   private
 
-  # "name, caught, n of 3" as the DexNav's list says a species the stand-in Pokedex has caught.
+  # "name, n of 3", as the DexNav's list says a species.
   def list_place_entry(name, n)
-    PokeAccess::Verbosity.list_entry("#{name}, #{t(:dex_caught)}", n, 3)
+    PokeAccess::Verbosity.list_entry(name, n, 3)
   end
 end

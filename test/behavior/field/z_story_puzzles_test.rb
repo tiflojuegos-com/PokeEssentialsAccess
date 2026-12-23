@@ -19,6 +19,7 @@ class ZStoryPuzzlesTest < PokeAccessTest
 
   def teardown
     $game_self_switches, $bag, $PokemonBag = @kept
+    super
   end
 
   test "names a crystal on any map, among the objects and never the people" do
@@ -56,7 +57,7 @@ class ZStoryPuzzlesTest < PokeAccessTest
     crystals_on_51
     assert_equal [[t(:z_crystal_rule), false]], tick
     assert_equal [], tick, "once"
-    assert_equal t(:z_crystal_rule), info_key
+    assert_equal t(:z_crystal_rule), PokeAccess::Puzzles.info_line
     [133, 134, 135].each { |s| $game_switches[s] = true }
     on_map(51)
     assert_equal [], tick, "nothing left to move"
@@ -92,9 +93,9 @@ class ZStoryPuzzlesTest < PokeAccessTest
     [92, 94, 95].each do |map|
       on_map(map)
       assert_equal [[t(:z_lanto_alt), false]], tick, "map #{map}"
-      assert_equal t(:z_lanto_alt), info_key, "map #{map}"
+      assert_equal "#{t(:z_lanto_alt)}. #{PokeAccess::Info.trainer_info}", info_key, "map #{map}"
       $game_self_switches[[86, 12, "A"]] = true
-      assert_equal t(:z_lanto_alt), info_key, "map #{map}, the chalice filled"
+      assert_equal t(:z_lanto_alt), PokeAccess::Puzzles.info_line, "map #{map}, the chalice filled"
     end
   end
 
@@ -143,19 +144,21 @@ class ZStoryPuzzlesTest < PokeAccessTest
     assert_empty targets
   end
 
-  test "lists the hidden button by its name until it is pressed, its editor name never said" do
+  test "lists the statue the button hides under until it is pressed, the button itself to the assist alone" do
     on_map(109)
     $game_variables[89] = 6
     button = place(2, 26, 10, [TestCmd.new(101, ["..."])], :name => "boton(2,1)")
+    assert_equal [spot(26, 10, :z_lanto_statue, 2)], targets
+    assert_equal t(:z_lanto_statue), PokeAccess::Locator.target_name(button)
+    assert_equal "#{t(:z_lanto_lever)}: #{t(:z_lanto_lever_off)}", PokeAccess::Puzzles.info_line
+    assist_on
     assert_equal [spot(26, 10, :z_lanto_button, 2)], targets
     assert_equal t(:z_lanto_button), PokeAccess::Locator.target_name(button)
-    assert_equal "", PokeAccess::Puzzles.info_line.to_s
-    assist_on
-    assert_equal t(:z_lanto_button_hint), info_key
+    assert_equal "#{t(:z_lanto_lever)}: #{t(:z_lanto_lever_off)}. #{t(:z_lanto_button_hint)}", info_key
     $game_variables[89] = 10
     assert_empty targets
     stand(24, 11)
-    assert_equal t(:z_lanto_to_wine, :step => t(:z_lanto_step_door)), info_key, "the entrance it opened"
+    assert_includes info_key, t(:z_lanto_to_wine, :step => t(:z_lanto_step_door)), "the entrance it opened"
   end
 
   test "says the lever and what it does to the spikes, which stop being a wall once lowered" do
@@ -181,14 +184,15 @@ class ZStoryPuzzlesTest < PokeAccessTest
     on_map(109)
     lever_and_spikes
     stand(3, 35)
-    assert_equal "", PokeAccess::Puzzles.info_line.to_s
+    assert_equal "#{t(:z_lanto_lever)}: #{t(:z_lanto_lever_off)}", PokeAccess::Puzzles.info_line
     assist_on
-    assert_equal t(:z_lanto_lever_hint), info_key
+    assert_equal [[t(:z_lanto_lever_hint), false]], tick
+    assert_equal "#{t(:z_lanto_lever)}: #{t(:z_lanto_lever_off)}. #{t(:z_lanto_lever_hint)}", info_key
     $game_switches[160] = true
     assert_equal "", PokeAccess::Puzzles.info_line.to_s, "its work done"
     $game_switches[160] = false
     stand(12, 39)
-    assert_equal [[t(:z_lanto_lever_hint), false], ["#{t(:z_spikes)}, #{t(:side_right)}", false]], tick
+    assert_equal [["#{t(:z_spikes)}, #{t(:side_right)}", false]], tick
   end
 
   test "keeps the player's reflection out of the lists of the mirror rooms" do
@@ -266,8 +270,10 @@ class ZStoryPuzzlesTest < PokeAccessTest
     tick
     $game_switches[455] = true
     show_page(lever, 1)
-    assert_equal [["#{t(:z_tower_lever)}: #{t(:z_tower_lever_on)}", false]], tick
+    assert_equal [["#{t(:z_tower_lever)}: #{t(:z_lanto_lever_on)}", false]], tick
     assert_empty targets
+    assist_on
+    assert_includes info_key, "#{t(:z_tower_lever)}: #{t(:z_tower_lever_on)}"
   end
 
   test "tells the statues' rule on arrival at the tower's first map alone" do
@@ -368,7 +374,7 @@ class ZStoryPuzzlesTest < PokeAccessTest
     assert_equal [[t(:z_tower_room_c), false]], tick
     stand(44, 35)
     assert_equal [], tick, "Pistia's cell is no room of the puzzle"
-    refute PokeAccess::Puzzles.active?
+    assert_equal t(:z_tower_doors_rule), PokeAccess::Puzzles.info_line
   end
 
   test "counts the first room's exits and gives each room's way out, to the assist alone" do
@@ -710,7 +716,7 @@ class ZStoryPuzzlesTest < PokeAccessTest
     beams = library
     books = lambda { targets.select { |s| s.is_a?(PokeAccess::Locator::SurfaceTarget) && [10, 11].include?(s.ref) } }
     assert_empty books.call, "drawn only through the lens"
-    assert_equal t(:loc_lens), PokeAccess::Locator.target_name($game_map.events[11])
+    assert PokeAccess::Locator.hidden?($game_map.events[11])
     assert_nil PokeAccess::Puzzles.info_line
     stand(20, 14)
     with_lens do
@@ -747,7 +753,7 @@ class ZStoryPuzzlesTest < PokeAccessTest
     assert_equal [], tick, "the real half on arrival"
     assert_equal "", PokeAccess::Puzzles.info_line.to_s
     assert_equal [[t(:z_lanto_alt), false]], teleported(7, 5, 56, 6)
-    assert_equal t(:z_lanto_alt), info_key, "the grey half"
+    assert_equal t(:z_lanto_alt), PokeAccess::Puzzles.info_line, "the grey half"
     assert_equal [[t(:z_arma_real), false]], teleported(71, 42, 22, 43)
     assert_equal "", PokeAccess::Puzzles.info_line.to_s
   end
@@ -792,7 +798,7 @@ class ZStoryPuzzlesTest < PokeAccessTest
     assert_equal t(:z_tangle_web), PokeAccess::Locator.target_name(exit_web)
     stand(24, 33)
     assert_equal [[t(:z_arma_push_rule), false]], tick
-    assert_equal t(:z_arma_push_rule), info_key
+    assert_equal t(:z_arma_push_rule), PokeAccess::Puzzles.info_line
     assert_empty targets
     on_map(470)
     assist_on
@@ -916,9 +922,11 @@ class ZStoryPuzzlesTest < PokeAccessTest
   test "retires the ice floor once crossed" do
     on_map(321)
     stand(6, 18)
-    refute_equal "", PokeAccess::Puzzles.info_line.to_s
+    floor = PokeAccess::Puzzles.info_line
+    refute_includes floor, t(:z_fractal_mid), "the passages wait while the player is on the ice"
     $game_switches[541] = true
-    assert_equal "", PokeAccess::Puzzles.info_line.to_s
+    refute_includes PokeAccess::Puzzles.info_line, floor
+    assert_includes PokeAccess::Puzzles.info_line, t(:z_fractal_mid)
   end
 
   test "lists the buttons still to tread on, says each press and, with the assist, the next" do
@@ -930,9 +938,10 @@ class ZStoryPuzzlesTest < PokeAccessTest
     tick
     assert_equal [spot(19, 42, :z_fractal_button, 71), spot(40, 42, :z_fractal_button, 72), spot(35, 24, :z_fractal_button, 87),
                   spot(24, 24, :z_fractal_button, 94)], targets
-    assert_equal "", PokeAccess::Puzzles.info_line.to_s
+    shut = [:z_fractal_mid, :z_fractal_low, :z_fractal_high, :z_fractal_north].map { |k| "#{t(k)}: #{t(:z_fractal_shut)}" }
+    assert_equal shut.join(". "), PokeAccess::Puzzles.info_line
     assist_on
-    assert_equal t(:z_fractal_go1), info_key
+    assert_equal "#{shut.join('. ')}. #{t(:z_fractal_go1)}", info_key
     assert_includes targets, hidden(71, 19, 42, :puzzle_right_way)
     tick
     $game_switches[569] = true
@@ -1047,21 +1056,28 @@ class ZStoryPuzzlesTest < PokeAccessTest
     end
   end
 
-  test "lists the factory's levers by their place and says what each turned, on and off" do
+  test "lists the factory's levers by their place and says each as it is pulled; with the assist, what it turned" do
     levers = factory_levers
     assert_equal [control(12, 2, 12, :z_factory_lever_nw), control(20, 22, 24, :z_factory_lever_mid),
                   control(33, 32, 9, :z_factory_lever_ne)], targets.first(3)
     tick
     $game_switches[484] = true
-    assert_equal [["#{t(:z_factory_lever_nw)}: #{t(:z_factory_lever_nw_on)}", false]], tick
+    assert_equal [["#{t(:z_factory_lever_nw)}: #{t(:z_lanto_lever_on)}", false]], tick
+    $game_switches[484] = false
+    assert_equal [["#{t(:z_factory_lever_nw)}: #{t(:z_lanto_lever_off)}", false]], tick
+    assist_on
+    $game_switches[484] = true
+    assert_includes tick, ["#{t(:z_factory_lever_nw)}: #{t(:z_factory_lever_nw_on)}", false]
     $game_switches[485] = true
     assert_equal [["#{t(:z_factory_lever_mid)}: #{t(:z_factory_lever_mid_on)}", false]], tick
     $game_switches[488] = true
     assert_equal [["#{t(:z_factory_lever_ne)}: #{t(:z_factory_lever_ne_on)}", false]], tick
     $game_switches[484] = false
-    assert_equal [["#{t(:z_factory_lever_nw)}: #{t(:z_factory_lever_off)}", false]], tick
+    assert_includes tick, ["#{t(:z_factory_lever_nw)}: #{t(:z_factory_lever_off)}", false]
     assert_equal 3, levers.length
-    assert_equal "", PokeAccess::Puzzles.info_line.to_s
+    assert_includes PokeAccess::Puzzles.info_line,
+                    "#{t(:z_factory_lever_nw)}: #{t(:z_factory_lever_off)}. #{t(:z_factory_lever_mid)}: " \
+                    "#{t(:z_factory_lever_mid_on)}. #{t(:z_factory_lever_ne)}: #{t(:z_factory_lever_ne_on)}"
   end
 
   test "ends the factory's way once the scene past its door has been played" do
@@ -1071,7 +1087,8 @@ class ZStoryPuzzlesTest < PokeAccessTest
       assist_on
       stand(x, y)
       assert_includes targets, hidden(event, 1, 1, :puzzle_right_way), "map #{map} before the scene"
-      assert_equal t(map == 235 ? :z_factory_go_nw : :z_factory_down_e), PokeAccess::Puzzles.info_line.to_s
+      way = t(map == 235 ? :z_factory_go_nw : :z_factory_down_e)
+      assert PokeAccess::Puzzles.info_line.end_with?(way), PokeAccess::Puzzles.info_line
       $game_switches[491] = true
       refute_includes targets, hidden(event, 1, 1, :puzzle_right_way), "map #{map} after the scene"
       assert_equal "", PokeAccess::Puzzles.info_line.to_s, "map #{map}: the info key goes back to its usual job"
@@ -1090,9 +1107,9 @@ class ZStoryPuzzlesTest < PokeAccessTest
       [484, 485, 488].each { |s| $game_switches[s] = on.include?(s) }
       place(event, 1, 1, [TestCmd.new(201, [0, map, 1, 1])], :trigger => 1)
       stand(x, y)
-      assert_equal "", PokeAccess::Puzzles.info_line.to_s, "map #{map} at (#{x}, #{y})"
+      refute_includes PokeAccess::Puzzles.info_line.to_s, t(key), "map #{map} at (#{x}, #{y})"
       assist_on
-      assert_equal t(key), info_key, "map #{map} at (#{x}, #{y}) with #{on.inspect}"
+      assert info_key.end_with?(t(key)), "map #{map} at (#{x}, #{y}) with #{on.inspect}: #{info_key}"
       assert_includes targets, hidden(event, 1, 1, :puzzle_right_way)
     end
   end

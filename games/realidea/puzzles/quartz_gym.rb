@@ -1,5 +1,5 @@
 # The water gym of Quartz City (map 116). Levers of four colours switch on the jets and the jump tiles of their colour
-# (switches 171 red, 172 yellow, 173 green, 174 lilac; all the levers of a colour share its switch), and variable 64
+# (switches 171 red, 172 yellow, 173 green, 174 purple; all the levers of a colour share its switch), and variable 64
 # counts the colours on, two at most. Bumping into a lit jump tile throws the player two tiles over it, so two of a colour
 # in a row are a bridge between parts of the gym. REGIONS, LEVERS and BRIDGES are those parts, the levers in them and the
 # bridges between them, read from the map data; the assist plans over them, from the part the player stands in and the
@@ -15,7 +15,7 @@ module PokeAccess
       171 => { :word => :rea_colour_red, :jets => [3, 8], :tiles => [4, 7, 9] },
       172 => { :word => :rea_colour_yellow, :jets => [17, 24], :tiles => [10, 18, 25, 26] },
       173 => { :word => :rea_colour_green, :jets => [2], :tiles => [13, 14] },
-      174 => { :word => :rea_colour_lilac, :jets => [21, 27], :tiles => [22, 23, 28, 29] }
+      174 => { :word => :rea_colour_purple, :jets => [21, 27], :tiles => [22, 23, 28, 29] }
     }
     # The floor of each part, as boxes [x0, x1, y0, y1].
     REGIONS = {

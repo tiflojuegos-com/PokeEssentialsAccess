@@ -6,6 +6,7 @@
 # makes them all safe. Map 602, the Sound Room: eight grids of unseen traps back to (9,7), each with a blue button that
 # shows for a moment which tiles are safe; the way across a sighted player reads in that moment is said as it is pressed,
 # from the tile the player stands on.
+# Four rocks are projections (HOLOGRAMS, the canyon's own among them) that go out once the action button is pressed at them.
 # The third grid has none, and its alarm (events 173 and 174, switch 1128) shuts the player in until a trap is stepped on.
 module PokeAccess
   module XenoBunker
@@ -14,6 +15,9 @@ module PokeAccess
     PLATFORMS = 596
     PLATFORM = /\Apedanebunker\z/
     ENTRANCE = [31, 41]
+    WALL_SWITCHES = [2, 40, 43, 52, 53, 54, 55, 57, 58]
+    # The rocks that are holograms: map => [event, the switch it turns on as it goes out].
+    HOLOGRAMS = { 266 => [13, 1087], 595 => [1, 1091], 596 => [1, 1094], 609 => [1, 1131] }
     SWITCHES = 1093
     ALL_SAFE = 1095
     SOUND = 602
@@ -125,9 +129,21 @@ PokeAccess::Game.define("xenoverse") do
     end
   end
 
+  bunker::HOLOGRAMS.each do |map, (rock, switch)|
+    mechanic(:state, map, :part => :hologram) do
+      auto
+      watch :switch => switch, :quiet => true
+      controls
+      not_control rock
+      obstacle({ :events => rock }, :label => :xv_hologram_rock)
+      name rock, :xv_hologram_rock, :assist => true
+    end
+  end
+
   mechanic(:state, bunker::PLATFORMS) do
     auto
     name bunker::PLATFORM, lambda { |ev| bunker.platform_label(ev) }, :when => false
+    name bunker::WALL_SWITCHES, :xv_bunker_wall_switch
     watch :switch => bunker::SWITCHES, :label => :xv_bunker_switches, :on => :xv_bunker_switch_on,
           :off => :xv_bunker_switch_off
     sent_back :xv_bunker_platform_back, :to => bunker::ENTRANCE

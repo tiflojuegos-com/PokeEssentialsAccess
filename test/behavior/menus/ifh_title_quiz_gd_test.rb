@@ -1,6 +1,10 @@
 # Infinite Fusion Hoenn's title and fusion quiz, gamedata pass: the title prompt said before Hoenn's title paints its
 # version label, and the quiz's streak said as painted each time it changes.
 
+# What says the HUD writer's lines, loaded once whichever test needs it.
+ifh_hud = File.join(Harness::ROOT, "games", "infinitefusion_common", "hud_text.rb")
+eval(Harness.source(ifh_hud), TOPLEVEL_BINDING, ifh_hud)
+
 # Hoenn's title screen, which paints its version label through the HUD reader, as HoennIntroScreen#intro does with
 # Kernel.pbDisplayText.
 class HoennIntroScreen

@@ -140,6 +140,21 @@ class VerbosityTest < PokeAccessTest
     end
   end
 
+  test "says after the scheme the rotation key puts in use that the settings could not be saved" do
+    with_schemes do
+      PokeAccess::Settings.write
+      begin
+        File.chmod(0444, PokeAccess::Settings::FILE)
+        PokeAccess::Config.verbosity = :full
+        Vb.rotate_scheme
+      ensure
+        File.chmod(0644, PokeAccess::Settings::FILE)
+      end
+      said = "#{T.t(:vb_now, :name => T.t(:vb_level_brief))}. #{T.t(:cfg_not_saved)}"
+      assert_equal [:brief, said], [PokeAccess::Config.verbosity, SpeakCapture.last]
+    end
+  end
+
   test "wraps the rotation key past the last scheme round to brief, said by its spoken name" do
     with_schemes do
       two_schemes

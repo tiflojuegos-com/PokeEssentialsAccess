@@ -12,10 +12,13 @@
   :text_log          => "Log#update",
   :incubator         => "Incubadora",
   :challenge_rules   => "Window_CommandPokemon_Challenge",
+  # A method probe: its module's name, Randomizer, is also that of the randomizers of other games, which share no code with it.
+  :randomizer_x      => "PokemonGlobalMetadata#randomizerRules",
   :hall_of_fame_bw   => "HallOfFameViewerScene",
   :photo_album       => "AlbumFotos_Scene",
   :party_picture     => "PartyPicture",
   :berrydex          => "Window_Berrydex",
+  :berry_planting    => "BerryPlantWeedSprite",
   :secret_bases      => "Window_BasePocketsList",
   :regicode          => "RC",
   :rse_starters      => "RSESTarterChoice",
@@ -40,10 +43,14 @@
   :sky_trainer_sensor => "TrainerSensor",
   :sky_damage_numbers => "DamageNumberSettings",
   :sky_animated_pokemon => "MostrarPokemonAnimado",
-  # A method probe: the fork's map scene is the stock one, with an icon for each roaming Pokemon added.
+  # Method probes: the map scene is the stock one, with an icon for each roaming Pokemon added, by the fork's old copy of
+  # FL's script or by its later releases.
   :bes_region_map    => "PokemonRegionMapScene#drawRoamingPosition",
+  :fl_roaming_icon   => "PokemonRegionMap_Scene#draw_roaming_position",
   :book_scene        => "BookScene",
   :bag_search_entry  => "WindowTextEntryKeyboardPerKey",
+  # A method probe: Bag Search & Sort rewrites the stock bag's own classes.
+  :bag_search_sort   => "PokemonBag_Scene#pbRefreshSearchFilter",
   # A method probe on an engine class: the fork adds favourite? to the bag every game has.
   :sky_bag           => "PokemonBag#favourite?",
   :pokegear_themes   => "PokemonPokegearTheme_Scene",
@@ -76,10 +83,13 @@
   :tip_cards         => "TipCard_Scene",
   :bag_screen_party  => "PokemonBagPartyPanel",
   :item_find         => "PokemonItemFind_Scene",
+  :weather_system    => "WeatherSystemData",
   :hm_catalogue      => "HM_Catalogue",
   :advanced_items    => "SelectMoveMenu_Scene",
   :misc_scripts_anil => "StarterMenu_Scene",
   :encounter_list_ui => "EncounterList_Scene",
+  # A method probe: the plugin adds no class, only what a Pokemon can do on the field.
+  :field_skills      => "Pokemon#has_field_skill?",
   # A method probe: BuscasalvajeV2 reopens Encounter List UI's scene, and only it paints a legend.
   :buscasalvaje      => "EncounterList_Scene#update_legend",
   # Probes the [SV] Summary Screen's optional egg-move learner, the part this reader covers, which not every
@@ -145,11 +155,15 @@
   :quest_marker      => "Quest_Marker",
   # A top-level function probe: the autosave brings no class of its own.
   :kyu_autosave      => "Object#autosaveAnim",
+  # Another of its functions, the list of backups: the copies that dropped or repaint the notice still open it.
+  :kyu_backups       => "Object#selectAutosave",
+  :bezier_follower   => "Object#followAnimation",
   # A top-level function probe: the script copies bring no class, and the v20+ plugin's FancyBadges module holds only
   # the names.
   :fancy_badges      => "Object#renderBadgeAnimation",
   # A method probe: other badge cases may take the same class name; this one draws its front with this method.
   :easy_badge_case   => "PokemonBadgecase_Scene#pbDrawBadgecaseFront",
+  :character_customization => "CharacterCustomizationScene",
   # A method probe: the radar adds its methods to the engine's Game_Screen and brings no class of its own.
   :item_radar        => "Game_Screen#aUpdateRadar",
   # A method probe: Relict ships the older 1.1.1, edited (its own visibility rule, an "itemGive" marker), which lacks
@@ -201,6 +215,8 @@
   # ZUD's raid dens and Max Lair, beside its database: Fire Ash ships both unreached, Golden Crown reaches them.
   :zud_raid_dens     => "MaxRaidScene",
   :zud_max_lair      => "LairMapScene",
+  # The raid battle paints on the databoxes the game already has: told by the den that opens it.
+  :zud_raid_battle   => "MaxRaidScreen",
   # The script's module: its ContestHall::Show would count under the last segment, which another game's class shares.
   :contest_hall      => "ContestHall",
   :pokesearch        => "PokeSearch_Scene",
@@ -208,6 +224,8 @@
   :boons_phenomena   => "Phenomenon",
   # A method probe: the boss lives script reopens the stock battle scene and battler and brings no class of its own.
   :battle_lives      => "PokeBattle_Scene#pbBreakBar",
+  # A method probe: the type icons are painted on the engine's own databox.
+  :battle_type_icons => "Battle::Scene::PokemonDataBox#draw_type_icons",
   # A method probe: the gen-6 copies of the side stairs alias the stock moves under this name; the v19 port does not.
   :boon_side_stairs  => "Game_Player#move_left_stairs",
   :charm_case        => "CharmCase_Scene",
@@ -222,11 +240,24 @@
   # lacks dbk_enhanced_ui's probe, and the current release this one.
   :enhanced_ui_v1    => "Battle::Scene#pbFightMenu_EnhancedUI",
   :ocarina           => "Object#pbCallFlute",
+  :fame_checker      => "FameChecker",
   :poke_poker        => "Pokepoker",
   :racecourse        => "RaceGame",
   :multiple_protagonists => "Object#pbSwitchCharacter",
   # A method probe: Uranium's own Scene_Gameover has no go_to_title.
   :fl_game_over      => "Object#go_to_title",
   :roei_badge_case   => "BadgeCase_Scene",
-  :cable_car         => "CableCarScene"
+  :cable_car         => "CableCarScene",
+  # Every version of it defines the call its events make.
+  :speech_bubbles    => "Object#pbCallBub",
+  # Reborn's edited copy has a reader of its own (games/reborn/online_trade.rb); Desolation ships one it never loads.
+  :online_trade      => "Scene_Trade",
+  # A method probe: the add-on brings no class, only what it asks of a wild Pokemon.
+  :voe_aggressive    => "Pokemon#aggressive?",
+  # A method probe: what the plugin keeps of a diving follower; the module alone is reopened by games without it.
+  :following_pokemon => "PokemonGlobalMetadata#current_diving",
+  # A method probe: the plugin adds no class, only a page to the Pokedex.
+  :pokedex_evolution_page => "PokemonPokedexInfo_Scene#drawPageEvolution",
+  # A method probe: the plugin adds no class, only what keeps a round's end quiet.
+  :eot_skipper       => "Battle#pbSpeedyEndOfRound?"
 }

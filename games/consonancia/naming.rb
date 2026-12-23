@@ -1,9 +1,9 @@
 module PokeAccess
   # Consonancia's names in the locator. Its maps' editor and sheet names drop the accents and the ñ ("Nestor",
   # "NPC_Ninio"), which are said as the game writes them; an event whose page opens with NameBox.load is said by that
-  # name when it has none of its own or its sheet bears it; its item balls (pbReceiveItem on the Object ball sheet) by
-  # the item they show; its hidden spots (the unseen events named "Objeto") by what they are, a bin whatever it hides;
-  # and the scenery its mappers mark "noshadow" or draw on a thing's sheet is filed among the objects.
+  # name when it has none of its own or its sheet bears it; its hidden spots (the unseen events named "Objeto") by what
+  # they are, a bin whatever it hides; and the scenery its mappers mark "noshadow" or draw on a thing's sheet is filed
+  # among the objects.
   module ConsonanciaNaming
     # The words the editor and sheet names write without their accent or ñ, as the game's texts, NameBox and trainer
     # classes write them, by the word in lower case.
@@ -32,8 +32,6 @@ module PokeAccess
     # Sheets that draw things: aquariums, Hoopa's rings and rock, chests, statues, will-o'-wisps, smoke, machines,
     # windmills, levers, breakable rocks, Rotom's appliances, shrines, trophies, wagons and jars.
     THING_SHEETS = /\A(?:Acuario_|aro_hoopa|Cofre|Estatuas|Fuego Fatuo|Humo|Maquina|Molino|palancas|PiedraHoopa|RocaRompible|Rotom_|Santuarios|Trofeos|Vagon|Vasija)/i
-    # The sheet of the item balls, whose page hands the item over with pbReceiveItem.
-    BALL_SHEET = "Object ball"
     # The sheet of the levers, said by the mod's word.
     LEVER_SHEET = /\Apalancas/i
     # Sheets said by what the sprite shows, as the mod words it: the Gym guide, the man in a black suit and dark
@@ -65,21 +63,13 @@ module PokeAccess
       ev.name.to_s =~ THING_NOTE || ev.character_name.to_s =~ THING_SHEETS ? true : false
     end
 
-    # The event's name before core's: an item ball's, a hidden spot's, a lever's, one by its sheet (SHEET_WORDS) or
-    # the speaker's its NameBox shows.
+    # The event's name before core's: a hidden spot's, a lever's, one by its sheet (SHEET_WORDS) or the speaker's its
+    # NameBox shows.
     def self.name(ev)
-      ball_name(ev) || spot_name(ev) || word_name(ev) || speaker_name(ev)
+      spot_name(ev) || word_name(ev) || speaker_name(ev)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
-    end
-
-    # An item ball's line as core says one ("Objeto, Repelente"), from the item its silent page receives.
-    def self.ball_name(ev)
-      return nil unless ev.character_name.to_s == BALL_SHEET
-      list = PokeAccess.ivar(ev, :@list)
-      return nil unless list.is_a?(Array) && list.none? { |c| PokeAccess::Locator::TEXT_CODES.include?(c.code) }
-      gift_line(list)
     end
 
     # A hidden spot's line: what the text of any of its pages says it is (a bin, which a sighted player sees whether
@@ -97,17 +87,6 @@ module PokeAccess
       nil
     end
 
-    # "Objeto, <item>" for the first item a command list receives (pbReceiveItem, pbItemBall), while items are named.
-    def self.gift_line(list)
-      return nil unless PokeAccess::Config.name_items
-      PokeAccess::Locator.script_calls(list).each do |s|
-        next unless s =~ PokeAccess::Locator::ITEM_GIFT_ID_RE
-        item = (PokeAccess::Data.item_id($1)[1] rescue nil)
-        return PokeAccess::I18n.t(:loc_object_named, :name => item) if item && !item.to_s.empty?
-      end
-      nil
-    end
-
     # The mod's word for an unnamed lever core does not tell as one, or for an event of SHEET_WORDS, whose sheet's file
     # name says a plural, the building or the colour of a suit; an exit keeps where it leads.
     def self.word_name(ev)
@@ -120,15 +99,14 @@ module PokeAccess
     end
 
     # The name the NameBox shows for the live page's first message, for a person with no name of its own or whose
-    # sheet bears that name; with where it takes the player, as core says a person who does.
+    # sheet bears that name.
     def self.speaker_name(ev)
       shown = namebox(ev)
       g = ev.character_name.to_s
       return nil if shown.nil? || g.empty? || thing?(ev) || PokeAccess::Locator.player_named?(shown)
       own = PokeAccess::Locator.own_name(ev)
       return nil unless PokeAccess::Locator.placeholder_name?(own) || agrees?(shown, g)
-      return nil unless PokeAccess::Locator.event_category(ev) == :people
-      PokeAccess::Locator.transfer_person?(ev) ? PokeAccess::Locator.taken_to(ev, shown) : shown
+      PokeAccess::Locator.event_category(ev) == :people ? shown : nil
     end
 
     # The name the first NameBox.load of the live page puts up before its first message or choice, or nil.

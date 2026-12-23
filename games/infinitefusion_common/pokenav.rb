@@ -50,7 +50,7 @@ module PokeAccess
       return nil unless sp
       seen = PokeAccess.ivar(scene, :@seenPokemon)
       unless seen.include?(sp)
-        unknown = PokeAccess::I18n.t(:if2_radar_unknown)
+        unknown = PokeAccess::I18n.t(:pk_unknown)
         PokeAccess::Info.set_info(:text, unknown)
         return unknown
       end
@@ -287,11 +287,17 @@ PokeAccess::Game.define("infinitefusion_common") do
   after("PokemonPokegear_Scene", :swap_apps) { |s, _r, _a| PokeAccess::IFLauncher.swapped(s) }
 end
 
+# The PokeNav's dark and light themes only change what its screens are drawn over, so the one a toggle leaves is said.
+PokeAccess::Game.define("infinitefusion_common") do
+  after("PokemonPokegearScreen", :toggleDarkMode, :optional => true) do |_s, _r, _a|
+    dark = ($Trainer.pokenav.darkMode rescue false)
+    PokeAccess.speak(PokeAccess::I18n.t(dark ? :if2_nav_dark : :if2_nav_light), true)
+  end
+end
+
 # pbEndScene repaints the PokeNav header after the screen is gone: hushed, so it is not spoken.
 PokeAccess::Game.define("infinitefusion_common") do
   around("ContactsAppInfoPageScene", :pbEndScene, :optional => true) do |_s, nxt, _a|
     PokeAccess::HudText.hushed { nxt.call }
   end
 end
-
-PokeAccess::Verbosity.define_reading(:quest, :vb_quest, :vbh_quest, :game)

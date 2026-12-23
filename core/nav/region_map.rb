@@ -14,11 +14,13 @@ module PokeAccess
       scene.instance_variable_set(:@access_first_sq, [x, y]) if first
       scene.instance_variable_set(:@access_player_sq, [x, y]) if first && PokeAccess.ivar(scene, :@access_you_later)
       was = PokeAccess::Cursor.current(scene, :region_map)
+      back = PokeAccess::Cursor.again?(scene, :region_map)
       key = [x, y, fly_here?(scene, x, y)]
       t = PokeAccess::Cursor.on_change(scene, :region_map, key) { square_text(scene, name, x, y) }
       return if t.nil?
       remember_details(scene, x, y)
-      speak_marked(t, !first && !(was.is_a?(Array) && was[0, 2] == [x, y]), name)
+      speak_marked(t, !first && !back && !(was.is_a?(Array) && was[0, 2] == [x, y]), name)
+      PokeAccess::Cursor.said(scene, :region_map)
     end
 
     # The square's line: its place, or its coordinates where it has none (a move over blank sea is still heard), the
@@ -34,10 +36,40 @@ module PokeAccess
       parts.join(", ")
     end
 
-    # What a map draws on a square beyond its place, the fly icon and the player's head, as words: on a stock map, an
-    # area the game has revealed; a profile or plugin whose map draws more (a roaming Pokemon's icon) adds to it.
+    # What a map draws on a square beyond its place, the fly icon and the player's head, as words: an area the game has
+    # revealed and the roaming Pokemon there; a profile or plugin whose map draws more adds to it.
     def self.square_marks(scene, x, y)
-      extra_here?(scene, x, y) ? [PokeAccess::I18n.t(:rmap_extra)] : []
+      marks = extra_here?(scene, x, y) ? [PokeAccess::I18n.t(:rmap_extra)] : []
+      marks.concat(roamers(scene).select { |_name, sx, sy| sx == x && sy == y }.map { |name, _sx, _sy| name })
+    end
+
+    # The roaming Pokemon a map draws an icon for, as [name, square x, square y]. A stock map draws none; the profile or
+    # plugin of one that does overrides this.
+    def self.roamers(_scene)
+      []
+    end
+
+    # The square of an icon that FL's Roaming Icon draws, as Essentials BES's copy of it does: its corner stands half a
+    # square before its square's start on the screen, the map centred there, whatever the icon's size.
+    def self.roaming_square(scene, icon)
+      w, h = square_size(scene)
+      map = PokeAccess.sprite(scene, "map").bitmap
+      [(icon.x + w / 2 - (Graphics.width - map.width) / 2) / w, (icon.y + h / 2 - (Graphics.height - map.height) / 2) / h]
+    end
+
+    # Says, queued, each roaming Pokemon the map draws with its place, as they are in sight from the start.
+    def self.say_roamers(scene)
+      list = roamers(scene).map { |name, x, y| PokeAccess::I18n.t(:rmap_roamer, :name => name, :place => place(scene, x, y)) }
+      PokeAccess.speak(PokeAccess::I18n.t(:rmap_roamers, :list => list.join(", ")), false) unless list.empty?
+    end
+
+    # A square's place as the map names it, or its coordinates; asked with the squares unsaid, as asking is what makes
+    # announce say one.
+    def self.place(scene, x, y)
+      name = nil
+      building { name = scene.pbGetMapLocation(x, y) }
+      name = PokeAccess.clean(name.to_s)
+      name.empty? ? PokeAccess::I18n.t(:brm_square, :x => x, :y => y) : name
     end
 
     # Whether an extra picture of the map covers part of the square: the game's map extras (a hidden island a switch
@@ -82,18 +114,19 @@ module PokeAccess
     end
 
     # Once the map is up: says the player is on the opening square (say_you), then, while key hints are said, the help
-    # the screen painted for its fly mode as it opened, where it offers one (fly_mode).
+    # the screen painted for its fly mode as it opened, where it offers one (fly_mode), then the roaming Pokemon drawn.
     def self.opened(scene)
       say_you(scene)
       help = PokeAccess.ivar(scene, :@access_fly_help)
       scene.instance_variable_set(:@access_fly_help, nil)
       PokeAccess.speak(help, false) if help && PokeAccess::Verbosity.hints?
+      say_roamers(scene)
     end
 
     # With the player's head drawn, marks the opening square as the player's and says so, led by its fly mark if that
     # was drawn after the square was read; before any square is read, leaves it to the first square's line.
     def self.say_you(scene)
-      return unless PokeAccess.sprite(scene, "player")
+      return unless head_drawn?(scene)
       sq = PokeAccess.ivar(scene, :@access_first_sq)
       return scene.instance_variable_set(:@access_you_later, true) unless sq
       scene.instance_variable_set(:@access_player_sq, sq)
@@ -102,6 +135,11 @@ module PokeAccess
       PokeAccess::Cursor.changed?(scene, :region_map, [sq[0], sq[1], true]) if late
       parts.unshift(PokeAccess::I18n.t(:brm_fly)) if late
       PokeAccess.speak(parts.join(", "), false)
+    end
+
+    # Whether the map draws the player's head; a plugin that keeps its map's sprites elsewhere overrides it.
+    def self.head_drawn?(scene)
+      PokeAccess.sprite(scene, "player") ? true : false
     end
 
     # On a repaint that changes the fly mode, the first line of the help painted: said, cutting in, on a switch; kept
@@ -183,7 +221,7 @@ PokeAccess::Engine.scene_classes("PokemonRegionMapScene", "PokemonRegionMap_Scen
     PokeAccess::RegionMap.announce(s, ret, args[0], args[1])
   end
   # Opening and closing tell TownMap the screen is up (J/K/L/I jump between flyable places). The after hook on
-  # pbStartScene is a container: it runs the whole map loop, and a guarded one would mute every reader inside.
+  # pbStartScene is a container: the readers inside its build and its fade are to speak, which a guarded one would mute.
   PokeAccess::Hooks.before_hook(cn, :pbStartScene) do |s, _a|
     PokeAccess::RegionMap.forget(s)
     PokeAccess::TownMap.opened(s)

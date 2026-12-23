@@ -5,10 +5,20 @@
   :modules => %w[
     constants
     own_voice
+    message_codes
+    controls_page
+    load_screen
+    default_ball
+    party_screen
+    summary_moves
+    level_cap
+    storage
+    glitched_summary
     level_up
     used_items
     quests
     achievements
+    rift_dex
     blessings
     luck_swap
     pokedex
@@ -25,17 +35,23 @@
     zygarde
     trainer_card_gbc
     bag_favourites
-    voltorb_flip
     ability_box
     battle_boxes
     quick_summary
     hall_of_fame
     chapter_cards
+    written_pictures
     pictures
+    videos
     oblitus_gym
     key_sequences
     real_time_bars
     info_box
+    fires
+    object_names
+    naming
+    people
+    tower_signs
     puzzles/stolen_cargo
     puzzles/thief_dungeon
     puzzles/volcanion_terminal
@@ -62,6 +78,8 @@
     puzzles/blacksteeple_night
     puzzles/tyluric_temple
     puzzles/axis_factory
+    puzzles/blacksteeple_playroom
+    puzzles/meliuh_workshop
     puzzles/bladestar_lab
     puzzles/school_of_nightmares
     puzzles/fort_rystrine
@@ -111,6 +129,14 @@
     puzzles/darchlight_manor
     puzzles/garufa_zorua
     puzzles/zorrialyn_labyrinth
+    puzzles/typed_answers
+    puzzles/vgcr_lab
+    puzzles/cubi_maximus
+    puzzles/aquamarine_ruins
+    puzzles/drawn_floor_buttons
+    puzzles/abandoned_apartments
+    puzzles/apartment_depths
+    puzzles/quiz_shows
   ],
   :plugins => %w[quest_ui fl_roulette cable_car]
 }

@@ -57,8 +57,9 @@ module PokeAccess
 
   # Claims a window (nil allowed) for a dedicated reader, so the generic command-window reader leaves it alone.
   # The flag is the mod's own, not the engine's @ignore_input, which would freeze the cursor.
-  def self.dedicate(win)
-    win.instance_variable_set(:@access_dedicated, true) if win
+  # param claimed false gives the window back to the generic reader
+  def self.dedicate(win, claimed = true)
+    win.instance_variable_set(:@access_dedicated, claimed) if win
     win
   rescue StandardError => e
     PokeAccess.swallowed(e)

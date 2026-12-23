@@ -12,8 +12,11 @@ with the script that builds it and its sources. Read it when a static check fail
 - The census checks read the committed `.txt` files, so they run without the script dumps.
 - `manifest_check_test.rb`, `ruby187_test.rb`, `profile_load_test.rb`, `preload_trigger_test.rb` and the
   `*_compat_test.rb` files start processes of their own.
-- `ruby187_test.rb` runs `python`, which must be on the path. `match_globals_test.rb` and `rescue_reports_test.rb`
-  parse with the `prism` library.
+- `ruby187_test.rb` runs `python`, which must be on the path. `match_globals_test.rb`, `rescue_reports_test.rb`,
+  `mod_calls_test.rb` and `i18n_vars_test.rb` parse with the `prism` library.
+- Without the script dumps, a name the censuses lack goes in `test/static/pending.txt`, with the game and the script file
+  it was seen in. `ivars_test.rb`, `blocking_hooks_test.rb`, `hooked_classes_test.rb` and `hooked_methods_test.rb` take
+  it from there, and `pending_test.rb` asks for the line to go once a rebuilt census has the name.
 
 ## Runner checks
 
@@ -45,8 +48,8 @@ with the script that builds it and its sources. Read it when a static check fail
   the mod's modifiers, and no two actions on one key. It also keeps the list of what each game ships, which the README's
   table repeats.
 - `info_close_test.rb`: a file that publishes a ready line for the info key says where it goes (`Info.clear_text`,
-  `clear_info_on` or `focus_reader` with `:close`), or is listed with why it need not: a battle screen, a panel over the
-  map, or a page of a stock screen whose close core declares.
+  `clear_info_on`, `Info.kept` or `focus_reader` with `:close`), or is listed with why it need not: a battle screen, a
+  panel over the map, or a page of a stock screen whose close core declares.
 - `coupling_test.rb`: no constant crosses layers. An era folder names nothing another era folder defines, shared core
   names nothing an era folder defines, a profile names nothing another profile defines (a shared profile it imports
   aside), plugins name no profile, and no other file names what a plugin defines. No profile reopens a core module but
@@ -61,9 +64,14 @@ with the script that builds it and its sources. Read it when a static check fail
   or that never runs, read by the profile, by another plugin or by nobody: those are listed in `OWN_COPIES` (Revival's
   Modular Menu, Vitro's berry pots), which counts as declared. Such a profile does not load the plugin's reader too.
 - `profile_load_test.rb`: every profile, and every shared profile on its own, loads whole as the loader loads it, in a
-  Ruby process of its own under each engine's stubs. A misspelt DSL method shows only when its `define` block runs.
+  Ruby process of its own under each engine's stubs, four at a time. A misspelt DSL method shows only when its `define`
+  block runs. An option or a word that no declaration reads (`:asist`, `event_category(:objets)`) fails it too, with the
+  line that gives it: `PokeAccess::Declared` notes them, in the game in the log and in the diagnostic dump.
 - `profile_names_test.rb`: the first `define` a profile's modules run, through `Game.define` or a core wrapper of it
   (`NAMERS`), names the profile's folder. Every `define` of a shared profile names the shared profile.
+- `mod_calls_test.rb`: every call to a module method of the mod names one that exists, with as many arguments as it takes,
+  and every `override` of one stands for a method that exists, reads no argument it lacks and calls the original as it is
+  called (`ModIndex`, in `mod_index.rb`).
 - `parse_all_test.rb`: every `.rb` under `core/`, `games/`, `plugins/`, `loader/` and `tools/` parses. A pass loads
   one profile only, so this is the check that reaches the rest.
 
@@ -72,6 +80,9 @@ with the script that builds it and its sources. Read it when a static check fail
 - `hooked_classes_test.rb`: every class the mod hooks by a string name exists in some surveyed source
   (`all_classes.txt`) or, for a plugin reader, in a reference copy that defines its probe (`reference_census.txt`).
   Every census in `CENSUSES` states, in its header, the number of surveyed sources in `SOURCES`.
+- `hooked_methods_test.rb`: every method the mod hooks by name is one that some class of a surveyed game
+  (`arity_census.txt`) or of a reference copy (`reference_census.txt`) has. List: `KNOWN`, the ones the censuses cannot
+  see, with where each is; an entry they have by now fails.
 - `arity_test.rb`: every `args[N]` a hook body reads is an argument that each surveyed game passes that method
   (`arity_census.txt`). A body bound to several classes reads one meaning per position. Allow tables: `ALLOW` and
   `MEANING_ALLOW`, each entry with its reason; an entry the scan does not find fails.
@@ -133,9 +144,19 @@ with the script that builds it and its sources. Read it when a static check fail
 
 - `i18n_parity_test.rb`: every file of `lang/` has every key, none twice, with the same `%{var}` placeholders and the
   plural forms its language's rule asks for. The French file addresses the player with tu.
+- `i18n_vars_test.rb`: every `t(:key, ...)` call gives the values the `%{var}` placeholders of its text ask for, and none
+  it has no place for. A call whose values are not written in it is left out.
 - `i18n_refs_test.rb`: every key the code references exists in `lang/en.txt`: `I18n.t(:key)` and `t(:key)` calls,
   row labels and helps, reading declarations, the keys a profile gives the battle name tables, and the tables whose
   symbols reach `I18n.t`.
+- `message_code_census_test.rb`: `PokeAccess.clean` leaves whole the word written after each control code a game's
+  message function reads (`message_code_census.txt`), glued to the code or a space away, and says what the code writes
+  in its place (`SAYS`, `NAMES`). A code that core does not clean is worked out by the one profile whose game reads it
+  (`PROFILE`), or is one that no text of its games writes (`UNWRITTEN`).
+- `format_tag_census_test.rb`: `PokeAccess::FORMAT_TAG` names the tags of `format_tag_census.txt` and no other, `clean`
+  takes each out in every form a text writes it, and other words in angle brackets stay. The rest of the census is
+  taken out by the reader of the one text that carries it (`READERS`), filled in by the game before it shows the text
+  (`FILLED`), or written by no text of its games (`UNWRITTEN`).
 
 ## Tools and boot scripts
 
@@ -170,6 +191,13 @@ edited by hand.
 - `field_move_census.txt`: each definition of the functions games clear obstacles and cross water with, with its
   place, its guard, the calls it makes and the names it reads. Built by `build_field_move_census.rb`; read by
   `field_moves_test.rb`.
+- `message_code_census.txt`: each control code the message function of a surveyed source reads, bare, with a parameter
+  in brackets or in braces, with the sources that read it. The function is `pbMessageDisplay` and those it hands the
+  text to. Built by `build_message_code_census.rb`; read by `message_code_census_test.rb`.
+- `format_tag_census.txt`: each tag in angle brackets a surveyed source takes out of a text before painting it, with the
+  sources that take it: the ones of its format expression (`FORMATREGEXP`, `TEXT_FORMAT_CONTROLS` from v22) and the
+  ones its scripts replace, delete or match by name. Built by `build_format_tag_census.rb`; read by
+  `format_tag_census_test.rb`.
 - `ivar_census.txt`: each instance variable readers take off a game object, with the profiles whose game has it.
   Built by `build_reader_census.rb`; read by `ivars_test.rb`.
 - `loop_census.txt`: each `Class#method` with an `after_hook`, with the profiles where that method is the screen's
@@ -190,8 +218,8 @@ edited by hand.
   a script dump.
 - The vanilla Essentials scripts: the clone at `../../pokemon-essentials` (or `PA_ESSENTIALS`) as it stood at its v22
   release tag, extracted once to the temp folder by `pinned_sources.rb`, whatever branch the clone has checked out;
-  `PA_VANILLA` names a scripts folder instead. The arity, era, fangame and reader builders survey them as one more
-  source, `vanilla`, when the folder exists.
+  `PA_VANILLA` names a scripts folder instead. The arity, era, fangame, message code, format tag and reader builders
+  survey them as one more source, `vanilla`, when the folder exists.
 - Reference copies: third-party plugins no surveyed game ships, under `../../../repositorios genericos/_refmods`, in its
   `pokeliberty`, `FL-essentials` and `eeveeexpo` collections, which hold one plugin per folder, and in `Essentials-BES`,
   a whole base read from its `Data/Scripts` folder. `build_reference_census.rb` takes another folder as its first
@@ -204,12 +232,11 @@ Each census built from the script dumps gives the count of its surveyed sources 
 ## Builders
 
 - `ruby test/static/build_census.rb ["path\to\decompiled Scripts"]` runs `build_arity_census.rb`,
-  `build_era_census.rb`, `build_fangame_census.rb`, `build_field_move_census.rb` and `build_reader_census.rb` with the
-  argument, then `build_reference_census.rb` with its default folder. It prints `every census regenerated` or the
-  builders that failed, and exits non-zero on a failure.
+  `build_era_census.rb`, `build_fangame_census.rb`, `build_field_move_census.rb`, `build_message_code_census.rb`,
+  `build_format_tag_census.rb` and `build_reader_census.rb` with the argument, then `build_reference_census.rb` with its
+  default folder. It prints `every census regenerated` or the builders that failed, and exits non-zero on a failure.
 - Each builder also runs alone, with its own folder as its first argument.
-- `build_reader_census.rb` writes `test_census.txt` after the censuses it builds from the script dumps. The test
-  census reads no script dump, but the script stops with `dumps folder not found` before writing anything when the
-  script dumps are missing.
+- `build_reader_census.rb` writes `test_census.txt` first, since the test census reads no script dump. When the script
+  dumps are missing it then stops with `dumps folder not found`, the other censuses left as they were.
 - A maintainer runs the builders by hand after adding or refreshing a script dump or a reference copy, after adding
   a test file, and after adding a reader or a profile.

@@ -8,7 +8,6 @@ module PokeAccess
     HATCHETS = [1, 2]
     CROSSING = 8
     WELL_EDGE = 13
-    PURRLOIN = 12
     PLATFORMS = [18, 30, 35]
     STUDIO = 36
     MORDECAI = 83

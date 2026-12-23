@@ -1,6 +1,6 @@
 # Pokemon Africanvs' story-blocking puzzles on the shipped profile (games/africanus/puzzles): the gyms of Tarraco,
-# Cartago Nova, Gades, Siracusa, Siga and Cirta and the six tests of Cartago's harbour; what each says with no help and
-# what the assist adds.
+# Cartago Nova, Gades, Siracusa, Siga and Cirta, the six tests of Cartago's harbour, the flight from Troy and Numancia's
+# bulls; what each says with no help and what the assist adds.
 class AfricanvsPuzzlesTest < PokeAccessTest
   SWITCHES = (143..144).to_a + (204..208).to_a + [118, 187, 211, 212, 237, 238, 292, 293, 294, 295, 296, 297, 298, 374, 375, 376,
                                                     377, 378, 379, 380, 381, 382, 383, 67, 69, 288]
@@ -17,10 +17,11 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     assert_equal [t(:af_tarraco_on, :n => 6)], frame { $game_switches[205] = true }
     assert_equal [t(:af_tarraco_off)], frame { $game_switches[205] = false }
     PokeAccess::Config.puzzle_assist = true
+    $game_player.x, $game_player.y = 20, 25
     assert_equal ["#{t(:af_tarraco_on, :n => 5)}. #{t(:af_tarraco_next, :n => 4)}"], frame { $game_switches[204] = true }
     assert_includes info_key, t(:af_tarraco_next, :n => 4)
     assert_equal ["#{t(:af_tarraco_on, :n => 1)}. #{t(:af_tarraco_leader)}"],
-                 frame { $game_switches[204] = false; $game_switches[206] = $game_switches[208] = true }
+                 frame { $game_player.x, $game_player.y = 45, 3; $game_switches[204] = false; $game_switches[206] = $game_switches[208] = true }
     PokeAccess::Config.puzzle_assist = false
     refute_includes info_key, t(:af_tarraco_leader)
     assert_includes info_key, t(:af_tarraco_rule)
@@ -62,6 +63,7 @@ class AfricanvsPuzzlesTest < PokeAccessTest
                  frame { far_machop.direction = 6 }
     PokeAccess::Config.puzzle_assist = false
     assert_nil PokeAccess::Puzzles.sent_back_line([9, 7, 270], [18, 32, 270])
+    assert_equal [:trap, false], [PokeAccess::Sound::Scene.family_of(trap), PokeAccess::Locator.transfer_event?(trap)]
     fire(trap)
     assert_equal t(:af_gades_rampardos), PokeAccess::Puzzles.sent_back_line([9, 7, 270], [18, 32, 270])
     assert_equal [t(:af_gades_open)], frame { $game_switches[187] = true }
@@ -93,11 +95,12 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     assert_equal [t(:af_forge_empties)], frame { fire(plate) }
     $game_variables[56] = 0
     frame
-    assert_includes info_key, t(:af_forge_east)
+    assert_includes info_key, PokeAccess.sentences([t(:af_forge_east), t(:af_forge_west)])
     assert_equal [t(:puzzle_value, :label => t(:af_ingot_copper), :v => 1)], frame { $game_variables[58] = 1 }
     refute_includes info_key, t(:af_forge_east_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:af_forge_east_hint)
+    refute_includes info_key, t(:af_forge_west)
     assert_equal ["#{t(:af_forge_west)}. #{t(:af_forge_west_hint)}"], frame { $game_switches[211] = true }
     assert_equal [], frame { $game_switches[212] = true }
     assert_nil PokeAccess::Puzzles.info_line
@@ -137,25 +140,30 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     stops = { 39 => [13, 9], 38 => [18, 9], 34 => [19, 9], 35 => [27, 9], 40 => [8, 11], 32 => [2, 12], 23 => [9, 20], 19 => [11, 20],
               22 => [19, 20], 16 => [2, 23], 24 => [2, 25], 26 => [18, 28], 20 => [27, 28], 12 => [9, 29] }
     stops.each { |id, (x, y)| place(id, x, y, [TestCmd.new(355, ["ride"])]) }
-    assert_equal [[12, 39, t(:af_mudsdale_lever)]], listed
+    { 11 => [8, 29], 17 => [2, 22], 18 => [12, 20], 33 => [20, 10] }.each { |id, (x, y)| place(id, x, y, [TestCmd.new(0, [])], "750") }
+    horses = [[2, 22], [8, 29], [12, 20], [20, 10]].map { |x, y| [x, y, t(:af_mudsdale)] }
+    assert_equal (horses + [[12, 39, t(:af_mudsdale_lever)]]).sort, listed
     frame
     assert_equal ["#{t(:af_plate_yellow)}: #{t(:af_plate_on)}"], frame { $game_switches[379] = true }
     assert_equal ["#{t(:af_plate_yellow)}: #{t(:af_plate_off)}"], frame { $game_switches[379] = false }
     PokeAccess::Config.puzzle_assist = true
     by_place = stops.values.sort_by { |x, y| [y, x] }
-    expected = (by_place.each_with_index.map { |(x, y), i| [x, y, t(:af_stop, :n => i + 1)] } +
+    expected = (by_place.each_with_index.map { |(x, y), i| [x, y, t([2, 7, 9, 13].include?(i) ? :af_stop : :af_stop_empty, :n => i + 1)] } +
                 [[1, 10, t(:af_plate_yellow)], [12, 39, t(:af_mudsdale_lever)], [20, 21, t(:af_plate_blue)], [20, 30, t(:af_plate_green)],
-                 [28, 8, t(:af_plate_cyan)], [28, 29, t(:af_plate_pink)]]).sort_by { |x, y, _n| [x, y] }
+                 [28, 8, t(:af_plate_cyan)], [28, 29, t(:af_plate_pink)]] + horses).sort_by { |x, y, _n| [x, y] }
     assert_equal expected, listed
-    assert_includes info_key, t(:af_cirta_stage1)
-    assert_equal ["#{t(:af_plate_blue)}: #{t(:af_plate_on)}", t(:af_cirta_stage2)], frame { $game_switches[377] = true }
-    assert_equal ["#{t(:af_plate_green)}: #{t(:af_plate_on)}", t(:af_cirta_stage3)], frame { $game_switches[378] = true }
-    assert_equal ["#{t(:af_plate_blue)}: #{t(:af_plate_off)}", t(:af_cirta_stage4)], frame { $game_switches[377] = false }
-    assert_equal ["#{t(:af_plate_pink)}: #{t(:af_plate_on)}", t(:af_cirta_reset)], frame { $game_switches[381] = true }
+    blue = t(:af_plate_blue)
+    green = t(:af_plate_green)
+    first = t(:af_cirta_steps, :steps => t(:af_cirta_plate_on, :plate => blue))
+    assert_includes info_key, first
+    assert_equal ["#{blue}: #{t(:af_plate_on)}", t(:af_cirta_steps, :steps => t(:af_cirta_plate_on, :plate => green))],
+                 frame { $game_switches[377] = true }
+    assert_equal ["#{green}: #{t(:af_plate_on)}", t(:af_cirta_steps, :steps => t(:af_cirta_plate_off, :plate => blue))],
+                 frame { $game_player.x, $game_player.y = 20, 30; $game_switches[378] = true }
     PokeAccess::Config.puzzle_assist = false
-    assert_equal ["#{t(:af_plate_pink)}: #{t(:af_plate_off)}"], frame { $game_switches[381] = false }
+    assert_equal ["#{blue}: #{t(:af_plate_off)}"], frame { $game_switches[377] = false }
     assert_includes info_key, t(:af_cirta_rule)
-    refute_includes info_key, t(:af_cirta_stage4)
+    refute_includes info_key, t(:af_cirta_steps, :steps => "")
   end
 
   test "Cirta's mosaics say which picture they ask for, count and say when the sword shows" do
@@ -196,12 +204,15 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     assert_equal t(:af_box), PokeAccess::Puzzles.piece_name(box)
     assert_includes info_key, t(:af_box_title)
     assert_includes info_key, t(:af_port_rule)
-    refute_includes info_key, t(:af_box_hint)
+    refute_includes info_key, t(:af_box_hint, :goal => t(:af_box_goal))
     PokeAccess::Config.puzzle_assist = true
-    away = PokeAccess::Puzzles.goal_offset([13, 29, 13, 29], [16, 41])
-    assert_includes info_key, t(:puzzle_track_goal, :label => t(:af_box), :dist => away, :goal => t(:af_box_goal))
-    assert_includes info_key, t(:af_box_hint)
-    assert_includes PokeAccess::Puzzles.category_targets.map { |tg| [tg.x, tg.y, tg.name] }, [13, 29, t(:af_box_goal)]
+    { [16, 41] => [12, 40, :af_box_next], [7, 27] => [13, 29, :af_box_goal] }.each do |(x, y), (gx, gy, goal)|
+      box.x, box.y = x, y
+      away = PokeAccess::Puzzles.goal_offset([gx, gy, gx, gy], [x, y])
+      assert_includes info_key, t(:puzzle_track_goal, :label => t(:af_box), :dist => away, :goal => t(goal))
+      assert_includes info_key, t(:af_box_hint, :goal => t(goal))
+      assert_includes PokeAccess::Puzzles.category_targets.map { |tg| [tg.x, tg.y, tg.name] }, [gx, gy, t(goal)]
+    end
   end
 
   test "the tavern names the berry points and the barman, says the berries carried, the drink ready and the customers served" do
@@ -222,9 +233,9 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     assert_equal [t(:af_wine_ready)], frame { $game_switches[296] = true }
     assert_equal [t(:puzzle_progress, :label => t(:af_customers), :n => 1, :of => 3)], frame { $game_variables[100] = 1 }
     $game_switches[294] = true
-    refute_includes info_key, t(:af_tavern_hint)
+    refute_includes info_key, t(:af_tavern_wrong_drink)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:af_tavern_hint)
+    assert_includes info_key, t(:af_tavern_wrong_drink)
   end
 
   test "the five boxes are named by colour; the one to place next and the order are for the assist alone" do
@@ -237,17 +248,23 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     named = { 2 => :af_box_green, 3 => :af_box_blue, 4 => :af_box_red, 5 => :af_box_yellow, 6 => :af_box_purple }
     named.each { |id, key| assert_equal t(key), PokeAccess::Puzzles.piece_name(boxes[id]) }
     assert_equal t(:af_symbol, :n => 3), PokeAccess::Puzzles.piece_name($game_map.events[9])
+    (7..11).each { |id| $game_map.events[id].define_singleton_method(:name) { "#EOT SHOW" } }
+    symbols = lambda { PokeAccess::Puzzles.category_targets.map { |s| s.respond_to?(:ref) ? s.ref : s.id } & (7..11).to_a }
+    assert_empty symbols.call, "only the amulet shows them"
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [7, 8, 9, 10, 11], symbols.call.sort
+    PokeAccess::Config.puzzle_assist = false
     frame
     refute_includes info_key.to_s, t(:af_boxes_title)
     refute_includes info_key.to_s, t(:af_box_yellow)
     assert_equal [], frame { boxes[5].x = 3; boxes[5].y = 5 }
     PokeAccess::Config.puzzle_assist = true
-    green = t(:puzzle_track_goal, :label => t(:af_box_green), :dist => PokeAccess::Puzzles.goal_offset([6, 5, 6, 5], [3, 10]),
-              :goal => t(:af_box_goal))
+    green = t(:puzzle_track_goal, :label => t(:af_box_green), :dist => PokeAccess::Puzzles.goal_offset([6, 6, 6, 8], [3, 10]),
+              :goal => t(:af_box_next))
     yellow = t(:puzzle_track_goal, :label => t(:af_box_yellow), :dist => PokeAccess::Puzzles.goal_offset([3, 5, 3, 5], [3, 5]),
                :goal => t(:af_box_goal))
     assert_includes info_key, green
-    assert_includes info_key, t(:af_boxes_hint)
+    assert_includes info_key, t(:af_boxes_hint, :goal => t(:af_box_next))
     refute_includes info_key, yellow
     assert_equal [t(:puzzle_progress, :label => t(:af_boxes_placed), :n => 2, :of => 5)], frame { boxes[2].x = 6; boxes[2].y = 5 }
   end
@@ -334,7 +351,7 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     assert_equal [t(:af_cirta_rule)], arrival(307) { $game_switches[382] = true }
     assert_equal [t(:af_cirta_rule)], arrival(307) { $game_switches[383] = true }
     assert_includes info_key, t(:puzzle_progress, :label => t(:af_mosaics), :n => 0, :of => 2)
-    refute_includes info_key, t(:af_cirta_rule)
+    assert info_key.end_with?(t(:af_cirta_rule)), "the rule last, till both swords are taken"
     assert_empty arrival(307) { $game_switches[382] = $game_switches[383] = true }
     assert_nil PokeAccess::Puzzles.info_line
   end
@@ -358,7 +375,35 @@ class AfricanvsPuzzlesTest < PokeAccessTest
     assert_nil PokeAccess::World::Events.facet(PokeAccess::World::Events.record_of(trigger), :auto_control)
   end
 
+  test "the Greeks of Troy and Numancia's bulls are traps only on the page that sends the player back, and each says it did" do
+    { 13 => [34, "Danáo", [32, 70], :af_troy_caught], 251 => [5, "Torito", [7, 15], :af_bulls_caught] }.each do |map, (id, sheet, back, line)|
+      on_map(map)
+      still = TestPage.new(:trigger => 0, :sprite => sheet, :list => [TestCmd.new(0, [])])
+      running = TestPage.new(:trigger => 2, :sprite => sheet, :list => [TestCmd.new(201, [0, map, back[0], back[1], 8, 0]), TestCmd.new(0, [])])
+      ev = TestGameEvent.new(:id => id, :x => 8, :y => 5, :pages => [still, running])
+      $game_map.events[id] = ev
+      World.next_frame
+      sounds = [still, running, still].map do |page|
+        turn(ev, page)
+        PokeAccess::Sound::Scene.family_of(ev)
+      end
+      assert_equal [false, true, false], sounds.map { |sound| sound == :trap }, "map #{map}: #{sounds.inspect}"
+      turn(ev, running)
+      refute PokeAccess::Locator.transfer_event?(ev)
+      from = [8, 6, map]
+      assert_nil PokeAccess::Puzzles.sent_back_line(from, [back[0], back[1], map]), "nothing touched yet"
+      fire(ev)
+      assert_equal t(line), PokeAccess::Puzzles.sent_back_line(from, [back[0], back[1], map])
+    end
+  end
+
   private
+
+  # Has an event show another of its pages.
+  def turn(ev, page)
+    { :@active => page, :@list => page.list, :@trigger => page.trigger }.each { |name, value| ev.instance_variable_set(name, value) }
+    World.next_frame
+  end
 
   def t(key, vars = {})
     PokeAccess::I18n.t(key, vars)

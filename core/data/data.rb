@@ -85,5 +85,12 @@ module PokeAccess
     def self.trainer_type_name(id); resolve(:trainer_type_name, id); end
     def self.item_id(sym);         resolve(:item_id, sym); end
     def self.move_id(sym);         resolve(:move_id, sym); end
+
+    # A move's name as the game spells it, by its symbol; the symbol's own word where the game has no such move.
+    def self.move_called(sym)
+      id = move_id(sym)
+      n = id && id != 0 && move_name(id)
+      n && !n.to_s.empty? ? n.to_s : PokeAccess::Util.capitalized(sym)
+    end
   end
 end

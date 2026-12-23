@@ -15,6 +15,7 @@
     hoopa
     battle_box
     battle_effect
+    battle_turns
     logros
     pokocho
     amie
@@ -25,7 +26,7 @@
     info_screens
     passability
     dungeon_rooms
-    field_moves
+    naming
     puzzles/foliodoro_depths
   ],
   :plugins => %w[item_find logros text_log slide_banners bw_key_items]

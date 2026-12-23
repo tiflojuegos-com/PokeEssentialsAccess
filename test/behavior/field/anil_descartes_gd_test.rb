@@ -11,20 +11,11 @@ class AnilDescartesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     PokeAccess::Puzzles.instance_variable_set(:@told, {})
   end
 
   def teardown
-    World.clear_events
-    $game_switches[192] = false
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::Puzzles.instance_variable_set(:@told, {})
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

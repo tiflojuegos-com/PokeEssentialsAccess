@@ -1,26 +1,14 @@
 # Pokemon Z 2.18 profile: only what differs from core/foundation/config.rb.
 PokeAccess::Game.define("pokemon_z") do
-  # Its overworld sheets carry an "ow" or "w" glued to their name ("burguesaow", "mosqueterow"); the Azoth members are
-  # AZOTHA and AZOTHO in its texts.
-  sheet_names("burguesaow" => "burguesa", "burguesow" => "burgués", "campesinow" => "campesino",
-              "campesinaw" => "campesina", "azothaow" => "Azotha", "azothow" => "Azotho", "druidaow" => "druida",
-              "mosqueteraw" => "mosquetera", "mosqueterow" => "mosquetero", "cazadorow" => "cazador",
-              "obrerow" => "obrero", "carabineraow" => "carabinera", "carabinerow" => "carabinero",
-              "meliaow" => "Melia", "curanderaow" => "curandera", "crisantow" => "Crisanto", "sanadoraow" => "sanadora",
-              "espectrow" => "espectro", "cantanteow" => "cantante", "zafraow" => "Zafra", "vampirow" => "vampiro",
-              "canolaow" => "Canola", "mirraow" => "Mirra", "merlotow" => "Merlot", "olivierow" => "Olivier",
-              "lantow" => "Lanto", "lotoow" => "Loto", "azow" => "AZ", "wolframow" => "Wolfram", "hisopow" => "Hisopo",
-              "rupicow" => "Rupico", "flareow" => "Flare", "clemow" => "Clem", "alcaow" => "Alca", "malvow" => "Malva",
-              "primulaow" => "Prímula", "tornasolaow" => "Tornasola", "arrayanow" => "Arrayán",
-              "belladonaow" => "Belladona", "pinotow" => "Pinot", "nubilaow" => "Núbila", "giniaow" => "Ginia",
-              "hibisow" => "Hibis")
-
   # Per-game button relabels for the remap menu (Z maps X/Y/Z to its field actions); added to the core
   # defaults, never replacing them.
   button_labels :x => "Pokevial", :y => "PokeRider", :z => "DexNav"
 
   # Z keeps RPG Maker XP's default keys, so its hints paint those letters (the pause panel's "[A] Curar").
   key_hints PokeAccess::KeyHints::RGSS_LETTERS
+
+  # TurboNuevo steps $GameSpeed with Q or Alt inside Input.update, on any screen, and nothing else moves it.
+  PokeAccess::Turbo.follow_key
 
   # The gym's beam barriers ("rayos" sprites), said as beams with the zap cue; rayosLegend is the legendary
   # encounters' graphic, not a barrier.
@@ -29,16 +17,11 @@ PokeAccess::Game.define("pokemon_z") do
   # The light in the Reflection Chambers, the portal back to the Luminalia palace, takes the teleporter cue.
   teleporter(/\Aluz\z/i)
 
-  # Z's two statuses past the vanilla five (PBStatuses ids), capitalised here; the game writes them lowercase.
-  names(:status_names, 6 => "Caduco", 7 => "Hemorragia")
+  # Z's two statuses past the vanilla five (PBStatuses ids).
+  names(:status_names, 6 => :z_st_withered, 7 => :z_st_bleeding)
 
   # Z surfs on a mount, never with a Pokemon's move: Kernel.pbSurf asks for Surf's badge and the Montura Surf.
   field_move_tool(:SURF, :SURFMONTURA, true)
-
-  # Its Kernel.pbSurf refuses while someone walks along without the following Pokemon (its pbHasDependentEvents? is
-  # false whenever the "Dependent" event is one of them); the switch it would let them past by,
-  # Following_Activated_Switch, Z never defines, so that check raises.
-  surf_company(:dependents)
 
   # Its maps clear with alchemy, not field moves: a bush gives way to a Hachuela Endeble and a rock to a Polvo
   # Explosivo, each used up by the event that takes it.
@@ -57,7 +40,7 @@ PokeAccess::Game.define("pokemon_z") do
   sprites.each { |sheet, key| name_event(key, :sprite => sheet, :category => :objects) }
   [[:z_lanto_mirror_alt, 88, [2, 18, 19]], [:z_lanto_mirror_real, 94, [9, 10, 11]], [:z_lanto_chalice, 86, [12]],
    [:z_lanto_mirror_alt, 473, [38, 64]], [:z_lanto_mirror_real, 473, [39, 65]],
-   [:z_lanto_button, 109, [2]], [:z_tower_jukebox_name, 262, [18]],
+   [:z_tower_jukebox_name, 262, [18]],
    [:z_tangle_rope_down, 387, [2, 4, 6, 8, 10]], [:z_tangle_rope_up, 387, [3, 5, 7, 9]],
    [:z_tangle_web, 387, [11, 12, 13, 14, 15, 16, 17, 18, 19]],
    [:z_tangle_rope_down, 388, [2, 5]], [:z_tangle_rope_up, 388, [1, 3, 4, 6]], [:z_tangle_web, 388, [7]],

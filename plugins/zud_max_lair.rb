@@ -26,6 +26,9 @@ module PokeAccess
                 :door => [:pbLockedDoorTile?, "Door"], :roadblock => [:pbRoadblockTile?, "Block"],
                 :switch => [:pbSwitchTile?, "Switch"], :warp => [:pbWarpTile?, "Warp"],
                 :reset => [nil, "Reset"], :flare => [nil, "Flare"] }
+    # The Switch tiles' sprites, by what their name holds in the release for 19 and in the one for 20, and the column of
+    # the tile strip that shows them on.
+    SWITCH_ON = [["mapSwitches", 128], ["Switch_", 160]]
     # The tiles that end a trace: a door or a roadblock may turn the icon back, a Reset tile sends it to the Start tile.
     STOPS = [:door, :roadblock, :reset]
     # The tiles of the release for 20 that give something, numbered as EVENTS, past its NPC tiles (lair_TileType).
@@ -34,11 +37,13 @@ module PokeAccess
     @scene = nil
     @mode = nil
 
-    # Holds the map while its scene runs (the block); what the info key held of it goes with it.
+    # Holds the map while its scene runs (the block); what the info key held of it goes with it. After a question, a
+    # message or the menu over it, the way lit or the tile under the map view's cursor is due again.
     def self.run(scene)
       @scene = scene
       @mode = nil
-      yield
+      again = lambda { [:zlair_way, :zlair_hover].each { |slot| PokeAccess::Cursor.again(scene, slot) } }
+      PokeAccess::MenuReturn.over(again) { yield }
     ensure
       @scene = nil
       PokeAccess::Info.clear_text
@@ -192,8 +197,8 @@ module PokeAccess
 
     # The tiles a way runs over as the scene would move the icon, in order, each as [kind, detail]: event tiles, raid
     # tiles not yet battled, flares, switches, warps (followed to the next one) and flips (which turn it back), up to the
-    # tile it stops on (a Selection or the Start tile, one of STOPS, a random turn). Arrow tiles turn it unsaid; hidden
-    # traps, which the map does not draw, are passed over.
+    # tile it stops on (a Selection or the Start tile, one of STOPS, a random turn) or the first one a dark lair hides.
+    # Arrow tiles turn it unsaid; hidden traps, which the map does not draw, are passed over.
     def self.trace(s, way)
       x, y = place(s)
       bg = PokeAccess.sprite(s, "background")
@@ -205,6 +210,10 @@ module PokeAccess
         break if seen[[x, y, way]]
         seen[[x, y, way]] = true
         at = [x + bg.x, y + bg.y]
+        if dark?(s, at)
+          out.push([:dark])
+          break
+        end
         stop = step(s, at, out)
         break if stop == :stop
         if stop.is_a?(Array)
@@ -230,6 +239,26 @@ module PokeAccess
       out
     end
 
+    # A Switch tile's kind by the position its picture shows: the column it is cropped from, SWITCH_ON in each release.
+    def self.switch_kind(s, at)
+      SWITCH_ON.any? do |name, x|
+        (PokeAccess.ivar(s, :@sprites) || {}).any? do |key, sp|
+          key.to_s.include?(name) && [sp.x, sp.y] == at && (sp.src_rect.x rescue nil) == x
+        end
+      end ? :switch_on : :switch
+    end
+
+    # Whether a dark lair (the release for 20 has them) hides the tile at this screen spot: its centre past the circle of
+    # light LairDarknessSprite leaves around the player icon.
+    def self.dark?(s, at)
+      light = PokeAccess.ivar(s, :@darkness_bmp)
+      return false unless light && PokeAccess.ivar(s, :@darkness_map)
+      player = PokeAccess.ivar(s, :@player)
+      dx = at[0] - player.x
+      dy = at[1] - player.y
+      dx * dx + dy * dy >= light.radius.to_i * light.radius.to_i
+    end
+
     # What one tile of a trace holds, pushed onto out: :stop at one of STOPS, a warp's landing place (map offset) to go
     # on from, else nil.
     def self.step(s, at, out)
@@ -243,7 +272,7 @@ module PokeAccess
       i = raid_at(s, at)
       out.push([:raid, i]) if i && fresh_raid?(s, i)
       out.push([:flare]) if on?(s, at, :flare)
-      out.push([:switch]) if on?(s, at, :switch)
+      out.push([switch_kind(s, at)]) if on?(s, at, :switch)
       return nil unless on?(s, at, :warp)
       out.push([:warp])
       warp_landing(s, at)
@@ -271,12 +300,12 @@ module PokeAccess
     end
 
     # Whether raid tile i still holds its Pokemon: the silhouette is drawn until it has been battled. The release for 20
-    # keeps the tile and hides the silhouette, which is what lair_StartBattle asks before fighting.
+    # keeps the tile and clears the silhouette's colour, which a key of the map's view hides and shows meanwhile.
     def self.fresh_raid?(s, i)
       pk = PokeAccess.sprite(s, "pokemon#{i}")
       return (pk.color.alpha rescue 0).to_i == 255 if pk
       shadow = PokeAccess.sprite(s, "Shadow_#{i}")
-      shadow && shadow.visible ? true : false
+      (shadow.color.alpha rescue 0).to_i == 255
     end
 
     # The type a raid tile's icon shows, from the row of the type strip it crops: a double type paints one of its two at
@@ -358,7 +387,7 @@ module PokeAccess
       pick
     end
 
-    # The same as lair_CursorReact picks it, over the tile sprites by name.
+    # The same as lair_CursorReact picks it, over the tile sprites by name; nil for one a dark lair hides.
     def self.hovered_v20(s, cx, cy)
       map = PokeAccess.ivar(s, :@map_sprites) || []
       pick = nil
@@ -367,7 +396,7 @@ module PokeAccess
         next if key.to_s =~ /background|Shadow|Type|Trap/
         pick = [sp.x, sp.y] if (cx - sp.x).abs <= REACH && (cy - sp.y).abs <= REACH
       end
-      pick
+      pick && dark?(s, pick) ? nil : pick
     end
 
     def self.place_of(s, at)
@@ -386,7 +415,7 @@ module PokeAccess
       return tile_name(s, [:roadblock]) if on?(s, at, :roadblock)
       return tile_name(s, [:reset]) if on?(s, at, :reset)
       return tile_name(s, [:flare]) if on?(s, at, :flare)
-      return tile_name(s, [:switch]) if on?(s, at, :switch)
+      return tile_name(s, [switch_kind(s, at)]) if on?(s, at, :switch)
       turn = turn_at(s, at)
       return tile_name(s, [turn == 4 ? :random : :flip]) if turn == 4 || turn == 5
       return tile_name(s, [:turn, turn]) if turn
@@ -421,6 +450,18 @@ module PokeAccess
     @rows = []
     @said = true
 
+    # The slot each screen's cursor is read on.
+    CURSORS = { :rental => :zlair_rental, :swap => :zlair_party, :items => :zlair_row, :training => :zlair_row,
+                :tutor => :zlair_tutor, :prize => :zlair_prize }
+
+    # After a question, a message or a summary over a menu: the entry under its cursor is due again, the tutor's panel,
+    # read as it is painted, said at once.
+    def self.again
+      slot = CURSORS[@mode]
+      return unless slot && PokeAccess::Cursor.again(@scene, slot) && @mode == :tutor
+      PokeAccess::Cursor.announce(@scene, slot, @panel[0]) { @panel[1] }
+    end
+
     # Holds a menu screen while its select method runs (the block), with the list it shows when it is given one (the
     # prizes).
     def self.run(scene, mode, list = nil)
@@ -429,7 +470,7 @@ module PokeAccess
       @list = list ? list.dup : nil
       @rows = []
       @said = !(mode == :treasure || mode == :record)
-      yield
+      PokeAccess::MenuReturn.over(lambda { again }) { yield }
     ensure
       @mode = nil
     end
@@ -459,10 +500,11 @@ module PokeAccess
     end
 
     # The rental screen: its state (the party so far and how many are left) when it changes, then the slot the arrow
-    # points at.
+    # points at; nothing while a Pokemon just chosen still stands among those on offer, until it is drawn anew.
     def self.rental(s)
       rentals = PokeAccess.ivar(s, :@rentals) || []
       party = PokeAccess.ivar(s, :@rentalparty) || []
+      return if party.last && rentals.any? { |r| r.equal?(party.last) }
       state = [rentals.map { |r| r.object_id }, party.length]
       if PokeAccess::Cursor.changed?(s, :zlair_rental_state, state)
         PokeAccess::Cursor.reset(s, :zlair_rental)
@@ -508,17 +550,16 @@ module PokeAccess
       PokeAccess::I18n.t(:hint_label_key, :label => _INTL("Summary"), :key => PokeAccess::KeyHints.key(:a, "Z"))
     end
 
-    # A Pokemon as its slot shows it: name and sex sign, types, ability, held item, the Gigantamax mark, its training
-    # icon and its moves.
+    # A Pokemon as its slot shows it: name and sex sign, types, ability, the icon of a held item, the Gigantamax mark,
+    # its training icon and its moves.
     def self.pokemon_line(pk)
       parts = [named(pk)]
       types = PokeAccess::Data.pokemon_types(pk)
       parts.push(PokeAccess::I18n.t(:zud_raid_types, :list => types.join(", "))) unless types.empty?
       ability = PokeAccess::Data.ability_name((pk.ability_id rescue nil) || (pk.ability rescue nil))
       parts.push(PokeAccess::I18n.t(:zlair_ability, :name => ability)) if ability
-      item = (pk.item rescue nil)
-      item = PokeAccess::Data.item_name((item.id rescue item)) if item
-      parts.push(PokeAccess::I18n.t(:zlair_holding, :item => item)) if item
+      item = PokeAccess::Party.held_icon(pk)
+      parts.push(item) if item
       parts.push(PokeAccess::I18n.t(:dmax_factor)) if gmax_mark?(pk)
       trained = training(pk)
       parts.push(trained) if trained
@@ -597,8 +638,9 @@ module PokeAccess
     end
 
     # The tutor's panel for the member the arrow points at, as pbDrawTutorScreen paints it: the member, the new move
-    # (its name, type and category icons, power, accuracy and PP) and the moves it knows, or that none is left to learn;
-    # the header the release for 20 paints above it, with the moves left, only when that changes. The info key has it all.
+    # (its name, type and category icons, power, accuracy and PP), its training icon and the moves it knows, or that none
+    # is left to learn; the header the release for 20 paints above it, with the moves left, only when that changes. The
+    # info key has it all.
     def self.tutor_panel(s, pk, move, painted)
       party = (($Trainer || $player).party rescue []) || []
       i = party.index { |p| p.equal?(pk) } || 0
@@ -615,6 +657,7 @@ module PokeAccess
         head = [PokeAccess::I18n.t(:zlair_new), texts.shift, PokeAccess::Data.move_type_name(move), cat].compact
         parts.push(head.join(", "))
         parts.concat(texts)
+        parts.push(training(pk))
         names = known.map { |r| PokeAccess.clean(r[0].to_s) }
         parts.push(PokeAccess::I18n.t(:sm_moves, :list => names.join(", "))) unless names.empty?
       else
@@ -623,6 +666,7 @@ module PokeAccess
       line = PokeAccess.sentences(parts)
       whole = PokeAccess.sentences([title, line])
       publish_line(whole)
+      @panel = [[i, move, title], line]
       fresh = PokeAccess::Cursor.changed?(s, :zlair_tutor_title, title)
       PokeAccess::Cursor.announce(s, :zlair_tutor, [i, move, title], true, false) { fresh ? whole : line }
     end
@@ -688,7 +732,7 @@ module PokeAccess
     end
 
     # The prize the right arrow points at (it stands beside the prize's party icon): its name, a shiny one's sparkle
-    # as its sprite shows it, and its place; the info key has it whole.
+    # as its sprite shows it, and its place, the first with the loot and the summary key; the info key has it whole.
     def self.prize_cursor(s)
       y = arrow_y(s, "rightarrow")
       prizes = @list || []
@@ -700,19 +744,29 @@ module PokeAccess
       return unless i
       pk = prizes[i]
       PokeAccess::Cursor.announce(s, :zlair_prize, [i, pk.object_id], true, false) do
-        publish_line(pokemon_line(pk))
+        publish_line(PokeAccess.sentences([pokemon_line(pk), loot(s)]))
         name = PokeAccess.clean(pk.name.to_s)
         name = "#{name}, #{PokeAccess::I18n.t(:pk_shiny)}" if (pk.shiny? rescue false)
-        PokeAccess::Verbosity.list_entry(name, i + 1, prizes.length)
+        first = PokeAccess::Cursor.changed?(s, :zlair_prize_keys, true)
+        entry = PokeAccess::Verbosity.list_entry(name, i + 1, prizes.length)
+        PokeAccess.sentences(first ? [entry, loot(s), summary_hint] : [entry])
       end
     end
 
-    # A string painted on the menu's text layer while a whole screen (treasure, record) is open.
+    # The ore the adventure earned, as the prize screen of the release for 20 writes it over the prizes ("x3 Dynite Ore"),
+    # or nil.
+    def self.loot(s)
+      row = (PokeAccess.ivar(s, :@textPos) || []).find { |r| r.is_a?(Array) && r[0].to_s =~ /\Ax\d+ / }
+      row ? PokeAccess.clean(row[0].to_s) : nil
+    end
+
+    # A string painted on the menu's text layer while a whole screen (treasure, record) is open; one painted again over
+    # itself, as the record's party is, counts once.
     def self.note(bitmap, text, x, y)
       return unless @scene && (@mode == :treasure || @mode == :record)
       return unless bitmap.equal?(PokeAccess.ivar(@scene, :@changetext))
-      t = text.to_s
-      @rows.push([t, :positions, x, y]) unless t.strip.empty?
+      row = [text.to_s, :positions, x, y]
+      @rows.push(row) unless row[0].strip.empty? || @rows.include?(row)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -768,6 +822,10 @@ PokeAccess::Hooks.after_hook("MaxLairEventScene", :pbDrawStatScreen, :optional =
 end
 PokeAccess::Hooks.on_paint("MaxLairEventScene", :pbDrawTutorScreen, :optional => true) do |scene, rows, args|
   PokeAccess::ZudLairMenus.tutor_panel(scene, args[-2], args[-1], rows)
+end
+# What both open over themselves past the game's own messages and fades.
+["LairMapScene", "MaxLairEventScene"].each do |cname|
+  [:pbSummary, :pbShowCommands].each { |meth| PokeAccess::MenuReturn.bare(cname, meth, :optional => true) }
 end
 # The menus' paint, looked at only while the treasure or record screen is open.
 PokeAccess::Hooks.wrap_kernel("pbDrawTextPositions", "plugin_zud_lair_pbDrawTextPositions", :before) do |args, _r|

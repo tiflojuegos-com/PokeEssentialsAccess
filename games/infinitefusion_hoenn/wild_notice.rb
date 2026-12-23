@@ -12,6 +12,47 @@ module PokeAccess
     REACTIONS = { :curious => :if2_wild_seen_curious, :aggressive => :if2_wild_seen_angry,
                   :semi_aggressive => :if2_wild_seen_angry, :excited => :if2_wild_seen_excited }
 
+    # Says ev and where it is as it appears with an animation of its own: a shiny one's sparkle or the light the PokeRadar
+    # app's scan ends on.
+    # param shiny whether it sparkles: one that turned out shiny after it was drawn keeps the plain sprite
+    def self.appeared(ev, shiny = false)
+      return unless (ev.map_id rescue nil) == $game_map.map_id
+      name = PokeAccess::IF2Overworld.wild_name(ev)
+      return if name.nil? || name.to_s.empty?
+      mark = PokeAccess::I18n.t(:pk_shiny)
+      name = "#{name}, #{mark}" if shiny && !name.include?(mark)
+      dir = PokeAccess::Locator.dir_phrase(ev.x - $game_player.x, ev.y - $game_player.y)
+      PokeAccess.speak(PokeAccess::I18n.t(:if_ho_wild_here, :name => name, :dir => dir), false)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The visible wild Pokemon of the radar's chain.
+    def self.chain
+      return [] unless defined?(::OverworldPokemonEvent)
+      $game_map.events.values.select do |ev|
+        ev.is_a?(::OverworldPokemonEvent) && PokeAccess.ivar(ev, :@part_of_pokeradar_chain)
+      end
+    end
+
+    # Runs the end of a scan and says the Pokemon it brought, if any, unless its own sparkle was already said.
+    def self.scan
+      known = chain
+      @sparkled = nil
+      ret = yield
+      found = chain.find { |ev| !known.include?(ev) }
+      appeared(found) if found && !found.equal?(@sparkled)
+      ret
+    end
+
+    # Says a shiny one that sparkles as it is set up.
+    def self.sparkled(ev)
+      return unless (ev.pokemon.shiny? rescue false)
+      @sparkled = ev
+      appeared(ev, true)
+    end
+
     # Says ev noticing the player, by the reaction its behaviour animates.
     def self.noticed(ev)
       behavior = PokeAccess.ivar(ev, :@behavior_noticed)
@@ -64,5 +105,11 @@ PokeAccess::Game.define("infinitefusion_hoenn") do
     ret = nxt.call
     PokeAccess::IF2WildNotice.fled(ev, was)
     ret
+  end
+  after("OverworldPokemonEvent", :setup_pokemon, :optional => true) { |ev, _r, _a| PokeAccess::IF2WildNotice.sparkled(ev) }
+  kernel("spawn_pokeradar_pokemon", :around) { |_a, nxt| PokeAccess::IF2WildNotice.scan { nxt.call } }
+  # The chain's count, painted on the banner a scan leaves up; in a colour of its own, green, once it has reached 40.
+  after("PokeRadar_UI", :set_text, :optional => true) do |_ui, _r, a|
+    PokeAccess.speak_clean(a[3] ? "#{a[0]}, #{PokeAccess::I18n.t(:if2_col_green)}" : a[0], false)
   end
 end

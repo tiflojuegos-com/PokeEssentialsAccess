@@ -1,9 +1,11 @@
 module PokeAccess
   # Better Summary's ability page (the special button), painted outside drawPage: the ability, its description,
-  # the sex sign and the held item, from the Pokemon showAbilityDescription is handed; and a Shadow Pokemon's heart
-  # page (the same button on the info page), its heart paragraph as painted.
+  # the sex sign and the held item, from the Pokemon showAbilityDescription is handed; a Shadow Pokemon's heart page
+  # (the same button on the info page), its heart paragraph as painted; and the Pokemon's whole sheet, which the action
+  # button opens over the choice of a move to forget.
   module BetterSummary
     @shadow = nil
+    @forgetting = nil
 
     def self.ability(pkmn)
       a = (pkmn.ability rescue nil)
@@ -56,6 +58,20 @@ module PokeAccess
       @shadow = nil
       PokeAccess::PaintCapture.take(:bsum_shadow)
     end
+
+    # Runs the choice of a move to forget, kept while it runs for sheet_closed.
+    def self.forgetting(scene, move_to_learn)
+      was = @forgetting
+      @forgetting = [scene, move_to_learn]
+      yield
+    ensure
+      @forgetting = was
+    end
+
+    # A sheet closed: over the choice of a move to forget, which draws nothing on coming back, the move it is on again.
+    def self.sheet_closed
+      PokeAccess.speak(PokeAccess::Summary.forget_focus(*@forgetting), true) if @forgetting
+    end
   end
 end
 
@@ -75,3 +91,11 @@ PokeAccess::Hooks.around_hook("PokemonSummary_Scene", :showShadowDescription, :o
   end
 end
 PokeAccess::Frame.each_pulse { PokeAccess::BetterSummary.flush_shadow }
+
+PokeAccess::Hooks.around_hook("PokemonSummary_Scene", :pbChooseMoveToForget, :optional => true) do |scene, nxt, args|
+  PokeAccess::BetterSummary.forgetting(scene, args[0]) { nxt.call }
+end
+# A container: the sheet's own readers run inside.
+PokeAccess::Hooks.after_hook("PokemonSummaryScreen", :pbStartScreen, :optional => true, :hook_container => true) do |_s, _r, _a|
+  PokeAccess::BetterSummary.sheet_closed
+end

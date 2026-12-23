@@ -4,7 +4,6 @@
 module PokeAccess
   module RebornVrMineRoute
     AHEAD = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
-    DIRS = { 2 => :rbrh_dir_down, 4 => :rbrh_dir_left, 6 => :rbrh_dir_right, 8 => :rbrh_dir_up }
     LABELS = { :lever => :rbg_plan_lever, :use => :rbg_plan_use, :climb => :rbrh_climb, :smash => :rbrh_smash,
                :exit => :rbrh_exit, :touch => :rbrh_touch }
 
@@ -155,7 +154,7 @@ module PokeAccess
     def self.push_label(s)
       i18n = PokeAccess::I18n
       left = s[4][3] - (pushed(s) || 0)
-      dir = i18n.t(DIRS[s[4][2]])
+      dir = PokeAccess::Routes::Text.toward(s[4][2])
       left > 1 ? i18n.t(:rbrh_push_n, :dir => dir, :n => left) : i18n.t(:rbrh_push, :dir => dir)
     end
 
@@ -188,7 +187,6 @@ PokeAccess::Game.define("reborn") do
            :when => lambda { !route.pushing? }
       info { route.info_line }
       active { PokeAccess::Puzzles.assist? && route.live? }
-      hint :rbrh_hint
       solved(nil, :quiet => true) { route.done? }
     end
   end

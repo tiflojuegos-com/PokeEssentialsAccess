@@ -6,23 +6,13 @@ def pbTutorialWindow(text, scene = nil); [text, scene]; end
 def pbBottomRightWindow(text, scene = nil); [text, scene]; end
 
 class Ss2NoticesGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "soulstones2", "notices.rb")
   SCOREBOARD = "<b>A boss was defeated!</b>\nBattle style points:<r>+3\r\nDifficulty mode points:<r>+4\r\n" \
                "<b>Total AP earned:<r>7</b>"
 
-  # Evaluates the profile's notices once per process from an empty table of hint letters, and answers the letters it
-  # declares; the table and the profile list are put back after.
-  def self.load_notices
-    letters = PokeAccess::Config.key_hint_letters
-    profiles = PokeAccess::Game.profiles.dup
-    PokeAccess::Config.key_hint_letters = {}
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    PokeAccess::Config.key_hint_letters
-  ensure
-    PokeAccess::Config.key_hint_letters = letters
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  LETTERS = load_notices
+  PokeAccess::Config.key_hint_letters = {}
+  Harness.evaluate("games/soulstones2/notices.rb")
+  # The hint letters it declares.
+  LETTERS = PokeAccess::Config.key_hint_letters
 
   test "a tutorial popup is read as it opens, queued" do
     pbTutorialWindow("Select areas will have a Raid Den where you can confront a boss-level Pokemon.")

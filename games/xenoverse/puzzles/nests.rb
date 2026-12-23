@@ -12,7 +12,7 @@ module PokeAccess
     SALOON = 508
     SALOON_TILES = 1..14
     BELLS = [15, 16, 17]
-    WATCHED = { 535 => [22, 23, 25, 26, 36, 37], 496 => [8] }
+    WATCHED = { 535 => [14, 15, 22, 23, 25, 26, 31, 36, 37], 496 => [8] }
     SEWERS = [523, 528, 530, 531]
     CRACKED_TILE = 825
     ISLAND = 488

@@ -2,26 +2,13 @@
 # Xenpurgis F1's trampolines, Karen's corridor in the Hidden Library and the coloured arrows of Aelita's Nightmare Realm.
 # Without the assist, what the screen shows; with it, the way.
 class RejuvenationPuzzlesFTest < PokeAccessTest
-  SWITCHES = [1151, 1152, 1153, 1154, 1362, 1363, 1364, 1365]
-  VARS = [96, 265, 522, 731]
-
   def setup
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end

@@ -20,6 +20,7 @@ class MoveRemember_Scene
   end
 
   def pbDrawMoveList; :drawn; end
+  def pbChooseMove; @moves[@sprites["commands"].index]; end
   def pbDisplay(msg, _brief = false); msg; end
   def pbConfirm(msg); msg; end
   def commands; @sprites["commands"]; end
@@ -50,7 +51,7 @@ eval(Harness.source(File.join(Harness::ROOT, "games/soulstones2/renamed_screens.
 class Ss2RenamedGdTest < PokeAccessTest
   test "opening the relearner says its first move's detail, interrupting, and the opening keeps its own return" do
     opened = MoveRemember_Scene.new.pbStartScene(Poke.build(:name => "Chispa"), [1, 2])
-    assert_equal [[detail(1), true]], SpeakCapture.log, "the first move"
+    assert_equal [["Species1. #{detail(1)}", true]], SpeakCapture.log, "the first move, led by its Pokemon"
     assert_equal :started, opened, "the opening's own return"
   end
 
@@ -62,6 +63,16 @@ class Ss2RenamedGdTest < PokeAccessTest
     drawn = scene.pbDrawMoveList
     assert_equal [[detail(2), true]], SpeakCapture.log, "the second move"
     assert_equal :drawn, drawn, "the redraw's own return"
+  end
+
+  test "back in the relearner's list from a declined question the focused move is said again, queued" do
+    scene = MoveRemember_Scene.new
+    scene.pbStartScene(Poke.build(:name => "Chispa"), [1, 2])
+    scene.pbChooseMove
+    scene.pbConfirm("Teach it?")
+    SpeakCapture.clear
+    assert_equal 1, scene.pbChooseMove
+    assert_equal [[detail(1), false]], SpeakCapture.log
   end
 
   test "once open, the relearner's list is left to its own reader by the generic command reader" do
@@ -116,10 +127,10 @@ class Ss2RenamedGdTest < PokeAccessTest
 
   private
 
-  # The detail core's move-list reader says for the gamedata stub's move id at full verbosity: its name, type,
-  # category, power, accuracy and description.
+  # The detail core's move-list reader says for the gamedata stub's move id, of a list of two, at full verbosity: its
+  # name and place, type, category, power, accuracy and description.
   def detail(id)
-    ["Move#{id}", PokeAccess::I18n.t(:mv_type, :t => "TypeTYPE1"), PokeAccess::I18n.t(:cat_physical),
+    [PokeAccess::I18n.t(:list_entry, :name => "Move#{id}", :n => id, :tot => 2), PokeAccess::I18n.t(:mv_type, :t => "TypeTYPE1"), PokeAccess::I18n.t(:cat_physical),
      PokeAccess::I18n.t(:mv_power, :p => 40), PokeAccess::I18n.t(:mv_acc, :a => 100), "desc#{id}"].join(". ")
   end
 end

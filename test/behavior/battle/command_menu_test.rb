@@ -73,7 +73,7 @@ class CommandMenuTest < PokeAccessTest
 
   test "a v22 menu says its command by symbol, wherever the button sits" do
     { :fight => :bt_cmd_fight, :fight2 => :bt_cmd_fight, :bag => :bt_cmd_bag, :pokemon => :bt_cmd_pokemon,
-      :run => :bt_cmd_run, :call => :bt_cmd_call, :cancel => :pc_cancel, :shift => :bt_shift,
+      :run => :bt_cmd_run, :call => :bt_cmd_call, :cancel => :pc_cancel, :shift => :bt_cmd_shift,
       :throw_ball => :bt_cmd_ball, :throw_ball_contest => :bt_cmd_ball, :throw_bait => :bt_cmd_bait,
       :throw_rock => :bt_cmd_rock }.each do |command, key|
       assert_equal t(key), PokeAccess::BattleScene.command_label(SymbolMenu.new(3, command)), "for #{command.inspect}"

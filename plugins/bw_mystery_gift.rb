@@ -156,8 +156,23 @@ PokeAccess::Hooks.after_hook("PokemonMGift_Scene", :pbUpdate, :optional => true)
   end
 end
 
+# The menu's loop starts again each time an entry's effect ends, its cursor where it was: from the second run on, the
+# entry is said again.
+PokeAccess::Hooks.before_hook("PokemonMGift_Scene", :pbScene, :optional => true) do |scene, _a|
+  PokeAccess::Cursor.reset(scene, :mgift_menu) if scene.instance_variable_get(:@access_mgift_ran)
+  scene.instance_variable_set(:@access_mgift_ran, true)
+end
+
 PokeAccess::Hooks.after_hook("WonderCardAlbumScene", :updateCursorPosition, :optional => true) do |scene, _r, _a|
   PokeAccess::BWMysteryGift.card(scene)
+end
+
+# Back on the album from a card's menu, whatever was chosen: the focused card again, once, as deleting one says the next.
+PokeAccess::Hooks.around_hook("WonderCardAlbumScene", :selectCard, :optional => true) do |scene, nxt, _a|
+  PokeAccess::Cursor.reset(scene, :mgift_card)
+  ret = nxt.call
+  PokeAccess::BWMysteryGift.card(scene)
+  ret
 end
 
 # The card viewer paints once in pbStartScene, then waits for Back: that call is the whole read.

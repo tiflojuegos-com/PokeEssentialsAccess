@@ -35,6 +35,12 @@ module PokeAccess
       $game_variables[VARS[d]].to_i
     end
 
+    # The district of the room at hand, or nil.
+    def self.district
+      room = ROOMS[$game_map.map_id]
+      room && room[0]
+    end
+
     def self.district_name(d)
       PokeAccess::I18n.t(NAMES[d])
     end
@@ -55,7 +61,8 @@ module PokeAccess
       [:rbb_wtc_water, { :level => PokeAccess::I18n.t(LEVELS[level(room[0])] || LEVELS[0]) }]
     end
 
-    # The next step for the live stage; while cleaning, the first district not yet clear and what its computer needs.
+    # The next step for the live stage; while cleaning, the first district not yet clear and what its computer needs. The
+    # stages with garbage to push are told by where the player is: the way to Jasper, Lapis's key and the way out of Beryl.
     def self.hint
       s = stage
       if s == 23 || s == 24
@@ -65,7 +72,12 @@ module PokeAccess
         key = level(d) == 2 ? :rbb_wtc_clean_lower : :rbb_wtc_clean_raise
         return [key, { :name => district_name(d), :left => left.map { |x| district_name(x) }.join(", ") }]
       end
-      STAGE_HINTS[s]
+      step = case s
+             when 19 then PokeAccess::RebornJasperWay.hint(true)
+             when 21 then PokeAccess::RebornLapisKey.hint
+             when 22 then PokeAccess::RebornBeryl.hint
+             end
+      step || STAGE_HINTS[s]
     end
   end
 end

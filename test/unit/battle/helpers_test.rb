@@ -24,18 +24,24 @@ class BattleHelpersTest < PokeAccessTest
   WeatherRealName = Struct.new(:real_name)
 
   test "names a battle weather from a gen-6 number or a modern symbol" do
-    keys = { 1 => :w_sun, 3 => :w_sandstorm, :Sun => :w_sun, :HeavyRain => :w_heavy_rain, :SUNNYDAY => :w_sun }
+    keys = { 1 => :w_sun, 3 => :w_sandstorm, :Sun => :w_sun, :HeavyRain => :w_heavy_rain, :SUNNYDAY => :w_sun, :Fog => :w_fog }
     keys.each { |id, key| assert_equal T.t(key), Battle.weather_name(id), "for #{id.inspect}" }
   end
 
   test "has no battle weather name for none or an id it does not know" do
-    [nil, 0, :None, 99, :Fog].each { |id| assert_nil Battle.weather_name(id), "for #{id.inspect}" }
+    [nil, 0, :None, 99, :Unheard].each { |id| assert_nil Battle.weather_name(id), "for #{id.inspect}" }
   end
 
   test "says a profile's battle weather, by key or as the profile writes it" do
     with_table(PokeAccess::Config.weather_names, 9 => :w_aroma, 10 => "Miasma") do
       assert_equal T.t(:w_aroma), Battle.weather_name(9), "a key"
       assert_equal "Miasma", Battle.weather_name(10), "a literal"
+    end
+  end
+
+  test "names the modern overworld weathers that no battle weather stands for" do
+    { :Storm => :w_storm, :Blizzard => :w_blizzard, :Fog => :w_fog }.each do |id, key|
+      assert_equal T.t(key), Battle.overworld_weather_name(id), "for #{id}"
     end
   end
 

@@ -20,6 +20,33 @@ class SpeechTest < PokeAccessTest
     assert_equal [before + 1, before + 2, before + 3], seen.map { |m| m.seq }
   end
 
+  test "with the mod off a line reaches neither the reader, the observers nor the braille, yet counts as spoken" do
+    before = PokeAccess.spoken_seq
+    seen = mod_off do
+      observing { PokeAccess.speak("uno"); PokeAccess.speak_clean("dos", false, :battle) }
+    end
+    assert_equal [[], [], before + 2, "dos"], [seen, SpeakCapture.log, PokeAccess.spoken_seq, PokeAccess.last_spoken]
+    PokeAccess.speak("tres")
+    assert_equal ["tres"], SpeakCapture.lines
+  end
+
+  test "Ctrl+Alt+F8 says both its answers, and the diagnostics' keys answer while the mod is off" do
+    f8 = PokeAccess::Keyboard::VK_F8
+    f10 = PokeAccess::Keyboard::VK_F10
+    said = mod_off(true) do
+      [f8, nil, f10, f8].map do |key|
+        SpeakCapture.clear
+        gesture(key) { PokeAccess::Keys.global_poll }
+        PokeAccess.speak("Hola") if key.nil?
+        SpeakCapture.lines
+      end
+    end
+    assert_equal [PokeAccess::I18n.t(:mod_off)], said[0]
+    assert_equal [], said[1], "a line of the game's"
+    assert_equal 1, said[2].length, "the spoken diagnostic"
+    assert_equal [PokeAccess::I18n.t(:mod_on)], said[3]
+  end
+
   test "counts the session's lines from none, its first line numbered one" do
     in_fresh_session do
       before = PokeAccess.spoken_seq
@@ -157,6 +184,27 @@ class SpeechTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block with the mod off, or on and free to be switched, and leaves it as it was.
+  def mod_off(enabled = false)
+    keys = PokeAccess::Keys
+    was = keys.instance_variable_get(:@enabled)
+    keys.instance_variable_set(:@enabled, enabled)
+    yield
+  ensure
+    keys.instance_variable_set(:@enabled, was)
+  end
+
+  # Runs the block as on the frame Ctrl+Alt+key goes down, or with no gesture made for a nil key.
+  def gesture(key)
+    keys = PokeAccess::Keys.singleton_class
+    keys.send(:alias_method, :hotkey_kept?, :hotkey?)
+    keys.send(:define_method, :hotkey?) { |k| k == key }
+    yield
+  ensure
+    keys.send(:alias_method, :hotkey?, :hotkey_kept?)
+    keys.send(:remove_method, :hotkey_kept?)
+  end
 
   # The messages the observers got while the block ran, through an observer of this test's own, taken off after.
   def observing

@@ -191,7 +191,7 @@ class BesBattleTest < PokeAccessTest
   end
 
   test "through its hooks, a new turn says the button again" do
-    attached(BOUND) do
+    with_plugin do
       menu = Display.new
       2.times do
         [:teraButton=, :zButton=].each { |setter| menu.send(setter, 0) }
@@ -203,7 +203,7 @@ class BesBattleTest < PokeAccessTest
   end
 
   test "through its hooks, the fight menu's buttons are said as the game sets them, a frame later" do
-    attached(BOUND) do
+    with_plugin do
       menu = Display.new
       [:teraButton=, :zButton=].each { |setter| menu.send(setter, 0) }
       menu.teraButton = 1
@@ -231,7 +231,7 @@ class BesBattleTest < PokeAccessTest
   end
 
   test "through its hook, a Dynamax is said for the battler at the index the battle was given" do
-    attached(BOUND) do
+    with_plugin do
       Match.new([BesDynamaxBattler.new("Pikachu", false, false), BesDynamaxBattler.new("Onix", true, false)]).pbDynamax(1)
     end
     assert_equal [[T.t(:bes_dynamaxed, :name => "Onix"), false]], SpeakCapture.log
@@ -239,9 +239,11 @@ class BesBattleTest < PokeAccessTest
 
   test "through its hook, the ability strip is held for the battler it is given, not the one it runs on" do
     shown = Struct.new(:pokemon, :ability).new(Struct.new(:name).new("Pikachu"), 9)
-    attached(BOUND) { Fighter.new.showAbilityMessage(shown) }
-    assert_nothing_spoken
-    PokeAccess::BattleScene.flush_strip
+    with_plugin do
+      Fighter.new.showAbilityMessage(shown)
+      assert_nothing_spoken
+      PokeAccess::BattleScene.flush_strip
+    end
     assert_equal [[T.t(:bt_ability, :name => "Pikachu", :ability => "Habilidad9"), false]], SpeakCapture.log
   end
 
@@ -267,6 +269,12 @@ class BesBattleTest < PokeAccessTest
   end
 
   private
+
+  # The block's value with the plugin's hooks bound to the stand-ins below.
+  def with_plugin(&blk)
+    named = { :FightMenuDisplay => Display, :PokeBattle_Battle => Match, :PokeBattle_Battler => Fighter }
+    with_files("plugins/bes_battle.rb", :named => named, &blk)
+  end
 
   # Sets the buttons of a menu as the game does, [ivar, state] one after another, each reported to the plugin.
   def set(disp, *buttons)
@@ -313,68 +321,4 @@ class BesBattleTest < PokeAccessTest
   Fighter = Class.new do
     def showAbilityMessage(_battler, _hide = true); :shown; end
   end
-
-  # Runs the block with the hook chains bound to the stand-ins at load attached, then takes them away, putting back
-  # whatever chains held those keys before. The stand-ins hold the game's names only while bind evaluates the plugin.
-  def attached(bound)
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = bound.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    chains.update(bound)
-    yield
-  ensure
-    bound.each_key { |k| chains.delete(k) }
-    (held || []).each { |k, v| chains[k] = v }
-  end
-
-  class << self
-    private
-
-    # Evaluates the plugin over the stand-ins set for the moment under their game names (top-level name => class), and
-    # answers the hook chains bound to them, to attach per test; all else the evaluation changed (the names, other
-    # chains, function bodies, overrides, the missing list and the battle marks) is put back as it was.
-    def bind(stand_ins, rels)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      overrides = hooks.overrides.length
-      missing = hooks.missing.dup
-      marks = PokeAccess::Battle::ICON_MARKS.dup
-      ours = lambda { |key| stand_ins.keys.any? { |n| key.start_with?("#{n}#", "#{n}::") } }
-      chains.delete_if { |k, _v| ours.call(k) }
-      priors = stand_ins.keys.map { |n| [n, Object.const_defined?(n) ? Object.send(:remove_const, n) : nil] }
-      stand_ins.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      rels.each do |rel|
-        path = File.join(Harness::ROOT, rel)
-        eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      end
-      chains.select { |k, _v| ours.call(k) }
-    ensure
-      $VERBOSE = verbose
-      stand_ins.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-      (priors || []).each { |n, k| Object.const_set(n, k) if k }
-      (chains.keys - chains_was.keys).each do |key|
-        cname, meth = key.split("#", 2)
-        k = PokeAccess.const_at(cname)
-        orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-        unwrap = !ours.call(key) && k.is_a?(Module) && (k.method_defined?(orig) || k.private_method_defined?(orig))
-        k.send(:alias_method, meth, orig) if unwrap
-        chains.delete(key)
-      end
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.overrides.slice!(overrides..-1)
-      hooks.missing.replace(missing)
-      PokeAccess::Battle::ICON_MARKS.replace(marks)
-    end
-  end
-
-  # The plugin's hook chains on the stand-ins, bound once as this file loads, so every test's reading counts.
-  BOUND = bind({ :FightMenuDisplay => Display, :PokeBattle_Battle => Match, :PokeBattle_Battler => Fighter },
-               ["plugins/bes_battle.rb"])
 end

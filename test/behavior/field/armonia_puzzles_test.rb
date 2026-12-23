@@ -190,9 +190,9 @@ class ArmoniaPuzzlesTest < PokeAccessTest
     assert_equal [t(:arm_simfo_kiwono)], listed.map { |r| r[2] }.uniq, "no note before the scene shows it"
     notes = %w[re do la fa re re do la do].map { |n| t("arm_simfo_v_#{n}") }.join(", ")
     whole = PokeAccess.sentences([t(:arm_simfo_song, :notes => notes), t(:arm_simfo_rule)])
-    assert_nil PokeAccess::Puzzles.info_line, "no sighted player has seen it before the scene"
+    assert_equal t(:arm_simfo_start), PokeAccess::Puzzles.info_line, "no sighted player has seen the song before the scene"
     PokeAccess::Config.puzzle_assist = true
-    assert_nil PokeAccess::Puzzles.info_line
+    assert_equal t(:arm_simfo_start), PokeAccess::Puzzles.info_line
     PokeAccess::Config.puzzle_assist = false
     assert_equal [t(:arm_simfo_rule)], tick { $game_self_switches[[129, 13, "A"]] = true }
     assert_equal whole, info_key

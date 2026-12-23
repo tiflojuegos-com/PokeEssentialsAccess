@@ -54,6 +54,11 @@ module PokeAccess
       read(scene)
     end
 
+    # After the search button: with the panel still up, the search was refused, and the button is said again behind why.
+    def self.searched(scene)
+      read(scene) if !PokeAccess.ivar(scene, :@disposed) && PokeAccess::Cursor.again(scene, :psrch_focus)
+    end
+
     # The panel as it opens: its title, then the place the cursor starts on, queued.
     def self.opening(scene)
       PokeAccess.speak(PokeAccess::I18n.t(:psrch_title), false)
@@ -79,4 +84,8 @@ end
   PokeAccess::Hooks.after_hook("PokeSearch_Scene", meth, :optional => true, :hook_container => true) do |scene, _r, _a|
     PokeAccess::PokeSearch.back(scene)
   end
+end
+
+PokeAccess::Hooks.after_hook("PokeSearch_Scene", :startSearch, :optional => true, :hook_container => true) do |scene, _r, _a|
+  PokeAccess::PokeSearch.searched(scene)
 end

@@ -58,6 +58,9 @@ module Reset
   # Re-applies every declared setting's default, guarded per setting, and empties the rebinds (not settings) and
   # restores the mod's own keys.
   def self.reset_config
+    { :@unread => false, :@own => nil, :@sync => nil }.each do |ivar, value|
+      PokeAccess::Settings.instance_variable_set(ivar, value)
+    end
     PokeAccess::Config.settings.each do |s|
       (PokeAccess::Config.send("#{s.key}=", s.default) rescue nil)
     end
@@ -85,17 +88,25 @@ module Reset
     ($game_switches.clear if $game_switches.respond_to?(:clear))
   end
 
-  # Puts the field-move rules back as they stood when the suite began (FieldMoves' items, tools and naming, the
-  # obstacles games clear their own way), so a test that loads a profile file takes its declarations away with it.
+  # Takes the field-move rules as a test class finds them (FieldMoves' items, tools and naming, the obstacles games clear
+  # their own way).
+  def self.keep_field_rules
+    fm = PokeAccess::FieldMoves
+    fx = PokeAccess::Routes::Effects
+    @field_rules = Marshal.dump([fm.instance_variable_get(:@items), fm.instance_variable_get(:@tools), fm.named?,
+                                 fx.instance_variable_get(:@field_gates)])
+    @field_means = fm.instance_variable_get(:@means).dup
+  end
+
+  # Puts them back so, whatever a test declares.
   def self.reset_field_rules
     fm = PokeAccess::FieldMoves
     fx = PokeAccess::Routes::Effects
-    @field_rules ||= Marshal.dump([fm.instance_variable_get(:@items), fm.instance_variable_get(:@tools), fm.named?,
-                                   fx.instance_variable_get(:@field_gates)])
     items, tools, named, gates = Marshal.load(@field_rules)
     fm.instance_variable_set(:@items, items)
     fm.instance_variable_set(:@tools, tools)
     fm.named = named
+    fm.instance_variable_set(:@means, @field_means.dup)
     fx.instance_variable_set(:@field_gates, gates)
   end
 

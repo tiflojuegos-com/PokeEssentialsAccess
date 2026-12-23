@@ -118,8 +118,8 @@ screen's loop before it returns. `:optional` and `:hook_container` pass on to th
 `around_hook(cname, meth, opts = {}) { |inst, call_next, args| ... }`
 
 The body takes the place of the call. The original runs only when the body calls `call_next`, and it runs without
-the guard. A failing body is logged once and its exception raised again. An exception of the original passes through
-the body and is raised again unlogged.
+the guard. A failing body is logged once and the original answers, run then if the body had not called it. An exception
+of the original goes on to the game unlogged.
 
 ### on_paint
 
@@ -196,7 +196,7 @@ An instance override joins the method's chain like any `around_hook`. The first 
 
 Each installation adds `"<label>.<meth>"` to `Hooks.overrides`, followed by ` (<tag>)` when `:tag` is given. The label
 is the String given, or the target's `Module#name`, read through `Module` because a mod module may define a `name`
-method of its own. A failing body is logged once and its exception raised again.
+method of its own. A failing body is logged once and the original answers.
 
 ```ruby
 # plugins/dbk_battle.rb
@@ -247,15 +247,16 @@ end
 |---|---|---|
 | `before_hook`, `after_hook`, `frame_hook` | swallowed | `hook body <cname>#<meth>@<n>: <error>` |
 | `read_on_open` | swallowed | `hook body <cname>#<meth>@<n>: <error>` |
-| `around_hook`, instance `override` | raised again | `hook body <cname>#<meth>@<n>: <error>` |
-| singleton `override` | raised again | `hook body override <label>.<meth>: <error>` |
+| `around_hook`, instance `override` | swallowed, the original answers | `hook body <cname>#<meth>@<n>: <error>` |
+| singleton `override` | swallowed, the original answers | `hook body override <label>.<meth>: <error>` |
 | function, `:before` or `:after` | swallowed | `<wrapper>: <error>` |
-| function, `:around` | raised again | `hook body fn <wrapper>: <error>` |
+| function, `:around` | swallowed, the original answers | `hook body fn <wrapper>: <error>` |
 | `wrap` middleware | raised, not logged | none |
 
-- A failing body is one that raises a `StandardError`. Other exceptions, such as mkxp-z's `Reset`, are not rescued.
-- An exception the game's own method raises under an `around_hook`, an instance `override` or an `:around` function
-  wrapper is raised again with no marker line.
+- A failing body is one that raises a `StandardError` or one of mkxp-z's own errors (`PokeAccess.engine_errors`). An exit
+  and the engine's `Reset` are not rescued.
+- An exception the game's own method raises under an `around_hook`, an `override` or an `:around` function wrapper goes on
+  to the game with no marker line.
 - After a swallowed exception the call goes on as if the body were not there: the original runs and answers, and
   the next function body runs.
 - `<n>` numbers the registrations of the session, so two hooks on one method log their failures apart.

@@ -23,9 +23,14 @@ module PokeAccess
     # Parts a profile appends: what its own panel draws that is not text (icons). Empty by default.
     def self.extras(_trainer, _args); []; end
 
+    # Whether a panel is the one that continues the save: by its flag, or by the id Rejuvenation 14 gives each panel.
+    def self.continue?(panel)
+      (PokeAccess.ivar(panel, :@isContinue) || PokeAccess.ivar(panel, :@id) == :Continue) ? true : false
+    end
+
     # Brackets a panel's refresh: a continue panel keeps its painted lines, minus its title (the focused command).
     def self.capture(panel)
-      return yield unless PokeAccess.ivar(panel, :@isContinue)
+      return yield unless continue?(panel)
       ret = nil
       pairs = PokeAccess::PaintCapture.sample { ret = yield }
       title = PokeAccess.clean(PokeAccess.ivar(panel, :@title).to_s)
@@ -53,15 +58,16 @@ module PokeAccess
       team_line((trainer.party rescue nil), shiny)
     end
 
-    # The team line for the Pokemon a screen draws as icons, species or egg each (with the marks its icon carries,
-    # Party.egg_word); nil for none.
-    # param shiny true where the icons show a shiny one in its colours, which it then says
+    # The team line for the Pokemon a screen draws as icons, species (with what its icon's colour tells, Party.icon_tint)
+    # or egg each (with the marks its icon carries, Party.egg_word); nil for none.
+    # param shiny true where the icons show a shiny one in its colours (Party.shiny_icon?), which it then says
     def self.team_line(party, shiny = false)
       return nil unless party.is_a?(Array) && !party.empty?
       names = party.map do |pk|
         next PokeAccess::Party.egg_word(pk) if (pk.egg? rescue false)
-        name = PokeAccess::Data.species_name(pk.species).to_s
-        (shiny && PokeAccess::Party.shiny?(pk)) ? "#{name} #{PokeAccess::I18n.t(:pk_shiny)}" : name
+        name = [PokeAccess::Data.species_name(pk.species), PokeAccess::Party.icon_tint(pk)].compact.join(" ")
+        told = shiny && PokeAccess::Party.shiny?(pk) && PokeAccess::Party.shiny_icon?(pk)
+        told ? "#{name} #{PokeAccess::I18n.t(:pk_shiny)}" : name
       end
       PokeAccess::I18n.t(:load_party, :list => names.join(", "))
     rescue StandardError => e
@@ -76,6 +82,14 @@ module PokeAccess
       on = !t.empty? && ((PokeAccess.sprite(scene, "cmdwindow").index rescue nil) == 0)
       return unless PokeAccess::Cursor.changed?(scene, :load_info, [on, t])
       on ? PokeAccess::Info.set_info(:text, t, t) : PokeAccess::Info.clear_text
+    end
+
+    # The menu's command loop starts over its window: from the second time on, back from what a row opened, its row is
+    # forgotten, so that it is said again.
+    def self.menu_runs(win)
+      return if win.nil?
+      PokeAccess::Cursor.reset(win, :cmd_focus) if PokeAccess.ivar(win, :@access_menu_ran)
+      win.instance_variable_set(:@access_menu_ran, true)
     end
 
     # The spoken summary of the save on offer, or nil when there is none to continue.
@@ -120,6 +134,13 @@ PokeAccess::Engine.scene_classes("PokemonLoadScene", "PokemonLoad_Scene").each d
     t = PokeAccess::LoadPanel.summary(args, scene)
     scene.instance_variable_set(:@access_summary, t)
     PokeAccess.speak(t, false)
+  end
+end
+
+# Back from the Mystery Gift, the list of other saves or the debug menu, the command loop runs again on the row it left.
+PokeAccess::Engine.scene_classes("PokemonLoadScene", "PokemonLoad_Scene").each do |cls|
+  PokeAccess::Hooks.before_hook(cls, :pbChoose, :optional => true) do |scene, _a|
+    PokeAccess::LoadPanel.menu_runs(PokeAccess.sprite(scene, "cmdwindow"))
   end
 end
 

@@ -9,6 +9,9 @@ module PokeAccess
     # Where each one rests below, by its number; the patches drawn beside them (events 17, 44 and 45) are passable
     # floor.
     STOPS = { 1 => [20, 87], 2 => [13, 87], 3 => [14, 69], 4 => [19, 69] }
+    # The variable that counts the Elite Four's battles, and its value once Elias, on the top floor, is beaten.
+    BATTLES = 552
+    BEATEN = 6
     # The lower halves each platform drags along, walked through.
     HALVES = [15, 16, 28, 29]
 
@@ -35,5 +38,6 @@ PokeAccess::Game.define("reborn") do
       spot :at => at, :label => [:rbf_lift_board, { :n => n }], :assist => true
     end
     hint :rbf_lifts_hint
+    solved(nil, :quiet => true) { $game_variables[lifts::BATTLES].to_i >= lifts::BEATEN }
   end
 end

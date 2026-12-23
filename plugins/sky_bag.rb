@@ -20,8 +20,9 @@ module PokeAccess
       []
     end
 
-    # A painted key hint of the bag: a key letter (or letters joined by /), a colon and what it does.
-    HINT = /\A[A-Z](?:\/[A-Z])*\s?:\s*\S/
+    # A painted key hint of the bag: a key letter (or letters joined by /), bare or in brackets, a colon and what it
+    # does.
+    HINT = /\A(?:[A-Z](?:\/[A-Z])*|\[[A-Z](?:\/[A-Z])*\])\s?:\s*\S/
 
     # Says the key hints among the rows the bag painted while opening, queued, with the keys the player uses now;
     # nothing while key hints are left out.

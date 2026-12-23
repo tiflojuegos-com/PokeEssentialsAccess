@@ -7,7 +7,8 @@ module PokeAccess
   # (getDescription), as it says an item's name and description. Hoenn's shops mark the outfit on with a "* " before
   # its name, said as worn in place of the mark; Kanto's mark it in no way, their isWornItem? being false, so no row
   # takes the worn colour. The dash a row paints in place of its price is said as what it stands for: an outfit
-  # already owned, or in a hair shop, where no hairstyle is ever owned, the hairstyle on.
+  # already owned, or in a hair shop, where no hairstyle is ever owned, the hairstyle on. The colour a row paints an
+  # outfit of a regional set or one a single city sells in is said as a mark (getBaseColorOverride).
   module IFShopActions
     # The mark Hoenn's getDisplayName puts before the name of the outfit on.
     WORN_MARK = /\A\*\s*/
@@ -47,6 +48,14 @@ module PokeAccess
       (defined?(::HairMartAdapter) && shop.is_a?(::HairMartAdapter)) ? PokeAccess::I18n.t(:if_hair_current) : painted
     end
 
+    # The key of the colour an outfit row is painted in, none for a plain one: a regional set's first, as the shop asks.
+    def self.colour_marks(ad, item)
+      return [] unless defined?(::Outfit) && item.is_a?(::Outfit)
+      shop = (ad.getAdapter rescue nil) || ad
+      return [:if_outfit_regional] if (shop.isItemInRegionalSet(item) rescue false)
+      (shop.isItemCityExclusive(item) rescue false) ? [:if_outfit_city] : []
+    end
+
     # Notes the info key's line for an outfit row: its name as the row paints it, less the worn mark, then its
     # description as the shop paints it, asked of the adapter the window's BuyAdapter wraps; false for any other row.
     def self.note_outfit(ad, item)
@@ -81,8 +90,13 @@ PokeAccess::Game.define("infinitefusion_common") do
   override(PokeAccess::Menus, :mart_name) do |_menus, original, args|
     PokeAccess::IFShopActions.unmarked(args[0], args[1], original.call)
   end
+  override(PokeAccess::Menus, :mart_marks) do |_menus, original, args|
+    original.call.dup.concat(PokeAccess::IFShopActions.colour_marks(args[0], args[1]))
+  end
   override(PokeAccess::Menus, :mart_price) do |_menus, original, args|
     PokeAccess::IFShopActions.price(args[0], args[1], original.call)
   end
   clear_info_on("ClothesShopView", :pbEndBuyScene)
+  # Its loop is its own, not the mart's that core hooks.
+  before("ClothesShopView", :pbChooseBuyItem) { |scene, _a| PokeAccess::Shops.row_again(scene) }
 end

@@ -1,12 +1,10 @@
-# Infinite Fusion's character creator (CharacterSelectMenuPresenter): name, gender, age, skin, hair and confirm rows. The values are
-# painted on a bitmap and four rows change on left/right, so each read is deduped on [row, value], the value taken
-# from the presenter's ivars.
+# Infinite Fusion's character creator (CharacterSelectMenuPresenter): name, gender, age, skin, hair and confirm rows. The
+# values are painted on a bitmap and four rows change on left/right, so each read is deduped on [row, value], the value in
+# the words the screen paints, from the class's own lists by the presenter's ivars.
 module PokeAccess
   module CharacterCreator
     ROWS = { "Name" => :name, "Gender" => :gender, "Age" => :age,
              "Skin" => :skin, "Hair" => :hair, "Confirm" => :confirm }
-    GENDER_KEYS = [:chr_female, :chr_male]
-    HAIR_KEYS   = [:chr_hair_blonde, :chr_hair_light_brown, :chr_hair_dark_brown, :chr_hair_black]
 
     # Voices the row the cursor sits on, with its current value, once per change of either.
     def self.focus(pres)
@@ -60,10 +58,10 @@ module PokeAccess
     def self.value_of(pres, kind)
       case kind
       when :name   then name_value(pres)
-      when :gender then from_keys(GENDER_KEYS, PokeAccess.ivar(pres, :@gender))
+      when :gender then painted(:GENDERS_IDS, PokeAccess.ivar(pres, :@gender))
       when :age    then PokeAccess.ivar(pres, :@age).to_s
       when :skin   then skin_value(pres)
-      when :hair   then from_keys(HAIR_KEYS, PokeAccess.ivar(pres, :@hairColor))
+      when :hair   then painted(:HAIR_COLOR_NAMES, PokeAccess.ivar(pres, :@hairColor))
       end
     end
 
@@ -73,18 +71,17 @@ module PokeAccess
       n.empty? ? PokeAccess::I18n.t(:chr_no_name) : n
     end
 
-    # Skin tone as the letter the screen shows ("Type C" -> "C") from the class's SKIN_COLOR_IDS, else the raw number.
+    # Skin tone as the screen labels it ("Type C"), counted from 1, else the raw number.
     def self.skin_value(pres)
       tone = PokeAccess.ivar(pres, :@skinTone).to_i
-      ids = class_const(:SKIN_COLOR_IDS)
-      label = (ids.is_a?(Array) && tone >= 1 && tone <= ids.length) ? ids[tone - 1].to_s.split(" ").last : nil
-      PokeAccess::I18n.t(:chr_skin_type, :n => (label && !label.empty?) ? label : tone.to_s)
+      painted(:SKIN_COLOR_IDS, tone - 1) || tone.to_s
     end
 
-    # Translated entry of a fixed list, or nil when the index falls outside it.
-    def self.from_keys(keys, idx)
-      return nil unless idx.is_a?(Integer) && idx >= 0 && idx < keys.length
-      PokeAccess::I18n.t(keys[idx])
+    # The words of one of the class's lists at an index, or nil outside it.
+    def self.painted(list, idx)
+      words = class_const(list)
+      return nil unless words.is_a?(Array) && idx.is_a?(Integer) && idx >= 0 && idx < words.length
+      PokeAccess.clean(words[idx].to_s)
     end
 
     # A constant off the presenter class, or nil if this build does not define it.

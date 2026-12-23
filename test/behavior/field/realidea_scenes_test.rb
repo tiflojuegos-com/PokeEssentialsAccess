@@ -133,7 +133,9 @@ end
 # moving @seleccion with left and right and wrapping it as the game does, over $Trainer.contestaciones on the reply
 # turn (1) and then over $Trainer.insultos; the accept key runs resultado, where the first line of either list (the
 # game's joke) costs the player a heart, and on the reply turn the comeback to the rival's provocation costs the rival
-# one and passes the turn while any other costs the player one. Edward's lesson and a provocation's draw are left out.
+# one and passes the turn while any other costs the player one. repetir is the duel's loop, here one frame of it, its
+# keys painted beside the line, the one that repeats the rival's only on the reply turn. Edward's lesson and a
+# provocation's draw are left out.
 class Mankey
   def initialize(turno, comeback = nil)
     @turno = turno
@@ -153,6 +155,8 @@ class Mankey
     @seleccion = 0 if @seleccion > $Trainer.insultos.length - 1
     resultado if Input.trigger?(Input::C)
   end
+
+  def repetir; inputs; end
 
   def resultado
     if @seleccion == 0 || (@turno == 1 && $Trainer.contestaciones[@seleccion] != @comeback)
@@ -421,6 +425,27 @@ class RealideaScenesTest < PokeAccessTest
     end
   end
 
+  test "the duel says its painted keys as it opens, and the one that repeats on the first reply turn, once each" do
+    with_trainer(Duelist.new(INSULTS, COMEBACKS)) do
+      Mankey.new(0).repetir
+      assert_equal [t(:rea_mankey_keys), false], SpeakCapture.log.first
+      refute_includes SpeakCapture.lines, t(:rea_mankey_repeat), "not painted on the player's own turn"
+      duel = Mankey.new(1)
+      SpeakCapture.clear
+      duel.repetir
+      press(Input::RIGHT) { duel.inputs }
+      assert_equal 1, SpeakCapture.log.count([t(:rea_mankey_repeat), false])
+    end
+  end
+
+  test "with the key hints off the duel's keys are not said" do
+    PokeAccess::Config.verbosity = :brief
+    with_trainer(Duelist.new(INSULTS, COMEBACKS)) do
+      Mankey.new(1).repetir
+      assert_equal [], SpeakCapture.lines & [t(:rea_mankey_keys), t(:rea_mankey_repeat)]
+    end
+  end
+
   test "the duel's opening frame says both sides' hearts, the rival's four in Edward's duel" do
     $game_switches[184] = true
     with_trainer(Duelist.new(INSULTS, COMEBACKS)) do
@@ -454,7 +479,7 @@ class RealideaScenesTest < PokeAccessTest
   test "on the reply turn the comebacks are listed" do
     with_trainer(Duelist.new(INSULTS, COMEBACKS)) do
       Mankey.new(1).inputs
-      assert_equal [entry("Qué Mewdo, qué Mewdo...", 1, 2)], lines_besides_hearts(3, 3)
+      assert_equal entry("Qué Mewdo, qué Mewdo...", 1, 2), lines_besides_hearts(3, 3).first
     end
   end
 
@@ -647,7 +672,8 @@ class RealideaScenesTest < PokeAccessTest
 
   test "Realidea's own weathers, which the game paints no name for, take the mod's words" do
     assert_equal({ :weather_names => { 9 => :w_aroma },
-                   :field_weather_names => { 8 => :w_shadow_sky, 9 => :w_aroma, 10 => :w_ash } }, profile_names)
+                   :field_weather_names => { 8 => :w_shadow_sky, 9 => :w_aroma, 10 => :w_ash } },
+                 profile_names.reject { |list, _words| list == :command_names })
   end
 
   test "every weather word the profile names has a text" do

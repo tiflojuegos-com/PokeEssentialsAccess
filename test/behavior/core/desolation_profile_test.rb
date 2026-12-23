@@ -12,6 +12,7 @@ class DesolationProfileTest < PokeAccessTest
     module DesoWorld
       Mon = Struct.new(:name, :Type1, :Type2, :kind, :dexentry, :forms, :formData, :dexnum)
       Named = Struct.new(:name, :desc)
+      Klass = Struct.new(:title)
       Nature = Struct.new(:name, :incStat, :decStat)
       MapData = Struct.new(:MapPosition)
       Cache = Struct.new(:pkmn, :moves, :abil, :items, :types, :natures, :mapdata, :town_map, :FEData, :trainertypes)
@@ -29,12 +30,16 @@ class DesolationProfileTest < PokeAccessTest
       { :BULBASAUR => DesoWorld::Mon.new("Bulbasaur", :GRASS, :POISON, "Seed", "A strange seed.", {}, {}, 1),
         :IVYSAUR => DesoWorld::Mon.new("Ivysaur", :GRASS, :POISON, "Seed", "Its bulb grows.", {}, {}, 2),
         :VENUSAUR => DesoWorld::Mon.new("Venusaur", :GRASS, :POISON, "Seed", "A flower blooms.", {}, {}, 3),
+        :STUNFISK => DesoWorld::Mon.new("Stunfisk", :GROUND, :ELECTRIC, "Trap", "It hides.", {}, {}, 618),
+        :AIPOM => DesoWorld::Mon.new("Aipom", :NORMAL, nil, "Long Tail", "It swings.", {}, {}, 190),
+        :ZORUA => DesoWorld::Mon.new("Zorua", :DARK, nil, "Tricky Fox", "It deceives.", {}, {}, 570),
         :SANDSHREW => DesoWorld::Mon.new("Sandshrew", :GROUND, nil, "Mouse", "It burrows.", { 0 => "Normal", 1 => "Alolan" },
                                          { "Alolan" => { :Type1 => :ICE, :Type2 => :STEEL } }, 27) },
       { :TACKLE => DesoWorld::Named.new("Tackle", "A full-body charge.") },
       { :OVERGROW => DesoWorld::Named.new("Overgrow", "Powers up Grass-type moves in a pinch.") },
       { :POKEBALL => DesoWorld::Named.new("Poke Ball", "A device for catching."),
         :ULTRABALL => DesoWorld::Named.new("Ultra Ball", "A high-performance Ball."),
+        :MOONBALL => DesoWorld::Named.new("Moon Ball"), :PREMIERBALL => DesoWorld::Named.new("Premier Ball"),
         :LEFTOVERS => DesoWorld::Named.new("Leftovers", "Restores HP every turn.") },
       { :NORMAL => DesoWorld::Named.new("Normal"), :FIRE => DesoWorld::Named.new("Fire"),
         :GRASS => DesoWorld::Named.new("Grass"), :POISON => DesoWorld::Named.new("Poison"),
@@ -46,9 +51,9 @@ class DesolationProfileTest < PokeAccessTest
       [[nil, "mapRegion0.png", [[7, 17, "Keneph Beach", "", nil, nil, nil, nil],
                                 [12, 14, "Redcliff Town", "", nil, nil, nil, nil],
                                 [12, 12, "Route 1", "", nil, nil, nil, nil]]]],
-      {}, {})
+      {}, { :BLACKFOXM => DesoWorld::Klass.new("Black Fox") })
 
-    def getMonName(mon); $cache.pkmn[mon].name; end
+    def getMonName(mon); $cache.pkmn[mon.is_a?(Integer) ? $cache.pkmn.keys[mon - 1] : mon].name; end
     def getItemName(item); $cache.items[item].name; end
     def getMoveName(move); $cache.moves[move].name; end
     def getMoveDesc(move); $cache.moves[move].desc; end
@@ -118,6 +123,8 @@ class DesolationProfileTest < PokeAccessTest
       def pbScene; -1; end
     end
     class QuestInfo_Scene; def pbUpdate; end; end
+    class LocationWindow; def initialize(_name); end; end
+    module System; def self.show_settings; :opened; end; end
     class AdvancedPokedexScene
       def pbStartScene(_species); true; end
       def displayPage; end
@@ -175,11 +182,40 @@ class DesolationProfileTest < PokeAccessTest
       SpeakCapture.log.dup
     end
 
+    # What the locator calls an event with that editor name and sheet, whose page runs those commands, with its category.
+    def named(name, sheet, list = [], id = 7)
+      page = TestPage.new(:sprite => sheet, :list => list.map { |code, text| TestCmd.new(code, [text]) })
+      ev = TestGameEvent.new(:id => id, :name => name, :pages => [page])
+      PokeAccess::Locator.clear_verdicts
+      cat = [:people, :objects, :signs, :extras].find { |c| PokeAccess::Locator.in_category?(ev, c) }
+      [PokeAccess::Locator.target_name(ev), cat, PokeAccess::Locator.hidden?(ev)]
+    end
+
     def desolation_play
       probe(:load_errors) { ERRS }
       probe(:provider) { PokeAccess::Data.active.to_s }
       probe(:missing_hooks) { PokeAccess::Hooks.missing - CORE_MISSING }
       probe(:overrides) { PokeAccess::Hooks.overrides.dup }
+      probe(:playtime) do
+        rate = Graphics.method(:frame_rate)
+        Graphics.define_singleton_method(:frame_count) { 300_000 }
+        Graphics.define_singleton_method(:frame_rate) { 200 }
+        begin
+          PokeAccess::Util.playtime_seconds
+        ensure
+          Graphics.singleton_class.send(:remove_method, :frame_count)
+          Graphics.define_singleton_method(:frame_rate, rate)
+        end
+      end
+      probe(:quest_strip) do
+        heard = lambda { |text| SpeakCapture.clear; LocationWindow.new(text); SpeakCapture.log.dup }
+        [heard.call("Quest Added : Secrets of Keneph"), heard.call("Keneph Jungle")]
+      end
+      probe(:slot_machine) do
+        mg = PokeAccess::Minigames
+        [(0..7).map { |n| mg.slot_symbol(n) }, mg.slot_info_line(50, 0), [[5, 5, 5], [3, 3, 3], [2, 2, 2]].map { |r| mg.slot_line_pay(r) }]
+      end
+      probe(:roulette) { PokeAccess::FLRoulette.cell(3, 1) + " / " + PokeAccess::FLRoulette.cell(1, 2) }
       probe(:field_weathers) { (4..8).map { |i| PokeAccess::Battle.overworld_weather_name(i) } }
 
       probe(:page_one) { summary_page(:drawPageOne) }
@@ -247,10 +283,82 @@ class DesolationProfileTest < PokeAccessTest
       probe(:password_rows) { pbSelectPasswordToBeToggled({}, 3) }
       probe(:row_outside_passwords) { PokeAccess::Menus.checkbox_row("> fullivs") }
 
+      probe(:cast) do
+        [named("Conbnnnnnie", "CustomConnor"), named("NOVA (???)", "trchar002 (2) - Copy"),
+         named("EV188", "trchar226", [[101, "\\ff[27b]???: It seems that the Foxes"]]),
+         named("Sena", "trchar107", [[101, "GIRL: Don't call me a witch"]])]
+      end
+      probe(:crowd) do
+        [named("4 F", "trchar123"), named("EV078", "trchar123_1"), named("Ghost", "trchar031 (2)"),
+         named("WAITRESS (REEVE)", "trchar231"), named("GEMOLOGIST (FQ)", "trchar029"),
+         named("EV284", "trchar009 (2)", [[101, "ALEX: Hello"]]), named("EV184", "trchar154", [[101, "MAN: Hey"]]),
+         named("old fart", "trchar028 (2)"), named("EV005", "NPC 32")]
+      end
+      probe(:pokemon_sheets) { [named("Garchomp", "pkmn_venusaur"), named("DONL", "003"), named("EV056", "586-wt - Copy")] }
+      probe(:species_unnamed) do
+        PokeAccess::Config.name_species = false
+        off = named("DONL", "pkmn_venusaur")[0]
+        PokeAccess::Config.name_species = true
+        [off, named("DONL", "pkmn_venusaur")[0]]
+      end
+      probe(:things) do
+        [named("EV003", "light1 (3) - Copy - Copy"), named("EV013", "11Firea"), named("EV005", "HealBell"),
+         named("EV007", "itemball - Copy"), named("ExpALL", "itemball.png"), named("EV004", "", [[355, "pbVoltorbFlip"]]),
+         named("HiddenItem", "", [[101, "You search in the garbage..."]])]
+      end
+      probe(:ball) { named("Item", "Object ball", [[355, "Kernel.pbReceiveItem(:LEFTOVERS)"]])[0] }
+      probe(:fake_ball) do
+        lines = [[101, "STUNFISK: Stun!"], [355, "pbWildBattle(:STUNFISK,53)"]]
+        page = TestPage.new(:sprite => "Object ball", :list => lines.map { |code, text| TestCmd.new(code, [text]) })
+        $game_map.events[8] = TestGameEvent.new(:id => 8, :name => "Stunfisk", :pages => [page], :active_page => page)
+        [false, true].map do |assist|
+          PokeAccess::Config.puzzle_assist = assist
+          PokeAccess::Caches.reset_all
+          PokeAccess::Locator.target_name($game_map.events[8])
+        end
+      ensure
+        $game_map.events.delete(8)
+        PokeAccess::Config.puzzle_assist = false
+      end
+      probe(:nothing_drawn) do
+        $game_map.map_id = 56
+        [named("lite", "mosswaternumbers")[2], named("EV022", "", [[355, "pbTrainerBattle(:VILLAGECHIEF,\"Kuiki\")"]], 22)[2],
+         named("EV005", "NPC 32")[2]]
+      end
+      probe(:climb_wall) { [named("RockClimb", "climb2", [[101, "The wall is very rocky."]]), named("RockClimb", "climb2")[2]] }
+
+      probe(:illusion) do
+        foe = Struct.new(:gender, :effects, :type1, :type2, :pokemon)
+        b = foe.new(0, { :Illusion => foe.new(1, {}, :FIRE, nil) }, :DARK, nil)
+        [PokeAccess::Battle.shown_sex(b), PokeAccess::Battle.shown_types(b)]
+      end
+
+      probe(:voltorb_keys) { PokeAccess::Minigames.vf_keys }
+      probe(:pictures) do
+        %w[charbg charbg1 charbg2 charbg1 act1_1 act1_1 act1_4 act1_4 introOak].map do |name|
+          SpeakCapture.clear
+          PokeAccess::PictureCues.on_picture(name, [name, 0, 0, 0])
+          SpeakCapture.log.dup
+        end
+      end
+
+      probe(:controls_picture) do
+        PokeAccess::Config.rebinds = { :c => 0x4B, :y => 0x4A }
+        SpeakCapture.clear
+        PokeAccess::PictureCues.on_picture("helpbg2", ["helpbg2", 0, 0, 0])
+        PokeAccess::Config.rebinds = {}
+        SpeakCapture.lines.dup
+      end
+
       probe(:jinx_scent) do
         SpeakCapture.clear
         jinx = Scene_EncounterRate.new
         [jinx.main, jinx.heard]
+      end
+
+      probe(:controls_window) do
+        SpeakCapture.clear
+        [System.show_settings, SpeakCapture.log.dup]
       end
     end
     desolation_play
@@ -285,6 +393,10 @@ class DesolationProfileTest < PokeAccessTest
 
   test "its trainer card says no level cap: it keeps LEVELCAPS, but its card neither paints the cap nor says it" do
     assert_equal [20, []], played(:card_cap)
+  end
+
+  test "the play time is its card's, forty frames a second whatever the speed" do
+    assert_equal 7500, played(:playtime)
   end
 
   test "serves its data through the provider of the engine it shares" do
@@ -350,6 +462,15 @@ class DesolationProfileTest < PokeAccessTest
     assert_equal [[t(:sm_moves, :list => move), false]], played(:page_five)
   end
 
+  test "a foe under Illusion keeps its own sex, which its box paints, and the types of the one it passes for" do
+    assert_equal [" ♂", ["Fire"]], played(:illusion)
+  end
+
+  test "the Voltorb Flip opens its notes with Ctrl, unlike the other two of its engine" do
+    keys = [t(:mg_vf_memo_key, :key => t(:key_control)), t(:piano_exit, :key => "X")]
+    assert_equal keys.join(". "), played(:voltorb_keys)
+  end
+
   test "the party glance names the held item" do
     glance = played(:glance)
     assert_includes glance, " #{t(:pk_holds, :item => 'Leftovers')}."
@@ -412,6 +533,65 @@ class DesolationProfileTest < PokeAccessTest
     assert_equal want, played(:field_icons)
   end
 
+  test "names its cast by the sheet drawn, and no one whose line hides who they are" do
+    want = ["Connor", "Nova", t(:deso_man), t(:deso_woman)].map { |name| [name, :people, false] }
+    assert_equal want, played(:cast)
+  end
+
+  test "names the rest by who their sheet draws, the editor's word where it says it, or the speaker of their line" do
+    want = ["Black Fox", t(:deso_lying, :name => "Black Fox"), t(:deso_ghost), t(:deso_waitress), "Gemologist", "Alex",
+            t(:deso_man), t(:deso_man), t(:deso_guard)]
+    assert_equal want, played(:crowd).map(&:first)
+  end
+
+  test "names a Pokemon by the species its sheet draws, whatever the editor called it, and files it with people" do
+    assert_equal [["Venusaur", :people, false], ["Venusaur", :people, false], ["Serenity", :people, false]],
+                 played(:pokemon_sheets)
+  end
+
+  test "a Pokemon keeps the editor's name where the player has species unnamed" do
+    off, on = played(:species_unnamed)
+    refute_equal "Venusaur", off
+    assert_equal "Venusaur", on
+  end
+
+  test "names a thing by what its sheet or its script shows and files it with the objects" do
+    want = [[t(:deso_light), :objects], [t(:deso_fire), :objects], [t(:deso_healing_kit), :objects],
+            [t(:deso_torch), :objects], [t(:loc_object), :objects], [t(:deso_voltorb_flip), :extras],
+            [t(:loc_sign_bin), :signs]]
+    assert_equal want, played(:things).map { |row| row[0, 2] }
+  end
+
+  test "names an item ball by what it hands over, which the game does with pbReceiveItem" do
+    assert_equal PokeAccess::I18n.t(:loc_object_named, :name => "Leftovers"), played(:ball)
+  end
+
+  test "tells a Stunfisk posing as an item ball with the assist alone" do
+    look = t(:loc_object)
+    assert_equal [look, t(:loc_false_item, :look => look, :name => "Stunfisk")], played(:fake_ball)
+  end
+
+  test "says the look the registration lights each time, and a card's drawing and title once while it fades" do
+    looks = [:deso_look_1, :deso_look_2, :deso_look_1].map { |key| [[t(key), true]] }
+    want = [[[t(:deso_look_hint), false]]].concat(looks)
+    want.push([[t(:deso_pic_act1), false]], [], [["ACT 1: Beginnings", false]], [], [])
+    assert_equal want, played(:pictures)
+  end
+
+  test "the painted controls are said with the key each button is on now" do
+    line = played(:controls_picture).join
+    assert_includes line, "Arrow Keys: Move. K: Talk/Select. X: Open Menu; Skip Text. Z: Run. J: Registered Item;"
+    assert_includes line, "F1: Rebind Controls. F12: Soft Reset."
+  end
+
+  test "leaves out what draws nothing: a sheet the game lost and a battle walled in on a bare tile" do
+    assert_equal [true, true, false], played(:nothing_drawn)
+  end
+
+  test "a wall to climb is listed by its two ends, the tiles between them doing nothing" do
+    assert_equal [[t(:deso_climb_wall), :objects, false], true], played(:climb_wall)
+  end
+
   test "says each row of the passwords list with its state, the other rows as painted" do
     assert_equal ["[Exit]", "[Add password]", "fullivs, #{t(:val_on)}", "litemode, #{t(:val_off)}"], played(:password_rows)
   end
@@ -422,6 +602,27 @@ class DesolationProfileTest < PokeAccessTest
 
   test "Jinx Scent says what its picture writes as it opens, before the app runs" do
     assert_equal [:main_done, [[t(:deso_jinx_rate), true]]], played(:jinx_scent)
+  end
+
+  test "the Controls row says, as it opens the engine's own window, that only a mouse works it" do
+    assert_equal [:opened, [[t(:controls_window), true]]], played(:controls_window)
+  end
+
+  test "the strip of a quest added or moved on is said, queued, and the one with the map's name is left to the locator" do
+    assert_equal [[["Quest Added : Secrets of Keneph", false]], []], played(:quest_strip)
+  end
+
+  test "the slot machine names Desolation's reel pictures and reads its painted table, and pays what the engine pays" do
+    mask, moon = t(:deso_slot_mask), t(:deso_slot_moon)
+    table = t(:mg_slot_paytable, :a => mask, :b => moon, :c => "Aipom", :d => "Zorua")
+    symbols, info, pays = played(:slot_machine)
+    assert_equal [t(:mg_slot_cherry), mask, moon, "Aipom", "Zorua", t(:mg_slot_seven_red), t(:mg_slot_seven_blue),
+                  t(:mg_slot_replay)], symbols
+    assert_equal ["#{t(:mg_slot_credit, :n => 50)}. #{table}", [[500, 2], [30, 0], [20, 0]]], [info, pays]
+  end
+
+  test "the roulette's cells go by the ball and the colour its own table draws" do
+    assert_equal "Moon Ball, #{t(:deso_flr_brown)} / #{t(:deso_ball_yellow)}, #{t(:rba_bg_red)}", played(:roulette)
   end
 
   private
@@ -466,7 +667,7 @@ class DesolationProfileTest < PokeAccessTest
                "require #{File.join(support, 'poke_builder').inspect}\n#{WORLD}\n" \
                "Harness.load_dir('core')\nCORE_MISSING = PokeAccess::Hooks.missing.dup\n" \
                "Harness.load_dir('games/desolation')\nERRS = Harness.errors\n" \
-               "require #{File.join(support, 'speak_capture').inspect}\n" \
+               "require #{File.join(support, 'speak_capture').inspect}\nrequire #{File.join(support, 'world_builder').inspect}\n" \
                "SpeakCapture.install\nPokeAccess::Config.language = :es\n#{PLAY}"
       file = Tempfile.new(["pa_desolation", ".rb"])
       begin

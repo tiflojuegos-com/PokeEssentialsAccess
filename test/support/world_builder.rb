@@ -21,8 +21,13 @@ end
 
 # A page's graphic: its sheet, its pattern (column) and the facing that picks its row.
 class TestGraphic
-  attr_accessor :character_name, :pattern, :direction
-  def initialize(name, pattern = 0, direction = 2); @character_name = name; @pattern = pattern; @direction = direction; end
+  attr_accessor :character_name, :pattern, :direction, :tile_id
+  def initialize(name, pattern = 0, direction = 2)
+    @character_name = name
+    @pattern = pattern
+    @direction = direction
+    @tile_id = 0
+  end
 end
 
 # A page's appear condition (switch, variable and self-switch validity flags with their ids).
@@ -81,6 +86,7 @@ class TestGameEvent
     @list = @active.list
     @trigger = (@active.trigger rescue 0)
   end
+  def passable?(x, y, d); $game_map.passable?(x, y, d); end
   def instance_variable_get(sym)
     return @event if sym == :@event
     return @active if sym == :@page

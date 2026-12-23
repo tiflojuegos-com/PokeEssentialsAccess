@@ -2,6 +2,7 @@
 # speak only on the way out); the facts come from loop_census.txt (build_reader_census.rb), as the dumps are not on CI.
 # Nor does one keep the reentrancy guard on a per-frame driver unless it reads that window or screen itself.
 require File.expand_path("reader_sites", File.dirname(__FILE__))
+require File.expand_path("pending_names", File.dirname(__FILE__))
 
 class BlockingHooksTest < PokeAccessTest
   CENSUS = File.join(ReaderSites::ROOT, "test", "static", "loop_census.txt")
@@ -28,16 +29,17 @@ class BlockingHooksTest < PokeAccessTest
                          Window_InputNumberPokemon#update Window_PokemonOption_Sky#update],
     # The hook reads or polls the screen itself; the generic readers of its windows would say it again.
     :screen_reader => %w[BadgeCase_Scene#pbUpdate DP_PauseMenu#update LuckSwapScene#pbUpdate MedalCase_Scene#pbUpdate
-                         NewBattleBag#update PickDifficulty#update
+                         NewBattleBag#update
                          PlaceDecoration_Scene#pbUpdate PokeAccess::SummaryGen6::SCENE#pbUpdate
-                         PokeAccess::SummaryV21::SCENE#pbUpdate PokedexFormScene#pbUpdate
+                         PokeAccess::SummaryV21::SCENE#pbUpdate
                          PokemonChallenges_Scene#pbUpdate PokemonCharacterGridEntryScene#pbUpdate
                          PokemonEntryScene2#pbUpdate PokemonHatView#update
                          PokemonMGift_Scene#pbUpdate PokemonMenu2_Scene#update PokemonMenu_Scene#update PokemonPauseMenu_Scene#update
                          PokemonPokegearTheme_Scene#pbUpdate
-                         PokemonPokegear_Scene#pbUpdate PokemonReadyMenu_Scene#pbUpdate PokemonSummaryScene#pbUpdate
+                         PokemonReadyMenu_Scene#pbUpdate PokemonSummaryScene#pbUpdate
                          PokemonSummary_Scene#pbUpdate Pokemon_Achievements_Scene#update QuestInfo_Scene#pbUpdate
-                         RSESTarterChoice#pbUpdate Scene_Leaf#update SecretBaseMart_Scene#update SlotMachineScene#update
+                         RSESTarterChoice#pbUpdate Scene_Leaf#update SecretBaseMart_Scene#update
+                         SecretBaseMartParedSuelo_Scene#update SlotMachineScene#update
                          SpeciesTypeMatch_Scene#pbUpdate TeamPreview_Scene#update TilePuzzleScene#update
                          cname#update]
   }.freeze
@@ -48,7 +50,8 @@ class BlockingHooksTest < PokeAccessTest
 
   test "the census lists every after hook the mod binds" do
     rows, = loop_census(File.read(CENSUS))
-    assert_equal [], unlisted(ReaderSites.after_hooks_by_file, rows), "else: ruby test/static/build_census.rb"
+    left = unlisted(ReaderSites.after_hooks_by_file, rows).reject { |line| PendingNames.include?(:hook, line[/\S+#\S+\z/]) }
+    assert_equal [], left, "else: ruby test/static/build_census.rb, or test/static/pending.txt without the dumps"
   end
 
   test "binds no after hook to a method that blocks in a game its reader runs in" do

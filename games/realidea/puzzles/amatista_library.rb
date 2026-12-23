@@ -55,7 +55,7 @@ PokeAccess::Game.define("realidea") do
   mechanic(:state, lib::MAP) do
     auto
     name lib::BOOKS.keys, lambda { |ev| lib.book(ev) }, :when => lambda { |ev| ev.x < lib::STORE_X }
-    count :rea_library_placed, :value => lambda { lib.placed }, :of => 4, :assist => true
+    count :rea_library_placed, :value => lambda { lib.placed }, :of => 4, :assist => true, :reset => ""
     info { lib.facing_line }
     arrival_hint :rea_library_rule
     solved { $game_switches[lib::DONE] }

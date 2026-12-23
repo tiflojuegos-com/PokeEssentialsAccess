@@ -64,7 +64,8 @@ class PokeSelect
 end
 
 class SeviiIntroTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "intro.rb")
+  Harness.evaluate("games/sevii/intro.rb")
+
   POOL = %w[Pidgeotto Pikachu Nidoking Nidoqueen Aerodactyl Crobat Ampharos Scizor Houndoom Pupitar
             Shiftry Lairon Manectric Vibrava Metang Ambipom Lopunny Croagunk Weavile Mamoswine]
 
@@ -133,6 +134,13 @@ class SeviiIntroTest < PokeAccessTest
     assert_equal [t(:sv_slot, :name => "Scizor", :row => 2, :col => 3), true], SpeakCapture.log.last
   end
 
+  test "a shiny one, which its icon shows, is said as shiny" do
+    s = open_pool
+    s.instance_variable_get(:@sprites)["pokemon7"].pokemon.define_singleton_method(:isShiny?) { true }
+    move(s, 7)
+    assert_equal t(:sv_slot, :name => "Scizor, #{t(:pk_shiny)}", :row => 2, :col => 3), SpeakCapture.lines.last
+  end
+
   test "taking a Pokemon says its cell again as taken, with how many are taken" do
     s = open_pool
     move(s, 1)
@@ -182,14 +190,12 @@ class SeviiIntroTest < PokeAccessTest
   end
 
   def open_picker(scene)
-    self.class.bind
     scene.main
     scene.update
     scene
   end
 
   def open_pool
-    self.class.bind
     s = PokeSelect.new(POOL)
     s.update
     s
@@ -206,15 +212,5 @@ class SeviiIntroTest < PokeAccessTest
     cell.selected = true
     scene.instance_variable_get(:@selected).push(cell.pokemon)
     scene.update
-  end
-
-  # Evaluates intro.rb once, the profile list put back as it was.
-  def self.bind
-    return if @bound
-    @bound = true
-    profiles = PokeAccess::Game.profiles.dup
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
   end
 end

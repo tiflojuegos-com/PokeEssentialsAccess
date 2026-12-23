@@ -7,4 +7,6 @@ PokeAccess::Game.define("edas") do
   button_labels :l => :edas_btn_l
   remap_extra(:gem_flight, 0x45, :edas_key_e, :button => :E)
   remap_extra(:text_log, 0x46, :rem_ext_key_f, :button => :F)
+  # Its battle button for the bag, a picture (battleCommandButtons.png), says "Bolsa" where the menu is given "Mochila".
+  names(:command_names, "Mochila" => :rem_menu_bag)
 end

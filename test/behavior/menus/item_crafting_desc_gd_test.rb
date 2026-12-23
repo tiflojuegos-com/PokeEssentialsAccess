@@ -11,12 +11,13 @@ end
 # change of recipe redraws the item, whose first step redraws the amounts while the window still holds the last
 # item's description. @pantalla is 0 while the list shows, 1 on a recipe. @stock holds inline recipes [item,
 # [ingredient, qty...]] or, in Emerald's copy, GameData::Recipe ids; that copy words a category ingredient (a flag
-# such as "berry") by FLAG_TO_TEXT. The adapter names items only: a flag is no item, and asking it raises.
+# such as "berry") by FLAG_TO_TEXT. The adapter names items only: a flag is no item, and asking it raises. foot, when
+# set, is the keys pbRedrawItem writes in the bar along the foot, as (text, x), with the item's name above it.
 class ItemCraft_Scene
   DESCRIPTIONS = { :POTION => "Restaura 20 PS.", :SUPERPOTION => "Restaura 50 PS.", :ORANBERRY => "" }
   FLAG_TO_TEXT = { "berry" => "Cualquier baya" }
 
-  attr_accessor :stock, :switching, :pantalla
+  attr_accessor :stock, :switching, :pantalla, :foot
   def initialize
     @sprites = {}
     adapter = Object.new
@@ -31,9 +32,17 @@ class ItemCraft_Scene
     row = @stock[index]
     @sprites["itemtext"].text = DESCRIPTIONS[row.is_a?(Array) ? row[0] : GameData::Recipe.get(row).item]
     @switching = false
+    paint(row) if @foot
     :item
   end
   def pbEndScene; :ended; end
+
+  private
+
+  def paint(row)
+    keys = @foot.map { |text, x| [text, x, Graphics.height - 26, 0] }
+    pbDrawTextPositions(nil, keys + [["Item: #{row[0]}", 98, 6, 0]])
+  end
 end
 
 # The reader bound its hooks at boot, before this class existed, so plugins/item_crafting.rb binds them again here,
@@ -51,6 +60,31 @@ class ItemCraftingDescGdTest < PokeAccessTest
   test "on opening the recipe is said, then its item's description, queued" do
     opened
     assert_equal [[recipe(:POTION, 2), true], [POTION, false]], SpeakCapture.log
+  end
+
+  test "the keys painted along the foot are said once, left to right, after the first recipe and its description" do
+    scene = opened { |s| s.foot = [["BACK: Exit", 508], ["USE: Craft", 4], ["ARROWS: Navigate", 256]] }
+    assert_equal [[recipe(:POTION, 2), true], [POTION, false], ["USE: Craft. ARROWS: Navigate. BACK: Exit", false]],
+                 SpeakCapture.log
+    SpeakCapture.clear
+    scene.pbRedrawItem(1, 1)
+    assert_equal [recipe(:SUPERPOTION, 3), SUPER_POTION], SpeakCapture.lines
+  end
+
+  test "each bar the screen shows is said once, though the screen goes back to it" do
+    scene = opened { |s| s.foot = [["C: Combinar", 4]] }
+    SpeakCapture.clear
+    ["C: Abrir receta", "C: Combinar", "C: Abrir receta"].each do |keys|
+      scene.foot = [[keys, 4]]
+      scene.pbRedrawItem(0, 1)
+    end
+    assert_equal ["C: Abrir receta"], SpeakCapture.lines
+  end
+
+  test "with key hints left out the keys along the foot are not said" do
+    PokeAccess::Config.verbosity = :brief
+    opened { |s| s.foot = [["USE: Craft", 4]] }
+    assert_equal [recipe(:POTION, 2)], SpeakCapture.lines
   end
 
   test "the info key says the made item with the description its window shows" do

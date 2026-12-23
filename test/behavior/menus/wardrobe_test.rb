@@ -15,7 +15,10 @@ end
 
 # The wardrobe's scene: its main loop runs the block it was built with, the frames while the wardrobe is up.
 class WardrobeSpecScene
-  def initialize(&during); @during = during; end
+  def initialize(ordered_list = nil, _index = nil, _overlay_text = nil, &during)
+    @ordered_list = ordered_list
+    @during = during
+  end
   def pbMain; @during.call(self); end
 end
 
@@ -45,8 +48,9 @@ class WardrobeTest < PokeAccessTest
   private_class_method :load_plugin_with
 
   # Both loads run as this file loads, before any test: a class binds once, and the stand-ins' load comes last, as
-  # the one the tests drive and coverage counts.
+  # the one the tests drive and coverage counts. The bare scene's constructor gives its hook's name back for it.
   MISSING_WITHOUT_MAIN_LOOP = load_plugin_with({ :WardrobeScene => Class.new }, "bare:#{PLUGIN}")
+  PokeAccess::Hooks.instance_variable_get(:@chains).delete("WardrobeScene#initialize")
   load_plugin_with(:Window_Wardrobe => WardrobeSpecList, :WardrobeScene => WardrobeSpecScene)
 
   test "the outfit the player has on reads as worn, the check sitting on it" do
@@ -64,6 +68,20 @@ class WardrobeTest < PokeAccessTest
   test "with no scene to ask, the checked outfit reads as worn" do
     win = WardrobeSpecList.new(ROWS, 1, 0)
     assert_equal ["Normal", "Classic, #{worn}", "Magma"], ROWS.each_index.map { |i| PokeAccess::Wardrobe.text(win, i) }
+  end
+
+  test "without a full list, as Dark Horizon leaves it for a girl, worn is told by the rows" do
+    scene = WardrobeSpecScene.new(ROWS)
+    scene.instance_variable_set(:@outfit_current, 1)
+    win = WardrobeSpecList.new(ROWS, 2, 0)
+    assert_equal ["Normal", "Classic, #{worn}", "Magma, #{chosen}"],
+                 ROWS.each_index.map { |i| PokeAccess::Wardrobe.text(win, i, scene) }
+  end
+
+  test "the title is said as the wardrobe opens, queued, and a wardrobe with none says nothing" do
+    WardrobeSpecScene.new(ROWS, 0, "Wren's Wardrobe")
+    WardrobeSpecScene.new(ROWS)
+    assert_equal [["Wren's Wardrobe", false]], SpeakCapture.log
   end
 
   test "an outfit reads as worn only when the scene can tell which one is on" do
@@ -95,7 +113,7 @@ class WardrobeTest < PokeAccessTest
     PokeAccess::Wardrobe.announce(scene)
     PokeAccess.sprite(scene, "outfitlist").index = 0
     PokeAccess::Wardrobe.announce(scene)
-    assert_equal [["Classic", true], ["Normal, #{worn}", true]], SpeakCapture.log
+    assert_equal [["Classic", false], ["Normal, #{worn}", true]], SpeakCapture.log
   end
 
   test "says the focused row again when the check moves onto it and when confirming puts it on" do
@@ -123,7 +141,7 @@ class WardrobeTest < PokeAccessTest
     scene.pbMain
     PokeAccess.sprite(scene, "outfitlist").index = 2
     PokeAccess::Wardrobe.poll
-    assert_equal [["Classic", true]], SpeakCapture.log
+    assert_equal [["Classic", false]], SpeakCapture.log
   ensure
     PokeAccess::Wardrobe.unwatch
   end

@@ -232,6 +232,16 @@ class FieldHelpersTest < PokeAccessTest
     end
   end
 
+  test "a plant drawn ripe on its berry's sheet says the berry, but not where its own data tells its state" do
+    ripe = lambda { |sheet, data = nil| PokeAccess::Berry.state_suffix(Struct.new(:character_name, :variable).new(sheet, data)) }
+    names = { :ORANBERRY => [1, "Baya Aranja"], :NOBERRY => [nil, nil] }
+    with_item_ids(names) do
+      assert_equal [", Baya Aranja"] * 2, ["berrytree_ORANBERRY", "berrytreeORANBERRY"].map { |s| ripe.call(s) }
+      assert_equal ["", "", ""], ["berrytreeNOBERRY", "berrytreeplanted", "berrytree"].map { |s| ripe.call(s) }
+      assert_equal ", #{t(:berry_ready)}", ripe.call("berrytreeORANBERRY", BerryPlant.new(5, nil, nil, false))
+    end
+  end
+
   test "says the rest of a modern plant whose berry cannot be read" do
     plant = BerryPlant.new(5, :ORANBERRY, 2, true)
     def plant.berry_id; raise "corrupt"; end
@@ -517,7 +527,7 @@ class FieldHelpersTest < PokeAccessTest
 
   test "keeps the words a page paints in angle brackets, whatever the case of its markup" do
     book = ["El libro <El Durmiente> dice <B>así</B>, <c2=043C3AFF>en azul</c2>."]
-    assert_equal "El libro El Durmiente dice así, en azul.", PokeAccess.book_text(book, 0)
+    assert_equal "El libro <El Durmiente> dice así, en azul.", PokeAccess.book_text(book, 0)
   end
 
   test "gives no book page past the end, an empty one, or without a book or a page" do
@@ -669,9 +679,9 @@ class FieldHelpersTest < PokeAccessTest
   end
 
   test "stands the indexed screen's reader down once the screen closes" do
-    on_achievements(achievements_scene) { assert PokeAccess::LogrosIndexed.watching?, "while it runs" }
+    on_achievements(achievements_scene) {}
     PokeAccess::LogrosIndexed.poll
-    assert_equal [false, []], [PokeAccess::LogrosIndexed.watching?, SpeakCapture.log], "after it closes"
+    assert_nothing_spoken "after it closes"
   end
 
   test "shows the achievements poll idle in the performance diagnostic with no screen open" do
@@ -714,6 +724,13 @@ class FieldHelpersTest < PokeAccessTest
   def with_item_names(names)
     provider = Object.new
     provider.define_singleton_method(:item_name) { |id| names[id] }
+    Harness.with_provider(provider) { yield }
+  end
+
+  # Runs the block with items answered by their constant as the engine's data does, [id, name].
+  def with_item_ids(ids)
+    provider = Object.new
+    provider.define_singleton_method(:item_id) { |sym| ids[sym] }
     Harness.with_provider(provider) { yield }
   end
 

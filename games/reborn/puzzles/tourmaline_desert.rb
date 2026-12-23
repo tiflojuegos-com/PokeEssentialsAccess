@@ -24,5 +24,6 @@ PokeAccess::Game.define("reborn") do
     count :rbf_oasis_count, :var => 359, :of => 3, :assist => true, :reset => :rbf_oasis_reset
     phase lambda { PokeAccess::Puzzles.assist? && desert.shards < 3 }, :quiet => true, :hint => :rbf_oasis_touch
     phase lambda { PokeAccess::Puzzles.assist? && desert.shards >= 3 }, :quiet => true, :hint => :rbf_oasis_north
+    solved(nil, :quiet => true) { PokeAccess::RebornBeyond.done?(:mirage) }
   end
 end

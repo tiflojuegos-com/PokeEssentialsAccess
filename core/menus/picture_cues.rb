@@ -54,10 +54,12 @@ PokeAccess::Hooks.after_hook("Game_Picture", :show) do |_p, _r, args|
   PokeAccess::PictureCues.on_picture(args[0], args)
 end
 
-# A picture being erased ends its narration context, so re-showing the same picture reads it again.
+# A picture being erased ends its narration context, so re-showing the same picture reads it again; so does another map
+# or save, whose pictures none erased.
 PokeAccess::Hooks.after_hook("Game_Picture", :erase) do |_p, _r, _a|
   PokeAccess::PictureCues.reset_last
 end
+PokeAccess::Caches.register(:picture_cues) { PokeAccess::PictureCues.reset_last }
 
 # The new-game character selection's portrait gender (Appearance gates it to the selection).
 PokeAccess::PictureCues.register do |name, _args|

@@ -101,11 +101,7 @@ module PokeAccess
     end
 
     # Whether the player stands in one of these boxes, [x0, x1, y0, y1] each.
-    def self.within?(boxes)
-      x = $game_player.x
-      y = $game_player.y
-      boxes.any? { |b| x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3] }
-    end
+    def self.within?(boxes); boxes.any? { |b| PokeAccess::World::Mechanics.at(*b).call }; end
 
     # The zone the player stands in, or nil.
     def self.zone

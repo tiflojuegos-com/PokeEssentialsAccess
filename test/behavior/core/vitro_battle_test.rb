@@ -1050,10 +1050,10 @@ class VitroBattleTest < ProfileProcessTest
 
   test "under the boss's switch only battler 1 gets the boss's mark, and no box draws its icons" do
     said, boss, other, mine = played(:box_boss_marks)
-    assert_equal [t(:ss2_adv_boss)], boss
+    assert_equal [t(:bt_mark_boss)], boss
     assert_equal [], other
     assert_equal [t(:pk_shiny)], mine
-    assert_equal [t(:bt_marks_entry, :name => "Eevee", :marks => t(:ss2_adv_boss))], said
+    assert_equal [t(:bt_marks_entry, :name => "Eevee", :marks => t(:bt_mark_boss))], said
   end
 
   test "a foe's change is said in hit points, as the figure that floats over it, losing and gaining" do

@@ -1,7 +1,13 @@
 # Pokemon World Frontier profile (Essentials v21.1 on La Base de Sky, Ruby 3.1), built on Pokemon Royal's code: what it
 # shares with Royal is read by royal_common, its Deluxe Battle Kit by the dbk plugin readers its manifest declares, and
 # its own screens (the Battle Frontier's facilities, the trainer album, the battle history...) by this profile.
-PokeAccess::Game.define("worldfrontier")
+PokeAccess::Game.define("worldfrontier") do
+  # Its battle buttons are a picture (cursor_command.png): the bag's says "Bolsa", and the one that goes back to the first
+  # Pokemon's order "Atrás".
+  names(:command_names, :bt_cmd_bag => :rem_menu_bag, :pc_cancel => :bb_back)
+  # Its Mystery Gift grants the gift at once and its messages name it (Cambios en LBDS, 026_UI_MysteryGift).
+  override("PokeAccess::SkyBase", :gift_shown) { |_mod, _original, _args| nil }
+end
 
 # World Frontier's controls picture (bg_controles), which paints Alt alone for the speed, as wf_controls transcribes it.
 PokeAccess::RoyalControls.key = :wf_controls

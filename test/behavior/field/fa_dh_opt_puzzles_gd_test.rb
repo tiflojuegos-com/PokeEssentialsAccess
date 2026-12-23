@@ -17,24 +17,13 @@ class FaDhOptPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @bag = $bag
   end
 
   def teardown
-    World.clear_events
-    [43, 44, 115, 146, 171, 181, 182, 184, 185, 253].each { |i| $game_switches[i] = false }
-    $game_variables[28] = 0
     $game_self_switches = @selfs
     $bag = @bag
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Config.verbosity = :full
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -218,7 +207,32 @@ class FaDhOptPuzzlesGdTest < PokeAccessTest
     assert_equal t(:dh_o_tiles_stuck), PokeAccess::DHTileFloor.hint
   end
 
-  test "Shadow HQ's laser has a named panel and wall, a rule for the room and, with the assist, where the card comes from" do
+  test "the tile floor searches once for a walk that is followed or shut, and again off it" do
+    on_map(99)
+    floor = PokeAccess::DHTileFloor
+    [:@walk, :@shut].each { |kept| floor.instance_variable_set(kept, nil) }
+    put(66, 67, 16)
+    real_tiles.merge(TILE_AT).each { |id, (x, y)| put(id, x, y) }
+    ids = real_tiles.merge(TILE_AT).invert
+    walk = floor.route([67, 16], floor.dark)
+    searches = counting(floor, :joined?) do
+      assert_equal t(:dh_o_tiles_next, :dir => t(floor.direction([67, 16], walk[0])), :left => 53), hint_at([67, 16])
+    end
+    assert_operator searches, :>, 0
+    searches = counting(floor, :joined?) do
+      walk[0...-1].each_with_index do |tile, i|
+        $game_self_switches[[99, ids[tile], "A"]] = true
+        assert_equal t(:dh_o_tiles_next, :dir => t(floor.direction(tile, walk[i + 1])), :left => 52 - i), hint_at(tile)
+      end
+    end
+    assert_equal 0, searches
+    $game_self_switches.clear
+    $game_self_switches[[99, 70, "A"]] = true
+    assert_operator counting(floor, :route) { assert_equal t(:dh_o_tiles_stuck), hint_at([70, 13]) }, :>, 0
+    assert_equal 0, counting(floor, :route) { assert_equal t(:dh_o_tiles_stuck), hint_at([70, 13]) }
+  end
+
+  test "Shadow HQ's laser has a named panel and wall, a rule for the room and, with the assist, the way to the card and then the panel" do
     on_map(110)
     put(43, 57, 10)
     (25..31).each { |id| put(id, 56, 9 + id - 25) }
@@ -234,11 +248,10 @@ class FaDhOptPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_includes listed.map { |_x, _y, n| n }, t(:dh_o_nucleus_panel_card)
     $bag = FakeBag.new([])
-    assert_includes info_key, t(:dh_o_nucleus_from)
-    refute_includes info_key, t(:dh_o_nucleus_have)
+    assert_equal PokeAccess.sentences([t(:dh_hq_card), t(:puzzle_right_way_hint), t(:dh_o_nucleus_rule)]), info_key
     $bag = FakeBag.new([:KEY_HQ_NUCLEUS])
-    assert_includes info_key, t(:dh_o_nucleus_have)
-    refute_includes info_key, t(:dh_o_nucleus_from)
+    assert_equal PokeAccess.sentences([t(:dh_hq_panel), t(:puzzle_right_way_hint), t(:dh_o_nucleus_rule)]), info_key
+    assert_includes listed, [57, 10, t(:puzzle_right_way)]
     $game_switches[171] = true
     mechanics.forget
     assert_equal [], listed.select { |_x, _y, n| n == t(:dh_o_laser_wall) }
@@ -250,6 +263,7 @@ class FaDhOptPuzzlesGdTest < PokeAccessTest
     { 166 => [20, 29], 167 => [18, 9] }.each { |id, (x, y)| put(id, x, y) }
     put(71, 34, 19)
     put(72, 22, 19)
+    $game_self_switches = {}
     names = listed.map { |_x, _y, n| n }
     assert_equal 3, names.select { |n| n == t(:dh_o_lever_one) }.length
     assert_equal 2, names.select { |n| n == t(:dh_o_lever_two) }.length
@@ -260,12 +274,46 @@ class FaDhOptPuzzlesGdTest < PokeAccessTest
     assert_includes frame { $game_switches[181] = false; $game_switches[182] = true }.join(" "), t(:dh_o_bridge_one_vertical)
     assert_includes frame { $game_switches[184] = true }.join(" "), t(:dh_o_bridge_two_north)
     assert_includes frame { $game_switches[184] = false; $game_switches[185] = true }.join(" "), t(:dh_o_bridge_two_south)
-    refute_includes info_key, t(:dh_o_bridges_hint)
+    stands = [t(:dh_o_bridge_one_vertical), t(:dh_o_bridge_two_south)]
+    $game_player.x = 22
+    $game_player.y = 29
+    assert_includes info_key, PokeAccess.sentences(stands)
+    refute_includes info_key, t(:puzzle_right_way_hint)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:dh_o_bridges_hint)
+    line = PokeAccess.sentences([t(:dh_o_gateon_lever, :n => 1), t(:puzzle_right_way_hint)])
+    assert info_key.start_with?(line), info_key
+    refute_includes info_key, stands[0]
+    assert_includes listed, [21, 29, t(:puzzle_right_way)]
+    $game_switches[182] = false
+    $game_switches[181] = true
+    assert_includes info_key, t(:dh_o_gateon_middle, :n => 2)
+    assert_includes listed, [22, 19, t(:puzzle_right_way)]
+    $game_self_switches[[138, 95, "A"]] = true
+    assert_includes info_key, t(:dh_o_bridge_one_horizontal)
+    refute_includes listed.map { |r| r[2] }, t(:puzzle_right_way)
   end
 
   private
+
+  # The tile floor's hint with the player on a tile.
+  def hint_at(tile)
+    $game_player.x, $game_player.y = tile
+    PokeAccess::DHTileFloor.hint
+  end
+
+  # How often a module's method is called while the block runs.
+  def counting(mod, name)
+    was = mod.method(name)
+    calls = 0
+    mod.define_singleton_method(name) do |*args|
+      calls += 1
+      was.call(*args)
+    end
+    yield
+    calls
+  ensure
+    mod.define_singleton_method(name, was)
+  end
 
   # The spoken text of an i18n key.
   def t(*args); PokeAccess::I18n.t(*args); end

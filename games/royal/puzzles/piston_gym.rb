@@ -1,6 +1,7 @@
 # Royal's gym of Piston (map 165): conveyor belts of four colours, each colour reversed as a whole by the floor buttons of
 # its colour (switches 151 purple, 152 red, 153 blue, 154 green). Buttons and belts are events with no sprite that act on
-# touch; a belt reads the switches of the colours it follows and carries the player by a forced move.
+# touch; a belt reads the switches of the colours it follows and carries the player by a forced move, its arrows drawn by
+# the map's tiles.
 module PokeAccess
   module RoyalBelts
     MAP = 165
@@ -10,12 +11,23 @@ module PokeAccess
               18 => [151, 152], 19 => [151], 20 => [153], 22 => [152], 23 => [152], 24 => [152, 153], 28 => [152],
               29 => [152], 30 => [151, 152], 31 => [152], 32 => [151, 152], 33 => [151, 152, 154], 37 => [] }
 
-    # A belt's name: the colours of the buttons that turn it, or just a belt where none does.
+    # The belts' tiles on the middle layer, repainted as they turn, by the way their arrows point.
+    ARROWS = { 384 => 6, 385 => 4, 386 => 8, 387 => 2 }
+    ARROW_LAYER = 1
+
+    # A belt's name: the colours of the buttons that turn it, or just a belt where none does, and the way its arrows
+    # point now.
     def self.belt_label(ev)
-      switches = BELTS[ev.id] || []
-      return :royal_g3_belt_plain if switches.empty?
+      belt = belt_colors(BELTS[ev.id] || [])
+      way = ARROWS[($game_map.data[ev.x, ev.y, ARROW_LAYER] rescue nil)]
+      way ? [:royal_g3_belt_way, { :belt => belt, :dir => PokeAccess::Routes::Text.toward(way) }] : belt
+    end
+
+    # A belt by the colours of the switches that turn it.
+    def self.belt_colors(switches)
+      return PokeAccess::I18n.t(:royal_g3_belt_plain) if switches.empty?
       colors = switches.map { |s| PokeAccess::I18n.t(COLORS[s]) }
-      [:royal_g3_belt, { :colors => PokeAccess::Routes::Text.and_list(colors) }]
+      PokeAccess::I18n.t(:royal_g3_belt, :colors => PokeAccess::Routes::Text.and_list(colors))
     end
   end
 end

@@ -3,22 +3,11 @@
 class AfricanvsDescartesTest < PokeAccessTest
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @player = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    $game_switches[190] = false
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @player
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

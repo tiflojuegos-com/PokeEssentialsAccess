@@ -119,10 +119,10 @@ class RebornBlindstepTest < PokeAccessTest
     was = $Settings
     $Settings = settings
     $game_switches[:Blindstep] = on
-    PokeAccess::RebornBlindstep.forget
+    PokeAccess::RebornBlindstep.instance_variable_set(:@warned, false)
     yield
   ensure
     $Settings = was
-    PokeAccess::RebornBlindstep.forget
+    PokeAccess::RebornBlindstep.instance_variable_set(:@warned, false)
   end
 end

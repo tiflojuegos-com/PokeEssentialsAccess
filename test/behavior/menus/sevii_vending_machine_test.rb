@@ -21,14 +21,7 @@ class VendingMachineScene
   end
 end
 
-vending_profiles = PokeAccess::Game.profiles.dup
-begin
-  vending_path = File.join(Harness::ROOT, "games", "sevii", "vending_machine.rb")
-  eval(Harness.source(vending_path), TOPLEVEL_BINDING, vending_path)
-ensure
-  PokeAccess::Game.profiles.replace(vending_profiles)
-  PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-end
+Harness.evaluate("games/sevii/vending_machine.rb")
 
 class SeviiVendingMachineTest < PokeAccessTest
   # Clears the prompt and the amount the number entry spoke last, module state the per-test reset leaves alone.

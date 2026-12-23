@@ -45,6 +45,20 @@ class EventTimerTest < PokeAccessTest
     assert_equal [[timer_line("3:00"), false]], SpeakCapture.log
   end
 
+  test "a countdown started over one still running, at zero or not, is said again, once" do
+    with_system(ClassicSystem.new(30, true)) do |sys|
+      sprite = EventTimerSprite.new
+      [30, 1, 0, 0, 30, 29, 30, 30].each { |left| sys.timer = left; sprite.update }
+    end
+    assert_equal [timer_line("0:30")] * 3, SpeakCapture.lines
+    SpeakCapture.clear
+    with_system(ModernSystem.new(30, 100.0)) do |sys|
+      sprite = EventTimerSprite.new
+      [[30, 100.0], [0, 100.0], [30, 130.0], [29, 130.0]].each { |left, at| sys.timer = left; sys.timer_start = at; sprite.update }
+    end
+    assert_equal [timer_line("0:30")] * 2, SpeakCapture.lines
+  end
+
   test "a new countdown is said once with a map's sprite whose box stayed hidden beside a fresh one" do
     with_system(ClassicSystem.new(30, true)) do |sys|
       old_map = EventTimerSprite.new

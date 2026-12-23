@@ -5,17 +5,22 @@ require "tempfile"
 # overrides would reach every other test here, and what it declares has to bind. The play runs after the load, each of
 # its probes printing an outcome for played to read.
 class ProfileProcessTest < PokeAccessTest
-  # What a play can call: probe prints a block's value as "PROBE name base64(Marshal)", or what it raised; said and
+  # What a play can call: probe prints a block's value as "PROBE name base64(Marshal)", or what it raised, a hook's body
+  # that failed inside it included; said and
   # cues answer the lines a block says and the sounds it plays, as [file, volume, pitch]. The play's own code goes in
   # methods too: the profile's files are evaluated at the top level, where a local would be the one their hook blocks
   # assign.
   HELPERS = <<-'RUBY'
     def probe(name)
+      bodies = PokeAccess::Hooks.instance_variable_get(:@body_logged)
+      before = bodies.length
       value = begin
                 yield
               rescue StandardError, ScriptError => e
                 { :probe_raised => "#{e.class}: #{e.message}" }
               end
+      failed = bodies[before..-1]
+      value = { :probe_raised => "a hook's body failed unseen: #{failed.join(', ')}" } unless failed.empty?
       puts "PROBE #{name} #{[Marshal.dump(value)].pack('m0')}"
     end
 

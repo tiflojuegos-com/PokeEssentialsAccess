@@ -1,21 +1,22 @@
-# The Berrydex's dominant flavours, the ones its page circles (it paints no value, so none is said), named in the mod's
-# language whether the data keys them as the plugin does ("Spicy", :spicy) or as Royal's copy does ("Picante").
+# The Berrydex's dominant flavours, the ones its page circles, and in Hero Legacy, whose page draws them as a pentagon, all
+# with their strength; named in the mod's language whether the data keys them as the plugin does ("Spicy", :spicy) or as
+# Royal's copy does ("Picante").
 class BerryFlavorsGdTest < PokeAccessTest
-  # Royal's mapping, loaded once from its profile and kept apart (with_royal puts it in); the core's flavor_key stays in
-  # place for the other tests of the process.
-  META = (class << PokeAccess::BerryDex; self; end)
-  CORE = META.instance_method(:flavor_key)
-  PATH = File.join(Harness::ROOT, "games", "royal", "berry_flavors.rb")
-  eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ROYAL = META.instance_method(:flavor_key)
-  META.send(:define_method, :flavor_key, CORE)
-
   # A berry as GameData::BerryData keeps it: its flavour table.
   Berry = Struct.new(:flavor)
 
   test "names every flavour at the top, as the plugin's data keys them" do
     with_berries(:B => { "Spicy" => 10, "Dry" => 5, "Sweet" => 10, "Bitter" => 0, "Sour" => 0 }) do
       assert_equal dominant(:bdx_fl_spicy, :bdx_fl_sweet), PokeAccess::BerryDex.flavor_line(:B)
+    end
+  end
+
+  test "names every flavour a berry has with its strength for the pentagon, none for a berry without any" do
+    flavors = { "Spicy" => 10, "Dry" => 0, "Sweet" => 25, "Bitter" => 0, "Sour" => 5 }
+    with_berries(:B => flavors, :ZERO => { "Spicy" => 0 }, :NONE => nil) do
+      had = [[:bdx_fl_spicy, 10], [:bdx_fl_sweet, 25], [:bdx_fl_sour, 5]].map { |k, n| "#{PokeAccess::I18n.t(k)} #{n}" }
+      got = [:B, :ZERO, :NONE, :UNKNOWN].map { |b| PokeAccess::BerryDex.flavor_values(b) }
+      assert_equal [PokeAccess::I18n.t(:bdx_flavors, :list => had.join(", ")), nil, nil, nil], got
     end
   end
 
@@ -89,11 +90,6 @@ class BerryFlavorsGdTest < PokeAccessTest
     GameData.const_set(:BerryData, held) if held
   end
 
-  # Runs the block with Royal's flavour mapping in place of the core's.
-  def with_royal
-    META.send(:define_method, :flavor_key, ROYAL)
-    yield
-  ensure
-    META.send(:define_method, :flavor_key, CORE)
-  end
+  # Runs the block with Royal's mapping in place of the core's.
+  def with_royal(&blk); with_files("games/royal/berry_flavors.rb", &blk); end
 end

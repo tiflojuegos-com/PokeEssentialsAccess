@@ -1,5 +1,6 @@
-# The v22 party screen (UI::PartyVisuals), voiced only by the set_index hook: the members as their panels show them, and
-# the trailing button, Cancel normally but Confirm in choose-entry-order mode (Cancel one further along).
+# The v22 party screen (UI::PartyVisuals): the member under the cursor as each choosing loop starts, queued, and as the
+# cursor moves inside it, interrupting, each as its panel shows it; and the trailing button, Cancel normally but Confirm
+# in choose-entry-order mode (Cancel one further along).
 
 # A member's panel as the game keeps it: the Pokemon in @pokemon and, in @text, the annotation it draws in place of
 # the member's HP and state, each with its reader.
@@ -14,45 +15,98 @@ class PartyV22GdTest < PokeAccessTest
   FEMALE = " \xE2\x99\x80"
   BUTTON = Settings::MAX_PARTY_SIZE
 
-  test "reads the focused member with name, sex, level and HP" do
-    UI::PartyVisuals.new(party).set_index(0)
-    assert_equal [[line("Bulba", MALE, 12, 22, 22), true]], SpeakCapture.log
+  test "reads the member under the cursor as the loop starts, queued, never while the screen is built" do
+    vis = UI::PartyVisuals.new(party)
+    assert_nothing_spoken "the building"
+    vis.navigate
+    assert_equal [[line("Bulba", MALE, 12, 22, 22), false]], SpeakCapture.log
   end
 
-  test "says nothing when the cursor is set again on the same slot" do
-    vis = UI::PartyVisuals.new(party)
+  test "reads the member the cursor moves to, interrupting, and nothing on the same slot" do
+    vis = open_screen(party)
     vis.set_index(0)
+    assert_nothing_spoken "the same slot"
+    vis.set_index(2)
+    assert_equal [["#{line("Brilli", MALE, 30, 50, 50)}, #{word(:pk_shiny)}", true]], SpeakCapture.log
+  end
+
+  test "an annotation written after the screen is built is heard with the first member" do
+    pk = pika
+    vis = UI::PartyVisuals.new([pk])
+    vis.sprites["pokemon0"] = UI::PartyVisualsPanel.new(pk)
+    vis.sprites["pokemon0"].text = "ABLE"
+    vis.navigate_choose_pokemon
+    assert_equal ["#{word(:pty_head, :name => "Pika, Species1", :sex => MALE, :level => 25)}, ABLE"], SpeakCapture.lines
+  end
+
+  test "a loop that starts again repeats the member only after something else was said" do
+    vis = open_screen(party)
+    vis.navigate
+    assert_nothing_spoken "the line still the last one said"
+    PokeAccess.speak("Do what with Bulba?", true)
     SpeakCapture.clear
-    vis.set_index(0)
-    assert_nothing_spoken
+    vis.navigate
+    assert_equal [[line("Bulba", MALE, 12, 22, 22), false]], SpeakCapture.log, "back from a menu"
+  end
+
+  test "the member a switch starts from is said chosen, and after the switch the one now in the slot" do
+    members = party
+    vis = open_screen(members)
+    vis.start_switching(0)
+    vis.navigate
+    assert_equal ["#{line("Bulba", MALE, 12, 22, 22)}, #{word(:swap_chosen)}"], SpeakCapture.lines
+    vis.set_index(2)
+    members[0], members[2] = members[2], members[0]
+    vis.end_switching
+    SpeakCapture.clear
+    vis.navigate
+    assert_equal [line("Bulba", MALE, 12, 22, 22)], SpeakCapture.lines
+  end
+
+  test "the key hint the screen writes is said once, behind the first member, with the key it stands for" do
+    vis = UI::PartyVisuals.new(party)
+    vis.sprites[:storage_text] = Struct.new(:text).new("[Action]: Menu")
+    2.times { vis.navigate }
+    assert_equal [line("Bulba", MALE, 12, 22, 22), "Z: Menu"], SpeakCapture.lines
+  end
+
+  test "a button is said by the word it is drawn with" do
+    vis = open_screen(party)
+    button = Object.new
+    button.instance_variable_set(:@text, "CANCEL")
+    vis.sprites["pokemon#{BUTTON}"] = button
+    vis.set_index(BUTTON)
+    assert_equal [["CANCEL", true]], SpeakCapture.log
   end
 
   test "says each member's own sex and state" do
     { 1 => "#{line("Fainty", FEMALE, 9, 0, 30)}, #{word(:pk_fainted)}",
       2 => "#{line("Brilli", MALE, 30, 50, 50)}, #{word(:pk_shiny)}" }.each do |idx, want|
-      SpeakCapture.clear
-      UI::PartyVisuals.new(party).set_index(idx)
+      open_screen(party).set_index(idx)
       assert_equal [want], SpeakCapture.lines, "the member at #{idx}"
     end
   end
 
   test "reads the slot again on a party screen opened anew" do
     members = party
-    UI::PartyVisuals.new(members).set_index(0)
-    SpeakCapture.clear
-    UI::PartyVisuals.new(members).set_index(0)
-    assert_equal [[line("Bulba", MALE, 12, 22, 22), true]], SpeakCapture.log
+    open_screen(members)
+    UI::PartyVisuals.new(members).navigate
+    assert_equal [[line("Bulba", MALE, 12, 22, 22), false]], SpeakCapture.log
   end
 
   test "names the button past the last slot Cancel" do
-    UI::PartyVisuals.new(party).set_index(BUTTON)
+    open_screen(party).set_index(BUTTON)
     assert_equal [[word(:pc_cancel), true]], SpeakCapture.log
+  end
+
+  test "keeps a button for the info key and Ctrl+T" do
+    open_screen(party).set_index(BUTTON)
+    assert_equal [word(:pc_cancel)] * 2, [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
   end
 
   test "names the entry-order screen's buttons Confirm, then Cancel" do
     { BUTTON => word(:pc_confirm), BUTTON + 1 => word(:pc_cancel) }.each do |idx, want|
-      SpeakCapture.clear
-      UI::PartyVisuals.new(party, :choose_entry_order).set_index(idx)
+      open_screen(party, :choose_entry_order).set_index(idx)
       assert_equal [want], SpeakCapture.lines, "the button at #{idx}"
     end
   end
@@ -95,14 +149,14 @@ class PartyV22GdTest < PokeAccessTest
       :full => line("Bulba", MALE, 12, 22, 22) }.each do |level, want|
       PokeAccess::Config.verbosity = level
       SpeakCapture.clear
-      UI::PartyVisuals.new(party).set_index(0)
+      UI::PartyVisuals.new(party).navigate
       assert_equal [want], SpeakCapture.lines, "at #{level}"
     end
   end
 
   test "keeps the member's whole line for the info key, whatever the reading's level" do
     PokeAccess::Config.verbosity = :brief
-    UI::PartyVisuals.new(party).set_index(0)
+    UI::PartyVisuals.new(party).navigate
     assert_equal line("Bulba", MALE, 12, 22, 22), PokeAccess::Info.row_text
   end
 
@@ -115,7 +169,7 @@ class PartyV22GdTest < PokeAccessTest
     vis = UI::PartyVisuals.new([pk])
     vis.sprites["pokemon0"] = UI::PartyVisualsPanel.new(pk)
     vis.sprites["pokemon0"].text = "APTO"
-    vis.set_index(0)
+    vis.navigate
     assert_equal ["#{word(:pty_head, :name => "Pika, Species1", :sex => MALE, :level => 25)}, APTO"], SpeakCapture.lines
   end
 
@@ -124,7 +178,7 @@ class PartyV22GdTest < PokeAccessTest
     vis = UI::PartyVisuals.new([pk])
     vis.sprites["pokemon0"] = UI::PartyVisualsPanel.new(pk)
     vis.sprites["pokemon0"].text = "APTO"
-    vis.set_index(0)
+    vis.navigate
     assert_equal ["#{word(:pty_head, :name => "Pika, Species1", :sex => MALE, :level => 25)}, APTO"], SpeakCapture.lines
   end
 
@@ -160,7 +214,15 @@ class PartyV22GdTest < PokeAccessTest
   # What the screen says with the cursor on pk, the party's only member.
   def focused_lines(pk)
     SpeakCapture.clear
-    UI::PartyVisuals.new([pk]).set_index(0)
+    UI::PartyVisuals.new([pk]).navigate
     SpeakCapture.lines
+  end
+
+  # The screen opened on members, its loop started and what that said cleared.
+  def open_screen(members, mode = :normal)
+    vis = UI::PartyVisuals.new(members, mode)
+    vis.navigate
+    SpeakCapture.clear
+    vis
   end
 end

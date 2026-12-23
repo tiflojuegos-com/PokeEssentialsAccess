@@ -169,6 +169,7 @@ module PokeAccess
       def self.tone(id, pct)
         n = channel(id)
         return false unless n && Native.has?(:pitch)
+        return true if @base[n] == pct && @pitch[n]
         @base[n] = pct
         send_pitch(n)
       end

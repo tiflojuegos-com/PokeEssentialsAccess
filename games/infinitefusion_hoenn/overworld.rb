@@ -8,18 +8,22 @@ module PokeAccess
     SPRITE = /\AFollowers\/(Fusions\/)?(Shiny\/)?(.+?)(?:_(?:fly|notice|swim))?\z/
     LEGENDARY = /\ALegendary\(([^)]+)\)/
 
-    # One of these events as its sprite shows it: "Wild <species>" for the species drawn (a disguise's included), a
-    # fusion as its body's silhouette, and the shiny mark its sprite folder shows; nil for any other event.
+    # One of these events as its sprite shows it (sheet_name); nil for any other event.
     def self.wild_name(ev)
       return legendary(ev) unless defined?(::OverworldPokemonEvent) && ev.is_a?(::OverworldPokemonEvent)
-      m = SPRITE.match(ev.character_name.to_s)
-      return undrawn(ev) unless m
-      name = species_name(m[3])
-      w = PokeAccess::I18n.t(m[1] ? :if2_ow_fusion : :loc_wild, :name => name)
-      m[2] ? "#{w}, #{PokeAccess::I18n.t(:pk_shiny)}" : w
+      sheet_name(ev.character_name) || undrawn(ev)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # A follower sprite in words: "Wild <species>" for the species drawn (a disguise's included), a fusion as its body's
+    # silhouette, and the shiny mark its folder shows; nil for another sheet.
+    def self.sheet_name(sheet)
+      m = SPRITE.match(sheet.to_s)
+      return nil unless m
+      w = PokeAccess::I18n.t(m[1] ? :if2_ow_fusion : :loc_wild, :name => species_name(m[3]))
+      m[2] ? "#{w}, #{PokeAccess::I18n.t(:pk_shiny)}" : w
     end
 
     # An event whose sprite is not a follower's: its own species, unless it is disguised.

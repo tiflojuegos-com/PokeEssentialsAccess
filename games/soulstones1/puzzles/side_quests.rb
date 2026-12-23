@@ -5,19 +5,51 @@
 # type. The arcane wards of Vega City and its routes (variable 111 from 1 to 5), recharged by a Psychic type. Route 110's
 # four trapped Lapras (events 6 to 9, variable 120 from 1 to 5) come free only faced from one side. Kakui Beach's eleven
 # sprite-less clams (events 27 to 37) open with the flute lady's quest (variable 89 from 1 to 4): three hold a gem (events
-# 27, 29 and 30), the rest a Clamperl. Planet Rasha Prime (map 494): five odd shrubs (events 4 to 8, variable 335 from 1
-# to 6) give a sample to a Grass type.
+# 27, 29 and 30), four a Clamperl and four a Shellder. Planet Rasha Prime (map 494): five odd shrubs (events 4 to 8,
+# variable 335 from 1 to 6) give a sample to a Grass type.
 module PokeAccess
   module SoulstonesQuests
     WARDS = { 183 => 51, 199 => 14, 203 => 1, 207 => 2 }
-    # Lapras event => the side it is freed from.
-    LAPRAS = { 6 => :ss1_lapras_from_south, 7 => :ss1_lapras_from_west, 8 => :ss1_lapras_from_east,
-               9 => :ss1_lapras_from_south }
+    # Lapras event => [the side it is freed from, that side's tile from its own, where to look from there].
+    LAPRAS = { 6 => [:ss1_lapras_from_south, 0, 1, :dir_n], 7 => [:ss1_lapras_from_west, -1, 0, :dir_e],
+               8 => [:ss1_lapras_from_east, 1, 0, :dir_o], 9 => [:ss1_lapras_from_south, 0, 1, :dir_n] }
+    STARYU = 2..7
     GEM_CLAMS = [27, 29, 30]
+    # Clam => the species that jumps out of it.
+    CLAMS = { 28 => :CLAMPERL, 31 => :SHELLDER, 32 => :SHELLDER, 33 => :SHELLDER, 34 => :CLAMPERL, 35 => :CLAMPERL,
+              36 => :SHELLDER, 37 => :CLAMPERL }
 
     # True while variable var stands from 1 to last, the quest under way.
     def self.during?(var, last)
       (1..last).include?($game_variables[var].to_i)
+    end
+
+    # The tile beside an event of this map, dx and dy from its own, or nil without it.
+    def self.beside(id, dx, dy)
+      ev = $game_map.events[id]
+      ev && [ev.x + dx, ev.y + dy]
+    end
+
+    # Whether an event of this map still has its self switch A off.
+    def self.left?(id)
+      !$game_self_switches[[$game_map.map_id, id, "A"]]
+    end
+
+    # What a clam is called: plain, and with the assist while the quest is on, by what it holds.
+    def self.clam_label(id)
+      return :ss1_clam unless PokeAccess::Puzzles.assist? && during?(89, 3)
+      return :ss1_clam_gem if GEM_CLAMS.include?(id)
+      [:ss1_clam_pokemon, { :name => PokeAccess::Data.species_name(CLAMS[id]).to_s }]
+    end
+
+    # That Strength has to be used first, on a map where it is not yet, or nil.
+    def self.strength_line
+      PokeAccess::Routes::Pushes.strength_used? ? nil : PokeAccess::I18n.t(:ss1_strength)
+    end
+
+    # The Wailord's hint, Strength first.
+    def self.wailord_hint
+      PokeAccess.sentences([strength_line, PokeAccess::I18n.t(:ss1_wailord_hint)].compact)
     end
 
     # True while the Wailord is being pushed: asked for and not yet back in the sea.
@@ -34,14 +66,17 @@ PokeAccess::Game.define("soulstones1") do
     auto
     count :ss1_staryu, :value => lambda { [[$game_variables[87].to_i - 1, 0].max, 6].min }, :of => 6, :assist => true,
                        :hide_zero => true
-    arrival_hint lambda { q.during?(87, 6) ? :ss1_staryu_rule : nil }, :once => true
-    active { q.during?(87, 6) }
+    phase lambda { q.during?(87, 6) }, :hint => :ss1_staryu_rule
+    q::STARYU.each do |id|
+      spot(:at => lambda { q.beside(id, 0, -1) }, :label => :ss1_staryu_spot, :assist => true, :onto => true,
+           :when => lambda { q.during?(87, 6) && q.left?(id) })
+    end
     solved(nil, :quiet => true) { $game_variables[87].to_i >= 7 }
   end
 
   mechanic(:state, 234, :part => :wailord) do
     auto
-    phase lambda { q.wailord? }, :quiet => true, :hint => :ss1_wailord_hint,
+    phase lambda { q.wailord? }, :quiet => true, :hint => lambda { q.wailord_hint },
           :track => { :event => 2, :label => :ss1_wailord, :goal => [64, 58, 64, 58], :goal_label => :ss1_wailord_sea }
     active { q.wailord? }
   end
@@ -56,8 +91,13 @@ PokeAccess::Game.define("soulstones1") do
 
   mechanic(:state, 234, :part => :lapras) do
     auto
-    name q::LAPRAS.keys, lambda { |ev| PokeAccess::Puzzles.assist? ? q::LAPRAS[ev.id] : nil },
+    name q::LAPRAS.keys, lambda { |ev| PokeAccess::Puzzles.assist? ? q::LAPRAS[ev.id][0] : nil },
          :when => lambda { |_ev| q.during?(120, 5) }
+    q::LAPRAS.each do |id, (_label, dx, dy, look)|
+      spot(:at => lambda { q.beside(id, dx, dy) }, :assist => true, :onto => true,
+           :label => lambda { [:ss1_lapras_spot, { :dir => PokeAccess::I18n.t(look) }] },
+           :when => lambda { q.during?(120, 5) && q.left?(id) })
+    end
     count :ss1_lapras_freed, :value => lambda { [[$game_variables[120].to_i - 1, 0].max, 4].min }, :of => 4,
                              :assist => true, :hide_zero => true
     solved(nil, :quiet => true) { $game_variables[120].to_i >= 6 }
@@ -65,10 +105,7 @@ PokeAccess::Game.define("soulstones1") do
 
   mechanic(:state, 149, :part => :clams) do
     auto
-    name 27..37, lambda { |ev|
-      next :ss1_clam unless PokeAccess::Puzzles.assist? && q.during?(89, 3)
-      q::GEM_CLAMS.include?(ev.id) ? :ss1_clam_gem : :ss1_clam_pokemon
-    }, :when => lambda { |ev| !$game_self_switches[[149, ev.id, "A"]] }
+    name 27..37, lambda { |ev| q.clam_label(ev.id) }, :when => lambda { |ev| q.left?(ev.id) }
     count :ss1_clam_gems, :value => lambda { [[$game_variables[89].to_i - 1, 0].max, 3].min }, :of => 3,
                           :assist => true, :hide_zero => true
     solved(nil, :quiet => true) { $game_variables[89].to_i >= 4 }

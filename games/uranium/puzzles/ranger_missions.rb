@@ -4,7 +4,8 @@
 # Nuclear Plant Omicron (map 112, mission 6): four Hazma (events 41 to 44) each slide two tiles the way the player faces
 # when pressed, and go once one stands on the ball (35, 53). Angelure Town (map 225, mission 5): four Floatzel (events 41,
 # 43, 46 and 47) slide five tiles, and go once one stands beside the Ranger (20 or 21, 31). The pushes of each, in turn,
-# were searched from where they start against the maps' tiles and events.
+# were searched from where they start against the maps' tiles and events, those left with no graphic included: they stop a
+# Pokemon though not the player.
 module PokeAccess
   module UraniumRangers
     def self.mission?(number)
@@ -17,9 +18,11 @@ module PokeAccess
         4 => :ura_r2_xeno_left, 5 => :ura_r2_xeno_left, 6 => :ura_r2_xeno_cornered, 7 => :ura_r2_xeno_not_above }
     end
 
+    # The side to speak from and, as a step of its walk that something blocks can leave it with no room there, how to put it
+    # back on its first tile, where every spot has room.
     def self.xenomite_hint
-      return "" unless mission?(7)
-      xenomite_sides[$game_variables[134].to_i] || ""
+      side = mission?(7) && xenomite_sides[$game_variables[134].to_i]
+      side ? PokeAccess.sentences([PokeAccess::I18n.t(side), PokeAccess::I18n.t(:ura_r2_xeno_away)]) : ""
     end
 
     # Each mission's Pokémon in the order planned, each with its pushes as [x, y, direction] from its starting tile.
@@ -27,9 +30,9 @@ module PokeAccess
       { 112 => [[41, [[35, 42, 2], [35, 44, 2], [35, 46, 2], [35, 48, 2], [35, 50, 2], [35, 52, 2]]],
                 [42, [[34, 41, 2], [34, 43, 2], [34, 45, 2], [34, 47, 2], [34, 49, 2], [34, 51, 2], [34, 52, 4],
                       [32, 52, 4], [31, 52, 8], [31, 50, 6], [33, 50, 6], [35, 50, 2], [35, 52, 2]]],
-                [43, [[54, 39, 4], [52, 39, 4], [50, 39, 4], [48, 39, 2], [48, 41, 4], [46, 41, 2], [46, 43, 4],
-                      [44, 43, 4], [42, 43, 4], [40, 43, 2], [40, 45, 6], [41, 45, 2], [41, 47, 4], [39, 47, 2],
-                      [39, 49, 4], [37, 49, 4], [35, 49, 2], [35, 51, 2]]],
+                [43, [[54, 39, 2], [54, 41, 4], [53, 41, 8], [53, 39, 4], [51, 39, 4], [49, 39, 4], [47, 39, 2],
+                      [47, 41, 4], [45, 41, 2], [45, 43, 4], [43, 43, 4], [41, 43, 4], [39, 43, 2], [39, 45, 2],
+                      [39, 47, 2], [39, 49, 4], [37, 49, 4], [35, 49, 2], [35, 51, 2]]],
                 [44, [[16, 40, 4], [15, 40, 8], [15, 38, 6], [17, 38, 6], [19, 38, 2], [19, 39, 6], [21, 39, 6],
                       [23, 39, 6], [25, 39, 6], [27, 39, 2], [27, 41, 6], [29, 41, 2], [29, 43, 6], [31, 43, 2],
                       [31, 45, 2], [31, 47, 2], [31, 49, 6], [33, 49, 6], [35, 49, 2], [35, 51, 2]]]],

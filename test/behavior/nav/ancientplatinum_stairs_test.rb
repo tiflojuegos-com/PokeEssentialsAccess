@@ -25,8 +25,6 @@ class AncientplatinumStairsTest < PokeAccessTest
     $VERBOSE = nil
     eval(Harness.source(STAIRS), TOPLEVEL_BINDING, STAIRS)
     $VERBOSE = verbose
-    @was_map = $game_map.map_id
-    @was_at = [$game_player.x, $game_player.y]
     $game_map.map_id = MAP
     PokeAccess::Caches.reset_all
     World.clear_events
@@ -35,12 +33,6 @@ class AncientplatinumStairsTest < PokeAccessTest
 
   def teardown
     Effects.instance_variable_set(:@touch_sources, @sources)
-    [90, 91].each { |s| $game_switches[s] = false }
-    World.clear_events
-    $game_map.clear_grid
-    $game_map.map_id = @was_map
-    $game_player.x, $game_player.y = @was_at
-    PokeAccess::Caches.reset_all
     super
   end
 

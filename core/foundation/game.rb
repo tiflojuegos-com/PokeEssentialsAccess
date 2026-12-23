@@ -54,7 +54,12 @@ module PokeAccess
       def initialize(name = nil); @name = name; end
 
       # Overrides a Config setting.
-      def config(key, value); PokeAccess::Config.send("#{key}=", value); end
+      def config(key, value)
+        s = PokeAccess::Config.setting(key)
+        s = nil unless s && PokeAccess::Config.kinds.include?(s.kind)
+        Declared.note("config #{key.inspect}, #{value.inspect}") if s && PokeAccess::Config.parse(s, value) != value
+        PokeAccess::Config.send("#{key}=", value)
+      end
 
       # Declares a setting of the game's own, in the options menu only where the profile loads (see Config.define): its
       # kind is one of the mod's or a list of values, a kind of its own ("game_<key>", apart from the mod's) each said
@@ -65,6 +70,8 @@ module PokeAccess
           PokeAccess::Config.list(list, kind, "#{key}_")
           kind = list
         end
+        Declared.word("setting #{key.inspect} in", group, PokeAccess::Config.groups.map { |g| g.id })
+        Declared.word("setting #{key.inspect} of kind", kind, PokeAccess::Config.kinds)
         PokeAccess::Config.define(key, default, kind, group, label, help, opts)
       end
 
@@ -79,7 +86,8 @@ module PokeAccess
       # only those checked against the code that reads the key: a letter the game reads raw stays out.
       def key_hints(map); PokeAccess::Config.key_hint_letters.merge!(map); end
 
-      # Merges a game's own ids into a core name table (:status_names, :weather_names, :field_weather_names).
+      # Merges a game's own ids into a core name table (:status_names, :weather_names, :field_weather_names,
+      # :command_names).
       # Values are i18n symbols, or literals for a Spanish-only game.
       def names(table, map); PokeAccess::Config.send(table).merge!(map); end
 
@@ -136,6 +144,7 @@ module PokeAccess
       # by the virtual-key the game reads it by, by mkxp-z's name for its letter (:M), or with :button as that constant of
       # the game's Input, on that virtual-key; :control names its action on the game's own key-binding screen.
       def remap_extra(sym, key, label, opts = {})
+        Declared.options("remap_extra #{sym.inspect}", opts, [:button, :control])
         PokeAccess::Remap.register_extra(sym, key, label, opts[:button], opts[:control])
       end
 
@@ -195,7 +204,8 @@ module PokeAccess
 
       # Registers a script call that transfers the player (doors that skip the Transfer Player command). The block gets
       # the match and answers where it leads, a map id or [map, x, y]; with no block, a first group of digits is the map
-      # id. A call that names no map is still a door, to somewhere only the game knows as it runs.
+      # id, and a second and a third the tile. A call that names no map is still a door, to somewhere only the game knows
+      # as it runs.
       def transfer_script(pattern, &dest); PokeAccess::Locator.register_transfer_script(pattern, &dest); end
 
       # Declares map borders the game moves the player across by script, listed as exits: the block gets the map id and
@@ -216,8 +226,13 @@ module PokeAccess
       def surf_company(kind, &lets); PokeAccess::Pathfinder.surf_company(kind, &lets); end
 
       # Declares an obstacle this game clears with an item of its own: the script its event runs, the locator label
-      # it is named by, and the item (see Routes::Effects.field_gate).
+      # it is named by, and the item, or the key of what clears it (clearing_means; see Routes::Effects.field_gate).
       def field_gate(pattern, label, item); PokeAccess::Routes::Effects.field_gate(pattern, label, item); end
+
+      # Declares what clears an obstacle that no item nor field move of its own does, by the key its field_gate gives: a
+      # block with its name, and whether the player has it now, true / false / nil; with assist, only the puzzle assist
+      # tells it (see FieldMoves.register_means).
+      def clearing_means(key, name, assist = false, &ready); PokeAccess::FieldMoves.register_means(key, name, assist, &ready); end
 
       # Says an obstacle without what clears it, for a game whose field-move rules nobody checked (the generic
       # profile; see FieldMoves.named?).
@@ -255,6 +270,15 @@ module PokeAccess
       # Locator.sheet_names), as { file name => words }.
       def sheet_names(map); PokeAccess::Locator.sheet_names(map); end
 
+      # Declares that this game carries a set of townsfolk's sheets many games have, whose wearers go by what they draw
+      # (see Locator.stock_crowd): Essentials' own, "NPC 01" to "NPC 28", or with :set => :redrawn the other one of those
+      # names, or with :set => :hgss the one of "HGSS_000" on; less the numbers of :except.
+      def stock_crowd(opts = {}); PokeAccess::Locator.stock_crowd(opts); end
+
+      # Declares the sheets of this game whose events go by their own names, no species read from the file's
+      # (Locator.own_named_sheets).
+      def own_named_sheets(re); PokeAccess::Locator.own_named_sheets(re); end
+
       # A name of the game's own that, as "Trainer(3)" does, only marks an event for its sight: the locator says it by what
       # the event does (Locator.register_trainer_name).
       def trainer_names(re); PokeAccess::Locator.register_trainer_name(re); end
@@ -284,13 +308,16 @@ module PokeAccess
       # (see World::Flags.raw_branches!).
       def raw_branch_switches; PokeAccess::World::Flags.raw_branches!; end
 
+      # Declares that this game's Mining and Slot Machine are the copies before Essentials 16 (see Minigames.early!).
+      def early_minigames; PokeAccess::Minigames.early!; end
+
       # Declares that this game pushes its pushables after the plain passable? check, not the strict one (see
       # World::Probe.loose_pushes!).
       def loose_pushes; PokeAccess::World::Probe.loose_pushes!; end
 
       # Declares a script this game moves its pushables with that also lets the player pull them, the action button
-      # facing one (see Routes::Effects.pull_script).
-      def pull_script(pattern); PokeAccess::Routes::Effects.pull_script(pattern); end
+      # facing one (see Routes::Effects.pull_script); tap, where a short press turns the player without pushing.
+      def pull_script(pattern, tap = false); PokeAccess::Routes::Effects.pull_script(pattern, tap); end
 
       # Declares a script this game moves its pushables with, ahead of the stock ones: the field move it needs (nil for
       # none) and, with a block, the condition it moves them under, given the tile a move would leave them on (see

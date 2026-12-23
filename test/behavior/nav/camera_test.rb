@@ -301,7 +301,7 @@ class CameraTest < PokeAccessTest
       swapping(loc, :target_name, plain) do
       swapping(PokeAccess::World::Mechanics, :instances, proc { [:spec_puzzle] }) do
         swapping(PokeAccess::Puzzles, :targets_of, proc { |_inst| spots }) do
-        swapping(PokeAccess::Puzzles, :shown_names, proc { |_inst| [] }) do
+        swapping(PokeAccess::Puzzles, :shown_names, proc { |_inst, _role = nil| [] }) do
           Camera.open
           Camera.move(6, :step)
           SpeakCapture.clear

@@ -124,11 +124,12 @@ module PokeAccess
       PokeAccess::Info.set_info(:move, move)
       data = (GameData::Move.get(move.id) rescue nil)
       ty = data ? (GameData::Type.get(data.type).name rescue nil) : nil
+      cat = PokeAccess::MoveInfo.category_word(button_category(win, idx, move))
+      PokeAccess::MoveInfo.keep_shown(move, ty, cat)
       pp, tot = pp_of(painted[1], move)
       PokeAccess::MoveInfo.leveled(:battle_move, whole_name(painted[0], move), ty,
                                    PokeAccess.attr_of(move, :power, :baseDamage), (move.accuracy rescue 0),
-                                   :cat => PokeAccess::MoveInfo.category_word(button_category(win, idx, move)),
-                                   :pp => pp, :total_pp => tot)
+                                   :cat => cat, :pp => pp, :total_pp => tot)
     end
 
     # A painted move name, said whole where the button cut it short ("All-Out Pummel..."), keeping the "Z-" ZUD puts
@@ -243,17 +244,18 @@ module PokeAccess
       nil
     end
 
-    # A spot's line: a pocket by the name its item list's header paints, the last-used item, back, or an item. Off
-    # the items, the page header is forgotten, so the next pocket opened says it again.
+    # A spot's line: a pocket by the name its item list's header paints, the last-used item, back, or an item; also the
+    # info key's. Off the items, the page header is forgotten, so the next pocket opened says it again.
     def self.bag_text(bag, spot)
       kind, k = spot
       return item_text(bag, k) if kind == :item
       PokeAccess::Cursor.reset(bag, :ebdx_bag_page)
-      return PokeAccess::I18n.t(:bb_back) if kind == :back || k == 5
-      return pocket_name(k) if k < 4
-      last = PokeAccess.ivar(bag, :@lastUsed)
+      return PokeAccess::Menus.close_row(:bb_back) if kind == :back || k == 5
+      last = k < 4 ? nil : PokeAccess.ivar(bag, :@lastUsed)
       nm = (last && last != 0) ? (GameData::Item.get(last).name rescue nil) : nil
-      [PokeAccess::I18n.t(:bb_last), nm].compact.join(", ")
+      text = k < 4 ? pocket_name(k) : [PokeAccess::I18n.t(:bb_last), nm].compact.join(", ")
+      nm ? PokeAccess::Info.set_info(:item, last) : PokeAccess::Info.set_info(:text, text)
+      text
     end
 
     # The pocket a main button opens, by the name its item list's header paints: Settings.bag_pocket_names at the
@@ -311,10 +313,18 @@ module PokeAccess
       nil
     end
 
-    # Keeps on a refreshed databox's battler the marks its sprites show (Battle.note_marks).
+    # Keeps on a refreshed databox's battler the marks its sprites show (Battle.note_marks), and that this is its box
+    # (own_box?).
     def self.box_marks(box)
+      battler = PokeAccess.ivar(box, :@battler)
+      battler.instance_variable_set(:@access_ebdx_box, true) if battler
       return unless PokeAccess.ivar(box, :@loaded)
       PokeAccess::Battle.note_marks(box, box_icons(box))
+    end
+
+    # Whether a battler's state is drawn by this plugin's databox, whose status icon tells no bad poisoning apart.
+    def self.own_box?(battler)
+      PokeAccess.ivar(battler, :@access_ebdx_box) ? true : false
     end
 
     # The databox sprites that hold a mark, as [sprite key, the file it shows, which Battle.marks_of words]: the
@@ -323,14 +333,25 @@ module PokeAccess
     BOX_MARKS = [["caught", "battleBoxOwned"], ["mega", "symMega"], ["ultra", "symUltra"], ["dynamax", "symDynamax"],
                  ["alpha", "alphaness"], ["noble", "nobleness"], ["totem", "totemness"]]
 
-    # The marks a databox shows, by the files they come from: the shiny gold of the name first (a Shadow Pokemon's
-    # name is painted purple instead, in Dark Horizon's copy), then each mark sprite holding a picture, the Mega one
-    # showing the Primal symbol for a Primal battler.
+    # Whether a databox is painted on the boss's picture (dataBoxBoss, a boss battle's foes).
+    def self.boss_box?(box)
+      PokeAccess.ivar(box, :@baseBitmap).to_s =~ /boss/i && !PokeAccess.ivar(box, :@playerpoke) ? true : false
+    end
+
+    # Whether the name keeps its own colour on a shiny: purple for a Shadow Pokemon, white for an Alpha one and for the
+    # boss of a raid, in the copies that have them.
+    def self.plain_name?(box, pk, sprites)
+      return true if (pk.shadowPokemon? rescue false) || shown?(sprites["alpha"])
+      (PokeAccess.ivar(box, :@battler).effects[PBEffects::MaxRaidBoss] rescue false) ? true : false
+    end
+
+    # The marks a databox shows, by the files they come from: the shiny gold of the name first (plain_name?), then each
+    # mark sprite holding a picture, the Mega one showing the Primal symbol for a Primal battler.
     def self.box_icons(box)
       sprites = PokeAccess.ivar(box, :@sprites) || {}
       pk = PokeAccess.ivar(box, :@pokemon)
       out = []
-      out.push("shiny") if (pk.shiny? rescue false) && !(pk.shadowPokemon? rescue false)
+      out.push("shiny") if (pk.shiny? rescue false) && !plain_name?(box, pk, sprites)
       primal = (PokeAccess.ivar(box, :@battler).primal? rescue false)
       BOX_MARKS.each do |key, file|
         next unless shown?(sprites[key])
@@ -345,8 +366,10 @@ module PokeAccess
       (bm && !(bm.disposed? rescue false)) ? true : false
     end
 
-    # Says, queued, a party lineup as it slides in: its side's balls counted by how each is drawn.
+    # Says, queued, a party lineup as it slides in, from the battle lineup reading's medium level: its side's balls
+    # counted by how each is drawn.
     def self.lineup(line)
+      return unless PokeAccess::Verbosity.keep?(:battle_lineup, :medium)
       battle = PokeAccess.ivar(line, :@battle)
       return unless battle
       side = PokeAccess.ivar(line, :@side).to_i
@@ -481,6 +504,14 @@ PokeAccess::Battle.icon_mark(/\AsymDynamax\z/i, :bt_m_dynamax)
 PokeAccess::Battle.icon_mark(/\Aalphaness\z/i, :bt_m_alpha)
 PokeAccess::Battle.icon_mark(/\Anobleness\z/i, :bt_m_noble)
 PokeAccess::Battle.icon_mark(/\Atotemness\z/i, :bt_m_totem)
+
+PokeAccess::Hooks.override(PokeAccess::Battle, :boss_box?, :tag => "ebdx") do |_mod, original, args|
+  PokeAccess::Ebdx.boss_box?(args[1]) || original.call
+end
+
+PokeAccess::Hooks.override(PokeAccess::Battle, :badly_poisoned?, :tag => "ebdx") do |_mod, original, args|
+  PokeAccess::Ebdx.own_box?(args[0]) ? false : original.call
+end
 
 PokeAccess::Hooks.after_hook("PartyLineupEBDX", :refresh, :optional => true) do |line, _r, _a|
   PokeAccess::Ebdx.lineup(line)

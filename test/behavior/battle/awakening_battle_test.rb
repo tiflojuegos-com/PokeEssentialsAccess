@@ -48,7 +48,6 @@ end
 
 class AwakeningBattleTest < PokeAccessTest
   INFO = File.join(Harness::ROOT, "games", "awakening", "battle_info.rb")
-  HUD = File.join(Harness::ROOT, "games", "awakening", "battle_hud.rb")
 
   # PBStats' ids for the stats whose stage icons the sheet paints.
   STATS = { :ATTACK => 1, :DEFENSE => 2, :SPEED => 3, :SPATK => 4, :SPDEF => 5, :ACCURACY => 6, :EVASION => 7 }
@@ -87,6 +86,14 @@ class AwakeningBattleTest < PokeAccessTest
   TrainerBattle = Struct.new(:player, :opponent, :battlers)
   Owner = Struct.new(:battle)
 
+  # A trainer of the battle behind the stats screen, and the battle: its parties, its trainers a side, and where the
+  # second trainer's team begins.
+  Rival = Struct.new(:name)
+  TeamBattle = Struct.new(:parties, :player, :opponent) do
+    def pbParty(side); parties[side]; end
+    def pbSecondPartyBegin(_side); 3; end
+  end
+
   class << self
     # Evaluates battle_info.rb once; its hook binds to CheckStatsInBattle::Show by name.
     def load_stats_screen
@@ -94,24 +101,38 @@ class AwakeningBattleTest < PokeAccessTest
       @stats_loaded = true
       eval(Harness.source(INFO), TOPLEVEL_BINDING, INFO)
     end
-
-    # The HP key as battle_hud.rb overrides it, the file evaluated once over the stand-ins, whose hooks bind by name;
-    # the HP key itself is left as it was.
-    def hud_announce_hp
-      @hud_announce_hp ||= begin
-        core = PokeAccess::Battle.method(:announce_hp)
-        eval(Harness.source(HUD), TOPLEVEL_BINDING, HUD)
-        PokeAccess::Battle.method(:announce_hp)
-      ensure
-        PokeAccess::Battle.define_singleton_method(:announce_hp, core) if core
-      end
-    end
   end
 
   test "opening the picker says its focused battler" do
     with_stats do
       stats_screen.draw_information
       assert_equal [["Pikachu", true]], SpeakCapture.log
+    end
+  end
+
+  test "the picker says the teams' balls after its first battler only, and the info key always; an egg's ball is empty" do
+    with_stats do
+      screen = with_teams(stats_screen, [team(:ok, :fainted, :egg), team(:ok, :status)], [Rival.new("Rojo"), Rival.new("Azul")])
+      balls = [lineup(t(:bt_side_yours), 1, 0, 1), lineup(t(:bt_side_foe), 1, 1)].join(". ")
+      screen.draw_information
+      assert_equal [["Pikachu. #{balls}", true]], SpeakCapture.log
+      SpeakCapture.clear
+      screen.instance_variable_set(:@position, 1)
+      screen.draw_information
+      foe = t(:awk_binfo_foe, :name => "Groudon")
+      assert_equal [[foe, true]], SpeakCapture.log
+      assert_equal "#{foe}. #{balls}", PokeAccess::Info.info_text
+    end
+  end
+
+  test "against a wild Pokemon only the player's balls are said, and two trainers a side have a line each by name" do
+    with_stats do
+      wild = with_teams(stats_screen, [team(:ok), team(:ok)], [Rival.new("Rojo"), nil])
+      assert_equal lineup(t(:bt_side_yours), 1), PokeAccess::AwakeningBattleInfo.teams(wild)
+      pairs = [[Rival.new("Rojo"), Rival.new("Hoja")], [Rival.new("Azul"), Rival.new("Gary")]]
+      sides = [team(:ok, :ok, nil, :fainted), team(:status, nil, nil, :ok, :ok)]
+      lines = [lineup(t(:bt_side_yours), 2), lineup("Hoja", 0, 0, 1), lineup("Azul", 0, 1), lineup("Gary", 2)]
+      assert_equal lines.join(". "), PokeAccess::AwakeningBattleInfo.teams(with_teams(stats_screen, sides, pairs))
     end
   end
 
@@ -493,6 +514,29 @@ class AwakeningBattleTest < PokeAccessTest
     CheckStatsInBattle::Show.new([pikachu, groudon], active)
   end
 
+  # The screen over a battle with these parties and trainers.
+  def with_teams(screen, parties, trainers)
+    screen.instance_variable_set(:@battleStats, TeamBattle.new(parties, *trainers))
+    screen.instance_variable_set(:@rivalTrainer, trainers[1] ? true : false)
+    screen
+  end
+
+  # A party by what each member's ball shows, nil for a place with none.
+  def team(*kinds)
+    kinds.map do |kind|
+      next nil unless kind
+      pk = Poke.build(:hp => kind == :fainted ? 0 : 20, :status => kind == :status ? 3 : 0)
+      pk.define_singleton_method(:isEgg?) { kind == :egg }
+      pk.define_singleton_method(:egg?) { kind == :egg }
+      pk
+    end
+  end
+
+  # A team's line with so many healthy, with a condition and fainted.
+  def lineup(label, ok = 0, status = 0, fainted = 0)
+    PokeAccess::BattleLineup.text(label, [ok, status, fainted])
+  end
+
   # What opening the screen's sheet on the battler at pos says, as [text, interrupt] pairs.
   def sheet_at(screen, pos)
     screen.instance_variable_set(:@position, pos)
@@ -543,16 +587,12 @@ class AwakeningBattleTest < PokeAccessTest
     end
   end
 
-  # Runs the block with the stand-ins under the fight menu's and the scene's names and the HP key overridden as
-  # battle_hud.rb overrides it; the HP key is put back after.
-  def with_hud
-    core = PokeAccess::Battle.method(:announce_hp)
+  # Runs the block with the stand-ins under the fight menu's and the scene's names and battle_hud.rb over them.
+  def with_hud(&blk)
     made = [[:FightMenuDisplay, Fight], [:PokeBattle_Scene, Scene]].reject { |n, _k| Object.const_defined?(n) }
     made.each { |n, k| Object.const_set(n, k) }
-    PokeAccess::Battle.define_singleton_method(:announce_hp, self.class.hud_announce_hp)
-    yield
+    with_files("games/awakening/battle_hud.rb", &blk)
   ensure
-    PokeAccess::Battle.define_singleton_method(:announce_hp, core)
     made.each { |n, _k| Object.send(:remove_const, n) if Object.const_defined?(n) }
   end
 

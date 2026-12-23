@@ -3,8 +3,6 @@
 # Burned Tower and Ecruteak's platforms, on the shipped profile over events shaped like the game's. Gamedata pass.
 class InfinitefusionJohtoPuzzlesGdTest < PokeAccessTest
   MAPS = [337, 524, 363, 340, 449, 455, 456, 377, 426, 647, 697, 704, 611, 696, 648]
-  SWITCHES = [38, 39, 40, 43, 145, 147, 357, 360, 361, 362, 383, 384, 520]
-  VARS = [5, 135, 136, 137, 149, 150, 158]
   FALLS = [[704, 697], [697, 611], [611, 696]]
   WEBS = { 9 => "A", 14 => "B", 10 => "C", 15 => "D", 13 => "E", 16 => "F", 19 => "G", 17 => "H" }
 
@@ -14,21 +12,11 @@ class InfinitefusionJohtoPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    VARS.each { |i| $game_variables[i] = 0 }
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -68,7 +56,7 @@ class InfinitefusionJohtoPuzzlesGdTest < PokeAccessTest
     assert_equal [], frame
   end
 
-  test "Whitney's Pokemon are never listed, her rule is said until she is beaten and a wrong count is only a battle" do
+  test "Whitney's Pokemon are never listed, her rule is said until the last gate opens and a wrong count is only a battle" do
     on_map(524)
     put(14, 5, 42, :sprite => "174_0", :name => "pk1")
     put(17, 4, 42, :sprite => "173_0", :name => "pk2")
@@ -78,8 +66,9 @@ class InfinitefusionJohtoPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:if_jo_whitney_hint)
     on_map(524)
-    $game_switches[38] = true
+    $game_switches[404] = true
     assert_equal [], frame
+    refute_includes info_key.to_s, t(:if_jo_whitney_hint)
   end
 
   test "Violet's fall from the sand is said as one, the soft wind as it starts and the rule until Falkner is beaten" do

@@ -2,6 +2,8 @@
 # Playground with its Scraggy quest, Blacksteam's Ditto, Aventurine Woods' bugs, Devon's Double Magic Square and the
 # Mechanic Shed's Gastly. Without the assist, what the screen shows; with it, the way.
 class RebornPuzzlesHTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   include TileWorldHelpers
 
   SWITCHES = [161, 164, 165, 169, 170, 372, 410, 411, 412, 426, 927, 1028, 1029, 1030, 2226]
@@ -11,23 +13,13 @@ class RebornPuzzlesHTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornJumpTiles.forget
     PokeAccess::RebornMagicSquare.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -266,20 +258,6 @@ class RebornPuzzlesHTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbh_kept_t)
     i18n.send(:remove_method, :rbh_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, trigger = 0, sprite = "", list = nil)

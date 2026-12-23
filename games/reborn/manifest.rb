@@ -5,15 +5,26 @@
   :modules => %w[
     constants
     own_voice
+    pulse_dex
+    online_trade
     fight_menu
+    storage
     blindstep
     skip_obelisks
+    message_text
     move_tutor
+    bag_sorts
+    game_corner
+    field_list
+    load_version
     credits
     battle_box
     documents
     theme_teams
     field_moves
+    people
+    things
+    puzzles/beyond
     puzzles/agate_gym
     puzzles/victory_road_plates
     puzzles/victory_road_traps
@@ -51,7 +62,6 @@
     puzzles/mew_toybox
     puzzles/mew_wasteland_wall
     puzzles/sugiline_cave
-    puzzles/tree_obelisk
     puzzles/twilight_desert
     puzzles/zygarde_factory
     puzzles/underground_railnet
@@ -76,6 +86,7 @@
     puzzles/labradorra_gym
     puzzles/glass_workstation
     puzzles/glass_espeon
+    puzzles/glass_plan
     puzzles/glass_blocks
     puzzles/seventh_street
     puzzles/subseven_sanctum
@@ -84,7 +95,10 @@
     puzzles/calcenon_gym
     puzzles/blake_apartment
     puzzles/glitch_city_paths
+    puzzles/water_garbage
+    puzzles/beryl_garbage
     puzzles/water_treatment
+    puzzles/devon_corp_moves
     puzzles/devon_corp
     puzzles/scrapyard_trains
     puzzles/once_upon_somewhere
@@ -125,6 +139,10 @@
     puzzles/sugiline_big_hole
     puzzles/rhodochrine_story
     puzzles/citae_prisma
+    puzzles/asylum_cells
+    puzzles/helix_crystals
+    puzzles/distorted_towers
+    puzzles/ametrine_core
   ],
   :plugins => %w[fl_roulette]
 }

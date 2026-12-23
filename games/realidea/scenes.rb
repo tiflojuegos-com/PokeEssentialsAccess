@@ -22,7 +22,7 @@ module PokeAccess
 
     # A credits block as one line: its heading, then its names ("MÚSICA: emdasche, Kunning Fox, Jobless Music").
     def self.credits_text(raw)
-      lines = raw.to_s.gsub(/<\/?[A-Za-z][^>]*>/, "").split("\n").map { |l| PokeAccess.clean(l) }.reject { |l| l.empty? }
+      lines = raw.to_s.split("\n").map { |l| PokeAccess.clean(l) }.reject { |l| l.empty? }
       return "" if lines.empty?
       lines.length > 1 ? "#{lines[0]}: #{lines[1..-1].join(', ')}" : lines[0]
     end

@@ -3,15 +3,17 @@
 class LocatorNamingGdTest < PokeAccessTest
   Loc = PokeAccess::Locator
 
-  test "a trainer named for its sight is said by the class TrainerBattle.start fights as, and beaten after it" do
-    battle = [TestCmd.new(111, [12, "TrainerBattle.start(:AQUAGRUNT_M, \"Matt\")"])]
-    pages = [TestPage.new(:trigger => 0, :sprite => "trainer_AQUAGRUNT_M", :list => battle),
-             TestPage.new(:trigger => 0, :sprite => "trainer_AQUAGRUNT_M",
-                          :condition => { :self_switch_valid => true, :self_switch_ch => "A" })]
-    fresh = TestGameEvent.new(:id => 2, :name => "Trainer(3)", :pages => pages, :active_page => pages[0])
-    beaten = TestGameEvent.new(:id => 3, :name => "Trainer(3)", :pages => pages, :active_page => pages[1])
-    assert_equal ["Recluta Aqua", PokeAccess::I18n.t(:loc_trainer_beaten, :name => "Recluta Aqua")],
-                 [Loc.target_name(fresh), Loc.target_name(beaten)]
+  test "a trainer named for its sight is said by the class its battle fights as, EBDX's way too, and beaten after it" do
+    ["TrainerBattle.start(:AQUAGRUNT_M, \"Matt\")", "TrainerBattle.dx_start([:AQUAGRUNT_M,\"Matt\"], {}, :A)"].each do |call|
+      battle = [TestCmd.new(111, [12, call])]
+      pages = [TestPage.new(:trigger => 0, :sprite => "trainer_AQUAGRUNT_M", :list => battle),
+               TestPage.new(:trigger => 0, :sprite => "trainer_AQUAGRUNT_M",
+                            :condition => { :self_switch_valid => true, :self_switch_ch => "A" })]
+      said = pages.each_with_index.map do |page, i|
+        Loc.target_name(TestGameEvent.new(:id => 2 + i, :name => "Trainer(3)", :pages => pages, :active_page => page))
+      end
+      assert_equal ["Recluta Aqua", PokeAccess::I18n.t(:loc_trainer_beaten, :name => "Recluta Aqua")], said, call
+    end
   end
 
   test "a Pokemon drawn with its species' sprite is said by the species the game keeps under that symbol" do

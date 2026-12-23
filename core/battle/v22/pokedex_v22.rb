@@ -63,9 +63,11 @@ module PokeAccess
       !@vis.nil? && @vis.equal?(vis)
     end
 
-    # A filter's page opening: its option slot forgotten, as each page opens on a fixed cell.
+    # A filter's page opening: its option slot forgotten, as each page opens on a fixed cell, and the main page's row to
+    # be said again as the cursor goes back to it.
     def self.page_opened(vis)
       PokeAccess::Cursor.reset(vis, :dex_search_param)
+      PokeAccess::DexSearch.sub_list_closed(vis)
     end
 
     # Voices the cell the cursor was just put on, on the main page or a filter's; nothing outside an open search.
@@ -81,6 +83,16 @@ module PokeAccess
       nil
     end
 
+    # A filter's page painted again under a cursor that stays, as an option is chosen or let go: its cell, if it changed.
+    # The page and the cursor differ while one opens or closes.
+    def self.repainted(vis)
+      return unless open?(vis)
+      cursor = PokeAccess.sprite(vis, :search_cursor)
+      page = PokeAccess.ivar(vis, :@page)
+      return unless cursor && PAGE_MODES.key?(page) && PokeAccess.ivar(cursor, :@page) == page
+      moved(cursor, PokeAccess.ivar(cursor, :@index))
+    end
+
     # One filter value as the page paints it: the order's text, the letter, a type, colour or shape by its name.
     def self.value_text(vis, mode, value)
       return nil if value.nil?
@@ -92,6 +104,11 @@ module PokeAccess
              else value.to_s.upcase
              end
       text.nil? ? nil : PokeAccess.clean(text.to_s)
+    end
+
+    # A height or weight stop as the page paints it, in the units its Translation asks the system for.
+    def self.measure(mode, tenths)
+      PokeAccess::DexSearch.measure(mode, tenths, (::Translation.imperial_measurements? rescue false), 0.45359)
     end
 
     # The height or weight page's slider stops, in tenths.
@@ -114,28 +131,41 @@ module PokeAccess
     def self.range_text(vis, mode, lo, hi)
       return PokeAccess::I18n.t(:dxs_unset) if lo.nil? && hi.nil?
       stops = intervals(vis, mode)
-      "#{PokeAccess::DexSearch.measure(lo || stops.first)} - #{PokeAccess::DexSearch.measure(hi || stops.last)}"
+      "#{measure(mode, lo || stops.first)} - #{measure(mode, hi || stops.last)}"
     end
 
     # The option under a filter page's cursor: OK or Cancel below, a slider's stop (its far end lets the limit go),
-    # the blank cell past the options that clears the filter, or the option by name.
+    # the blank cell past the options that clears the filter, or the option by name, these two with whether they are the
+    # chosen one.
     def self.option_text(vis, cursor, mode, i)
       return PokeAccess::I18n.t(PokeAccess::DexSearch.below_key(mode, i)) if i < 0
       return slider_text(vis, mode, i) if PokeAccess::DexSearch::MEASURE_TOPS.key?(mode)
       opts = (cursor.options rescue nil)
       return nil unless opts.is_a?(Array)
-      return PokeAccess::I18n.t(:dxs_unset) if i >= opts.length
-      value_text(vis, mode, opts[i])
+      value = i < opts.length ? opts[i] : nil
+      text = value.nil? ? PokeAccess::I18n.t(:dxs_unset) : value_text(vis, mode, value)
+      return text if text.nil? || !chosen?(vis, mode, value)
+      "#{text}, #{PokeAccess::I18n.t(:dxs_chosen)}"
     end
 
-    # A slider stop: the min slider's first and the max slider's last let that limit go, as the page clears them.
+    # Whether a filter's page draws a value's button as chosen; the blank one's (nil) counts while no value is set.
+    def self.chosen?(vis, mode, value)
+      filters = PokeAccess.ivar(vis, :@filters)
+      return false unless filters.is_a?(Hash)
+      set = FILTER_KEYS[mode].map { |k| filters[k] }.compact
+      value.nil? ? set.empty? : set.include?(value)
+    end
+
+    # A slider stop after the limit it sets: the min slider's first and the max slider's last let that limit go, as the
+    # page clears them.
     def self.slider_text(vis, mode, i)
       stops = intervals(vis, mode)
       max = i >= MAX_SLIDER
       at = max ? i - MAX_SLIDER : i
       return nil if stops[at].nil?
-      return PokeAccess::I18n.t(:dxs_no_limit) if at == (max ? stops.length - 1 : 0)
-      PokeAccess::DexSearch.measure(stops[at])
+      free = at == (max ? stops.length - 1 : 0)
+      value = free ? PokeAccess::I18n.t(:dxs_no_limit) : measure(mode, stops[at])
+      "#{PokeAccess::DexSearch.limit_word(max ? 1 : 0)}#{value}"
     end
 
   end
@@ -149,7 +179,8 @@ if PokeAccess::Engine.has?("UI::PokedexVisuals#navigate")
 end
 
 # The v22 search: around its loop (an after-hook would mute what it drives), each filter page's opening, every cursor
-# placement, and the "no match" message the visuals show themselves, past UI::BaseScreen.
+# placement, a page's repaint as an option is chosen, and the "no match" message the visuals show themselves, past
+# UI::BaseScreen.
 if PokeAccess::Engine.has?("UI::PokedexSearchCursor")
   PokeAccess::Hooks.around_hook("UI::PokedexVisuals", :navigate_search, :optional => true) do |vis, nxt, _a|
     PokeAccess::DexSearchV22.open(vis)
@@ -166,6 +197,9 @@ if PokeAccess::Engine.has?("UI::PokedexSearchCursor")
   end
   PokeAccess::Hooks.after_hook("UI::PokedexSearchCursor", :index=) do |cursor, _r, args|
     PokeAccess::DexSearchV22.moved(cursor, args[0])
+  end
+  PokeAccess::Hooks.after_hook("UI::PokedexVisuals", :refresh, :optional => true) do |vis, _r, _a|
+    PokeAccess::DexSearchV22.repainted(vis)
   end
   PokeAccess::Hooks.before_hook("UI::PokedexVisuals", :show_message, :optional => true) do |vis, args|
     PokeAccess.say_screen_message(args) if PokeAccess::DexSearchV22.open?(vis)
@@ -184,14 +218,22 @@ module PokeAccess
       name = (data ? (data.name rescue sp.to_s) : (GameData::Species.get(sp).name rescue sp.to_s))
       case PokeAccess.ivar(vis, :@page)
       when :area then area_text(vis, name)
-      when :forms
-        fn = (data.form_name rescue nil)
-        (fn && !fn.to_s.empty?) ? PokeAccess::I18n.t(:pdx_form, :name => name, :f => fn) : PokeAccess::I18n.t(:pdx_forms, :name => name)
+      when :forms then forms_text(vis, name, data)
       else info_text(vis, name, data)
       end
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The forms page: the form it shows, by the name painted under it, and whether it is the shiny one, whose star it
+    # paints beside.
+    def self.forms_text(vis, name, data)
+      label, _gender, _form, shiny = (PokeAccess.ivar(vis, :@viewable_forms) || [])[PokeAccess.ivar_i(vis, :@form_index)]
+      label ||= (data.form_name rescue nil)
+      return PokeAccess::I18n.t(:pdx_forms, :name => name) if label.to_s.empty?
+      line = PokeAccess::I18n.t(:pdx_form, :name => name, :f => label)
+      shiny ? "#{line}, #{PokeAccess::I18n.t(:pk_shiny)}" : line
     end
 
     # The area page in the v21 page's words: the region when the page paints it (several unlocked), the zone line and
@@ -221,13 +263,15 @@ module PokeAccess
       []
     end
 
-    # The info page: dex number, name, and (if owned) category, height, weight and the entry text.
+    # The info page: dex number, name, and (if owned) category, types, height, weight and the entry text.
     def self.info_text(vis, name, data)
       owned = (vis.send(:owned_species?) rescue (vis.send(:owned?) rescue false))
       num   = dex_number(vis)
       parts = [[num ? PokeAccess::I18n.t(:pdx_number, :n => num, :name => name) : name, :brief]]
       if owned && data
         cat = (data.category rescue nil); parts.push([PokeAccess::I18n.t(:pdx_category, :cat => cat), :medium]) if cat && !cat.to_s.empty?
+        types = ((data.types rescue nil) || []).map { |t| (GameData::Type.get(t).name rescue t.to_s) }
+        parts.push([PokeAccess::I18n.t(:pdx_type, :t => types.join(" ")), :medium]) unless types.empty?
         h = (data.height rescue 0).to_i;  parts.push([PokeAccess::I18n.t(:pdx_height, :h => PokeAccess::Pokedex.fmt_dec(h), :n => h / 10.0), :full]) if h > 0
         w = (data.weight rescue 0).to_i;  parts.push([PokeAccess::I18n.t(:pdx_weight, :w => PokeAccess::Pokedex.fmt_dec(w), :n => w / 10.0), :full]) if w > 0
         desc = (data.pokedex_entry rescue nil); parts.push([desc.to_s, :full]) if desc && !desc.to_s.empty?
@@ -246,9 +290,11 @@ module PokeAccess
       (n && n > 0) ? n : nil
     end
 
-    # Speaks the focused page, deduped by [page, species index, region] so an in-place redraw stays silent.
+    # Speaks the focused page, deduped by [page, species index, region, form shown] so an in-place redraw stays silent.
     def self.speak(vis)
-      key = [PokeAccess.ivar(vis, :@page), (vis.index rescue nil), PokeAccess.ivar(vis, :@region)]
+      page = PokeAccess.ivar(vis, :@page)
+      form = page == :forms ? PokeAccess.ivar(vis, :@form_index) : nil
+      key = [page, (vis.index rescue nil), PokeAccess.ivar(vis, :@region), form]
       PokeAccess::Cursor.announce(vis, :dex_page, key) { body(vis) }
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -262,6 +308,10 @@ if PokeAccess::Engine.has?("UI::PokedexEntryVisuals")
     PokeAccess::Hooks.after_hook("UI::PokedexEntryVisuals", m) do |vis, _ret, _args|
       PokeAccess::PokedexEntryV22.speak(vis)
     end
+  end
+  # Each form the forms page is moved to.
+  PokeAccess::Hooks.after_hook("UI::PokedexEntryVisuals", :refresh_shown_form, :optional => true) do |vis, _ret, _args|
+    PokeAccess::PokedexEntryV22.speak(vis)
   end
   # The region chooser runs its own choice loop, so the original runs unguarded.
   PokeAccess::Hooks.after_hook("UI::PokedexEntryVisuals", :choose_region, :optional => true,

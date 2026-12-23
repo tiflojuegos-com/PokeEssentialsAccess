@@ -46,7 +46,7 @@ PokeAccess::Game.define("infinitefusion") do
     name [67, 72], stone
     name [76, 70], silver
     name 33, :ifp_statue_left
-    count :ifp_plates_right, :selfs => [[68, 69, 73, 74, 75, 77], "A", 813], :of => 6, :assist => true
+    count :ifp_plates_right, :selfs => [[68, 69, 73, 74, 75, 77], "A", 813], :of => 6, :assist => true, :reset => ""
     watch :switch => 684, :say => :ifp_chamber_left_open
     solved(nil, :quiet => true) { $game_switches[684] }
     phase open_in.call(at(14, 24, 18, 31), 684), :title => :ifp_steel_rock_title, :entry_title => true, :hint => :ifp_steel_rock_hint
@@ -55,7 +55,7 @@ PokeAccess::Game.define("infinitefusion") do
   mechanic(:state, 813, :part => :rock_ice) do
     auto
     name 46, :ifp_statue_middle
-    count :ifp_rocks_in_column, :value => in_column, :of => 7, :assist => true
+    count :ifp_rocks_in_column, :value => in_column, :of => 7, :assist => true, :reset => ""
     watch :switch => 685, :say => :ifp_chamber_middle_open
     solved(nil, :quiet => true) { $game_switches[685] }
     phase open_in.call(at(37, 48, 11, 28), 685), :title => :ifp_rock_ice_title, :entry_title => true, :hint => :ifp_rock_ice_hint,

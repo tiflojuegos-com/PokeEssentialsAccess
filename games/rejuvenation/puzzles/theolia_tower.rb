@@ -43,11 +43,7 @@ module PokeAccess
     end
 
     # True while the player stands in a box [x0, x1, y0, y1].
-    def self.in?(box)
-      x = $game_player.x
-      y = $game_player.y
-      x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3]
-    end
+    def self.in?(box); PokeAccess::World::Mechanics.at(*box).call; end
 
     # An event's tile, or nil.
     def self.tile(id)

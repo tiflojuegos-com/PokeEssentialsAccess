@@ -56,16 +56,16 @@ module PokeAccess
     # Drops what was read of the last map.
     def self.forget; @table = nil; end
 
-    # True when a jump tile next to (x,y) throws the player who faces it from there.
-    def self.from?(x, y)
-      DELTA.any? { |d, (dx, dy)| (j = table[[x + dx, y + dy]]) && j[d] }
+    # True when a jump tile of those given (table's shape) next to (x,y) throws the player who faces it from there.
+    def self.from?(x, y, tiles = table)
+      DELTA.any? { |d, (dx, dy)| (j = tiles[[x + dx, y + dy]]) && j[d] }
     end
 
-    # Where a press toward d from (x,y) lands: a jump's landing, false where it stays in place, nil with no jump tile
-    # thrown that way in front.
-    def self.hop(x, y, d)
+    # Where a press toward d from (x,y) lands by the jump tiles given: a jump's landing, false where it stays in place,
+    # nil with none thrown that way in front.
+    def self.hop(x, y, d, tiles = table)
       dx, dy = DELTA[d]
-      j = (table[[x + dx, y + dy]] || {})[d]
+      j = (tiles[[x + dx, y + dy]] || {})[d]
       return nil unless j
       lx = x + j[0]
       ly = y + j[1]

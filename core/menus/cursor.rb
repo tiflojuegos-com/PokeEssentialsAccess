@@ -74,9 +74,11 @@ module PokeAccess
 
     # On a cursor change, speaks the block's line cleaned (true when spoken); a blank line retries the key for up to
     # RETRY_FRAMES polls, since row data can land a few frames late; a raising block does not retry.
+    # A line made due again (again) is queued.
     # param first_interrupt the interrupt for the first read of a fresh or reset cursor; nil uses interrupt
     def self.announce(holder, slot, key, interrupt = true, first_interrupt = nil)
       prev = current(holder, slot)
+      interrupt = false if prev == AGAIN
       first = !first_interrupt.nil? && (prev.nil? || retry_marker?(prev))
       return unless changed?(holder, slot, key)
       t = yield
@@ -85,11 +87,34 @@ module PokeAccess
         return
       end
       PokeAccess.speak(PokeAccess.clean(t.to_s), first ? first_interrupt : interrupt, :menu)
+      said(holder, slot)
       true
     rescue StandardError => e
       PokeAccess.log_once("cursor_#{slot}", e)
       nil
     end
+
+    # What a slot holds while its line is to be said again.
+    AGAIN = [:pa_again]
+
+    # Where a slot keeps the count of lines spoken once its own was.
+    def self.said_slot(slot); :"#{bare_slot(slot)}_said"; end
+
+    # Notes that a slot's line is the last thing said: announce does it, and a reader that speaks its own calls it.
+    def self.said(holder, slot)
+      store(holder, said_slot(slot), PokeAccess.spoken_seq)
+    end
+
+    # Makes a slot's line due again, its cursor where it was, as the screen takes the keys back from what was opened over
+    # it; nothing, and false, for a slot not read yet or while its line is still the last thing said.
+    def self.again(holder, slot)
+      return false if pending?(holder, slot) || current(holder, said_slot(slot)) == PokeAccess.spoken_seq
+      store(holder, slot, AGAIN)
+      true
+    end
+
+    # Whether a slot's line is due again, for a reader that speaks its own: it queues it.
+    def self.again?(holder, slot); current(holder, slot) == AGAIN; end
 
     RETRY_FRAMES = 20
 

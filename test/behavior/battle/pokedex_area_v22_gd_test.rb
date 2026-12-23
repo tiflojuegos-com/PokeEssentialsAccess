@@ -1,7 +1,8 @@
-# The v22 Pokedex entry's area page (UI::PokedexEntryVisuals) in the v21 page's words: the zone line, then the town
+# The v22 Pokedex entry (UI::PokedexEntryVisuals) in the v21 pages' words. Its area page: the zone line, then the town
 # map's names for the squares the region's encounter maps light, top row first and once each; "Area unknown" in the
 # game's words when the region lights nothing, the region's name first when several are unlocked, and the page said
-# again for the region the chooser switches to. The entry block of core/battle/v22/pokedex_v22.rb is evaluated over
+# again for the region the chooser switches to. Its forms page: the form shown, and each one moved to, by the name
+# painted under it. Its info page: the types it draws for a species owned. The entry block of core/battle/v22/pokedex_v22.rb is evaluated over
 # the stand-in below so its hooks bind.
 
 # A v22 town map (GameData::TownMap) down to what the page reads: its name and its points, hashes with :position and
@@ -15,7 +16,7 @@ class UI::PokedexEntryVisuals < UI::BaseVisuals
   PAGES = [:info, :area, :forms]
 
   class << self
-    attr_accessor :town_maps, :unlocked, :encounters, :answer
+    attr_accessor :town_maps, :unlocked, :encounters, :answer, :forms, :owned
   end
 
   attr_reader :index, :region
@@ -35,7 +36,26 @@ class UI::PokedexEntryVisuals < UI::BaseVisuals
   def set_species
     @species = @dex[@index].is_a?(Array) ? @dex[@index][1] : @dex[@index]
     @species_data = GameData::Species.get(@species)
+    @viewable_forms = self.class.forms || []
+    @form_index = 0
     get_encounter_maps
+  end
+
+  def owned_species?; self.class.owned; end
+
+  def refresh_shown_form; end
+
+  # The forms page's browsing over those moves of the cursor, drawn on entry, on each move and on leaving, when alone
+  # the species' data follows the form.
+  def navigate_forms(moves)
+    refresh_shown_form
+    moves.each do |by|
+      @form_index += by
+      refresh_shown_form
+    end
+    @species_data = GameData::Species.get(@species)
+    refresh_shown_form
+    refresh
   end
 
   def get_encounter_maps
@@ -93,6 +113,8 @@ class PokedexAreaV22GdTest < PokeAccessTest
     UI::PokedexEntryVisuals.unlocked = [0]
     UI::PokedexEntryVisuals.encounters = ENCOUNTERS
     UI::PokedexEntryVisuals.answer = nil
+    UI::PokedexEntryVisuals.forms = nil
+    UI::PokedexEntryVisuals.owned = false
   end
 
   test "the area page names the places its region's encounter maps light, top row first, once each" do
@@ -134,6 +156,30 @@ class PokedexAreaV22GdTest < PokeAccessTest
     SpeakCapture.clear
     vis.set_dex_index(1)
     assert_equal ["#{t(:pdx_zone, :name => 'SpeciesRATTATA')}. Area unknown"], SpeakCapture.lines
+  end
+
+  test "the forms page says the form shown by its painted name, then each one moved to, its shiny as such" do
+    UI::PokedexEntryVisuals.forms = [["Male", 0, 0, false], ["Male", 0, 0, true], ["Female", 1, 0, false]]
+    vis = area_of(:PIKACHU)
+    SpeakCapture.clear
+    vis.go_to_next_page
+    vis.navigate_forms([1, 1])
+    male, female = %w[Male Female].map { |f| t(:pdx_form, :name => "SpeciesPIKACHU", :f => f) }
+    assert_equal [male, "#{male}, #{t(:pk_shiny)}", female], SpeakCapture.lines
+  end
+
+  test "the info page says the types it draws for a species owned, and for one only seen that it is not caught" do
+    said = [true, false].map do |owned|
+      UI::PokedexEntryVisuals.owned = owned
+      vis = area_of(:PIKACHU)
+      SpeakCapture.clear
+      vis.go_to_previous_page
+      SpeakCapture.lines.join
+    end
+    types = t(:pdx_type, :t => GameData::Species.get(:PIKACHU).types.map { |ty| GameData::Type.get(ty).name }.join(" "))
+    assert_includes said[0], types
+    refute_includes said[1], types
+    assert_includes said[1], t(:pdx_not_caught)
   end
 
   private

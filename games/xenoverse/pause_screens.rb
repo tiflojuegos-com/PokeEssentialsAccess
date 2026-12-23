@@ -63,6 +63,11 @@ module PokeAccess
       @scene = nil
     end
 
+    # Says the button in front again as the code asked for and what came of it leave the screen.
+    def self.again
+      PokeAccess::Cursor.reset(self, :xenoverse_gift)
+    end
+
     # Says the button under the cursor and its message whenever the cursor moves.
     def self.poll
       scene = @scene
@@ -82,5 +87,13 @@ module PokeAccess
   end
 end
 
+# The save panel (0119) is painted over the window it still builds and hides: the painted rows are said.
+PokeAccess::Game.define("xenoverse") do
+  override("PokeAccess::SavePanel", :say) do |panel, _original, args|
+    text = panel.painted(args[0], args[1])
+    PokeAccess.speak(text, false) unless text.empty?
+  end
+  after("MysteryGiftScene", :reEnableButtonScreen, :hook_container => true) { |_s, _r, _a| PokeAccess::XenoverseMysteryGift.again }
+end
 PokeAccess::SceneWatcher.wire("PokemonOptionScene", :pbOptions, PokeAccess::XenoverseOptions)
 PokeAccess::SceneWatcher.wire("MysteryGiftScene", :initialize, PokeAccess::XenoverseMysteryGift)

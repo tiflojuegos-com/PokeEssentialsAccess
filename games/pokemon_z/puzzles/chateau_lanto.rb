@@ -43,8 +43,10 @@ PokeAccess::Game.define("pokemon_z") do
     watch :switch => 160, :label => :z_lanto_lever, :on => :z_lanto_lever_on, :off => :z_lanto_lever_off
     controls
     obstacle(/\Apinchos\z/, :label => :z_spikes)
+    statue = lambda { PokeAccess::Puzzles.assist? ? :z_lanto_button : :z_lanto_statue }
+    name 2, lambda { |_ev| statue.call }, :when => false
     phase lambda { $game_variables[89] < 10 }, :quiet => true, :hint => :z_lanto_button_hint,
-          :spots => [{ :event => 2, :label => :z_lanto_button }]
+          :spots => [{ :event => 2, :label => statue }]
     phase lambda { !wine_poured.call && lanto_hall.call }, :quiet => true,
           :hint => lanto_way.call([[nil, :z_lanto_step_door, :z_lanto_step_door]])
     phase lambda { !$game_switches[160] && lanto_cells.call }, :quiet => true, :hint => :z_lanto_lever_hint

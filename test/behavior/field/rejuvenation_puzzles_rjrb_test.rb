@@ -2,29 +2,16 @@
 # turning grunts, the coloured arrows of Aelita's Nightmare Realm and the Xen Battleship's buttons. Without the assist,
 # what the screen shows; with it, the next step of the plan.
 class RejuvenationPuzzlesRjrbTest < PokeAccessTest
-  SWITCHES = [1362, 1363, 1364, 1365, 1894]
-  VARS = [522, 684, 731]
-
   def setup
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     $game_self_switches = {}
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end

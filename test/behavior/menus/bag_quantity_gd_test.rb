@@ -12,24 +12,6 @@ class BagQuantityGdTest < PokeAccessTest
   T = PokeAccess::I18n
   ROWS = [[:KEYBIKE, 1], [:KEYQTY_OFFERING, 3], [:POTION, 5], [:REPEL, 2]]
 
-  # Royal's bag_registrable?, from games/royal/bag_register.rb evaluated once per process: the core's, the overrides
-  # and the profiles are put back at once, and as_royal installs this one for a test.
-  def self.royal_registrable
-    @royal_registrable ||= begin
-      menus = PokeAccess::Menus
-      core = menus.method(:bag_registrable?)
-      overrides = PokeAccess::Hooks.overrides.length
-      profiles = PokeAccess::Game.profiles.dup
-      path = File.join(Harness::ROOT, "games", "royal_common", "bag_register.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      royal = menus.method(:bag_registrable?)
-      menus.define_singleton_method(:bag_registrable?, core)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-      royal
-    end
-  end
-
   test "reads a key item without a count" do
     assert_equal "ItemKEYBIKE, #{list_place(1, 5)}", bag_row(0)
   end
@@ -141,16 +123,8 @@ class BagQuantityGdTest < PokeAccessTest
   end
 
   # Runs the block with Royal's bag_registrable? in the bag reader and the game's pbCanRegisterItem? taking only the
-  # items given; the core's put back after.
-  def as_royal(takes)
-    menus = PokeAccess::Menus
-    core = menus.method(:bag_registrable?)
-    royal = self.class.royal_registrable
-    with_register_rule(takes) do
-      menus.define_singleton_method(:bag_registrable?, royal)
-      yield
-    end
-  ensure
-    menus.define_singleton_method(:bag_registrable?, core)
+  # items given.
+  def as_royal(takes, &blk)
+    with_register_rule(takes) { with_files("games/royal_common/bag_register.rb", &blk) }
   end
 end

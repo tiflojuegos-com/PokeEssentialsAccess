@@ -25,7 +25,6 @@ class ConsonanciaGlacioStairTest < PokeAccessTest
 
   def setup
     super
-    @was_map = $game_map.map_id
     $game_map.map_id = 179
     PokeAccess::Caches.reset_all
     World.clear_events
@@ -33,14 +32,6 @@ class ConsonanciaGlacioStairTest < PokeAccessTest
     stair(31, 14, 7)
     door(32, 16, 6)
     PokeAccess::Pathfinder.invalidate_cache(true)
-  end
-
-  def teardown
-    World.clear_events
-    $game_map.clear_grid
-    $game_map.map_id = @was_map
-    PokeAccess::Caches.reset_all
-    super
   end
 
   test "the walk to the cave's door climbs the diagonal stair from the west" do

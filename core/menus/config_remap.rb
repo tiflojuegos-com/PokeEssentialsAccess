@@ -99,7 +99,7 @@ module PokeAccess
       @armed = nil
       (PokeAccess::Config.rebinds.clear rescue (PokeAccess::Config.rebinds = {}))
       (PokeAccess::Config.keys = PokeAccess::Config.key_defaults.dup rescue nil)
-      (PokeAccess::Settings.write rescue nil)
+      (PokeAccess::Settings.write(:bindings) rescue nil)
       say(t(:rmp_all_reset))
     end
 

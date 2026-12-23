@@ -6,8 +6,6 @@ module PokeAccess
   PEA_INIT     = (Win32API.new("prism_pea.dll", "PeaInitialize",  [],         "i") rescue nil)
   PEA_SPEAK    = (Win32API.new("prism_pea.dll", "PeaSpeak",       ["p", "i"], "i") rescue nil)
   PEA_STOP     = (Win32API.new("prism_pea.dll", "PeaStop",        [],         "i") rescue nil)
-  PEA_PAUSE    = (Win32API.new("prism_pea.dll", "PeaPause",       [],         "i") rescue nil)
-  PEA_RESUME   = (Win32API.new("prism_pea.dll", "PeaResume",      [],         "i") rescue nil)
   PEA_SPEAKING = (Win32API.new("prism_pea.dll", "PeaIsSpeaking",  [],         "i") rescue nil)
   PEA_BRAILLE  = (Win32API.new("prism_pea.dll", "PeaBraille",     ["p"],      "i") rescue nil)
   PEA_BACKEND  = (Win32API.new("prism_pea.dll", "PeaBackendName", [],         "p") rescue nil)
@@ -52,18 +50,6 @@ module PokeAccess
     (PEA_STOP.call rescue 0) != 0
   end
 
-  # Pauses / resumes ongoing speech. Backend-dependent (SAPI and UIA honour it; NVDA does not) -- false
-  # means "not supported or nothing to do", never an error worth surfacing.
-  def self.pause_speech
-    return false unless PEA_PAUSE && @ready
-    (PEA_PAUSE.call rescue 0) != 0
-  end
-
-  def self.resume_speech
-    return false unless PEA_RESUME && @ready
-    (PEA_RESUME.call rescue 0) != 0
-  end
-
   # Whether the reader is still voicing something, or nil when the backend cannot tell (not silence). Matched by
   # exact value: mkxp-z's Win32API returns -1 as 4294967295.
   def self.speaking?
@@ -74,8 +60,9 @@ module PokeAccess
     nil
   end
 
-  # Sends text to the active braille display (no-op false without one). UTF-8, same as speak.
+  # Sends text to the active braille display (no-op false without one, or with the mod off). UTF-8, same as speak.
   def self.braille(text)
+    return false if PokeAccess::Speech.muted?
     return false unless PEA_BRAILLE && init_speech!
     text = text.to_s
     return false if text.empty?

@@ -39,7 +39,7 @@ PokeAccess::Game.define("rejuvenation") do
     night::ROBOTS.each do |id, goal, label, panel|
       name id, label, :when => lambda { |_ev| night.robots? }
       spot :at => goal, :label => panel, :when => lambda { night.robots? }
-      phase(lambda { night.robots? && !night.placed?(id, goal) }, :quiet => true,
+      phase(lambda { PokeAccess::Puzzles.assist? && night.robots? && !night.placed?(id, goal) }, :quiet => true,
             :track => { :event => id, :label => label, :goal => [goal[0], goal[1], goal[0], goal[1]], :goal_label => panel })
     end
     name [55, 56], :rjd_bs_fly, :when => lambda { |_ev| night.robots? }
@@ -49,7 +49,6 @@ PokeAccess::Game.define("rejuvenation") do
   end
   mechanic(:state, 443, :part => :plans) do
     auto
-    on_reach 85, { :text => /Oh wow/ }, :rjd_bs_plans_picture
     spot :event => 86, :label => :rjd_bs_plans_bookcase, :assist => true, :when => lambda { night.step == 67 }
     hint :rjd_bs_plans_hint
     active { night.step == 67 }

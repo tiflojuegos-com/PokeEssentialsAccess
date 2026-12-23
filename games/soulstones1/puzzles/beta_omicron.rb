@@ -2,7 +2,8 @@
 # gives key 321, statue 4 (25) key 322, Ronnie (35) key 325 and statue 6 (26) key 324; the healing bot (59) then opens the
 # way out (event 22, variable 180 at 2). Maps 23 and 24: eleven sprite-less diaries raise variable 185, and with all of them
 # read (12) the keypad door of map 23 (event 45) takes the pass code from one of their covers. Map 287: five defaced
-# gravestones (events 15 to 19, self switch A once read) raise variable 183, and at 5 a Dusknoir haunts map 14 (event 25).
+# gravestones (events 15 to 19, self switch A once read) raise variable 183, and at 5 a Dusknoir haunts map 14 (event 25); one read
+# looks and reads the same, so only the assist drops it.
 module PokeAccess
   module SoulstonesBetaOmicron
     DOORS = { 12 => 321, 13 => 322, 18 => 325, 17 => 324, 16 => 323 }
@@ -15,8 +16,10 @@ module PokeAccess
       [:ss1_bo_door, { :n => DOORS[ev.id] }]
     end
 
-    # The event the assist points at in map 11: the next key, the healing bot, then the way out.
+    # The event the assist points at in map 11: the next key, the healing bot, then the way out, nil once taken
+    # (variable 180 at 3).
     def self.next_key
+      return nil if $game_variables[180].to_i >= 3
       v = $game_variables[178].to_i
       step = KEYS.find { |below, _ev| v < below }
       step ? step[1] : 22
@@ -53,7 +56,8 @@ PokeAccess::Game.define("soulstones1") do
 
   mechanic(:state, 287) do
     auto
-    name 15..19, :ss1_phantom_grave, :when => lambda { |ev| !$game_self_switches[[287, ev.id, "A"]] }
+    name 15..19, :ss1_phantom_grave,
+         :when => lambda { |ev| !PokeAccess::Puzzles.assist? || !$game_self_switches[[287, ev.id, "A"]] }
     count :ss1_phantom_graves, :value => lambda { [$game_variables[183].to_i, 5].min }, :of => 5, :assist => true,
                                :hide_zero => true
     hint :ss1_phantom_hint

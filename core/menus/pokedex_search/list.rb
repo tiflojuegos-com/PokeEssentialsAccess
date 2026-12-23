@@ -13,7 +13,7 @@ module PokeAccess
       return if txt.empty?
       help = help_text(scene)
       PokeAccess::Info.set_info(:text, help) unless help.empty?
-      PokeAccess::Cursor.announce(scene, :dex_search, [(win.index rescue nil), txt], true) do
+      PokeAccess::Cursor.announce(scene, :dex_search, [(win.index rescue nil), txt], cuts_in?(scene)) do
         row = in_context(scene, win, txt)
         help.empty? || !PokeAccess::Verbosity.descriptions? ? row : "#{row}. #{help}"
       end

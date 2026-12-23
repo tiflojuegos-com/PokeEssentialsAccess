@@ -68,14 +68,28 @@ module PokeAccess
       PokeAccess::Cursor.reset(scene, :wf_swap)
       swap_focus(scene, false)
     end
+
+    # Back on the balls from a menu or a question that chose nothing: the focused one again.
+    def self.back(scene, slot)
+      return unless PokeAccess::Cursor.again(scene, slot)
+      slot == :wf_rent ? rental(scene) : swap_focus(scene)
+    end
   end
 end
 
 PokeAccess::Game.define("worldfrontier") do
   after("RentalChooseScene", :refresh_top_slots) { |scene, _r, _a| PokeAccess::WfRental.rental(scene) }
+  after("RentalChooseScene", :pbHandleBallAction, :hook_container => true) do |scene, answer, _a|
+    PokeAccess::WfRental.back(scene, :wf_rent) unless answer
+  end
   after("SwapChooseScene", :refresh_help_text) { |scene, _r, _a| PokeAccess::WfRental.swap_help(scene) }
   after("SwapChooseScene", :update_cursor_position) { |scene, _r, _a| PokeAccess::WfRental.swap_focus(scene) }
   after("SwapChooseScene", :reset_blink) { |scene, _r, _a| PokeAccess::WfRental.swap_focus(scene) }
+  [:pbHandleRivalAction, :pbHandleMineAction, :pbConfirmCancel].each do |meth|
+    after("SwapChooseScene", meth, :hook_container => true) do |scene, answer, _a|
+      PokeAccess::WfRental.back(scene, :wf_swap) unless answer
+    end
+  end
   # set_phase repaints the help and moves the focus in its own order; both are said after it, help first.
   around("SwapChooseScene", :set_phase) do |scene, nxt, _a|
     scene.instance_variable_set(:@access_phasing, true)

@@ -1,9 +1,11 @@
 module PokeAccess
   # Where a forced move left the player (Control.motion :forced or :sliding: a move route, an ice slide, or a run the
   # engine walks in one update, like a waterfall or a climb): said from where it began once control is back, and kept
-  # leg by leg for the info key while the player stands where it ended; a teleport restarts it, a map change drops it.
+  # leg by leg for the info key while the player stands where it ended. A teleport restarts those legs; one nobody told
+  # as it happened (warped) is told with the move's end, from where it took the player. A map change drops it all.
   module ForcedMove
     @from = nil
+    @origin = nil
     @last = nil
     @moves = []
     @slid = false
@@ -31,6 +33,12 @@ module PokeAccess
       @last = here
       @drawn = drawn
       @serial = PokeAccess::Frame.serial
+    end
+
+    # A teleport within the map while the game moves the player, left untold until the move ends.
+    # param from where it took the player from, [x, y, map]
+    def self.warped(from)
+      @origin ||= from
     end
 
     # What carries the player this frame, for the line the move leaves (Routes::Text.moved_path): :current on a water
@@ -61,6 +69,7 @@ module PokeAccess
       dx = here[0] - prev[0]
       dy = here[1] - prev[1]
       if here[2] != prev[2] || (!run && far?(dx, dy))
+        @origin = nil if here[2] != prev[2]
         @from = here
         @moves = []
         return
@@ -86,11 +95,12 @@ module PokeAccess
       add_tiles(dx, dy) unless @trail[2] != here[2] || far?(dx, dy)
     end
 
-    # The move has ended at here: says why (Locator.cause_line) or how far from where it began (Routes::Text.moved), unless
-    # back on that tile, and keeps its way for the info key.
+    # The move has ended at here: says why (Locator.cause_line) or how far from where it began (Routes::Text.moved, or the
+    # teleport's line with one untold on the way), unless back on that tile, and keeps its way for the info key.
     def self.finish(here)
       last_hop(here)
-      from = @from
+      warp = @origin
+      from = warp || @from
       moves = @moves
       slid = @slid
       forget
@@ -98,7 +108,10 @@ module PokeAccess
       dx = here[0] - from[0]
       dy = here[1] - from[1]
       return if dx == 0 && dy == 0
-      PokeAccess.speak(PokeAccess::Locator.cause_line(from, here, :forced) || PokeAccess::Routes::Text.moved(dx, dy), false)
+      told = PokeAccess::Locator.cause_line(from, here, :forced)
+      told ||= warp ? PokeAccess::Locator.teleport_line(dx, dy, here[0], here[1]) : PokeAccess::Routes::Text.moved(dx, dy)
+      PokeAccess.speak(told, false)
+      return if moves.empty?
       @line = PokeAccess::Routes::Text.moved_path(moves, slid)
       @at = here
     end
@@ -113,6 +126,7 @@ module PokeAccess
     # Forgets the move under way.
     def self.forget
       @from = nil
+      @origin = nil
       @trail = nil
       @moves = []
       @slid = false

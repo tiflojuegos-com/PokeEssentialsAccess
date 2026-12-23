@@ -17,9 +17,12 @@ module PokeAccess
       @values = {}
       @count = nil
       @selecting = false
+      @filtering = false
       @name = nil
       @page = nil
       @page_seen = nil
+      @level = nil
+      @level_seen = nil
       PokeAccess.dedicate(PokeAccess.sprite(scene, "settings"))
       PokeAccess.speak(PokeAccess::I18n.t(:zud_raid_title), false)
     end
@@ -33,6 +36,7 @@ module PokeAccess
       @selecting = on
       @name = nil
       @page_seen = nil
+      @level_seen = nil
       PokeAccess::Cursor.reset(@scene, :zud_raid_row) if @scene && !on
     end
 
@@ -41,14 +45,14 @@ module PokeAccess
       PokeAccess.speak(@name, true) if @scene && @selecting && @name
     end
 
-    # A string the game painted on the database's overlays: a filter's value, the count of matches, a
-    # species name or the page, told apart by where it went.
+    # A string the game painted on the database's overlays: a filter's value, the count of matches, a species name, or
+    # the grid's page and raid level, told apart by where it went.
     def self.note(bitmap, text, y)
       return unless @scene
       t = PokeAccess.clean(text.to_s)
       return if t.empty?
       if bitmap.equal?(PokeAccess.ivar(@scene, :@pagetext))
-        @page = t if t =~ /\d+\s*\/\s*\d+/
+        t =~ /\d+\s*\/\s*\d+/ ? @page = t : @level = t
       elsif bitmap.equal?(PokeAccess.ivar(@scene, :@overlay))
         if FOOT_YS.include?(y.to_i)
           @selecting ? species(t) : count(t)
@@ -70,11 +74,13 @@ module PokeAccess
       PokeAccess::Cursor.reset(@scene, :zud_raid_row)
     end
 
-    # The focused species, with the page when it is a new one and positions are said.
+    # The focused species, after the raid level the grid is headed with when it is new, and with the page when it is a
+    # new one and positions are said.
     def self.species(t)
       return if t == @name
       @name = t
-      parts = [t]
+      parts = [@level == @level_seen ? nil : @level, t].compact
+      @level_seen = @level
       parts.push(@page) if @page && @page != @page_seen && PokeAccess::Verbosity.keep?(:positions, :medium)
       @page_seen = @page
       PokeAccess.speak(parts.join(". "), true)
@@ -101,10 +107,14 @@ module PokeAccess
     end
 
     # Leaves the filter list (a second command window, hidden but while a filter is chosen) to the generic
-    # reader only while it shows.
+    # reader only while it shows; as it goes, the row it was opened from is due again.
     def self.claim_filter
       f = PokeAccess.sprite(@scene, "filter")
-      f.instance_variable_set(:@access_dedicated, !(f.visible rescue false)) if f
+      return unless f
+      shown = (f.visible rescue false) ? true : false
+      PokeAccess::Cursor.again(@scene, :zud_raid_row) if @filtering && !shown
+      @filtering = shown
+      f.instance_variable_set(:@access_dedicated, !shown)
     end
 
     # A species page from its paint: the data column in reading order, labels joined to values and pictures in

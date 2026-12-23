@@ -41,8 +41,8 @@ module PokeAccess
       PokeAccess::I18n.t(:awk_talisman_locked)
     end
 
-    # Said as the talisman screen opens: the cursed energy (variable 399) and the talisman in each of the two
-    # slots (variables 397 and 398), or empty.
+    # Said as the talisman screen opens: the cursed energy (variable 399), the talisman in each of the two slots
+    # (variables 397 and 398), or empty, and with hints on the keys drawn on its background.
     def self.equip_summary(scene)
       parts = [PokeAccess::I18n.t(:awk_energy, :n => ($game_variables[399] || 0).to_i)]
       list = PokeAccess.ivar(scene, :@talismans) || []
@@ -53,6 +53,7 @@ module PokeAccess
         name = on ? PokeAccess.clean(t[:name].to_s) : PokeAccess::I18n.t(:awk_slot_empty)
         parts.push(PokeAccess::I18n.t(:awk_slot, :n => i + 1, :name => name))
       end
+      parts.push(PokeAccess::KeyHints.localize(PokeAccess::I18n.t(:awk_talisman_keys))) if PokeAccess::Verbosity.hints?
       PokeAccess.speak(parts.join(". "), false)
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -151,6 +152,12 @@ module PokeAccess
     def self.watch(scene, name); @open = [scene, name.to_s]; @page = nil; end
     def self.unwatch; @open = nil; @page = nil; end
 
+    # The list about to be painted: with a biography open, which it closes, its character is due again.
+    def self.list_back(scene)
+      PokeAccess::Cursor.reset(scene, :awk_glos) if @open
+      unwatch
+    end
+
     # Speaks a biography page when a drawn stamp names a new one, the first page shown of a character with the
     # headings above its text; runs on every pbDrawOutlineText.
     def self.on_draw(text)
@@ -209,8 +216,11 @@ PokeAccess::Game.define("awakening") do
     PokeAccess::AwakeningFates.watch(s, args[0])
     begin; nxt.call; ensure; PokeAccess::AwakeningFates.unwatch; end
   end
-  # Leaving a biography redraws the list inside its loop: the watch goes first, so that stamp is no page turn.
-  before("Glosario_Personajes", :dibujar_lista) { |_s, _a| PokeAccess::AwakeningFates.unwatch }
+  # Leaving a biography redraws the list inside its loop: the watch goes first, so that stamp is no page turn, and the
+  # character the list is left on is said again.
+  before("Glosario_Personajes", :dibujar_lista) { |s, _a| PokeAccess::AwakeningFates.list_back(s) }
+  # The picker of Balls closed with none thrown leaves the battle menu as it was.
+  kernel("pbUseBallInBattle", :after) { |args, thrown| PokeAccess::Battle.back_to_menu(args[0].scene) unless thrown }
   kernel("pbDrawOutlineText", :before) { |args, _r| PokeAccess::AwakeningFates.on_draw(args[5]) }
 end
 

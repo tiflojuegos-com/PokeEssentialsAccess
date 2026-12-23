@@ -35,6 +35,7 @@ class TestPoke
 
   # Shiny only when the spec asks for it (:shiny => true).
   def shiny?; @shiny ? true : false; end
+  def makeNotShiny; @shiny = false; end
 end
 
 # Short alias for specs.

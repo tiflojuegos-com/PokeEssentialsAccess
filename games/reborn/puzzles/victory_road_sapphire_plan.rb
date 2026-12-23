@@ -108,9 +108,10 @@ module PokeAccess
     end
 
     # What to do next as [event, step]: the ground's own when it is known for the crystals lit now, else the next
-    # crystal (or the way out) with no step; nil out of the room or with the crystals out of their order.
+    # crystal (or the way out) with no step; nil out of the room, with the crystals out of their order or once Blake is
+    # beaten below (variable 523 at 2).
     def self.target
-      return nil unless $game_map && $game_map.map_id == MAP
+      return nil unless $game_map && $game_map.map_id == MAP && $game_variables[523].to_i < 2
       observe
       ph = phase
       return nil unless ph
@@ -160,7 +161,6 @@ PokeAccess::Game.define("reborn") do
     spot :at => lambda { plan.next_at }, :label => lambda { plan.next_label }, :assist => true
     info { plan.info_line }
     active { PokeAccess::Puzzles.assist? && !plan.target.nil? }
-    hint :rbra_ice_hint
   end
 end
 

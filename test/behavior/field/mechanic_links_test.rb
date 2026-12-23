@@ -140,6 +140,13 @@ class MechanicLinksTest < PokeAccessTest
     assert_equal "#{flags}. #{t(:gym3_hint)} #{plate}", puzzles.info_line, "the hint's own stop kept, none doubled"
   end
 
+  test "with the assist the info key leaves out what a control of a flag with no name would do" do
+    flip_red_plate(gym_room)
+    mech.instances[0].spec[:watch].each { |watch| watch.update(:quiet => true, :label => nil) }
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal t(:gym3_hint), puzzles.info_line
+  end
+
   test "with the assist a room without walls adds its hint alone" do
     mech.define(:state, $game_map.map_id) do
       watch RED

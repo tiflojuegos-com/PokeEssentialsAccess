@@ -15,10 +15,18 @@ class PokemonPartyShowcase_Scene
     paint
     PokeAccess::Frame.run_pollers
     (cursor || []).each do |i|
-      @selectedIndex = i
+      i.is_a?(Symbol) ? send(i) : @selectedIndex = i
       PokeAccess::Frame.run_pollers
     end
   end
+  # What the accept key opens over a trainer's showcase: a message's menu, left, or the member's moves chosen in it.
+  def menu
+    PokeAccess::MenuReturn.enter!
+    PokeAccess.speak("View which information?", true)
+    PokeAccess::MenuReturn.leave!
+  end
+  def moves; menu; showExternalSummary; end
+  def showExternalSummary; PokeAccess::Frame.run_pollers; PokeAccess.speak("Summary", true); end
   def updateShowcaseInfo(_update = false); paint; end
   def paint
     if @party.empty?
@@ -156,6 +164,13 @@ class PartyShowcaseGdTest < PokeAccessTest
     assert_equal [["Brasa Lv. 30, #{FEMALE}, #{ball}, Placaje, Espesura, 252. 2 de 2", true],
                   ["Brasa Lv. 30, #{ball}, Placaje, Espesura, 252. 1 de 2", true]], [second, first]
     assert_equal 3, SpeakCapture.log.length
+  end
+
+  test "a trainer's showcase says the member again, queued, after its menu and what is chosen there, the first one too" do
+    PokemonPartyShowcase_Scene.new([plain, plain(1)], false, nil, [:menu, 1, :moves])
+    first, second = ["1 de 2", "2 de 2"].map { |place| SpeakCapture.lines.find { |l| l.end_with?(place) } }
+    menu = ["View which information?", true]
+    assert_equal [menu, [first, false], [second, true], menu, ["Summary", true], [second, false]], SpeakCapture.log[1..-1]
   end
 
   test "a page whose paint fails lets the game's error through, keeps nothing captured, and the next page is read" do

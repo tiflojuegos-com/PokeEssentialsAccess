@@ -39,9 +39,19 @@ class BpShopGdTest < PokeAccessTest
     end
   end
 
-  test "the row past the stock is Cancel" do
+  test "the row past the stock is Cancel, on the info key too, which kept the item before it" do
     win = RowWindow.new([:PROTEIN], Adapter.new("Protein", "12 BP"))
-    assert_equal PokeAccess::I18n.t(:pc_cancel), PokeAccess::Shops.row(win, 1)
+    PokeAccess::Shops.row(win, 0)
+    cancel = PokeAccess::I18n.t(:pc_cancel)
+    assert_equal [cancel, cancel], [PokeAccess::Shops.row(win, 1), PokeAccess::Info.info_text]
+  end
+
+  test "the shop's Cancel is not left on the info key once the shop closes" do
+    scene = bp_shop
+    PokeAccess::Shops.row(RowWindow.new([], nil), 0)
+    assert_equal PokeAccess::I18n.t(:pc_cancel), PokeAccess::Info.info_text
+    scene.pbEndScene
+    refute_equal PokeAccess::I18n.t(:pc_cancel), PokeAccess::Info.info_text
   end
 
   test "a window without stock, or an empty slot of it, says nothing" do

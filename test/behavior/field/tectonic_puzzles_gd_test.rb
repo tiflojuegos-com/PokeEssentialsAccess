@@ -3,9 +3,9 @@
 # Oasis System's chambers, the mirrored crystals and mystical warps, the canyon's two times, the Alloyed Thicket and the
 # hidden switches. Without the puzzle assist what is in sight is heard; with it, the answer. Gamedata pass.
 class TectonicPuzzlesGdTest < PokeAccessTest
-  MAPS = [62, 107, 282, 361, 362, 27, 406, 407, 409, 410, 382, 383, 404, 379, 368, 369, 370, 371, 373, 20, 357, 197,
-          333, 430, 431]
-  SWITCHES = [5]
+  MAPS = [62, 107, 282, 361, 362, 27, 406, 407, 409, 410, 382, 383, 380, 378, 404, 403, 379, 219, 368, 369, 370, 371, 372, 373, 374, 20,
+          357, 197, 333, 430, 431]
+  SWITCHES = [5, 110]
   VARS = [42, 33]
   Part = Struct.new(:x, :y, :state)
   # The bag's items as counts.
@@ -13,7 +13,7 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     def initialize(counts); @counts = counts; end
     def pbQuantity(item); @counts[item].to_i; end
   end
-  Global = Struct.new(:dragonFlamesCount)
+  Global = Struct.new(:dragonFlamesCount, :visitedMaps, :timeModifiedEvents)
 
   class << self
     attr_accessor :declared
@@ -21,31 +21,19 @@ class TectonicPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
     @bag = $PokemonBag
     @global = $PokemonGlobal
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARS.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
     $PokemonBag = @bag
     $PokemonGlobal = @global
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    $game_player.x, $game_player.y = @at
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::TecMirrors.forget
     [:LABYRINTH_WARP_1, :CIRCUIT_PUZZLES, :CIRCUIT_COMPONENTS].each do |name|
       Object.send(:remove_const, name) if Object.const_defined?(name)
     end
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -96,7 +84,7 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     assert_equal t(:tec_circ_locked), PokeAccess::TecCircuit.assist(board(cage), cage[0]),
                  "once in a solution, the box takes no more presses"
     one = [Part.new(2, 2, 1)]
-    assert_nil PokeAccess::TecCircuit.assist(board(one), one[0]), "the wave board at (2, 2) here has no solution"
+    assert_nil PokeAccess::TecCircuit.assist(board(one), one[0]), "no wave runs the wrong way for the wave board at (2, 2)"
   end
 
   test "the Oasis leads through its tutorial boxes and counts Regieleki's fences; Read Only and Terminal Confusion" do
@@ -236,6 +224,25 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     assert_includes info_key, t(:tec_cat_reset)
   end
 
+  test "Catacombs B3's flame left at the crossing is taken from across the water, by the hint and the routes alike" do
+    on_map(362, 29, 31)
+    $PokemonGlobal = Global.new(0)
+    lit = [5, 6, 9, 62]
+    at = Hash[[5, 6, 9, 10, 11, 12, 13, 14, 62].map { |id| [id, [id, 40, lit.include?(id)]] }]
+    candles(362, at.merge(7 => [28, 31, false]))
+    PokeAccess::Config.puzzle_assist = true
+    [[:take, 6], [:give, 11], [:take, 62], [:give, 10], [:take, 5]].each { |act, id| send(act, 362, id) }
+    assert_includes info_key, t(:tec_cat_relay)
+    give(362, 7)
+    assert_equal [[28, 31]], right_way
+    assert_includes info_key, t(:tec_cat_relay_take), "from the same side the flame would only go back"
+    assert_equal [2, 6], PokeAccess::TecCatacombs.sides_of(@events[7]), "worked from the north alone"
+    walk_to(27, 31)
+    assert_includes info_key, t(:tec_cat_take)
+    PokeAccess::Config.puzzle_assist = false
+    assert_nil PokeAccess::TecCatacombs.sides_of(@events[7]), "without the assist, from any side"
+  end
+
   test "the catacombs' search solves each floor from its start in as many moves as the author's plan" do
     { 282 => [20, 40, 4], 361 => [45, 46, 12], 362 => [13, 17, 14], 27 => [16, 16, 8] }.each do |map, (x, y, n)|
       on_map(map, x, y)
@@ -302,6 +309,7 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     give(27, 57)
     walk_to(23, 37)
     take(27, 52)
+    [16, 55].each { |id| $game_self_switches[[27, id, "A"]] = true }
     assert_equal [[21, 14]], right_way, "EV52's flame walks back over the grates while block 3 is melted"
     walk_to(20, 16)
     give(27, 13)
@@ -309,54 +317,71 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     assert_includes info_key, t(:tec_cat_take)
   end
 
-  test "Wave Lengths: the assist leads from the exit box through the levers in order to the prison box, strays first" do
-    on_map(407, 30, 20)
+  test "Wave Lengths names its levers, reset and boxes; its plan starts over from the levers and the land as they stand" do
+    on_map(407, 13, 20)
     { 21 => [27, 13], 15 => [42, 31] }.each { |id, (x, y)| put(id, x, y, :tile_id => 8260) }
-    levers = { 35 => [24, 17], 13 => [10, 35], 14 => [35, 30], 16 => [52, 16], 18 => [51, 13], 12 => [30, 17] }
-    levers.each { |id, (x, y)| put(id, x, y, :tile_id => 8284) }
+    { 35 => [24, 17], 18 => [51, 13], 14 => [35, 30], 34 => [35, 11] }.each { |id, (x, y)| put(id, x, y, :tile_id => 8284) }
     assert_includes listed, [27, 13, t(:tec_circuit_box)]
     assert_includes listed, [24, 17, t(:tec_wl_lever)]
+    assert_includes listed, [35, 11, t(:tec_wl_reset)]
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[27, 13]], right_way
-    $game_self_switches[[407, 25, "A"]] = true
-    assert_equal [[24, 17]], right_way
+    assert_equal [[24, 17]], right_way, "the exit box cannot be got to from the west door"
     assert_includes info_key, t(:tec_wl_lever_hint)
-    $game_self_switches[[407, 35, "A"]] = true
-    assert_equal [[10, 35]], right_way
-    $game_self_switches[[407, 18, "A"]] = true
-    assert_equal [[51, 13]], right_way
-    assert_includes info_key, t(:tec_wl_stray_hint)
-    $game_self_switches[[407, 18, "A"]] = false
-    [13, 14, 16].each { |id| $game_self_switches[[407, id, "A"]] = true }
+    walk_to(27, 14)
+    assert_equal [[27, 13]], right_way, "the other door comes out beside it"
+    assert_includes info_key, t(:tec_oasis_box_hint)
+    walk_to(43, 30)
+    $game_self_switches[[407, 25, "A"]] = true
     assert_equal [[42, 31]], right_way
     $game_self_switches[[407, 26, "A"]] = true
+    assert_empty right_way
     assert_nil PokeAccess::Puzzles.info_line
   end
 
-  test "Integration Chamber's tile puzzles say whether they are powered; the assist leads from the cage's box onward" do
-    on_map(382, 30, 50)
-    { 77 => [31, 43], 70 => [48, 45], 69 => [22, 11] }.each { |id, (x, y)| put(id, x, y, :tile_id => 8260) }
-    { 50 => [26, 45], 51 => [24, 41], 68 => [24, 15] }.each { |id, (x, y)| put(id, x, y, :tile_id => 8268) }
+  test "Integration Chamber's tile puzzles say whether they are powered; the waves come first, from where they are shut" do
+    on_map(382, 34, 18)
+    { 1 => [30, 60], 70 => [48, 45], 69 => [22, 11] }.each { |id, (x, y)| put(id, x, y, :tile_id => 8260) }
+    { 2 => [32, 60], 50 => [26, 45], 51 => [24, 41], 68 => [24, 15] }.each { |id, (x, y)| put(id, x, y, :tile_id => 8268) }
     assert_includes listed, [26, 45, t(:tec_tiles_off)]
     assert_includes listed, [24, 41, t(:tec_tiles)]
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[31, 43]], right_way
-    assert_includes info_key, t(:tec_ic_cage_hint)
+    assert_equal [[30, 60]], right_way, "the device turns both currents, and the way back runs on one"
+    assert_includes info_key, t(:tec_oasis_box_hint)
+    $game_self_switches[[382, 2, "A"]] = true
+    assert_equal [[32, 60]], right_way
+    assert_includes info_key, t(:tec_ic_waves_hint)
+    $game_self_switches[[382, 4, "A"]] = true
+    assert_equal [[24, 41]], right_way
+    { [51, "A"] => [48, 45], [104, "A"] => [22, 11], [68, "B"] => [24, 15] }.each do |(id, letter), way|
+      $game_self_switches[[382, id, letter]] = true
+      assert_equal [way], right_way, "after #{id} #{letter}"
+    end
     $game_self_switches[[382, 50, "B"]] = true
     assert_includes listed, [26, 45, t(:tec_tiles)]
-    assert_equal [[26, 45]], right_way
     $game_self_switches[[382, 50, "A"]] = true
     assert_includes listed, [26, 45, t(:tec_tiles_done)]
-    assert_equal [[24, 41]], right_way
-    $game_self_switches[[382, 51, "A"]] = true
-    assert_equal [[48, 45]], right_way
-    $game_self_switches[[382, 104, "A"]] = true
-    assert_equal [[22, 11]], right_way
-    $game_self_switches[[382, 68, "B"]] = true
-    assert_equal [[24, 15]], right_way
     $game_self_switches[[382, 68, "A"]] = true
+    assert_empty right_way
+    assert_includes info_key, t(:tec_ic_prisons_hint)
+    [41, 42, 43].each { |id| $game_self_switches[[382, id, "A"]] = true }
     assert_nil PokeAccess::Puzzles.info_line
+  end
+
+  test "the wave box's answer is the one position in which the device turns what runs the wrong way, and no more" do
+    on_map(382, 31, 60)
+    circuits
+    box = [Part.new(2, 2, 0)]
+    PokeAccess::Config.puzzle_assist = true
+    want = { [] => 1, [3] => 0, [3, 4] => 3, [4] => nil }
+    want.each do |turned, goal|
+      [3, 4].each { |id| $game_self_switches[[382, id, "A"]] = turned.include?(id) }
+      box[0].state = goal == 0 ? 1 : 0
+      told = PokeAccess::TecCircuit.assist(board(box), box[0])
+      goal ? assert_equal(t(:tec_circ_press), told, "with #{turned.inspect} turned") : assert_nil(told)
+      box[0].state = goal.to_i
+      assert_equal t(:tec_circ_ready), PokeAccess::TecCircuit.assist(board(box), box[0]) if goal
+    end
   end
 
   test "a glowing crystal is named as seen, with the assist how far its twin lies; a mystical warp tells its offset" do
@@ -393,7 +418,25 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     names = listed
     assert_includes names, [9, 21, t(:tec_canyon_to_past)]
     assert_includes names, [41, 20, t(:tec_canyon_to_present)]
-    assert_includes info_key, t(:tec_canyon_hint)
+    $game_self_switches[[371, 5, "A"]] = true
+    assert_nil PokeAccess::Puzzles.info_line, "in the present and with the hole filled, the info key is the map's"
+    walk_to(41, 21)
+    assert_equal t(:tec_canyon_past), PokeAccess::Puzzles.info_line
+  end
+
+  test "the unseen teleporters to another time of Stone Nest are named with the assist alone, and no route walks on them then" do
+    on_map(219, 28, 40)
+    put(12, 28, 44, :name => "timeteleporterfake -- present", :trigger => 1, :list => script("fakeTimeTravelToEvent(23,372,2)"))
+    put(14, 28, 37, :name => "timeteleporterfake -- present", :trigger => 1, :list => script("fakeTimeTravelToEvent(1,374)"))
+    canyon = PokeAccess::TecCanyon
+    assert_equal [[], [:unseen, :unseen]], [listed, @events.values.map { |ev| canyon.step(ev) }]
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[28, 37, t(:tec_canyon_to_past)], [28, 44, t(:tec_canyon_to_future)]], listed.sort.last(2)
+    assert_equal [[:exit], [:exit]], @events.values.map { |ev| canyon.step(ev) }
+    on_map(374, 17, 20)
+    put(1, 17, 14, :name => "timeteleporterfake -- past", :trigger => 1, :list => script("fakeTimeTravelToEvent(14,219)"))
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[17, 14, t(:tec_canyon_to_present)]], listed
   end
 
   test "Alloyed Thicket: with the assist, a lump, a whetsteel and a blade lead along the cuts to Registeel" do
@@ -407,16 +450,29 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_empty right_way
     assert_includes info_key, t(:tec_alloy_lump_hint)
+    put(1, 72, 20, :sprite => "avatar")
+    put(71, 100, 30, :sprite => "Object_Item_Bag")
+    assert_equal [[72, 20]], right_way, "the bag past the second sapling is no use yet"
     $PokemonBag = Bag.new(:ALLOYEDLUMP => 1)
-    assert_equal [[54, 23], [77, 11]], right_way
+    assert_equal [[77, 11]], right_way, "nor the whetsteel past the log"
     $PokemonBag = Bag.new(:ALLOYEDBLADE => 1)
     assert_equal [[74, 15]], right_way
     assert_includes info_key, t(:tec_alloy_cut_hint)
     $game_self_switches[[20, 10, "A"]] = true
     assert_equal [[95, 27]], right_way
     [25, 92, 94].each { |id| $game_self_switches[[20, id, "A"]] = true }
-    assert_empty right_way
-    refute_includes info_key.to_s, t(:tec_alloy_cut_hint)
+    put(96, 90, 60, :sprite => "tree")
+    put(103, 62, 70)
+    assert_equal [[62, 70]], right_way
+    assert_includes info_key, t(:tec_alloy_cave_in_hint)
+    $game_switches[110] = true
+    put(67, 95, 62, :sprite => "MELTAN")
+    assert_equal [[90, 60], [95, 62]], right_way, "the last Meltan hides past one more tree"
+    assert_includes info_key, t(:tec_alloy_meltan_hint)
+    $game_self_switches[[20, 96, "A"]] = true
+    assert_equal [[95, 62]], right_way
+    $game_variables[33] = 9
+    refute_includes info_key.to_s, t(:tec_alloy_meltan_hint)
   end
 
   test "the assist's routes cross a crystal and a mystical warp, landing where the game puts the player" do
@@ -435,31 +491,74 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     assert_equal [15, 57], [step.x, step.y]
   end
 
-  test "Crumbling Canyon B3: with the assist, the present's boulder to one hole, the past's carried to the other" do
-    on_map(370, 20, 14)
-    { 1 => [54, 12], 4 => [22, 12] }.each { |id, (x, y)| put(id, x, y, :name => "timeteleporter") }
-    put(5, 17, 14, :name => "pushboulder", :sprite => "Object_Strength", :trigger => 1,
-                   :list => script("pbPushThisEvent(true)"))
-    put(6, 49, 14, :name => "pushboulder - timelinked(5)", :sprite => "Object_Strength", :trigger => 1,
-                   :list => script("pbPushThisEvent(true)"))
-    assert_empty right_way
+  test "Regice's way ends its hints with the maze walked: a visit to the Crevasse, and each reservoir used" do
+    on_map(383, 50, 14)
+    put(8, 14, 13)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:tec_canyon_fill_hint)
-    assert_includes listed, [14, 15, t(:tec_canyon_hole)]
-    $game_self_switches[[370, 7, "A"]] = true
-    assert_equal [[22, 12]], right_way
-    assert_includes info_key, t(:tec_canyon_go_past_hint)
-    walk_to(54, 13)
-    assert_includes info_key, t(:tec_canyon_carry_hint)
-    assert_includes listed, [54, 16, t(:tec_canyon_to_present)]
-    @events[6].x, @events[6].y = 54, 16
-    assert_equal [[54, 12]], right_way
-    $game_self_switches[[370, 6, "D"]] = true
-    @events[6].x, @events[6].y = 22, 16
-    walk_to(20, 16)
-    assert_includes listed, [14, 14, t(:tec_canyon_hole)]
-    $game_self_switches[[370, 8, "A"]] = true
+    $PokemonGlobal = Global.new(0, {})
+    assert_equal [[14, 13]], right_way
+    assert_includes info_key, t(:tec_mirror_hint)
+    $PokemonGlobal.visitedMaps[380] = true
     assert_empty right_way
+    assert_nil PokeAccess::Puzzles.info_line
+    { 404 => [59, 20, 9, [32, 80]], 403 => [26, 12, 8, [36, 14]] }.each do |map, (x, y, id, at)|
+      on_map(map, x, y)
+      put(id, *at)
+      assert_empty right_way
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal [at], right_way, "map #{map}"
+      assert_includes info_key, t(:tec_mirror_reservoir_hint)
+      $game_self_switches[[map, id, "A"]] = true
+      assert_empty right_way
+      assert_nil PokeAccess::Puzzles.info_line, "map #{map} is done"
+    end
+    on_map(403, 47, 11)
+    { 8 => [36, 14], 10 => [39, 12] }.each { |id, at| put(id, *at) }
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[39, 12]], right_way, "come back from the Mirror Maze, the other reservoir is the way down"
+    { 379 => [18, [10, 9], 18], 378 => [15, [60, 35], 21] }.each do |map, (id, at, reservoir)|
+      on_map(map, 30, 40)
+      put(id, *at)
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal [at], right_way
+      assert_includes info_key, t(:tec_mirror_exit_hint)
+      $game_self_switches[[380, reservoir, "A"]] = true
+      assert_empty right_way
+      assert_nil PokeAccess::Puzzles.info_line
+    end
+  end
+
+  test "Catacombs B4 leads to its fake walls first, and out of the corridor a flame is shut in with" do
+    on_map(27, 16, 16)
+    $PokemonGlobal = Global.new(0)
+    candles(27, 15 => [17, 8, true], 56 => [15, 29, false])
+    put(17, 17, 12, :name => "hiddenitemsize(2,1) -- Fake wall trigger")
+    put(54, 16, 36, :name => "hiddenitemsize(2,1) -- Fake wall trigger")
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[16, 36]], right_way
+    assert_includes info_key, t(:tec_cat_wall_hint)
+    $PokemonGlobal.dragonFlamesCount = 1
+    walk_to(16, 30)
+    assert_equal [[15, 29]], right_way, "the flame goes back to the corridor's candle, the only way out being the wall"
+    assert_includes info_key, t(:tec_cat_give)
+    $PokemonGlobal.dragonFlamesCount = 0
+    $game_self_switches[[27, 55, "A"]] = true
+    assert_equal [[17, 12]], right_way
+    $game_self_switches[[27, 16, "A"]] = true
+    refute_includes info_key, t(:tec_cat_wall_hint)
+  end
+
+  test "a one-way gate's opener is worked from its far side alone, and is named as shut only while it is" do
+    { 368 => [2, 25, 19, 8], 371 => [7, 22, 10, 6], 373 => [8, 20, 11, 4] }.each do |map, (id, x, y, way)|
+      on_map(map, 12, 18)
+      put(id, x, y)
+      assert_equal [way], PokeAccess::TecCanyon.sides_of(@events[id])
+      assert_includes listed, [x, y, t(:tec_one_way_gate)]
+      $game_self_switches[[map, id, "A"]] = true
+      assert_empty listed
+    end
+    put(99, 5, 5)
+    assert_nil PokeAccess::TecCanyon.sides_of(@events[99])
   end
 
   test "Alloyed Thicket's bells say what they do with the assist, which leads the Bronzong on; Meltan are counted" do
@@ -479,10 +578,19 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     assert_includes names, [24, 23, t(:tec_alloy_bell_call)]
     assert_includes names, [11, 44, t(:tec_alloy_bell_bronzong)]
     assert_includes names, [62, 65, t(:tec_alloy_wire_spot)]
-    assert_includes right_way, [11, 44]
+    assert_empty right_way, "the bells stand past the third cut"
+    [10, 25, 92].each { |id| $game_self_switches[[20, id, "A"]] = true }
+    put(16, 40, 60, :sprite => "BRONZONG")
+    assert_equal [[29, 55]], right_way, "the one bell that takes it where a Shell Bell can be won"
+    assert_includes info_key, t(:tec_alloy_bronzong_hint)
     $game_self_switches[[20, 63, "B"]] = true
-    $game_self_switches[[20, 60, "B"]] = true
-    assert_includes right_way, [29, 46]
+    assert_empty right_way, "moved by another bell, the Shell Bell is lost and nothing leads to it"
+    $game_self_switches[[20, 16, "B"]] = true
+    assert_equal [[40, 60]], right_way
+    assert_includes info_key, t(:tec_alloy_shell_bell_hint)
+    $game_self_switches[[20, 16, "A"]] = true
+    assert_empty right_way
+    $game_switches[110] = true
     $game_variables[33] = 4
     assert_includes info_key, progress(:tec_alloy_meltan_count, 4, 9)
   end
@@ -504,9 +612,11 @@ class TectonicPuzzlesGdTest < PokeAccessTest
     put(3, 17, 27, :name => "size(3,3)hiddenitem", :sprite => "Object_AncientGrassHole")
     assert_equal [[17, 27, t(:tec_grass_hole)]], listed
     PokeAccess::Config.puzzle_assist = true
+    assert_equal [[17, 27]], right_way
     assert_includes info_key, t(:tec_grass_hole_hint)
     $game_self_switches[[333, 3, "A"]] = true
     assert_empty listed
+    assert_nil PokeAccess::Puzzles.info_line
   end
 
   private

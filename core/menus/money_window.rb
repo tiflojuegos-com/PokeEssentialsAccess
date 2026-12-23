@@ -29,9 +29,10 @@ module PokeAccess
       @window = nil
     end
 
-    # A text window just sized: the money window when it is the first one sized while the function runs.
+    # A text window just sized: the money window when it is the first one sized while the function runs, or since the
+    # last one was disposed of.
     def self.sized(win)
-      return unless @open && @window.nil?
+      return unless @open && (@window.nil? || (@window.disposed? rescue false))
       @window = win
       changed(win)
     end

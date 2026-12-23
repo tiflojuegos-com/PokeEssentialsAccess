@@ -1,5 +1,6 @@
 # Edas' puzzles on the shipped profile: the order of Villa Nos' doors and edges, the ghosts, notes and drawer of the Mansion of memory,
-# the crossroads of Carcitoma and the lookout of Cima Azur, each as it is heard without the puzzle assist and with it.
+# the crossroads and the hall of Carcitoma, the lookout of Cima Azur and Karl's quiz, each as it is heard without the puzzle
+# assist and with it.
 class EdasPuzzlesTest < PokeAccessTest
   VILLAGE = 51
   LIBRARY = 59
@@ -35,7 +36,7 @@ class EdasPuzzlesTest < PokeAccessTest
     on_village(0)
     assert_equal [t(:edas_nos_rule)], @arrival
     [1, 2, 3, 1, 6, 1].each { |step| assert_equal [], tick { $game_variables[ORDER] = step }, "V97 at #{step}" }
-    assert_equal t(:edas_nos_rule), info_key
+    assert_equal t(:edas_nos_rule), PokeAccess::Puzzles.info_line
     assert_equal t(:edas_nos_back), PokeAccess::Puzzles.sent_back_line([11, 22, VILLAGE], [14, 29, VILLAGE])
     assert_equal t(:edas_nos_back), PokeAccess::Puzzles.sent_back_line([14, 32, VILLAGE], [14, 27, VILLAGE])
     assert_nil PokeAccess::Puzzles.sent_back_line([14, 29, VILLAGE], [5, 5, VILLAGE])
@@ -187,12 +188,46 @@ class EdasPuzzlesTest < PokeAccessTest
     assert_equal [t(:edas_carc_rule)], @arrival
   end
 
-  test "Cima Azur names the two lookout tiles of its cliff edge for the lists" do
-    on_map(41) do
-      place(1, 7, 9, [TestCmd.new(101, ["view"])], :trigger => 1)
-      place(2, 8, 9, [TestCmd.new(101, ["view"])], :trigger => 1)
+  test "Cima Azur lists the four lookout tiles of its cliff edge as one, and leaves who stands on two of them later their own name" do
+    view = { 1 => 7, 2 => 8, 3 => 9, 6 => 10 }
+    on_map(41) { view.each { |id, x| place(id, x, 9, [TestCmd.new(101, ["view"]), TestCmd.new(0, [])], :trigger => 1) } }
+    assert_equal [t(:edas_lookout)], listed.map { |_x, _y, name| name }
+    view.each_key { |id| assert_equal t(:edas_lookout), PokeAccess::Puzzles.piece_name($game_map.events[id]), "tile #{id}" }
+    farmer = place(6, 10, 9, [TestCmd.new(101, ["Hi."]), TestCmd.new(0, [])], :sprite => "Ranchero", :name => "Greg")
+    assert_equal "Greg", PokeAccess::Locator.target_name(farmer)
+    refute_includes listed.map { |x, _y, _name| x }, 10
+    view.each { |id, x| place(id, x, 9, [TestCmd.new(0, [])]) }
+    assert_empty listed, "the Amber chapter leaves the tiles with nothing to do"
+  end
+
+  test "the seal of Carcitoma's hall is one target in the colour it is drawn in, and the fairies freed are counted once told of" do
+    on_map(98) do
+      place(9, 19, 9, [TestCmd.new(101, ["Sealed."]), TestCmd.new(0, [])], :sprite => "aSello")
+      [[26, 18], [27, 20]].each { |id, x| place(id, x, 9, [TestCmd.new(101, ["Sealed."]), TestCmd.new(0, [])]) }
+      $game_variables[55] = 0
+      $game_switches[166] = false
     end
-    assert_equal [[7, 9, t(:edas_lookout)], [8, 9, t(:edas_lookout)]], listed
+    assert_equal [[19, 9, seal(:rbrf_color_purple)]], listed
+    assert_nil PokeAccess::Puzzles.info_line
+    $game_switches[166] = true
+    [:rbrf_color_purple, :rbrf_color_green, :rbrf_color_blue, :rbrf_color_red].each_with_index do |color, n|
+      assert_equal [], tick { $game_variables[55] = n }, "#{n} freed elsewhere"
+      assert_equal [[19, 9, seal(color)]], listed, "#{n} freed"
+      assert_equal t(:puzzle_progress, :label => t(:edas_hall_fairies), :n => n, :of => 4), PokeAccess::Puzzles.info_line
+    end
+    tick { $game_variables[55] = 4 }
+    assert_empty listed
+    assert_nil PokeAccess::Puzzles.info_line, "the seal broken"
+  ensure
+    $game_variables[55] = 0
+    $game_switches[166] = false
+  end
+
+  test "Karl's quiz says with the assist alone the answer that adds a point, a menu written in a message included" do
+    on_map(141) { place(3, 36, 59, quiz_list, :trigger => 3) }
+    assert_equal [nil, nil], [quiz_says(0), quiz_says(12)]
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal ["By halves", "School for all"].map { |a| t(:puzzle_answer, :a => a) }, [quiz_says(0), quiz_says(12)]
   end
 
   private
@@ -211,6 +246,35 @@ class EdasPuzzlesTest < PokeAccessTest
 
   def landing
     PokeAccess::Puzzles.sent_back_line([10, 9, 114], [10, 26, 114])
+  end
+
+  def seal(color)
+    "#{t(:edas_ev_seal)}, #{t(color)}"
+  end
+
+  # What the assist says of the menu at command i of Karl's quiz: before a Show Command, or after the message holding it.
+  def quiz_says(i)
+    list = quiz_list
+    int = $game_system.map_interpreter
+    { :@event_id => 3, :@list => list, :@index => i }.each { |k, v| int.instance_variable_set(k, v) }
+    PokeAccess::Puzzles::Answers.forget
+    SpeakCapture.clear
+    list[i].code == 101 ? PokeAccess::Puzzles::Answers.before_text(int) : PokeAccess::Puzzles::Answers.say(int)
+    PokeAccess.take_tail || SpeakCapture.lines[0]
+  ensure
+    int.instance_variable_set(:@list, nil)
+  end
+
+  # Two questions as map 141 asks them: a Show Command, and a \\ch in the message with a quoted option holding a comma.
+  def quiz_list
+    point = lambda { |right| TestCmd.new(122, [103, 103, right ? 1 : 2, 0, 1], 1) }
+    [TestCmd.new(102, [["By work", "By halves", "None"], 2]),
+     TestCmd.new(402, [0, "By work"]), point.call(false), TestCmd.new(0, [], 1),
+     TestCmd.new(402, [1, "By halves"]), point.call(true), TestCmd.new(0, [], 1),
+     TestCmd.new(402, [2, "None"]), point.call(false), TestCmd.new(0, [], 1), TestCmd.new(404, []), TestCmd.new(101, ["Next."]),
+     TestCmd.new(101, ["And?\\ch[1,0,\"It is not school, it is a cage!\",Which"]), TestCmd.new(401, ["schools?,School for all]"]),
+     TestCmd.new(111, [1, 1, 0, 2, 0]), point.call(true), TestCmd.new(0, [], 1), TestCmd.new(411, []), point.call(false),
+     TestCmd.new(0, [], 1), TestCmd.new(412, []), TestCmd.new(0, [])]
   end
 
   # What the assist promises for after the message that opens a signpost's menu.

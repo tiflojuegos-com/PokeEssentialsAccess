@@ -9,8 +9,8 @@ PokeAccess::Game.define("infinitefusion") do
 
   mechanic(:state, 323) do
     auto
-    name holes - [right_hole], :ifu_cerulean_hole, :grouped => true
-    name right_hole, lambda { |_ev| way.call ? :ifu_cerulean_right_hole : :ifu_cerulean_hole }
+    name holes - [right_hole], :if_jo_hole, :grouped => true
+    name right_hole, lambda { |_ev| way.call ? :ifu_cerulean_right_hole : :if_jo_hole }
     arrival_hint :ifu_cerulean_rule, :once => true
     hint :ifu_cerulean_hint
     active { way.call }

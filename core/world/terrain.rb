@@ -52,6 +52,7 @@ module PokeAccess
 
       @label_rules = []
       @surf_rules = []
+      @wild_rules = []
 
       # Registers a game's own surface labels: the block gets (x, y) and answers a label key for its tiles, false for
       # tiles to name as no surface at all, nil for the rest; the first rule that answers wins over the standard label.
@@ -61,8 +62,12 @@ module PokeAccess
       # game lets the player surf on it now. With a rule, every tag is classed again when the tiles change.
       def self.surf_rule(&blk); @surf_rules.push(blk); end
 
-      # True when a game registered a surf rule.
-      def self.ruled?; !@surf_rules.empty?; end
+      # Registers a game's own land encounters for the map it is on: the block gets a tag number and answers true where a
+      # step on it can start one. Every tag is classed again when the tiles change, as with a surf rule.
+      def self.wild_rule(&blk); @wild_rules.push(blk); end
+
+      # True when a game registered a surf or wild rule.
+      def self.ruled?; !@surf_rules.empty? || !@wild_rules.empty?; end
 
       # Whether the map has any surfable tile, read row by row up to deadline: nil where that comes first, to go on from
       # there; kept until the map or its tiles change. A surf can only cross such tiles (Moves.surf_water?). Up on a bridge,
@@ -329,7 +334,7 @@ module PokeAccess
       def self.bits_of(t)
         k = kind_of(t)
         b = 0
-        surf = surf_ruled?(t) || probe(t, :can_surf, :isSurfable?, :pbIsSurfableTag?) { |n| SURF_NUMBERS.include?(n) }
+        surf = ruled_by?(@surf_rules, t) || probe(t, :can_surf, :isSurfable?, :pbIsSurfableTag?) { |n| SURF_NUMBERS.include?(n) }
         b |= SURF if surf
         b |= LEDGE if probe(t, :ledge, :isLedge?) { |n| n == 1 }
         b |= ICE if probe(t, :ice, :isIce?) { |n| n == 12 }
@@ -337,7 +342,8 @@ module PokeAccess
         b |= GRASS if GRASS_KINDS.include?(k)
         b |= FALLING if FALLING_KINDS.include?(k)
         b |= CURRENT if CURRENT_DIRS.key?(k)
-        b |= WILD if GRASS_KINDS.include?(k) || probe(t, :land_wild_encounters, :isGrass?, :pbIsGrassTag?) { |_n| false }
+        b |= WILD if GRASS_KINDS.include?(k) || ruled_by?(@wild_rules, t) ||
+                     probe(t, :land_wild_encounters, :isGrass?, :pbIsGrassTag?) { |_n| false }
         b
       end
 
@@ -353,10 +359,10 @@ module PokeAccess
         false
       end
 
-      # True when a game's surf rule lets the player surf on a raw tag value here.
-      def self.surf_ruled?(t)
+      # True when one of a game's rules (surf_rule's or wild_rule's) accepts a raw tag value here.
+      def self.ruled_by?(rules, t)
         n = number_of(t)
-        @surf_rules.any? { |r| (r.call(n) rescue false) }
+        rules.any? { |r| (r.call(n) rescue false) }
       end
 
       # True when a raw value answers a flag a plugin adds to the tag object.

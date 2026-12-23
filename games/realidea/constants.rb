@@ -5,6 +5,9 @@ PokeAccess::Game.define("realidea") do
   names(:weather_names, 9 => :w_aroma)
   names(:field_weather_names, 8 => :w_shadow_sky, 9 => :w_aroma, 10 => :w_ash)
 
+  # Its battle button for the bag, a picture (battleCommandButtons.png), says "Bolsa" where the menu is given "Mochila".
+  names(:command_names, "Mochila" => :rem_menu_bag)
+
   # The small-light warp pads (temples, ruins, oasis, metro, director's office) take the teleporter cue.
   teleporter(/\Alucecita\z/i)
 

@@ -20,6 +20,7 @@ for the game (`System.data_directory`).
 |---|---|---|
 | `diag.txt` | `Keys.diag_dump` | The diagnostic dumps, appended |
 | `hook_loaded.txt` | `PokeAccess.write_marker` | The marker file: the load line and first failures |
+| `brought_over.txt` | `PokeAccess::Paths` | The older folder the player's files were copied from ([Loading](loading.md)) |
 | `loader_error.txt` | The loader | Load errors and the boot's `[diag]` lines |
 | `preload_started.txt` | `AccessPreload` | Proof that the preload script ran, and a stall |
 | `selfcheck.txt` | `SelfCheck.run` | The self-check reports, appended |
@@ -63,7 +64,7 @@ end
 ```
 
 Ctrl+Alt+F10 speaks a short status and writes nothing: the scene's class, the map's name and the player's tile, the
-last line spoken, and the number of hooks in `Hooks.missing` when there are any.
+last line spoken, and the number of hooks in `Hooks.missing` when there are any, in the language of the mod.
 
 ## Lines of the dump
 
@@ -118,6 +119,7 @@ The input state, the hooks and the failures follow:
   info key says (`Config.trainer_parts`).
 - `rebinds=` the remapped buttons. `f1=` the engine's own key table when mkxp-z answers the game's input, or
   `entrada en Ruby, F1 no aplica` for a game that reads the keyboard itself ([Keys](../reference/keys.md)).
+  `teclas_del_juego=` the keys a game with the input of Essentials v22 binds to each button in Ruby.
 
 ### Map and navigation
 
@@ -131,7 +133,8 @@ as the navigation layer sees them ([World and routes](world-and-routes.md)):
   targets and the target's name. `targetlist=` the first ten targets with their tiles, and whether the list is stale.
 - `guides:` whether the cane and the step guide are on, the step reached, the steps left and the two auto guide
   settings.
-- `pathfinder:` the search settings in use and the algorithm. `reachable:` the number of tiles the player can walk to,
+- `pathfinder:` the search settings in use and the algorithm. `neighbours:` the settings of the neighbouring maps kept
+  built, and the ids of those kept now. `reachable:` the number of tiles the player can walk to,
   their bounds, and whether that region is complete. `touch_events:` how many tiles of the map carry each kind of
   touch effect, then the bridge level, whether the engine's answers cannot be kept (`stair=`, true partway up a side
   stair or in the debug walk-through), and the counts of gates, actions and pushable pieces.
@@ -149,7 +152,8 @@ as the navigation layer sees them ([World and routes](world-and-routes.md)):
 - `audio3d:` whether the positional engine's library is there, the `sound_nav` mode, whether the engine booted or
   was tried, and whether the soundscape is active. `audio3d device:` the output rate and latency.
 - `audio3d cfg:`, `audio3d vols:` and `audio3d tones:` the audio settings, with the pitches sent to the engine
-  (`sent=`). `audio3d chans=` the loaded channels.
+  (`sent=`). `audio3d chans=` the loaded channels. `audio3d state:` the tile of the last reading, with the walls and the
+  water it found.
 - `audio3d gate:` the current `Control.reason`, then how many soundscape frames played out of the total since the
   previous report, with the reasons that kept the others quiet; the report starts the count again. `sonar reach:` how
   many events of the map ping and how many of those the locator keys cannot reach.
@@ -238,6 +242,10 @@ the clock in seconds, the kind of event, its fields, and the text last.
 - `map`, `pos`, `scene` and `sel` the map, the player's tile, the scene (its class and `Control.reason`) and the
   locator's selection, each written when it changes.
 - `diag` one line of a diagnostic section, tagged with the reason it was taken.
+
+Nothing typed into a password box reaches the file. Its letters are said as asterisks, what it paints stays out of the
+`painted=` line, and no `in` line is written while it is up, since a letter's key can also be a button
+(`TextEntry.hiding`).
 
 The recorder samples on every pulse, so it also runs inside the menus' own loops. The first snapshot, tagged `start`,
 holds `diag_focus`, `diag_map`, `diag_locator`, `diag_pathfinder`, `diag_surface`, `diag_audio3d`, `diag_scene` and

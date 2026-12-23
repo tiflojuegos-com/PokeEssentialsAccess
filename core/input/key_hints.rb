@@ -7,8 +7,9 @@ module PokeAccess
     RGSS_LETTERS = { "Z" => :a, "X" => :b, "C" => :c, "A" => :x, "S" => :y, "D" => :z, "Q" => :l, "W" => :r }
 
     # What a sentence puts before the key it asks for ("pulsa la tecla Z", "press Z", "appuie sur C"), in the
-    # games' and the mod's languages; the second list names the key without a verb ("con la tecla D").
-    VERBS = "pulsa|pulsar|pulse|pulsando|pulsas|presiona|presionar|presionando|aprieta|press|pressing|appuie sur|appuyez sur|dr\\S{1,2}cke|naci\\S{1,2}nij|pressione|carrega"
+    # games' and the mod's languages, "use" only of what is called a key; the second list names the key without a verb
+    # ("con la tecla D").
+    VERBS = "use(?=\\s+the\\s+\\S+\\s+(?:key|button)\\b)|pulsa|pulsar|pulse|pulsando|pulsas|presiona|presionar|presionando|aprieta|press|pressing|hold down|holding down|appuie sur|appuyez sur|dr\\S{1,2}cke|naci\\S{1,2}nij|pressione|carrega"
     KEY_WORDS = "(?:la\\s+|el\\s+|the\\s+|sur\\s+la\\s+)?(?:tecla\\s+|key\\s+|touche\\s+|bot\\S{1,2}n\\s+)?"
     NAMED = "con la tecla|la tecla|con el bot\\S{1,2}n|el bot\\S{1,2}n|the key|la touche"
 

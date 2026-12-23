@@ -1,10 +1,15 @@
-# Three menu readers: the Purify Chamber's set list and ring, the encounter list's summary of a type, and the generic
-# read of a window's focused entry from its own lists.
+# Menu readers: the Purify Chamber's set list and ring, the encounter list's summary of a type, the letter grid a naming
+# screen with the keyboard off opens, and the generic read of a window's focused entry from its own lists.
 
 # The Purify Chamber's set list, as the game names it: the chamber it lists and the set being moved (-1 for none).
 class Window_PurifyChamberSets < Window_DrawableCommand
   attr_accessor :switching
   def initialize(chamber); super([]); @chamber = chamber; @switching = -1; end
+end
+
+# The letter grid of the keyboard's naming screen: its characters, then a gap, the switch of characters and OK.
+class Window_CharacterEntry < Window_DrawableCommand
+  def initialize(charset); super(nil); @charset = charset; end
 end
 
 class ReadersTest < PokeAccessTest
@@ -83,14 +88,14 @@ class ReadersTest < PokeAccessTest
     ok = t(:pchm_purifiable)
     assert_equal [line(set_no(1), shadow("Larvitar"), ok),
                   line(set_no(1), count(3), shadow("Larvitar"), ok),
-                  line(set_no(1), count(3), shadow("Larvitar"), tempo(20), ok)],
+                  line(set_no(1), count(3), shadow("Larvitar"), flow(2), tempo(20), ok)],
                  vb_levels { Purify.set_text(chamber, 0) }
   end
 
   test "the info key and Ctrl+T keep the whole chamber set at any verbosity" do
     PokeAccess::Config.verbosity = :brief
     Purify.set_text(chamber, 0)
-    whole = line(set_no(1), count(3), shadow("Larvitar"), tempo(20), t(:pchm_purifiable))
+    whole = line(set_no(1), count(3), shadow("Larvitar"), flow(2), tempo(20), t(:pchm_purifiable))
     assert_equal whole, PokeAccess::Info.info_text, "the info key"
     assert_equal whole, PokeAccess::Info.row_text, "Ctrl+T"
   end
@@ -107,9 +112,9 @@ class ReadersTest < PokeAccessTest
     rows = {
       "no shadow Pokemon" => [chamber_of(nil), line(set_no(1), count(2), tempo(5), ok)],
       "a nameless shadow Pokemon" => [chamber_of(Gen6Shadow.new("", 20, nil)), line(set_no(1), count(2), tempo(5), ok)],
-      "a set it cannot purify" => [chamber_of(larvitar, Chamber, false), line(set_no(1), count(2), named, tempo(5))],
-      "no answer on purifying" => [chamber_of(larvitar, UndecidedChamber), line(set_no(1), count(2), named, tempo(5))],
-      "no maximum tempo" => [chamber_of(larvitar, UntimedChamber), line(set_no(1), count(2), named, ok)],
+      "a set it cannot purify" => [chamber_of(larvitar, Chamber, false), line(set_no(1), count(2), named, flow(1), tempo(5))],
+      "no answer on purifying" => [chamber_of(larvitar, UndecidedChamber), line(set_no(1), count(2), named, flow(1), tempo(5))],
+      "no maximum tempo" => [chamber_of(larvitar, UntimedChamber), line(set_no(1), count(2), named, flow(1), ok)],
       "a set without its tempo" => [no_tempo, line(set_no(1), count(2), named, ok)]
     }
     rows.each { |what, (ch, want)| assert_equal want, Purify.set_text(ch, 0), what }
@@ -126,7 +131,7 @@ class ReadersTest < PokeAccessTest
 
   test "the chamber set being moved says so" do
     moving = t(:pchm_switching)
-    assert_equal line(set_no(1), count(3), shadow("Larvitar"), tempo(20), t(:pchm_purifiable), moving),
+    assert_equal line(set_no(1), count(3), shadow("Larvitar"), flow(2), tempo(20), t(:pchm_purifiable), moving),
                  Purify.set_text(chamber, 0, true),
                  "a set with Pokemon"
     assert_equal line(set_no(2), t(:pchm_empty), moving), Purify.set_text(chamber, 1, true), "an empty set"
@@ -146,6 +151,18 @@ class ReadersTest < PokeAccessTest
     end
   end
 
+  test "the letter grid says each square, a sign and a gap by name, then its three controls" do
+    win = Window_CharacterEntry.new(["A", " ", ".", "-", "_"])
+    said = (0..7).map do |i|
+      SpeakCapture.clear
+      win.index = i
+      win.update
+      SpeakCapture.lines
+    end
+    assert_equal ["A", t(:te_space), t(:key_period), t(:key_minus), t(:sgn_underscore), t(:te_space), t(:kb_switch),
+                  t(:kb_ok)], said.flatten
+  end
+
   test "a shadow Pokemon's heart is said from medium, out of the engine's gauge size" do
     shapes = [[:PokeBattle_Pokemon, :HEARTGAUGESIZE, Gen6Shadow], [:Pokemon, :HEART_GAUGE_SIZE, ModernShadow]]
     shapes.each do |owner, size, kind|
@@ -154,7 +171,7 @@ class ReadersTest < PokeAccessTest
         heart = t(:pchm_heart, :n => 1200, :max => 3840)
         assert_equal [line(set_no(1), shadow("Larvitar")),
                       line(set_no(1), count(2), shadow("Larvitar"), heart),
-                      line(set_no(1), count(2), shadow("Larvitar"), tempo(5), heart)],
+                      line(set_no(1), count(2), shadow("Larvitar"), heart, flow(1), tempo(5))],
                      vb_levels { Purify.set_text(ch, 0) },
                      "#{owner}::#{size}"
       end
@@ -172,9 +189,9 @@ class ReadersTest < PokeAccessTest
     with_constant(:PokeBattle_Pokemon, :HEARTGAUGESIZE, 3840) do
       ch = Chamber.new([ChamberSet.new(members("Pidgey", "Rattata"), 12)], [Gen6Shadow.new("Larvitar", 20, 1200)],
                        [], [2])
-      centre = t(:pc_slot, :name => "Larvitar", :level => 20)
+      centre = t(:pchm_centre, :name => "Larvitar", :level => 20)
       heart = t(:pchm_heart, :n => 1200, :max => 3840)
-      assert_equal [centre, line(centre, heart), line(centre, heart, t(:pchm_flow, :n => 2), tempo(12))],
+      assert_equal [centre, line(centre, heart), line(centre, heart, flow(2), tempo(12))],
                    vb_levels { Purify.ring_text(ring(ch, 0)) }
     end
   end
@@ -203,12 +220,11 @@ class ReadersTest < PokeAccessTest
   end
 
   test "a part the chamber does not answer is left out of the ring's centre" do
-    centre = t(:pc_slot, :name => "Larvitar", :level => 20)
-    flow = t(:pchm_flow, :n => 1)
+    centre = t(:pchm_centre, :name => "Larvitar", :level => 20)
     rows = {
-      "no heart gauge" => [chamber_of(larvitar), line(centre, flow, tempo(5))],
+      "no heart gauge" => [chamber_of(larvitar), line(centre, flow(1), tempo(5))],
       "no flow" => [Chamber.new([ChamberSet.new(members("Pidgey"), 5)], [larvitar]), line(centre, tempo(5))],
-      "no maximum tempo" => [chamber_of(larvitar, UntimedChamber), line(centre, flow)]
+      "no maximum tempo" => [chamber_of(larvitar, UntimedChamber), line(centre, flow(1))]
     }
     rows.each { |what, (ch, want)| assert_equal want, Purify.ring_text(ring(ch, 0)), what }
   end
@@ -224,14 +240,17 @@ class ReadersTest < PokeAccessTest
     assert_equal t(:pchm_pos, :n => 1, :tot => 4, :name => "Pidgey"), PokeAccess::Info.info_text, "the info key"
   end
 
-  test "the ring says nothing with no cursor, one before the centre, no chamber, no set, or no shadow at its centre" do
+  test "a ring's centre with no shadow Pokemon says it is empty" do
+    assert_equal t(:pchm_centre_empty), Purify.ring_text(ring(chamber_of(nil), 0))
+  end
+
+  test "the ring says nothing with no cursor, one before the centre, no chamber or no set" do
     ch = chamber_of(larvitar)
     {
       "no cursor" => ring(ch, nil),
       "a cursor before the centre" => ring(ch, -1),
       "no chamber" => ring(nil, 1),
-      "no set" => ring(ch, 1, nil),
-      "a centre with no shadow Pokemon" => ring(chamber_of(nil), 0)
+      "no set" => ring(ch, 1, nil)
     }.each { |what, view| assert_nil Purify.ring_text(view), what }
   end
 
@@ -383,7 +402,11 @@ class ReadersTest < PokeAccessTest
   end
 
   def shadow(name)
-    t(:pchm_shadow, :name => name)
+    t(:pchm_shadow, :name => name, :level => 20)
+  end
+
+  def flow(n)
+    t(:pchm_flow, :n => n, :max => 6)
   end
 
   def tempo(n)

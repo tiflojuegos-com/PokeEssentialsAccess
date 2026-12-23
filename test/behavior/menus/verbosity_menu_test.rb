@@ -413,6 +413,45 @@ class VerbosityMenuTest < PokeAccessTest
     end
   end
 
+  test "a scheme put in use says after it that the settings could not be saved" do
+    on_verbosity_screen do |cm|
+      PokeAccess::Settings.write
+      begin
+        File.chmod(0444, PokeAccess::Settings::FILE)
+        unsaved = t(:cfg_not_saved)
+        create(cm, "Rapido", :use_now)
+        assert_match(/\A#{Regexp.escape("#{t(:vb_now, :name => 'Rapido')}. #{unsaved}. ")}/, SpeakCapture.last, "made")
+        cm.run_scheme_action(:use)
+        assert_equal "#{t(:vb_now, :name => 'Rapido')}. #{unsaved}", SpeakCapture.last, "used"
+        with_scheme_name("Lento") { cm.run_scheme_action(:rename) }
+        assert_equal "#{t(:vb_renamed, :name => 'Lento')}. #{unsaved}", SpeakCapture.last, "renamed"
+        2.times { cm.run_scheme_action(:delete) }
+        assert_includes SpeakCapture.last, "#{t(:vb_now, :name => t(:vb_level_full))}. #{unsaved}. ", "deleted"
+      ensure
+        File.chmod(0644, PokeAccess::Settings::FILE)
+      end
+    end
+  end
+
+  test "a scheme made, changed, renamed or deleted says so when it could not be saved" do
+    on_verbosity_screen do |cm|
+      ReadOnlyStore.with(store) do
+        unsaved = ReadOnlyStore.line(store)
+        point_at(cm) { |row| row[:op] == :new }
+        with_scheme_name("Rapido") { cm.activate(1) }
+        assert_match(/\A#{Regexp.escape(unsaved)}\. /, SpeakCapture.last, "made")
+        point_at(cm) { |row| row[:op] == :not_now }
+        cm.activate(1)
+        cm.adjust_reading(:party, 1)
+        assert_match(/\A#{Regexp.escape(t(:vb_party))}, .+\. #{Regexp.escape(unsaved)}\z/, SpeakCapture.last, "changed")
+        with_scheme_name("Lento") { cm.run_scheme_action(:rename) }
+        assert_equal unsaved, SpeakCapture.last, "renamed"
+        2.times { cm.run_scheme_action(:delete) }
+        assert_match(/\A#{Regexp.escape(unsaved)}\. /, SpeakCapture.last, "deleted")
+      end
+    end
+  end
+
   private
 
   def t(key, vars = nil); PokeAccess::I18n.t(key, vars); end

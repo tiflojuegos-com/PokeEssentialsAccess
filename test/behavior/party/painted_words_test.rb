@@ -2,17 +2,9 @@
 # one's heart in place of its experience; Reminiscencia's party panel, with no level nor HP figures, and its members'
 # limits box.
 class PaintedWordsTest < PokeAccessTest
-  REMI_PANEL = File.join(Harness::ROOT, "games", "reminiscencia", "party_panel.rb")
-  REMI_OVERRIDDEN = [:panel_level?, :panel_hp_figures?]
   BOX = "Max. EV total: 510\nEscamas: 3/10"
   BOX_SAID = "Max. EV total: 510. Escamas: 3/10"
   MALE = " \xE2\x99\x82"
-
-  class << self
-    # Reminiscencia's panel methods (REMI_OVERRIDDEN) once its profile file has been evaluated (once per process),
-    # else nil.
-    attr_accessor :remi_methods
-  end
 
   test "the PC's buttons are the written rows at the overlay's bottom right, left to right" do
     painted = [["Exit", :positions, 446, 334], ["Pika", :positions, 10, 14], ["Party: 3", :positions, 270, 334],
@@ -144,8 +136,10 @@ class PaintedWordsTest < PokeAccessTest
 
   test "the info key keeps the HP figures Reminiscencia's summary paints" do
     pk = Poke.build(:name => "Chispa", :hp => 30, :totalhp => 35)
-    with_remi_panel { PokeAccess::Party.party_line([pk], 0) }
-    assert_equal PokeAccess::Info.pokemon_info(pk), PokeAccess::Info.info_text
+    with_remi_panel do
+      PokeAccess::Party.party_line([pk], 0)
+      assert_equal PokeAccess::Info.pokemon_info(pk), PokeAccess::Info.info_text
+    end
   end
 
   test "Reminiscencia's member menu says the limits box, a sentence per line, queued" do
@@ -218,21 +212,8 @@ class PaintedWordsTest < PokeAccessTest
     [["Equipo: 3", :positions, 292, 390], ["[W]: Buscar", :positions, 436, 390], ["Salir", :positions, 586, 390]]
   end
 
-  # Runs the block with Reminiscencia's party panel profile in force. Its file is evaluated once per process, its
-  # limits-box hook staying bound (it speaks only where a scene paints the box); its panel overrides are put back to
-  # the core's after the block.
-  def with_remi_panel
-    party = PokeAccess::Party
-    core = REMI_OVERRIDDEN.map { |m| party.method(m) }
-    unless PaintedWordsTest.remi_methods
-      eval(Harness.source(REMI_PANEL), TOPLEVEL_BINDING, REMI_PANEL)
-      PaintedWordsTest.remi_methods = REMI_OVERRIDDEN.map { |m| party.method(m) }
-    end
-    REMI_OVERRIDDEN.each_with_index { |m, i| party.define_singleton_method(m, PaintedWordsTest.remi_methods[i]) }
-    yield
-  ensure
-    REMI_OVERRIDDEN.each_with_index { |m, i| party.define_singleton_method(m, core[i]) } if core
-  end
+  # Runs the block with Reminiscencia's party panel in force.
+  def with_remi_panel(&blk); with_files("games/reminiscencia/party_panel.rb", &blk); end
 
   # A gen-6 party scene painting a member's limits box.
   def remi_scene(text = BOX)

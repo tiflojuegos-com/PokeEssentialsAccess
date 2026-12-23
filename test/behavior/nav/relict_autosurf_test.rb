@@ -2,7 +2,6 @@
 # surfing, a floor whose map metadata has the dungeonDisplay flag with switch 60 on, whoever walks along; elsewhere
 # none, as its pbSurf and the party's Surf never surf, and the water ahead said as plain water.
 class RelictAutosurfTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "relict", "field_moves.rb")
   T = PokeAccess::I18n
   # A shore two steps from the player, two tiles of water, and (7, 1) beyond them, reached by water alone.
   STRAIT = ["#########",
@@ -71,19 +70,6 @@ class RelictAutosurfTest < PokeAccessTest
     $game_switches[60] = false
   end
 
-  # Runs the block with Relict's field_moves.rb loaded, then puts back FieldMoves.can?, the rule on surfing with
-  # someone along and the profiles it changed.
-  def with_relict
-    fm = PokeAccess::FieldMoves
-    can = fm.method(:can?)
-    company = PokeAccess::Pathfinder.instance_variable_get(:@surf_company)
-    profiles = PokeAccess::Game.profiles.dup
-    load PATH
-    yield
-  ensure
-    fm.define_singleton_method(:can?, can)
-    PokeAccess::Pathfinder.instance_variable_set(:@surf_company, company)
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-  end
+  # Runs the block with Relict's field_moves.rb evaluated.
+  def with_relict(&blk); with_files("games/relict/field_moves.rb", &blk); end
 end

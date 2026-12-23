@@ -122,6 +122,14 @@ class SummaryPagesTest < PokeAccessTest
     assert_equal [brief, typed, typed], vb_levels { PokeAccess::Summary.moves_text(pk) }
   end
 
+  test "no page leaves the egg's capture armed, which would collect the next screen's strings" do
+    scene = PokemonSummaryScene.new(Poke.build(:name => "Chispa"))
+    (1..5).each do |page|
+      scene.drawPage(page)
+      refute PokeAccess::PaintCapture.armed?(:summary_egg), "page #{page}"
+    end
+  end
+
   private
 
   # A Pokemon knowing Placaje and Impactrueno, as the gen-6 moves page lists them.

@@ -41,7 +41,6 @@ module PokeAccess
         [157, 8, [62, 155], [[62, 153], [71, 152], [62, 151], [71, 150]]],
         [157, 8, [62, 154], [[62, 152], [71, 151], [62, 152], [71, 151]]]]]
     ]
-    DIR_WORD = { 2 => :dir_down, 4 => :dir_left, 6 => :dir_right, 8 => :dir_up }
 
     # True while a pen is not solved yet (its test).
     def self.open?(done); !PokeAccess::World::Mechanics.truth(done); end
@@ -98,7 +97,7 @@ module PokeAccess
       n = next_push(pl)
       return nil unless n
       what = n[1][0] == pl[1] ? :rbf_mirage_control : :rbf_mirage_twin
-      PokeAccess::I18n.t(:rbrc_mirage_push, :what => PokeAccess::I18n.t(what), :dir => PokeAccess::I18n.t(DIR_WORD[n[1][1]]))
+      PokeAccess::I18n.t(:rbrc_mirage_push, :what => PokeAccess::I18n.t(what), :dir => PokeAccess::Routes::Text.toward(n[1][1]))
     end
 
     # With the assist, the planned pen's step for the info key: its number, the push and where from; or the way back.

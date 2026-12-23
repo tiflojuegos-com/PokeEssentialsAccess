@@ -17,7 +17,8 @@ PokeAccess::Game.define("reborn") do
   cave = PokeAccess::RebornSugilineCave
   mechanic(:state, 654, :part => :stairs) do
     auto
-    name cave::BUTTONS.keys, :rbe_sc_button, :when => lambda { |ev| !$game_switches[cave::BUTTONS[ev.id]] }
+    name cave::BUTTONS.keys, lambda { |_ev| PokeAccess::Puzzles.assist? ? :rbe_sc_button : :rbn_di_arceus },
+         :when => lambda { |ev| !$game_switches[cave::BUTTONS[ev.id]] }
     arrival_hint lambda { PokeAccess::Puzzles.assist? ? :rbe_sc_hint : nil }
     solved(nil, :quiet => true) { cave.stairs? }
   end

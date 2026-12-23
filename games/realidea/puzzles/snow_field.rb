@@ -9,6 +9,7 @@ module PokeAccess
     MAP = 129
     START = [35, 48]
     AZELF_BEATEN = 316
+    TALISMAN = 146
     EXITS = [22, 23]
     WATCHERS = (8..20).to_a + [2, 3]
     WAYS = { :ahead => /talisman\/normal|amuleto1/, :left => /talisman\/izquierda|amuletoizda/,
@@ -30,6 +31,11 @@ module PokeAccess
       return if way == @last && !fresh
       @last = way
       PokeAccess.speak(PokeAccess::I18n.t(LINES[way]), true)
+    end
+
+    # What the puzzle assist says: to follow the talisman, or where the way on is without it, as the field lets anyone in.
+    def self.hint
+      $game_switches[TALISMAN] ? :rea_snow_hint : :rea_snow_hint_alone
     end
 
     # Forgets the last way told, so the next showing tells it again.
@@ -57,6 +63,6 @@ PokeAccess::Game.define("realidea") do
     sent_back :rea_snow_back, :to => snow::START, :events => snow::EXITS
     active { PokeAccess::Puzzles.assist? && !$game_switches[snow::AZELF_BEATEN] }
     solved(nil, :quiet => true) { $game_switches[snow::AZELF_BEATEN] }
-    hint :rea_snow_hint
+    hint lambda { snow.hint }
   end
 end

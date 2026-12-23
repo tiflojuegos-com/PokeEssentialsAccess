@@ -5,6 +5,9 @@ module Battle
     attr_accessor :moveUIToggle, :infoUIToggle, :battle
     attr_writer :figures, :description, :effect_frames, :flag_frames, :effect_rows, :text_rows
 
+    # The colours the power, the accuracy and the effect chance are painted in.
+    def tints=(colors); @dmg_base, @acc_base, @eff_base = colors; end
+
     # 1.1.2 as the game overrides it: (battler, index), where the current release takes (battler, specialAction, cw).
     # Draws the flag icons and the effectiveness strip, then the name, the labels and the power, accuracy and effect
     # chance last (text_rows, when given, is the whole batch instead), then the description underneath.
@@ -40,6 +43,9 @@ module Battle
       battler
     end
 
+    # The functions 1.1.2 shows a variable power for; 1.1.3 lists them no more.
+    def pbVariablePowerFunctions; []; end
+
     # [images, text rows], a name row and a count row per effect; rows given as anything but an Array come back as
     # the text rows as they are.
     def pbAddEffectsDisplay(_x, _y, _panel_x, _battler)
@@ -55,6 +61,12 @@ module Battle
     def pbUpdateBattlerSelection(index, select = false); [index, select]; end
     def pbSelectBattlerInfo; nil; end
     def pbToggleBattleInfo; nil; end
+
+    # A battler's panel, opened from the grid: it draws the battler and closes back on the grid.
+    def pbOpenBattlerInfo(battler, _battlers)
+      pbUpdateBattlerInfo(battler)
+      [0, 0]
+    end
   end
 end
 # The plugin's panels, cut before its overrides: the suite has evaluated the file once already, and those would stack;
@@ -109,6 +121,16 @@ class Ss2EnhancedUiGdTest < PokeAccessTest
       open_panel(tackler, :figures => [power, accuracy, "---"])
       assert_equal [[panel_line(parts), false]], SpeakCapture.log, "for #{power} and #{accuracy}"
     end
+  end
+
+  test "says a figure painted green as raised, one painted red as lowered and a plain one bare" do
+    { :BASE_LIGHT => :white, :BASE_RAISED => :green, :BASE_LOWERED => :red }.each { |n, c| Battle::Scene.const_set(n, c) }
+    open_panel(tackler, :figures => %w[120 80 10%], :tints => [:green, :red, :white])
+    assert_equal [panel_line(:power => "#{I18n.t(:mv_power, :p => '120')} (#{I18n.t(:mv_figure_up)})",
+                             :accuracy => "#{I18n.t(:mv_acc, :a => '80')} (#{I18n.t(:mv_figure_down)})",
+                             :chance => I18n.t(:mv_effect, :n => "10%"))], SpeakCapture.lines
+  ensure
+    [:BASE_LIGHT, :BASE_RAISED, :BASE_LOWERED].each { |n| Battle::Scene.send(:remove_const, n) }
   end
 
   test "gives a status move no power" do
@@ -315,7 +337,7 @@ class Ss2EnhancedUiGdTest < PokeAccessTest
     battle = answering(:turnCount => 2, :pbGetOwnerFromBattlerIndex => answering(:name => "Kai"))
     foe = answering(:name => "Rival", :index => 1, :level => 30, :hp => 20, :totalhp => 40, :status => :POISON,
                     :pbOwnedByPlayer? => false, :opposes? => true, :shiny? => true, :wild? => false,
-                    :displayPokemon => answering(:name => "Rival", :gender => 0), :battle => battle,
+                    :displayPokemon => answering(:name => "Rival", :gender => 0, :shiny? => true), :battle => battle,
                     :pbTypes => [:FIRE, :FLYING], :abilityName => "Secreta", :lastMoveUsed => :EMBER,
                     :effects => {}, :@stages => { :ATTACK => -1 })
     expected = ["Rival", MALE, I18n.t(:dbk_shiny), I18n.t(:dbk_trainer, :name => "Kai"), I18n.t(:dbk_turn, :n => 3),
@@ -724,6 +746,15 @@ class Ss2EnhancedUiGdTest < PokeAccessTest
     scene.pbUpdateBattlerInfo(chispa)
     panel = "Chispa, #{I18n.t(:dbk_level, :n => 12)}"
     assert_equal [["Chispa", true], [panel, true], ["Chispa", true], [panel, true]], SpeakCapture.log
+  end
+
+  test "a battler's panel is read each time it opens from the grid, and the grid again on the way back" do
+    scene = grid(grid_battle)
+    chispa = answering(:name => "Chispa", :index => 0, :level => 12, :pbOwnedByPlayer? => true)
+    scene.pbUpdateBattlerSelection([0, 0], false)
+    2.times { scene.pbUpdateBattlerSelection(scene.pbOpenBattlerInfo(chispa, [[chispa], []]), false) }
+    panel = "Chispa, #{I18n.t(:dbk_level, :n => 12)}"
+    assert_equal ["Chispa", panel, "Chispa", panel, "Chispa"], SpeakCapture.lines
   end
 
   private

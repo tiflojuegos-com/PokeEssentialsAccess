@@ -2,10 +2,10 @@
 # each step with the player placed on the step's origin, facing its way (World::Probe.place_player_when), and puts the
 # player back, as it puts back the player's own through, lent off while it asks. Insurgence afloat
 # (games/insurgence/water.rb) is the case: its passable? lets a surfing player onto water only on its own tile and the
-# one it faces, so asked plainly no route is found across a lake.
+# one it faces, so asked plainly no route is found across a lake, and no doorway on it fires under the player.
 class InsurgenceWaterTest < PokeAccessTest
   Probe = PokeAccess::World::Probe
-  DELTA = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
+  DELTA = { 0 => [0, 0], 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
   # Water steps away from the player's tile and the one it faces: walls to the game unless asked from where they start.
   FAR = [[3, 2, 6], [4, 3, 8], [2, 3, 4], [5, 1, 2], [1, 1, 6]]
   # The profile's declaration: the player placed on each step's origin while afloat.
@@ -42,6 +42,18 @@ class InsurgenceWaterTest < PokeAccessTest
       $game_player.direction = 4
       declared { Probe.step?(3, 2, 6) }
       assert_equal [3, 1, 4], [$game_player.x, $game_player.y, $game_player.direction]
+    end
+  end
+
+  test "declared, an event on the water is asked whether it fires underfoot with the player on it, then put back" do
+    on_lake do
+      ev = World.touch(:id => 3, :x => 4, :y => 3)
+      ev.define_singleton_method(:over_trigger?) { $game_map.passable?(x, y, 0) }
+      plainly = PokeAccess::Routes::Effects.fires_on_arrival?(ev)
+      declared do
+        assert_equal [false, true], [plainly, PokeAccess::Routes::Effects.fires_on_arrival?(ev)], "plainly, declared"
+        assert_equal [1, 1, 2], [$game_player.x, $game_player.y, $game_player.direction], "where it stood"
+      end
     end
   end
 

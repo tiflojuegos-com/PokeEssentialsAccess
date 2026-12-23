@@ -14,6 +14,12 @@ PokeAccess::Game.define("ashenfrost") do
   # The battle weathers 015_BattleWeather.rb adds, by the names it gives them.
   names(:weather_names, :FreezingRain => :ashen_w_freezing_rain, :FrozenStorm => :ashen_w_frozen_storm,
         :HolyInferno => :ashen_w_holy_inferno, :SolarWinds => :ashen_w_solar_winds)
+  # The weathers 012_Weather.rb adds to the maps.
+  names(:field_weather_names, :FreezingRain => :ashen_w_freezing_rain, :SolarWinds => :ashen_w_solar_winds, :Ash => :w_ash,
+        :Drip => :w_rain)
+
+  # Better Speed Up's key works in any screen; core says the speed on the map alone.
+  PokeAccess::Turbo.follow_key
 
   # The pause menu and the panels of the save and load screens paint the case and the level cap (001_UI_PauseMenu.rb,
   # 014_UI_Save.rb, 013_UI_Load.rb).
@@ -26,4 +32,6 @@ PokeAccess::Game.define("ashenfrost") do
     n ? PokeAccess::I18n.t(:ashen_level_cap, :n => n) : nil
   end
   trainer_order [:name, :money, :badges, :case_file, :level_cap, :pokedex, :playtime]
+  # Its roulette keeps the plugin's own table.
+  override("PokeAccess::FLRoulette", :table) { |mod, _original, _args| mod.stock_table }
 end

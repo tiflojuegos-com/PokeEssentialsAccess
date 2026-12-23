@@ -12,6 +12,10 @@ class ZetaomicronProfileTest < PokeAccessTest
       def initialize(scene); @scene = scene; end
       def pbStartPokemonMenu; @filed = PokeAccess::Speech.category_of(nil); end
     end
+    class Scene_Map
+      attr_reader :menu
+      def call_menu; @menu = PokemonMenu.new(nil); @menu.pbStartPokemonMenu; end
+    end
     module Input
       class << self
         alias_method :zo_world_trigger?, :trigger?
@@ -91,7 +95,15 @@ class ZetaomicronProfileTest < PokeAccessTest
       end
       def move(i); @index = i; update_selector; end
       def update_selector; nil; end
+      # The menu the accept key opens on a slot: what it answers is what the player does there.
+      def check_input(answer = nil)
+        return unless answer
+        PokeAccess.speak("What do you want to do?", true)
+        PokeAccess::Info.set_info(:text, "Summary") if answer == :summary
+        @pokemonselected = true if answer == :offer
+      end
       def their_list; nil; end
+      def trade_declined; @theirchosen = nil; end
       def show_information
         pk = $Trainer.party[@index - 1]
         pbDrawTextPositions(@overlay2.bitmap, [[pk.name, 40, 12, 2], ["Lv: #{pk.level}", 105, 0, 0],
@@ -116,15 +128,18 @@ class ZetaomicronProfileTest < PokeAccessTest
       def update; nil; end
     end
 
+    module PBSpecies; LUGIA = 249; end
+
     # Zeta's trainer classes by number, as its PBTrainers names them: Team Olympus's grunts fight as 74 and its
     # commanders as 75, while their sheets trchar075 and trchar074 carry the other number.
     module PBTrainers
       RIVAL1 = 4
       FISHERMAN = 15
+      CAMPER = 26
       LEADER_Demetri = 65
       TEAMASGARD_M = 74
       TEAMASGARD_F = 75
-      ZO_NAMES = { 4 => "Rival", 15 => "Fisherman", 65 => "Gym Leader", 74 => "Team Olympus", 75 => "Olympus Commander",
+      ZO_NAMES = { 4 => "Rival", 15 => "Fisherman", 26 => "Camper", 65 => "Gym Leader", 74 => "Team Olympus", 75 => "Olympus Commander",
                    76 => "Olympus Admin", 148 => "Developer" }
       def self.getName(id); ZO_NAMES[id]; end
     end
@@ -210,9 +225,9 @@ class ZetaomicronProfileTest < PokeAccessTest
 
     module ZetaScenes
       def self.pause_menu
-        menu = PokemonMenu.new(nil)
-        menu.pbStartPokemonMenu
-        { :inside => menu.filed, :after => PokeAccess::Speech.category_of(nil) }
+        map = Scene_Map.allocate
+        map.call_menu
+        { :inside => map.menu.filed, :after => PokeAccess::Speech.category_of(nil) }
       end
 
       def self.bag_keys
@@ -244,9 +259,9 @@ class ZetaomicronProfileTest < PokeAccessTest
 
       def self.challenge_keys
         bound = Stage.with_controls([["Action", "C"], ["Action", "Space"], ["Cancel", "X"], ["Cancel", "Esc"]]) do
-          PokeAccess::ZetaChallenges.keys_text
+          PokeAccess::InsurgenceChallenges.keys_text
         end
-        insurgent = Stage.with_controls([["Action", "C"], ["Cancel/Menu", "Esc"]]) { PokeAccess::ZetaChallenges.keys_text }
+        insurgent = Stage.with_controls([["Action", "C"], ["Cancel/Menu", "F1"]]) { PokeAccess::InsurgenceChallenges.keys_text }
         { :bound => bound, :insurgent => insurgent }
       end
 
@@ -283,7 +298,6 @@ class ZetaomicronProfileTest < PokeAccessTest
           egg.eggsteps = 2560
           trade = Scene_Trade.new("Ash", [Poke.build(:name => "Togepi", :level => 5, :species => 175), egg])
           trade.mylist
-          trade.move(1)
           opening = Stage.heard
           trade.move(1)
           still = Stage.heard
@@ -332,10 +346,41 @@ class ZetaomicronProfileTest < PokeAccessTest
           before = $zo_before_question
           Stage.heard
           pbDrawTextPositions(trade.instance_variable_get(:@overlay3).bitmap, [["Later", 0, 0, 0]])
-          { :mine => mine, :asked => asked, :before => before, :info => PokeAccess::Info.info_text, :later => Stage.heard }
+          info, later = PokeAccess::Info.info_text, Stage.heard
+          trade.trade_declined
+          trade.move(1)
+          { :mine => mine, :asked => asked, :before => before, :info => info, :later => later,
+            :declined => Stage.heard, :back => PokeAccess::Info.info_text }
         end
       ensure
         $zo_before_question = nil
+      end
+
+      def self.trade_menu
+        Stage.with_party([["Sparky", 12, 25]]) do
+          trade = Scene_Trade.new("Ash", [])
+          trade.mylist
+          Stage.heard
+          trade.check_input
+          still = Stage.heard
+          trade.check_input(:summary)
+          summary, info = Stage.heard, PokeAccess::Info.info_text
+          trade.update_selector
+          after = Stage.heard
+          trade.check_input(:offer)
+          { :still => still, :summary => summary, :info => info, :after => after, :offer => Stage.heard }
+        end
+      end
+
+      def self.trade_ball
+        Object.send(:define_method, :pbBallTypeToBall) { |n| { 3 => :MASTERBALL }[n] }
+        Stage.with_party([["Pikachu", 12]]) do
+          $Trainer.party[0].define_singleton_method(:ballused) { 3 }
+          Scene_Trade.new("Ash", []).show_information
+          { :panel => Stage.heard[0][0], :ball => PokeAccess::Summary.ball_name($Trainer.party[0]) }
+        end
+      ensure
+        Object.send(:remove_method, :pbBallTypeToBall)
       end
 
       def self.trade_close
@@ -370,6 +415,18 @@ class ZetaomicronProfileTest < PokeAccessTest
         { :heard => Stage.heard }
       end
 
+      # The Move Master's custom move and Hidden Power, as the fight menu and the summary paint them.
+      def self.custom_move
+        PBTypes.const_set(:STEEL, 8) unless PBTypes.const_defined?(:STEEL)
+        $game_variables[100] = "Blaze"
+        $game_variables[98] = 16
+        move = Struct.new(:id)
+        { :custom => PokeAccess::MoveInfo.painted(move.new(579), "Custom Move", "???"),
+          :hidden_power => PokeAccess::MoveInfo.painted(move.new(333), "Hidden Power", "Normal"), :steel => PBTypes.getName(8) }
+      ensure
+        $game_variables[100] = $game_variables[98] = 0
+      end
+
       def self.field_moves
         core = PokeAccess::FieldMoves
         was = core.method(:knows?)
@@ -401,6 +458,8 @@ class ZetaomicronProfileTest < PokeAccessTest
           :apollo => Stage.named("thor", "trchar148", [[Stage.says]]),
           :artemis => Stage.named("loki", "trchar149", [[Stage.says]]),
           :athena => Stage.named("freyja", "trchar074", [[Stage.says]]),
+          :shadow => Stage.named("hooh", "shadowlugia", [[Stage.says]]),
+          :snubbull_owner => Stage.named("snubbull", "trchar026", [[Stage.says]]),
           :thor_grunt => Stage.named("thor", "trchar075", [[Stage.says]]),
           :grunt => Stage.named("EV012", "trchar075", [[Stage.says]]),
           :row => Stage.named("7row", "trchar075", [[Stage.says]]),
@@ -418,6 +477,8 @@ class ZetaomicronProfileTest < PokeAccessTest
           :flower => Stage.named("startingflower", "", [[Stage.says]], 0, 76),
           :machine => Stage.named("Slot Machine 6", "", [[Stage.says]]),
           :warp_guard => Stage.named("Warp NPC", "NPC 01", [[Stage.says]]),
+          :base_nurse => Stage.named("EV023", "NPC 16", [[Stage.script("Kernel.pbSetPokemonCenter"), Stage.says]]),
+          :named_nurse => Stage.named("nurse joy", "NPC 16", [[Stage.says]]),
           :duel => Stage.named("Duel NPC", "trchar015", [[Stage.says]]),
           :choices => Stage.named("Choices NPC", "NPC 08", [[Stage.says]]),
           :counter => Stage.named("Double battles NPC", "NPC 23", [[Stage.says]]),
@@ -493,6 +554,32 @@ class ZetaomicronProfileTest < PokeAccessTest
           :key => [ask.call(key, false, [585]), ask.call(key, false, [])] }
       end
 
+      def self.machete_tree
+        PBItems.const_set(:MACHETE, 586) unless PBItems.const_defined?(:MACHETE)
+        page = TestPage.new(:list => [TestCmd.new(111, [12, "$PokemonBag.pbQuantity(PBItems::MACHETE) > 0"])])
+        gate = { :move => :CUT, :ev => TestGameEvent.new(:id => 9, :x => 3, :y => 3, :pages => [page]) }
+        was = $PokemonBag
+        [586, 0].map do |held|
+          $PokemonBag = Object.new
+          $PokemonBag.define_singleton_method(:pbQuantity) { |id| id == held ? 1 : 0 }
+          [PokeAccess::FieldMoves.clear?(gate), PokeAccess::FieldMoves.clearer(gate) == PokeAccess::FieldMoves.item_name(:MACHETE)]
+        end
+      ensure
+        $PokemonBag = was
+      end
+
+      def self.safari_exit
+        state = Object.new
+        Object.send(:define_method, :pbSafariState) { state }
+        door = World.touch(:id => 9, :x => 6, :y => 8, :name => "poke", :list => [TestCmd.new(355, ["Kernel.endSafariGame"])])
+        PokeAccess::Locator.clear_verdicts
+        named = PokeAccess::Locator.target_name(door)
+        state.instance_variable_set(:@start, [614, 5, 6, 2])
+        [named, PokeAccess::Locator.script_transfer_dest("Kernel.endSafariGame"), PokeAccess::World::Probe.plain?]
+      ensure
+        Object.send(:remove_method, :pbSafariState)
+      end
+
       def self.follower_key
         extra = PokeAccess::Remap.extras.find { |e| e[0] == :zo_follower }
         { :extra => extra && extra[0, 3], :button => PokeAccess::Remap.extra_buttons[:zo_follower],
@@ -551,6 +638,14 @@ class ZetaomicronProfileTest < PokeAccessTest
     assert_equal [], observed(:nets)[:errors]
   end
 
+  test "the Machete in the bag clears the tree whose page takes it, and is what the route names" do
+    assert_equal [[true, true], [false, false]], observed(:machete_tree)
+  end
+
+  test "the Safari Zone's way out leads to where the player came in, and an event's end keeps the passability answers" do
+    assert_equal [t(:loc_exit), [614, nil, nil], true], observed(:safari_exit)
+  end
+
   test "no text of these screens reaches speech with raw control codes" do
     assert_equal [], observed(:nets)[:raw_codes]
   end
@@ -578,7 +673,7 @@ class ZetaomicronProfileTest < PokeAccessTest
   end
 
   test "the challenge menu opens on its prompt, the keys and the first checkbox, then moves and flips" do
-    keys = t(:zo_challenge_keys, :accept => t(:key_enter), :cancel => t(:key_escape))
+    keys = t(:ins_challenge_keys, :accept => t(:key_enter), :cancel => t(:key_escape))
     want = [["Choose the settings for your challenge run. #{keys} Nuzlocke, #{t(:val_off)}", false],
             ["Randomized, #{t(:val_off)}", true], [t(:val_on), true], ["Nuzlocke, #{t(:val_off)}", true]]
     assert_equal want, observed(:challenge_menu)[:heard]
@@ -586,7 +681,7 @@ class ZetaomicronProfileTest < PokeAccessTest
   end
 
   test "the challenge menu's focus stops at either end, a frame with no key is silent, and left flips as right does" do
-    keys = t(:zo_challenge_keys, :accept => t(:key_enter), :cancel => t(:key_escape))
+    keys = t(:ins_challenge_keys, :accept => t(:key_enter), :cancel => t(:key_escape))
     want = [["Choose the settings for your challenge run. #{keys} Nuzlocke, #{t(:val_off)}", false],
             ["Nuzlocke, #{t(:val_off)}", true], [t(:val_on), true], ["Randomized, #{t(:val_off)}", true],
             ["Randomized, #{t(:val_off)}", true], [t(:val_on), true], [t(:val_off), true]]
@@ -595,8 +690,8 @@ class ZetaomicronProfileTest < PokeAccessTest
   end
 
   test "the challenge menu's keys are the ones the game's Controls screen binds to Action and Cancel" do
-    assert_equal t(:zo_challenge_keys, :accept => "C, Space", :cancel => "X, Esc"), observed(:challenge_keys)[:bound]
-    assert_equal t(:zo_challenge_keys, :accept => "C", :cancel => t(:key_escape)), observed(:challenge_keys)[:insurgent]
+    assert_equal t(:ins_challenge_keys, :accept => "C, Space", :cancel => "X, Esc"), observed(:challenge_keys)[:bound]
+    assert_equal t(:ins_challenge_keys, :accept => "C", :cancel => "F1"), observed(:challenge_keys)[:insurgent]
   end
 
   test "a control window outside the challenge menu is left alone" do
@@ -636,6 +731,19 @@ class ZetaomicronProfileTest < PokeAccessTest
     assert_equal [["Sparky \u2642, Lv: 12, Item: NONE", false], ["Waiting...", false]], seen[:waiting]
   end
 
+  test "back from a slot's menu or a summary the slot is said again, queued, and back on the info key, but not once offered" do
+    seen = observed(:trade_menu)
+    slot = "Especie25, Zed's list, #{list_place(1, 1)}"
+    menu = ["What do you want to do?", true]
+    assert_equal [[], [menu, [slot, false]], slot, [], [menu]], seen.values_at(:still, :summary, :info, :after, :offer)
+  end
+
+  test "an offer's data panel ends with the ball it draws" do
+    seen = observed(:trade_ball)
+    refute_nil seen[:ball]
+    assert_equal t(:sum_ball, :b => seen[:ball]), seen[:panel].split(", ").last
+  end
+
   test "the trade's focused slot stays on the info key while it runs and is forgotten as it closes" do
     seen = observed(:trade_close)
     assert_equal :traded, seen[:result]
@@ -645,14 +753,14 @@ class ZetaomicronProfileTest < PokeAccessTest
 
   test "an offer's data panel is said as painted, queued, with its types, and stays on the info key" do
     seen = observed(:trade_panels)
-    line = "Pikachu \u2642, Lv: 12, Item: NONE, #{t(:zo_trade_types, :types => 'Tipo13')}"
+    line = "Pikachu \u2642, Lv: 12, Item: NONE, #{t(:online_trade_types, :types => 'Tipo13')}"
     assert_equal [[line, false], ["Waiting...", false]], seen[:mine][:heard]
     assert_equal line, seen[:mine][:info]
   end
 
   test "the partner's offer is said before its question, its own overlay alone, and the info key keeps it" do
     seen = observed(:trade_panels)
-    line = "Togepi \u2640, Lv: 5, Move 1: --, #{t(:zo_trade_types, :types => 'Tipo0, Tipo4')}"
+    line = "Togepi \u2640, Lv: 5, Move 1: --, #{t(:online_trade_types, :types => 'Tipo0, Tipo4')}"
     assert_equal :asked, seen[:asked]
     assert_equal [[line, false]], seen[:before]
     assert_equal line, seen[:info]
@@ -660,6 +768,12 @@ class ZetaomicronProfileTest < PokeAccessTest
 
   test "a panel's overlay painted after the offer's paint is not said again" do
     assert_equal [], observed(:trade_panels)[:later]
+  end
+
+  test "an offer turned down, whose panels go with no message, is said, then the slot again, which the info key takes" do
+    seen = observed(:trade_panels)
+    assert_equal [[t(:online_trade_declined), false], [seen[:back], false]], seen[:declined]
+    assert_match(/\AEspecie1, /, seen[:back])
   end
 
   test "the diploma is said once as it opens by its heading, queued, with both keys that leave it" do
@@ -722,6 +836,8 @@ class ZetaomicronProfileTest < PokeAccessTest
     assert_equal [t(:zo_apollo), t(:zo_artemis), t(:zo_athena), t(:zo_professor_oak)],
                  seen.values_at(:apollo, :artemis, :athena, :professor)
     assert_equal ["Team Olympus"] * 3, seen.values_at(:thor_grunt, :grunt, :row)
+    assert_equal "Camper", seen[:snubbull_owner], "the Snubbull's owner"
+    assert_equal "Especie249", seen[:shadow], "a Shadow Pokemon by its species"
   end
 
   test "a Poke Ball named for something else says what it holds, one that says which ball it is stays" do
@@ -752,9 +868,14 @@ class ZetaomicronProfileTest < PokeAccessTest
     assert_equal :objects, seen[:interviewer_elsewhere][1], "a toggle that gives an item is a container elsewhere"
   end
 
+  test "the nurse's sheet says who heals outside a Pokemon Centre under no name of the mapper's" do
+    seen = observed(:locator_names)
+    assert_equal [t(:loc_healing_attendant), "nurse joy"], seen.values_at(:base_nurse, :named_nurse)
+  end
+
   test "an editor's name for what an event does is said as who its sheet shows, a service's name keeps its words" do
     seen = observed(:locator_names)
-    assert_equal [t(:zo_guard), "Fisherman", t(:loc_person)], seen.values_at(:warp_guard, :duel, :choices)
+    assert_equal [t(:zo_guard), "Fisherman", t(:loc_look_girl)], seen.values_at(:warp_guard, :duel, :choices)
     assert_equal PokeAccess::Locator.said_name("Double battles"), seen[:counter]
     assert_equal t(:zo_athena), seen[:frejya]
   end
@@ -774,6 +895,11 @@ class ZetaomicronProfileTest < PokeAccessTest
     assert_equal [true, 449], seen[:skadar]
     assert_equal [false, nil], seen[:elsewhere]
     assert_equal true, seen[:switch]
+  end
+
+  test "the custom move is said by the name and the type the player gave it, Hidden Power as Normal, the type it is painted with" do
+    seen = observed(:custom_move)
+    assert_equal [["Blaze", seen[:steel]], ["Hidden Power", "Normal"]], seen.values_at(:custom, :hidden_power)
   end
 
   test "an event's pbCheckMove reads as the game answers it: a Pokemon that knows the move, or the item for it" do

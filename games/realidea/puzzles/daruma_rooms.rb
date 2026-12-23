@@ -105,7 +105,7 @@ PokeAccess::Game.define("realidea") do
       goals.each do |x, y|
         spot :at => [x, y], :label => :rea_daruma_goal, :onto => true, :when => lambda { !daruma.taken?(x, y) }
       end
-      count :rea_daruma_lit, :value => lambda { daruma.connected }, :of => goals.size
+      count :rea_daruma_lit, :value => lambda { daruma.connected }, :of => goals.size, :reset => ""
       solved(nil) { $game_switches[done] }
       hint lambda { daruma.next_push }
     end

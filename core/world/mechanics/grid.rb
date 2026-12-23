@@ -47,10 +47,16 @@ module PokeAccess
           before = out.length
           won = progress(spec, st, out)
           st[:arrived] = false
-          return if won || !live?(spec)
+          return forget_cell(st) if won || !live?(spec)
           cur = states(spec)
           cell(spec, st, cur, out, out.length > before)
           st[:states] = cur
+        end
+
+        # Forgets the cell the player was on, while the grid says none: what they come back to is told afresh.
+        def self.forget_cell(st)
+          st[:cell] = st[:left] = st[:states] = nil
+          st[:settle] = st[:left_ttl] = 0
         end
 
         # The win once, else a letter that changed; true while the grid stands won.

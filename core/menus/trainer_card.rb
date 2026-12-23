@@ -16,6 +16,28 @@ module PokeAccess
     # PokemonTrainerCard_Scene as an empty subclass), it binds only on a gen-6 engine.
     SCENE = PokeAccess::Engine.era_scene(:gen6, "PokemonTrainerCardScene", "PokemonTrainerCard_Scene")
 
+    # How many pixels lower than its line a text of a card may be painted.
+    ROW_SLACK = 2
+
+    # A face's texts (take_pairs rows) with those of one line at one height, though painted a little apart; a profile whose
+    # card paints a value away from its label overrides this.
+    def self.placed(pairs)
+      base = nil
+      heights = {}
+      (pairs || []).map { |r| r[3] }.select { |y| y.is_a?(Numeric) }.uniq.sort.each do |y|
+        base = y if base.nil? || y - base > ROW_SLACK
+        heights[y] = base
+      end
+      (pairs || []).map { |r| heights[r[3]] ? at_height(r, heights[r[3]]) : r }
+    end
+
+    # A take_pairs row as if painted at height y.
+    def self.at_height(row, y)
+      moved = row.dup
+      moved[3] = y
+      moved
+    end
+
     # Reads a card face as the block paints it, key hints gated, then the front's badge icons; queued on open,
     # interrupting when the card is turned.
     # param fallback a callable giving the text for a face that painted no words
@@ -23,16 +45,21 @@ module PokeAccess
       ret = nil
       icons = []
       pairs = PokeAccess::PaintCapture.sample { icons = PokeAccess::PaintCapture.icons { ret = yield } }
-      lines = PokeAccess::KeyHints.gate(PokeAccess::PaintCapture.lines(pairs))
+      lines = PokeAccess::KeyHints.gate(PokeAccess::PaintCapture.lines(placed(pairs)))
       n = (icons || []).count { |p| p =~ /badge/i }
       badges = (front && n > 0) ? badge_line(scene, n) : nil
       lines.push(badges) if badges && !lines.empty?
       lines = [fallback.call] if lines.empty? && fallback
       turned = PokeAccess.ivar(scene, :@access_card_read)
       scene.instance_variable_set(:@access_card_read, true)
-      t = PokeAccess.sentences(lines.compact.map { |l| PokeAccess::KeyHints.localize(l, nil, true) })
+      t = PokeAccess.sentences(lines.compact.map { |l| line_text(l) })
       PokeAccess.speak(t, turned ? true : false) unless t.empty?
       ret
+    end
+
+    # A painted line as said: its keys as the player has them, a figure hidden behind question marks worded.
+    def self.line_text(line)
+      PokeAccess::DexEntry.unknown_marks(PokeAccess::KeyHints.localize(line, nil, true))
     end
 
     # The line for the badge icons of the front; a card that paints its own count as text drops it.

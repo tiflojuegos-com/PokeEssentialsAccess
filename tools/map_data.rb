@@ -117,6 +117,7 @@ module MapData
       [2, 1, 0].each do |z|
         id = @map.data[x, y, z]
         return false if id.nil?
+        next if id == 0
         pass = @tileset.passages[id].to_i
         return false if pass & bit != 0 || pass & 0x0f == 0x0f
         return true if @tileset.priorities[id].to_i == 0

@@ -3,7 +3,17 @@
 # painted, its number a position from medium, and a tier line per challenge from the variable its emblem follows).
 class PickDifficulty
   def initialize(diffs); @difficulties = diffs; @index = 0; end
-  def update; :updated; end
+  # A frame, the choice asked to be confirmed inside it where one is due: @confirm holds the answer.
+  def update
+    confirm_selection unless @confirm.nil?
+    :updated
+  end
+
+  def confirm_selection
+    @exit_loop = @confirm
+    @confirm = nil
+  end
+
   def run; update; :done; end
 end
 
@@ -32,18 +42,29 @@ end
 class RelictFireashScreensGdTest < PokeAccessTest
   DIFFS = [["NORMAL", "Normal difficulty."], ["HARD", "Harder battles."]]
 
-  test "the picker says its heading once, then each option with its description, cutting in" do
+  test "the picker says each option with its description as the cursor reaches it, cutting in" do
     picker = PickDifficulty.new(DIFFS)
     assert_equal :updated, picker.update, "the picker's own update runs"
     picker.instance_variable_set(:@index, 1)
     picker.update
-    assert_equal [["#{heading}. NORMAL. Normal difficulty.", true], ["HARD. Harder battles.", true]], SpeakCapture.log
+    assert_equal [["NORMAL. Normal difficulty.", true], ["HARD. Harder battles.", true]], SpeakCapture.log
   end
 
   test "the picker says an option once while the cursor stays on it" do
     picker = PickDifficulty.new(DIFFS)
     2.times { picker.update }
-    assert_equal ["#{heading}. NORMAL. Normal difficulty."], SpeakCapture.lines
+    assert_equal ["NORMAL. Normal difficulty."], SpeakCapture.lines
+  end
+
+  test "a choice taken back says the option again, a confirmed one does not" do
+    { false => ["NORMAL. Normal difficulty."], true => [] }.each do |yes, want|
+      picker = PickDifficulty.new(DIFFS)
+      picker.update
+      SpeakCapture.clear
+      picker.instance_variable_set(:@confirm, yes)
+      picker.update
+      assert_equal want, SpeakCapture.lines, "confirmed: #{yes}"
+    end
   end
 
   test "the picker says the description only at full, and the info key keeps both at every level" do
@@ -53,7 +74,7 @@ class RelictFireashScreensGdTest < PokeAccessTest
       [SpeakCapture.last, PokeAccess::Info.info_text]
     end
     whole = "NORMAL. Normal difficulty."
-    assert_equal [["#{heading}. NORMAL", whole], ["#{heading}. NORMAL", whole], ["#{heading}. #{whole}", whole]], said
+    assert_equal [["NORMAL", whole], ["NORMAL", whole], [whole, whole]], said
   end
 
   test "the picker closing takes its option off the info key" do
@@ -65,7 +86,7 @@ class RelictFireashScreensGdTest < PokeAccessTest
 
   test "the picker's own loop still says the option it opens on" do
     PickDifficulty.new(DIFFS).run
-    assert_equal [["#{heading}. NORMAL. Normal difficulty.", true]], SpeakCapture.log
+    assert_equal [["NORMAL. Normal difficulty.", true]], SpeakCapture.log
   end
 
   test "the picker says nothing for a cursor past its options or without them" do
@@ -158,11 +179,6 @@ class RelictFireashScreensGdTest < PokeAccessTest
   end
 
   private
-
-  # The picker's heading, said before its first option.
-  def heading
-    PokeAccess::I18n.t(:rel_difficulty)
-  end
 
   # The card's first page as read with both its slots blank, without its page number.
   def blank_page_one

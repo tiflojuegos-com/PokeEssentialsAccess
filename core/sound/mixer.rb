@@ -27,10 +27,13 @@ module PokeAccess
         PokeAccess.freq_to_seconds((PokeAccess::Config.send(Catalog.key(id, :freq)) rescue 70))
       end
 
-      # A sound's playback rate through the positional engine, in percent: its family's tone (100 with none).
+      # A sound's playback rate through the positional engine, in percent: its family's tone (100 with none), worked out
+      # once for each value a tone takes, as every channel's is asked each frame.
       def self.pitch3d(id)
         key = Catalog.key(id, :tone)
-        key ? PokeAccess.tone_to_pitch(PokeAccess::Config.send(key)) : 100
+        return 100 unless key
+        tone = PokeAccess::Config.send(key)
+        (@pitches ||= {})[tone] ||= PokeAccess.tone_to_pitch(tone)
       rescue StandardError => e
         PokeAccess.swallowed(e)
         100

@@ -31,6 +31,16 @@ class AutoDetectNetTest < PokeAccessTest
     assert_equal [["Guardar", false]], SpeakCapture.log
   end
 
+  test "says a row of signs alone in words, and a toggle with its state, as a command window's" do
+    t = PokeAccess::I18n
+    { "..." => t.t(:row_dots), "-----" => t.t(:row_empty), "???" => t.t(:pdx_unknown_short),
+      "[X] Música" => "Música, #{t.t(:val_on)}" }.each do |row, said|
+      SpeakCapture.clear
+      focus(selectable(:@items => [row]), 0)
+      assert_equal [said], SpeakCapture.lines, "for #{row.inspect}"
+    end
+  end
+
   test "says nothing with auto-detection off" do
     PokeAccess::Config.auto_detect = false
     focus(selectable(:@items => %w[Uno Dos]), 1)

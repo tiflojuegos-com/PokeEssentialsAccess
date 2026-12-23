@@ -64,6 +64,8 @@ def obtenerFechaInternetConMensaje; [[1, 26, 2026], SpeakCapture.log.dup]; end
 # opens, which the block stands for.
 class TipMenu_Scene
   def initialize(elementos); @elementos = elementos; @index = 0; end
+  def pbStartScene; cursor_max_opcion; pbRedrawList; end
+  def cursor_max_opcion; pbDrawTextPositions(nil, [["CONSEJOS", 256, 26, 2]]); end
   def pbRedrawList; :redrawn; end
   def pbSelectElement; yield if block_given?; :selected; end
 end
@@ -238,6 +240,16 @@ class RoyalMinigamesGdTest < PokeAccessTest
       menu.pbRedrawList
       menu.pbRedrawList
       assert_equal [["Lo básico", true]], SpeakCapture.log
+    end
+  end
+
+  test "says the tip menu's own title as it opens, with the first group after it" do
+    with_tip_groups(GROUPS) do
+      menu = TipMenu_Scene.new([:BASICS, :SHINY])
+      assert_equal :redrawn, menu.pbStartScene
+      menu.instance_variable_set(:@index, 1)
+      menu.pbRedrawList
+      assert_equal [["CONSEJOS", true], ["Lo básico", false], ["Variocolor", true]], SpeakCapture.log
     end
   end
 

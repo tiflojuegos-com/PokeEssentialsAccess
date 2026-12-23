@@ -7,8 +7,6 @@ module PokeAccess
     ICON_WORDS = { "bag" => :m2_bag, "bolsa" => :m2_bag, "pokeball" => :m2_party, "trainer" => :m2_trainer,
                    "save" => :m2_save, "options" => :m2_options, "debug" => :m2_debug, "exit" => :m2_exit }
 
-    @menu = nil
-
     # The entry under the cursor: the circular menu (the one with @angle_per_item) turns its ring against
     # @selected_item and confirms the entry its own formula picks, which also holds before the index wraps; the grid
     # confirms @selected_item.
@@ -37,19 +35,12 @@ module PokeAccess
       nil
     end
 
-    def self.watch(menu); @menu = menu; end
-    def self.unwatch; @menu = nil; end
-
-    # Back from an entry while the menu's loop is held: says the focused entry again, unless the entry closed the
-    # menu (@exit, set by saving and by the exit entry).
-    def self.returned
-      return unless @menu
-      return if PokeAccess.ivar(@menu, :@exit)
-      PokeAccess::Cursor.reset(@menu, :menu2_entry)
-      focus(@menu)
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      nil
+    # Back from what an entry opened: the focused entry is due again. The grid says it on its next redraw, which none but
+    # its own loop does; the circular menu redraws only on a move, so it is said here unless the entry closed the menu
+    # (@exit, set by saving and by the exit entry).
+    def self.again(menu)
+      return unless PokeAccess::Cursor.again(menu, :menu2_entry)
+      focus(menu) if PokeAccess.ivar(menu, :@angle_per_item) && !PokeAccess.ivar(menu, :@exit)
     end
   end
 end
@@ -64,11 +55,7 @@ PokeAccess::Hooks.after_hook("Menu2", :drawIcons, :optional => true) do |menu, _
   PokeAccess::Menu2Pause.focus(menu)
 end
 
-# pbUpdate is the menu's loop, held so a return knows the menu is still up.
+# The menu's loop, which its entries run in: what they open is a return to it.
 PokeAccess::Hooks.around_hook("Menu2", :pbUpdate, :optional => true) do |menu, nxt, _a|
-  PokeAccess::Menu2Pause.watch(menu)
-  PokeAccess::MenuReturn.reset_nesting
-  begin; nxt.call; ensure; PokeAccess::Menu2Pause.unwatch; end
+  PokeAccess::MenuReturn.over(lambda { PokeAccess::Menu2Pause.again(menu) }) { nxt.call }
 end
-
-PokeAccess::MenuReturn.on_return { PokeAccess::Menu2Pause.returned }

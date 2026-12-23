@@ -18,6 +18,14 @@ class SummaryV22EggGdTest < PokeAccessTest
     assert_equal [["#{t(:sm_met_egg)}. #{t(:hatch_far)}", true]], SpeakCapture.log
   end
 
+  test "says the marks set on it, which the page paints" do
+    pk = egg(500, :text => "Viridian City")
+    def pk.markings; [0, 1, 0, 0, 0, 0]; end
+    egg_page(pk)
+    assert_equal ["#{t(:sm_met_egg)}: Viridian City. #{t(:hatch_soon)}. #{t(:mk_list, :list => t(:mk_triangle))}"],
+                 SpeakCapture.lines
+  end
+
   private
 
   def t(key, args = {}); PokeAccess::I18n.t(key, args); end

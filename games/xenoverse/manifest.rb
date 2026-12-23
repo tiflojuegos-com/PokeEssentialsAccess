@@ -7,8 +7,11 @@
     passability
     field_moves
     painted
+    sheets
     naming
     title
+    pictures
+    credits
     game_modes
     fullbox
     gender
@@ -16,6 +19,8 @@
     menu
     bag
     mart
+    hidden_power
+    battle_boxes
     battle_menus
     battle_bag
     caught_pokemon
@@ -26,7 +31,12 @@
     storage
     pause_screens
     move_learner
+    text_entry
     pokewes
+    achievements
+    pokedex
+    secret_reports
+    online
     field_screens
     tournament
     comet
@@ -45,6 +55,8 @@
     puzzles/bunker
     puzzles/nest_trials
     puzzles/wandering_legends
+    puzzles/snow_bergmite
+    puzzles/turtonator_jumps
   ],
   :plugins => %w[bes_region_map ebs_scene ebs_ui fancy_badges luka_title]
 }

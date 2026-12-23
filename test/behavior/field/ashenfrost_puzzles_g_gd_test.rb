@@ -2,6 +2,8 @@
 # Serenity Labs, Support, the two rooms of the Eastridge Escape Room, the blue lanterns, the Power Plant, Spurl Home, the
 # Shadebloom Tunnels and the Fossil Lab. Without the assist, what the screen shows; with it, the way.
 class AshenfrostPuzzlesGGdTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [130, 412, 413, 414, 415, 416, 417]
   VARS = [47, 73, 74, 94, 133, 268, 308, 359, 399]
   # Room I's pads as the map lays them out (event => [x, y, the keys it jumps on, in the order its page checks them]), and
@@ -20,23 +22,13 @@ class AshenfrostPuzzlesGGdTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("ashenfrost")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @bag = $bag
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
     $bag = @bag
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -218,15 +210,17 @@ class AshenfrostPuzzlesGGdTest < PokeAccessTest
     $PokemonGlobal = saved if saved
   end
 
-  test "the Shadebloom Tunnels' switch is named with the assist alone, until the spikes are down" do
+  test "the Shadebloom Tunnels' switch, drawn by the map, is named for anyone until the spikes are down; the assist says it" do
     on_map(677, 30, 20)
     switch = place(10, 33, 27, "Switch")
-    assert_nil PokeAccess::Puzzles.piece_name(switch)
+    assert_equal "{afc_switch}", PokeAccess::Puzzles.piece_name(switch), "what it does is the assist's"
+    refute_includes info_key, "{afg_sv_hint}"
     PokeAccess::Config.puzzle_assist = true
     assert_equal "{afg_sv_switch}", PokeAccess::Puzzles.piece_name(switch)
     assert_includes info_key, "{afg_sv_hint}"
     $game_self_switches[[677, 9, "A"]] = true
     refute_includes info_key, "afg_sv_"
+    refute(listed.any? { |_x, _y, name| name == "{afg_sv_switch}" }, "nothing left to press")
   end
 
   test "the Fossil Lab names the eyes for anyone, and the assist goes from the scent to each pair of eyes" do
@@ -314,20 +308,6 @@ class AshenfrostPuzzlesGGdTest < PokeAccessTest
     i18n.send(:remove_method, :afg_kept_t)
   end
 
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
   # The player taken to (x, y) of another map, as a transfer does: the switches, variables and bag as they stand.
   def walk_to(map, x, y)
     World.clear_events
@@ -337,15 +317,6 @@ class AshenfrostPuzzlesGGdTest < PokeAccessTest
     PokeAccess::Caches.reset_all
     PokeAccess::World::Mechanics.forget
     World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def info_key

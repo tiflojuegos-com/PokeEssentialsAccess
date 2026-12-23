@@ -32,12 +32,22 @@ module PokeAccess
 
     # Forgets the battle's info (move, foe, ready line) when the fight ends; field info stays.
     def self.clear_combat
+      PokeAccess::MoveInfo.forget_shown
       set_info(nil, nil) if @kind == :move || @kind == :battle_foe || @kind == :text
     end
 
     # Forgets a ready line when the screen that published it closes; a Pokemon or an item stays.
     def self.clear_text
       set_info(nil, nil) if @kind == :text
+    end
+
+    # Runs a block and leaves the info key and the focused row as they were before it: a screen opened over another,
+    # which says nothing anew when it comes back.
+    def self.kept
+      was = [@kind, @data, @row, @row_windows]
+      yield
+    ensure
+      @kind, @data, @row, @row_windows = was
     end
 
     # The text of the stored info.
@@ -57,8 +67,9 @@ module PokeAccess
     end
 
     # Registers an owner of the info key on the map under a name (registering a name again replaces it): a block
-    # answering its line, or nil to pass. Owners are asked in order (the puzzles first, then the profiles' screens
-    # over the map) only when the key is pressed; with first, before every other (the free camera's).
+    # answering its line, that line in an array to go before the rest's (map_text), or nil to pass. Owners are asked in order
+    # (the puzzles first, then the profiles' screens over the map) only when the key is pressed; with first, before every
+    # other (the free camera's).
     def self.map_owner(name, first = false, &blk)
       i = @map_owners.index { |o| o[0] == name }
       if i
@@ -72,8 +83,10 @@ module PokeAccess
 
     # What the info key says on the map: the first owner that answers, else where the last forced move left the player
     # while they stand there (ForcedMove.line) and then where each press leaves them on terrain that moves them by
-    # itself (forced_ways), either alone when the other is not, else the trainer.
+    # itself (forced_ways), either alone when the other is not, else the trainer. An owner answering its line in an array
+    # says it before what the rest would, instead of in its place.
     def self.map_text
+      before = []
       @map_owners.each do |name, fn|
         begin
           t = fn.call
@@ -81,10 +94,12 @@ module PokeAccess
           PokeAccess.log_once("map_owner_#{name}", e)
           t = nil
         end
-        return t if t && !t.to_s.empty?
+        next before.concat(t) if t.is_a?(Array)
+        return PokeAccess.sentences(before.push(t)) if t && !t.to_s.empty?
       end
       lines = [PokeAccess::ForcedMove.line, forced_ways].compact
-      lines.empty? ? trainer_info : lines.join("; ")
+      usual = lines.empty? ? trainer_info : lines.join("; ")
+      before.empty? ? usual : PokeAccess.sentences(before.push(usual))
     end
 
     # The presses up, right, down and left in the order said.
@@ -139,7 +154,8 @@ module PokeAccess
     #builders
 
     # Describes a move: type, category, power, accuracy, pp and description, each field from the move object or
-    # else PokeAccess::Data; the wording is MoveInfo.leveled's. A move with no pp count (a total of 0, as a Z-move's)
+    # else PokeAccess::Data, the type and category of the fight menu's focused move as it painted them (MoveInfo.shown);
+    # the wording is MoveInfo.leveled's. A move with no pp count (a total of 0, as a Z-move's)
     # has its pp left out, as fight menus paint none for it.
     # param reading the verbosity reading a screen says it as; nil (the info key) for the whole line
     def self.move_info(m, reading = nil)
@@ -152,10 +168,11 @@ module PokeAccess
       tot  = PokeAccess.attr_of(m, :totalpp, :total_pp)
       tot  = nil unless tot.to_i > 0
       desc = PokeAccess::Data.move_description(mid)
+      tipo, cat = PokeAccess::MoveInfo.shown(m)
       ty   = (m.type rescue nil)
-      tipo = ty ? (PokeAccess::Data.type_name(ty) rescue nil) : nil
+      tipo = (PokeAccess::Data.type_name(ty) rescue nil) if tipo.nil? && ty
       tipo = PokeAccess::Data.move_type_name(mid) if tipo.nil? || tipo.to_s.empty?
-      cat = PokeAccess::MoveInfo.category_word(PokeAccess::MoveInfo.category_of(m))
+      cat ||= PokeAccess::MoveInfo.category_word(PokeAccess::MoveInfo.category_of(m))
       PokeAccess::MoveInfo.leveled(reading, name.to_s, tipo, bd, acc, :cat => cat, :pp => pp, :total_pp => tot, :desc => desc)
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -233,7 +250,8 @@ module PokeAccess
     end
 
     # The full pokemon data sheet: name and sex sign, header icons, dex number, species, types, nature, ability,
-    # item and six stats, then the first page's trainer lines (original trainer, ID, experience, next level).
+    # item and six stats, then the first page's trainer lines (original trainer, ID, experience, next level). A Shadow
+    # Pokemon's nature is left to the memo page, which hides it at some stages of its heart.
     # param id the trainer ID the page painted, or nil to say the Pokemon's own
     def self.summary_text(pk, dex = nil, id = nil)
       return nil unless pk
@@ -245,7 +263,7 @@ module PokeAccess
       sp = PokeAccess::Data.species_name(pk.species); t += PokeAccess::I18n.t(:sum_species, :s => sp) + " " if sp
       ty = PokeAccess::Data.pokemon_types(pk)
       t += PokeAccess::I18n.t(:sum_type, :t => ty.join(' ')) + " " unless ty.empty?
-      nat = PokeAccess::Data.nature_name(pk.nature); t += PokeAccess::I18n.t(:sum_nature, :n => nat) + " " if nat
+      nat = PokeAccess::Summary.shadow?(pk) ? nil : PokeAccess::Data.nature_name(pk.nature); t += PokeAccess::I18n.t(:sum_nature, :n => nat) + " " if nat
       ab  = PokeAccess::Data.ability_name(pk.ability); t += PokeAccess::I18n.t(:sum_ability, :a => ab) + " " if ab && !ab.to_s.empty?
       t += PokeAccess::Summary.item_fact(pk) + " "
       stats = (PokeAccess::I18n.t(:sum_stats, :hp => pk.hp, :tot => pk.totalhp, :atk => pk.attack,
@@ -273,7 +291,7 @@ module PokeAccess
 
     # Describes a move known only by id, storing it for the info key: through a PBMove (gen-6), else just its name.
     def self.move_info_by_id(moveid, reading = nil)
-      return nil unless moveid && moveid.to_i != 0
+      return nil unless PokeAccess::MoveInfo.real_id?(moveid)
       m = (PBMove.new(moveid) rescue nil)
       if m
         set_info(:move, m)

@@ -64,14 +64,14 @@ module PokeAccess
       rows
     end
 
-    # One dictionary's editable list: an :entry row per record (keyed to find it again), a note when empty, and back.
-    # A store that fails to load lists as empty.
+    # One dictionary's editable list: an :entry row per record (keyed to find it again; the tags' in tag_rows), a note
+    # when empty, and back. A store that fails to load lists as empty.
     def self.entry_rows(dict)
       rows = []
       begin
         case dict
         when :tags
-          PokeAccess::Tags.each_record { |mid, eid, r| rows.push({ :kind => :entry, :dict => :tags, :key => [mid, eid], :rec => r }) }
+          rows = tag_rows
         when :marks
           PokeAccess::Marks.each_mark { |mid, x, y, nm| rows.push({ :kind => :entry, :dict => :marks, :key => [mid, x, y], :name => nm }) }
         when :maps
@@ -84,6 +84,69 @@ module PokeAccess
       rows.push({ :kind => :note, :label => :list_empty }) if rows.empty?
       rows.push({ :kind => :back, :label => :back })
       rows
+    end
+
+    # The tags' rows, one per object: the tags of a map that hold the same on tiles the locator lists as one (one_row?),
+    # as a wide doorway's, make one row, whose key lists their ids.
+    def self.tag_rows
+      maps = {}
+      PokeAccess::Tags.each_record { |mid, eid, r| (maps[mid] ||= []).push([eid, r]) }
+      rows = []
+      maps.keys.sort.each do |mid|
+        tags = maps[mid]
+        groups = PokeAccess::Util.union_groups(tags.length) do |a, b|
+          tags[a][1] == tags[b][1] && one_row?(mid, tags[a][0], tags[b][0])
+        end
+        groups.sort_by { |g| g[0] }.each do |g|
+          rows.push({ :kind => :entry, :dict => :tags, :key => [mid, g.map { |i| tags[i][0] }], :rec => tags[g[0]][1] })
+        end
+      end
+      rows
+    end
+
+    # Whether two events of a map are tiles of one row, tagged together (Locator.tag_ids): they touch and are the same
+    # thing (row_tiles).
+    def self.one_row?(mid, a, b)
+      from, to = row_tiles(mid)[a], row_tiles(mid)[b]
+      !from.nil? && !to.nil? && from[2] == to[2] && (from[0] - to[0]).abs <= 1 && (from[1] - to[1]).abs <= 1
+    end
+
+    # The events of a map that the locator may list as one with those beside them, by id, as [x, y, what they are]: a
+    # doorway's tiles, by where they lead (way_out), and those of a scene or a healing spot, by the page they run
+    # (unseen_page). From the map's data, which is read once; none where it cannot be.
+    def self.row_tiles(mid)
+      @row_tiles ||= {}
+      return @row_tiles[mid] if @row_tiles.key?(mid)
+      out = {}
+      (load_data(sprintf("Data/Map%03d.rxdata", mid)).events rescue {}).each do |id, ev|
+        what = way_out(ev.pages) || unseen_page(ev.pages)
+        out[id] = [ev.x, ev.y, what] if what
+      end
+      @row_tiles[mid] = out
+    end
+
+    # The map an event's pages take the player to, by a transfer command or a script's call; nil for one that stays.
+    def self.way_out(pages)
+      pages.each do |pg|
+        go = pg.list.find { |c| c.code == PokeAccess::Locator::TRANSFER_CODE }
+        return go.parameters[0, 2] if go
+      end
+      loc = PokeAccess::Locator
+      pages.each do |pg|
+        loc.script_calls(pg.list).each do |s|
+          map = loc.script_transfer_map(s)
+          return [:script, map] if map
+        end
+      end
+      nil
+    end
+
+    # What the first page that draws nothing and runs as the player gets to it does, to compare (EventRows); nil with none.
+    def self.unseen_page(pages)
+      pg = pages.find do |p|
+        (p.trigger == 1 || p.trigger == 2) && p.graphic.character_name.to_s.empty? && p.graphic.tile_id.to_i == 0 && p.list.length > 1
+      end
+      pg && PokeAccess::EventRows.list_signature(pg.list)
     end
 
     # What can be done to the focused entry, each with its help: show it again (a hidden object only), rename it,
@@ -117,9 +180,9 @@ module PokeAccess
       end
     end
 
-    # A map's spoken name for a list entry, "?" when the game names it nothing.
+    # A map's spoken name for a list entry, its editor name where only that tells it, "?" when the game names it nothing.
     def self.map_label(mid)
-      nm = (PokeAccess::Locator.map_name(mid) rescue nil)
+      nm = (PokeAccess::Locator.map_name(mid) || PokeAccess::Locator.data_map_name(mid) rescue nil)
       (nm.nil? || nm.to_s.empty?) ? "?" : nm
     end
 
@@ -130,13 +193,13 @@ module PokeAccess
       case op
       when :show
         PokeAccess::Tags.set_hidden(item[:key][0], item[:key][1], false)
-        say(t(:unhidden, :name => entry_label(item)))
+        say(PokeAccess::Tags.outcome(t(:unhidden, :name => entry_label(item))))
       when :rename
         rename_entry(item)
       when :forget
         name = entry_label(item)
         forget_entry(item)
-        say(t(:entry_forgotten, :name => name))
+        say(DICTS[item[:dict]][:mod].outcome(t(:entry_forgotten, :name => name)))
       end
       PokeAccess::Events.emit(:tags_changed)
       @mode, @index = @stack.pop unless @stack.nil? || @stack.empty?
@@ -151,17 +214,20 @@ module PokeAccess
       key = item[:key]
       case item[:dict]
       when :tags
-        cur = (PokeAccess::Tags.get(key[0], key[1]) rescue nil).to_s
+        cur = (PokeAccess::Tags.get(key[0], key[1][0]) rescue nil).to_s
         PokeAccess::Locator.prompt_rename(entry_label(item), cur,
-          [:loc_label_for, :loc_label_prompt, :loc_label_saved]) { |v| PokeAccess::Tags.set(key[0], key[1], v) }
+          [:loc_label_for, :loc_label_prompt, :loc_label_saved],
+          PokeAccess::Tags) { |v| PokeAccess::Tags.set(key[0], key[1], v) }
       when :marks
         cur = item[:name].to_s
         PokeAccess::Locator.prompt_rename(cur, cur,
-          [:mark_edit_for, :mark_prompt, :mark_saved]) { |v| PokeAccess::Marks.set(key[0], key[1], key[2], v) }
+          [:mark_edit_for, :mark_prompt, :mark_saved],
+          PokeAccess::Marks) { |v| PokeAccess::Marks.set(key[0], key[1], key[2], v) }
       when :maps
         cur = item[:name].to_s
         PokeAccess::Locator.prompt_rename(cur, cur,
-          [:map_label_for, :map_label_prompt, :map_label_saved]) { |v| PokeAccess::MapNames.set(key, v) }
+          [:map_label_for, :map_label_prompt, :map_label_saved],
+          PokeAccess::MapNames) { |v| PokeAccess::MapNames.set(key, v) }
       end
     end
 
@@ -191,18 +257,22 @@ module PokeAccess
     end
 
     # Imports one store, refusing a file stamped with another game (its keys are map ids, meaningless elsewhere), said
-    # by the file's name alone.
+    # by the file's name alone. A file the store already merged as it loaded is said as imported, and one whose entries
+    # could not be saved, or that cannot be read, as such: it waits for the next import.
     def self.import_one(d)
       mod = DICTS[d][:mod]
       file = File.basename(mod.const_get(:IMPORT))
       status = (mod.import_status rescue [:none])[0]
       case status
-      when :none    then t(:act_import_none, :file => file)
+      when :none
+        merged = (mod.take_merged rescue nil)
+        merged ? t(DICTS[d][:import_done], :n => merged) : t(:act_import_none, :file => file)
       when :foreign then t(:act_import_foreign, :file => file)
       else
-        n = (mod.import_now rescue 0)
+        n = (mod.import_now rescue nil)
+        return t(:act_import_failed, :file => file) if n.nil?
         PokeAccess::Events.emit(:tags_changed)
-        t(DICTS[d][:import_done], :n => n)
+        mod.outcome(t(DICTS[d][:import_done], :n => n))
       end
     end
   end

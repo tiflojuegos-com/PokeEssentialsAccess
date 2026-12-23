@@ -1,5 +1,5 @@
 # Enhanced Pokemon UI: the IV ratings, the shiny leaves and the happiness meter, each said where its settings draw it
-# on the summary and in the PC panel; the legacy data menu read as painted; the all-stats page as its table paints it.
+# on the summary and in the PC panel; each Pokemon's own ball, as its party panel's icon shows it; the legacy data menu read as painted; the all-stats page as its table paints it.
 
 # The plugin's legacy data menu, a loop of its own over the summary: the frames the test hands it in legacy_frames.
 class PokemonSummary_Scene
@@ -33,6 +33,49 @@ class EnhancedPokemonUiGdTest < PokeAccessTest
     with_ui(:SUMMARY_IV_RATINGS => true) do
       assert_equal stats_page(T.t(:mui_iv_ratings, :list => GRADES)), PokeAccess::SummaryGameData.stats_text(poke)
     end
+  end
+
+  test "says a party panel's own ball, selected or not, and no stock one" do
+    pk = poke
+    plain = PokeAccess::Party.member_line(pk)
+    { "ULTRABALL_sel" => T.t(:sum_ball, :b => PokeAccess::Data.item_name(:ULTRABALL)),
+      "ULTRABALL_desel" => T.t(:sum_ball, :b => PokeAccess::Data.item_name(:ULTRABALL)),
+      "sel" => nil, "desel" => nil, :sel => nil, nil => nil }.each do |mode, ball|
+      panel = World.stub_scene(:@ballsprite => World.stub_scene(:@current_mode => mode))
+      scene = World.stub_scene(:@sprites => { "pokemon0" => panel })
+      assert_equal [plain, ball].compact.join(", "), PokeAccess::Party.member_text(scene, [pk], 0), mode.inspect
+    end
+  end
+
+  test "says it as the cursor lands on the panel and as the list takes a new choice" do
+    scene = PokemonParty_Scene.new([poke, poke])
+    panel = PokeAccess.sprite(scene, "pokemon1")
+    panel.instance_variable_set(:@ballsprite, World.stub_scene(:@current_mode => "ULTRABALL_sel"))
+    ball = T.t(:sum_ball, :b => PokeAccess::Data.item_name(:ULTRABALL))
+    SpeakCapture.clear
+    scene.move_cursor(1)
+    2.times { scene.pbChoosePokemon }
+    assert_equal [true, false], SpeakCapture.log.map { |_line, cut| cut }
+    SpeakCapture.log.each { |line, _cut| assert line.end_with?(", #{ball}"), line }
+  end
+
+  test "says the ball too where the sprite keeps only the bitmap it shows" do
+    pk = poke
+    plain = PokeAccess::Party.member_line(pk)
+    bitmaps = { "desel" => Object.new, "ULTRABALL_sel" => Object.new }
+    said = bitmaps.keys.map do |key|
+      balls = World.stub_scene(:@bitmaps => bitmaps, :@currentBitmap => bitmaps[key])
+      scene = World.stub_scene(:@sprites => { "pokemon0" => World.stub_scene(:@ballsprite => balls) })
+      PokeAccess::Party.member_text(scene, [pk], 0)
+    end
+    assert_equal [plain, "#{plain}, #{T.t(:sum_ball, :b => PokeAccess::Data.item_name(:ULTRABALL))}"], said
+  end
+
+  test "says no ball off the party screen, nor for a panel with no ball sprite" do
+    pk = poke
+    plain = PokeAccess::Party.member_line(pk)
+    bare = World.stub_scene(:@sprites => { "pokemon0" => Object.new })
+    assert_equal [plain, plain], [PokeAccess::Party.member_text(bare, [pk], 0), PokeAccess::Party.party_line([pk], 0)]
   end
 
   test "grades each IV by the plugin's bands, at their edges" do
@@ -197,7 +240,47 @@ class EnhancedPokemonUiGdTest < PokeAccessTest
     rows = [row.call("PS", 40, 31, 4), row.call("Ataque", 30, 30, 252), row.call("Defensa", 28, 0, 0),
             row.call("At. Esp.", 32, 27, 0), row.call("Def. Esp.", 26, 20, 0), row.call("Velocidad", 35, 5, 252),
             T.t(:sm_ev_total, :n => 508)]
-    with_ui({}) { assert_equal "#{T.t(:sm_stats)}. #{rows.join('. ')}", PokeAccess::SummaryGameData.allstats_text(pk) }
+    with_ui({}) { assert_equal "#{T.t(:sm_stats)}. #{rows.join('. ')}", core_allstats(pk) }
+  end
+
+  test "a copy of the all-stats page that paints the base values says them, and their total where it paints one" do
+    pk = poke
+    pk.ev = { :HP => 4, :ATTACK => 252, :DEFENSE => 0, :SPECIAL_ATTACK => 0, :SPECIAL_DEFENSE => 0, :SPEED => 252 }
+    base = { :HP => 55, :ATTACK => 40, :DEFENSE => 41, :SPECIAL_ATTACK => 50, :SPECIAL_DEFENSE => 42, :SPEED => 90 }
+    pk.define_singleton_method(:baseStats) { base }
+    figures = Array.new(24, "30")
+    with_ui({}) do
+      assert_includes core_allstats(pk, figures), T.t(:sm_allstats_base_row, :stat => "PS", :tot => 40, :base => 55, :iv => 31, :ev => 4)
+      refute_includes core_allstats(pk, figures), T.t(:sm_bst, :n => 318)
+      assert_includes core_allstats(pk, figures.dup.push("BST:", "318")), T.t(:sm_bst, :n => 318)
+      assert_equal core_allstats(pk), core_allstats(pk, figures[0, 18])
+    end
+  end
+
+  test "Anil's all-stats page says the EV and IV it paints for each stat, no stat value, and the total out of 510" do
+    pk = poke
+    pk.ev = { :HP => 4, :ATTACK => 252, :DEFENSE => 0, :SPECIAL_ATTACK => 0, :SPECIAL_DEFENSE => 0, :SPEED => 252 }
+    row = lambda { |stat, iv, ev| T.t(:sm_eviv_row, :stat => stat, :iv => iv, :ev => ev) }
+    rows = [row.call("PS", 31, 4), row.call("Ataque", 30, 252), row.call("Defensa", 0, 0), row.call("At. Esp.", 27, 0),
+            row.call("Def. Esp.", 20, 0), row.call("Velocidad", 5, 252), T.t(:sm_ev_total, :n => "508/510"),
+            T.t(:sm_hidden_power, :t => PokeAccess::SummaryGameData.type_name(:FIRE))]
+    GameFunctions.with(:pbHiddenPower => lambda { |_pk| [:FIRE, 60] }) do
+      with_ui({}) { assert_equal "#{T.t(:sm_stats)}. #{rows.join('. ')}", PokeAccess::SummaryGameData.allstats_text(pk) }
+    end
+  end
+
+  test "Royal's EV and IV page says the total of individual values it paints, after the page's own lines" do
+    pk = poke
+    pk.ev = { :HP => 4, :ATTACK => 252, :DEFENSE => 0, :SPECIAL_ATTACK => 0, :SPECIAL_DEFENSE => 0, :SPEED => 252 }
+    painted = ["EV/IV", "PS", "4", "31", "EVs: 508 / 510", "IVs totales: 113", "Poder Oculto:"]
+    page = PokeAccess::SummaryGameData
+    with_ui({}) do
+      plain = page.allstats_text(pk, painted)
+      with_files("games/royal/summary_ivs.rb") do
+        assert_equal "#{plain}. IVs totales: 113", page.allstats_text(pk, painted)
+        assert_equal plain, page.allstats_text(pk), "a page that was not captured"
+      end
+    end
   end
 
   private
@@ -264,6 +347,12 @@ class EnhancedPokemonUiGdTest < PokeAccessTest
       ::Settings.const_set(k, saved[k][0]) if saved[k]
     end
     class << GameData::Stat; remove_method :each_main; end unless had_each
+  end
+
+  # The all-stats page as core words it, under the override Anil's profile lays over it in this pass.
+  def core_allstats(pk, painted = nil)
+    page = PokeAccess::SummaryGameData
+    page.send(page.singleton_methods.grep(/\Aallstats_text__pa_override/).min, pk, painted)
   end
 
   # Runs the block with happiness_figures? forced: the plugin's bar alone (false) or the figures beside it (true).

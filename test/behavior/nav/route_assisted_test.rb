@@ -380,6 +380,21 @@ class RouteAssistedTest < PokeAccessTest
     end
   end
 
+  test "a statue a held press would push is pulled only where the game turns the player with a short one, and told so" do
+    with_pull_scripts([/pbMoverEstatuas/]) do
+      st = statue_gap(GAP_ROWS, 4, 3, 1)
+      refute_equal :pull, (Planner.assisted(3, 4) || [nil, {}])[1][:kind], "facing it with the way held pushes it"
+      with_pull_scripts([/pbMoverEstatuas/], [/pbMoverEstatuas/]) do
+        Pathfinder.invalidate_cache(true)
+        steps, gate = Planner.assisted(3, 4)
+        assert_equal [[6, 6, 6], { :kind => :pull, :label => :loc_pushable, :ev => st, :face => 2, :x => 4, :y => 3, :tap => true }],
+                     [steps, gate]
+        assert_equal phrase(:loc_gate_pull_tap, :what => STATUE, :dir => phrase(:side_down), :toward => phrase(:toward_up)),
+                     Text.hold(gate, 4, 2)
+      end
+    end
+  end
+
   test "the guide says to pull the statue facing it, naming it as the locator does" do
     with_pull_scripts([/pbMoverEstatuas/]) do
       statue_gap(GAP_ROWS, 4, 3)
@@ -991,13 +1006,15 @@ class RouteAssistedTest < PokeAccessTest
   end
 
   # Runs the block with exactly patterns registered as the scripts that also pull, the registrations put back after.
-  def with_pull_scripts(patterns)
+  def with_pull_scripts(patterns, taps = [])
     fx = Routes::Effects
-    was = fx.instance_variable_get(:@pull_scripts)
+    was = [:@pull_scripts, :@tap_pulls].map { |v| fx.instance_variable_get(v) }
     fx.instance_variable_set(:@pull_scripts, patterns)
+    fx.instance_variable_set(:@tap_pulls, taps)
     yield
   ensure
-    fx.instance_variable_set(:@pull_scripts, was)
+    fx.instance_variable_set(:@pull_scripts, was[0])
+    fx.instance_variable_set(:@tap_pulls, was[1])
   end
 
   # Runs the block with exactly sources registered as assisted steps (the harness's plugins register one), put back

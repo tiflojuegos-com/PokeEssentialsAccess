@@ -58,7 +58,8 @@ module PokeAccess
 
     # Internal/structural config (not user settings, not in the menu).
     OTHER = [:keys, :key_defaults, :bump_cooldown, :rebinds, :rebind_labels, :key_hint_letters, :categories,
-             :status_names, :weather_names, :field_weather_names, :gender_numbers, :money_label, :trainer_parts]
+             :status_names, :weather_names, :field_weather_names, :command_names, :gender_numbers, :money_label,
+             :trainer_parts]
 
     class << self
       attr_accessor(*OTHER)
@@ -71,6 +72,7 @@ module PokeAccess
     # Declares a setting and its accessor, set to its default the first time; declaring a key again replaces its row
     # where it stands. opts: :show_if, :needs (a capability or a list of them).
     def self.define(key, default, kind, group, label, help, opts = {})
+      Declared.options("setting #{key.inspect}", opts, [:show_if, :needs])
       needs = opts[:needs]
       needs = [needs] if needs && !needs.is_a?(Array)
       row = Setting.new(key, default, kind, group, label, help, opts[:show_if], needs || [])
@@ -154,6 +156,9 @@ module PokeAccess
     def self.list(kind, values, namer)
       LISTS[kind] = [values, namer]
     end
+
+    # Every kind a setting can be of: a flag, a number or a list.
+    def self.kinds; [:flag].concat(KIND_BOUNDS.keys).concat(LISTS.keys); end
 
     # The values a list kind steps through.
     def self.values_of(kind)
@@ -345,5 +350,8 @@ module PokeAccess
     # Per-game overworld weather names (PBFieldWeather, not the battle enum), consulted before the vanilla
     # Battle::FIELD_WEATHER, since fangames give the same number different weathers. Empty = vanilla only.
     self.field_weather_names = {}
+    # The words of the battle commands a game's buttons paint, where they are a picture with others: by the text its
+    # menu gives the command in gen 6, by the key of core's word from Essentials 19 on.
+    self.command_names = {}
   end
 end

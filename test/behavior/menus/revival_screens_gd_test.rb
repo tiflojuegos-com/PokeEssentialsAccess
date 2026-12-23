@@ -11,7 +11,6 @@ end
 class MenuFases; include RevivalWheelStandIn; end
 class MenuFases2; include RevivalWheelStandIn; end
 class MenuFases3; include RevivalWheelStandIn; end
-
 # The PHS as the game runs it: startScene takes the current character and the selectable ones, then runs update until
 # it answers -1; each update takes the next press queued (:none for a frame without one, :use to keep the lit one).
 class CharacterSelecion
@@ -57,9 +56,6 @@ end
 
 class RevivalScreensGdTest < PokeAccessTest
   I18n = PokeAccess::I18n
-  WORLD_MAP = File.join(Harness::ROOT, "games", "revival", "world_map.rb")
-  SPLASHES = File.join(Harness::ROOT, "games", "revival", "splashes.rb")
-  CARDS = File.join(Harness::ROOT, "games", "revival", "cards.rb")
   SPLASH1 = "Pokémon Revival. Creado por Rors. LA BASE DE SKY. Creada por Skyflyer y DPertierra"
   SPLASH2 = "Pokémon Essentials. 2011-2023 Maruno. 2007-2010 Peter O. Based on work by Flameguru. mkxp-z. Roza. " \
             "Based on mkxp by Ancurio et al."
@@ -234,7 +230,30 @@ class RevivalScreensGdTest < PokeAccessTest
       Game_Picture.new(2).show("victoriapokemon2")
       Game_Picture.new(3).show("wantedofix1")
     end
-    assert_equal [["POKÉMON IMPARABLE. ¡DERROTADO!", true], ["WANTED. Kurev Ranger Dppt.", true]], SpeakCapture.log
+    assert_equal [["POKÉMON IMPARABLE. ¡DERROTADO!", true], ["WANTED. Kurev Ranger Dppt.", true],
+                  [PokeAccess::TitleScreen.hint, false]], SpeakCapture.log
+  end
+
+  test "a new region's card and the line two characters answer at once are said as painted" do
+    with_cards do
+      Game_Picture.new(1).show("nuevazona3")
+      Game_Picture.new(1).show("nuevazona72")
+      Game_Picture.new(2).show("dialogodualciratunia1")
+    end
+    assert_equal [["Llano Ámbar", true], ["Crown Shore", true], ["Tunia: Sí. Cira: No.", true],
+                  [PokeAccess::TitleScreen.hint, false]], SpeakCapture.log
+  end
+
+  test "a cutscene map's heading is said once while the hand on it blinks" do
+    with_cards do
+      %w[mapacinematicahispera1 mapacinematicahispera2 mapacinematicahispera1].each { |n| Game_Picture.new(1).show(n) }
+    end
+    assert_equal [["Reino de Híspera - Provincia de Paldea", false]], SpeakCapture.log
+  end
+
+  test "the choice of trainer is said as it opens and as the lit one changes, not on each frame its key is held" do
+    with_cards { %w[introSelec0 introSelec1 introSelec1 introSelec2].each { |n| Game_Picture.new(49).show(n) } }
+    assert_equal [[I18n.t(:rv_choice_open), false], [I18n.t(:ap_girl), true], [I18n.t(:ap_boy), true]], SpeakCapture.log
   end
 
   test "a name card is said after the banner shown over it, and the banner alone says nothing" do
@@ -277,37 +296,23 @@ class RevivalScreensGdTest < PokeAccessTest
     $PokemonSystem = was
   end
 
-  # Runs the block with world_map.rb bound to a bag handler made for it (answering 1 and noting the info key's text
-  # as the game's handler runs); its bodies and the handler go after. Answers what the handler noted.
+  # Runs the block with world_map.rb bound to a bag handler made for it, which answers 1 and notes the info key's text
+  # as the game's handler runs. Answers what the handler noted.
   def with_world_map
     seen = []
-    made = !Object.const_defined?(:ItemHandlers)
-    if made
-      Object.const_set(:ItemHandlers, Module.new)
-      ItemHandlers.define_singleton_method(:triggerUseFromBag) { |_item| seen.push(PokeAccess::Info.info_text); 1 }
+    handlers = Module.new
+    handlers.define_singleton_method(:triggerUseFromBag) { |_item| seen.push(PokeAccess::Info.info_text); 1 }
+    Isolation.within do
+      Harness.named(:ItemHandlers => handlers) do
+        Harness.evaluate("games/revival/world_map.rb")
+        yield
+      end
     end
-    bodies = {}
-    PokeAccess::Hooks.fn_bodies.each { |k, v| bodies[k] = v.length }
-    quiet { eval(Harness.source(WORLD_MAP), TOPLEVEL_BINDING, WORLD_MAP) }
-    yield
     seen
-  ensure
-    PokeAccess::Hooks.fn_bodies.each { |k, v| v.slice!((bodies[k] || 0)..-1) } if bodies
-    Object.send(:remove_const, :ItemHandlers) if made && Object.const_defined?(:ItemHandlers)
   end
 
-  # Runs the block with cards.rb evaluated, its transcriptions and its picture handler taken back after.
-  def with_cards
-    texts = PokeAccess::PictureCues::TEXTS.dup
-    handlers = PokeAccess::PictureCues::HANDLERS.length
-    PokeAccess::PictureCues.reset_last
-    quiet { eval(Harness.source(CARDS), TOPLEVEL_BINDING, CARDS) }
-    yield
-  ensure
-    PokeAccess::PictureCues::TEXTS.replace(texts) if texts
-    PokeAccess::PictureCues::HANDLERS.slice!(handlers..-1) if handlers
-    PokeAccess::PictureCues.reset_last
-  end
+  # Runs the block with cards.rb evaluated.
+  def with_cards(&blk); with_files("games/revival/cards.rb", &blk); end
 
   # Runs the block with $game_screen holding these pictures, by slot, put back after.
   def on_screen(pictures)
@@ -318,37 +323,17 @@ class RevivalScreensGdTest < PokeAccessTest
     $game_screen = was
   end
 
-  # Runs the block with Ruby's warnings off, as a profile file evaluated again redefines its constants.
-  def quiet
-    verbose = $VERBOSE
-    $VERBOSE = nil
-    yield
-  ensure
-    $VERBOSE = verbose
-  end
-
-  # Runs the block with the title's scene and splash list under the game's names and splashes.rb evaluated; its
-  # transcriptions, its poller, the scene and the names are put back after.
+  # Runs the block with the title's scene and splash list under the game's names and splashes.rb evaluated; the scene
+  # is put back after.
   def with_title
-    texts = PokeAccess::PictureCues::TEXTS.dup
-    pollers = PokeAccess::Frame.instance_variable_get(:@pollers)
-    count = pollers.length
     scene = $scene
-    named = { :Scene_Intro => Class.new(RevivalIntroStandIn), :IntroEventScene => RevivalSplashListStandIn }
-    kept = named.keys.map { |n| [n, Object.const_defined?(n, false) ? Object.const_get(n, false) : nil] }
-    named.each do |n, k|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, k)
+    Isolation.within do
+      Harness.named(:Scene_Intro => Class.new(RevivalIntroStandIn), :IntroEventScene => RevivalSplashListStandIn) do
+        Harness.evaluate("games/revival/splashes.rb")
+        yield
+      end
     end
-    eval(Harness.source(SPLASHES), TOPLEVEL_BINDING, SPLASHES)
-    yield
   ensure
-    PokeAccess::PictureCues::TEXTS.replace(texts) if texts
-    pollers.slice!(count..-1) if pollers
-    $scene = scene if kept
-    (kept || []).each do |n, k|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, k) if k
-    end
+    $scene = scene
   end
 end

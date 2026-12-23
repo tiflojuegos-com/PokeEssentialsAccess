@@ -19,6 +19,15 @@ class VitroScreensTest < ProfileProcessTest
       def self.getName(id); NAMES[id] || "Item#{id}"; end
     end
 
+    # The card's front as 0167_PScreen_TrainerCard draws it.
+    class PokemonTrainerCardScene
+      def pbDrawTrainerCardFront
+        pbDrawTextPositions(nil, [["Ana", 32, 218, 0], ["Dinero", 260, 66, 0], ["$500", 484, 66, 1], ["Pokédex", 258, 104, 0],
+                                  ["3/9", 484, 104, 1], ["N° ID", 256, 142, 0], ["01234", 484, 142, 1], ["Tiempo", 254, 180, 0],
+                                  ["02:05", 484, 180, 1], ["Iniciado", 252, 218, 0], ["22 Dic 2026", 484, 218, 1]])
+      end
+    end
+
     # One frame of a game's loop per action, the frame's speech kept apart: what the double's loop method runs.
     $steps = []
     def each_frame(actions)
@@ -169,6 +178,7 @@ class VitroScreensTest < ProfileProcessTest
         pbRefreshButtons(@current_berry_count)
       end
       def last_berry(i); @lastBerryIdx = i; end
+      def pbWaitButton; each_frame(@frames); :add; end
       def pbShowSelector(available)
         @sel_available = available
         @sel_cells = available.map { |_e| [0, 0] }
@@ -351,9 +361,11 @@ class VitroScreensTest < ProfileProcessTest
       def pbShowTradeDetails(entry)
         pbDrawTextPositions(nil, [["Pokémon ofrecido: Pikachu", 6, -2, 0]])
         drawFormattedTextEx(nil, 38, 48, 452, "Nombre: #{entry['name']}")
-        drawFormattedTextEx(nil, 38, 80, 452, "Código:")
-        drawFormattedTextEx(nil, 38, 112, 452, "  QWERTYUIOPASDFG")
-        drawFormattedTextEx(nil, 38, 144, 452, " ...")
+        unless entry["type"] == "receive"
+          drawFormattedTextEx(nil, 38, 80, 452, "Código:")
+          drawFormattedTextEx(nil, 38, 112, 452, "  QWERTYUIOPASDFG")
+          drawFormattedTextEx(nil, 38, 144, 452, " ...")
+        end
         drawFormattedTextEx(nil, 38, 176, 452, "ID de sesión: 77")
         drawFormattedTextEx(nil, 38, 208, 452, "Fecha: 01/11/2026 10:00")
         drawFormattedTextEx(nil, 38, 344, 452, "<c2=0000ffff>B:</c2> Volver")
@@ -503,6 +515,17 @@ class VitroScreensTest < ProfileProcessTest
       def initialize; @sprites = { "commands" => Window_DexesList.new(["Johto", "Salir"], ["10"], ["5"]) }; end
       def pbRefresh; :refreshed; end
     end
+    # The nest page of 0157_PScreen_PokedexNestForm: its loop asks pbUpdate each frame, the A key turning @movemap.
+    class PokemonNestMapScene
+      def pbUpdate; :updated; end
+      def turn; @movemap = !@movemap; end
+    end
+
+    # The options screen of 0170_PScreen_Options, whose textbox pbChangeSelection fills with the focused option's description.
+    class PokemonOptionScene
+      def pbChangeSelection; @sprites["textbox"].text = "Ajusta el volumen de la música del juego."; end
+    end
+
     $dex_list_body = nil
     def pbPokedexMenu(menu_index = 0); $dex_list_body.call if $dex_list_body; :closed; end
     def pbFadeOutIn(z = 0); yield; end
@@ -710,6 +733,43 @@ class VitroScreensTest < ProfileProcessTest
       [cancel, item_row, chose, info, said { scene.press(2) }]
     end
 
+    # The screen's loop (BerryBlenderScreen#pbStart): what each frame said of a wait for a button, a command (the block) and
+    # the wait after it.
+    def blender_run
+      scene = BerryBlenderScene.new
+      scene.frames = [nil, nil]
+      stepped do
+        scene.pbStartScene([])
+        scene.pbWaitButton
+        yield scene
+        scene.pbWaitButton
+      end
+    end
+
+    def blender_tell(text)
+      PokeAccess.speak(text, true)
+      Kernel.pbMessage(text)
+    end
+
+    probe(:blender_refused) { blender_run { blender_tell("No tienes bayas en la mochila.") } }
+
+    probe(:blender_received) do
+      blender_run do
+        blender_tell("¡Has obtenido un Pokécubo!")
+        pbWait(4)
+        blender_tell("Guardado en la mochila.")
+        PokeAccess.speak("Una ventana propia", true)
+        Input.update
+      end
+    end
+
+    probe(:blender_grid_left) do
+      blender_run do |scene|
+        scene.pick = nil
+        scene.pbGridSelect([[:CHERIBERRY, 201, 3]])
+      end
+    end
+
     probe(:blender_past_list) do
       cells = [[:CHERIBERRY, 201, 3], [:ORANBERRY, 202, 5]]
       [2, 1].map do |last|
@@ -809,6 +869,18 @@ class VitroScreensTest < ProfileProcessTest
       [menu, same, moved, kept, back, busy, qr, kept_qr, info, row_qr]
     end
 
+    # Messages the game shows one after another, no frame of the screen's own between them, each with a frame of its own up.
+    def tell(*lines)
+      lines.each do |line|
+        PokeAccess::MenuReturn.enter!
+        PokeAccess.message_enter
+        PokeAccess.speak(line, false)
+        PokeAccess::Frame.pulse
+        PokeAccess.message_leave
+        PokeAccess::MenuReturn.leave!
+      end
+    end
+
     probe(:trade) do
       scene = TradeUI_Offer.new
       scene.frames = [nil,
@@ -816,7 +888,8 @@ class VitroScreensTest < ProfileProcessTest
                       lambda { $kept_trade = info },
                       lambda { scene.info = "Pikachu ♂  Nv. 5"; scene.code = ["ABC-DEF"]; scene.mon = TradeMon.new("Pikachu", 7); scene.refreshOverlay },
                       lambda { $kept_code = info },
-                      lambda { pbFadeOutIn { :party } }]
+                      lambda { tell("¿Ofrecer Pikachu?"); scene.options.pop; scene.selected = 0; tell("Puesto en oferta.", "Código copiado.") },
+                      nil]
       steps = stepped { scene.mainLoop }
       [steps, $kept_trade, $kept_code, info]
     end
@@ -858,8 +931,10 @@ class VitroScreensTest < ProfileProcessTest
       scene.frames = [nil, lambda { page_info = info }]
       page = stepped { scene.pbShowTradeDetails(offers[0]) }
       after_page = said { list.update }
+      scene.frames = [nil, nil]
+      received = stepped { scene.pbShowTradeDetails(offers[0].merge("type" => "receive")) }
       scene.pbEndScene
-      [opening, first, moved, kept, swap, empty, back_tab, page, page_info, after_page, empty_info]
+      [opening, first, moved, kept, swap, empty, back_tab, page, page_info, after_page, empty_info, received]
     end
 
     # A Pokemon whose nature, 5 * 0 + 2, raises the row of Attack and lowers the row of Speed.
@@ -954,7 +1029,7 @@ class VitroScreensTest < ProfileProcessTest
                         lambda { scene.toggle(1) },
                         lambda { kept = info },
                         lambda { scene.selected = 3 },
-                        lambda { pbFadeOutIn { :question } }]
+                        lambda { scene.selected = 2; scene.toggle(2); tell("Aviso.", "¿Activarlo?") }, nil]
         steps = stepped { pbFadeOutIn { scene.show } }
         [title, steps, kept, info]
       end
@@ -1003,6 +1078,10 @@ class VitroScreensTest < ProfileProcessTest
       [line, kept, kept_row, other, other_row, PokeAccess::Menus.focused_text(closing)]
     end
 
+    probe(:trainer_card) { said { PokemonTrainerCardScene.new(0).pbDrawTrainerCardFront } }
+
+    probe(:slots) { [(0..7).map { |n| PokeAccess::Minigames.slot_symbol(n) }, PokeAccess::Minigames.slot_paytable] }
+
     probe(:dex_list) do
       scene = PokemonPokedexMenu_Scene.new
       win = scene.sprites["commands"]
@@ -1010,6 +1089,28 @@ class VitroScreensTest < ProfileProcessTest
       same = said { win.update }
       back = said { scene.pbRefresh; win.update }
       [first, same, back]
+    end
+
+    probe(:nest_map) do
+      scene = PokemonNestMapScene.new
+      [nil, nil, :turn, nil, :turn].map { |act| scene.send(act) if act; said { scene.pbUpdate } }
+    end
+
+    probe(:seen_types) do
+      was = $Trainer
+      $Trainer = Struct.new(:owned, :seen).new({}, { 25 => true })
+      scene = PokemonPokedexScene.new
+      scene.dummypokemon = Struct.new(:species, :kind, :height, :weight, :dexEntry, :type1, :type2).new(25, "Ratón", 4, 60, "Texto.", 13, 3)
+      said { scene.pbChangeToDexEntry(25) }.tap { $Trainer = was }
+    end
+
+    probe(:option_help) do
+      PokeAccess::Info.set_info(nil, nil)
+      scene = PokemonOptionScene.new
+      scene.sprites["textbox"] = Struct.new(:text).new("")
+      scene.sprites["option"] = Class.new { def index; 0; end; def [](_i); 0; end }.new
+      scene.pbChangeSelection
+      info
     end
 
     probe(:dex_seam) do
@@ -1189,6 +1290,26 @@ class VitroScreensTest < ProfileProcessTest
     assert_equal [["#{t(:list_entry, :name => '¡Licuar!', :n => 3, :tot => 3)}, #{t(:opt_unavailable)}", true]], moved
   end
 
+  # The blender's first button, queued: as it opens and each time it is said again.
+  def add_button
+    [t(:list_entry, :name => "+ Añadir", :n => 1, :tot => 3), false]
+  end
+
+  test "after a message the blender says its button again as it waits for the keys, queued and once" do
+    opening, *after = played(:blender_refused)
+    assert_equal add_button, opening.last
+    assert_equal [[], [["No tienes bayas en la mochila.", true], add_button], [], []], after
+  end
+
+  test "after the block's messages, the wait between them and a window of its own, the button is said once, at the end" do
+    said = ["¡Has obtenido un Pokécubo!", "Guardado en la mochila.", "Una ventana propia"].map { |line| [line, true] }
+    assert_equal [[], said + [add_button], [], []], played(:blender_received)[1..-1]
+  end
+
+  test "leaving the grid says the button once" do
+    assert_equal 1, played(:blender_grid_left)[1..-1].flatten(1).count(add_button)
+  end
+
   test "a cell is said only while the grid is up" do
     assert_equal [[], []], played(:blender_quiet_cursor)
   end
@@ -1265,7 +1386,10 @@ class VitroScreensTest < ProfileProcessTest
     assert_includes kept_code, "ABC-DEF"
     assert_includes kept_code, salir
     assert_includes kept_code, t(:sum_item, :i => "Restos")
-    assert_equal [[salir, true]], steps[5]
+    told = ["¿Ofrecer Pikachu?", "Puesto en oferta.", "Código copiado."].map { |line| [line, false] }
+    back = [t(:list_entry, :name => "Ofrecer Pokémon", :n => 1, :tot => 1), false]
+    assert_equal told.push(back), steps[5], "the menu says its option once all the offer tells is told, not over it"
+    assert_empty steps[6]
     assert_nil gone
   end
 
@@ -1307,7 +1431,8 @@ class VitroScreensTest < ProfileProcessTest
   end
 
   test "the trade log says its title, its rows as painted, an empty list, another list, and a trade's page" do
-    opening, first, moved, kept, swap, empty, back_tab, page, page_info, after_page, empty_info = played(:trade_log)
+    opening, first, moved, kept, swap, empty, back_tab, page, page_info, after_page, empty_info, received = played(:trade_log)
+    assert_equal page[0], received[0], "a trade received keeps an ID alone, left to the info key too"
     assert_equal t(:row_empty), empty_info
     unknown = t(:pdx_unknown_short)
     assert_equal [["Mis ofertas Intercambio. #{t(:vitro_tradelog_keys)}", false]], opening
@@ -1396,7 +1521,8 @@ class VitroScreensTest < ProfileProcessTest
     assert_includes kept, t(:mk_on)
     assert_includes kept, "Si se debilita"
     assert_equal [[t(:list_entry, :name => "Terminar", :n => 4, :tot => 4), true]], steps[4]
-    assert_equal [[t(:list_entry, :name => "Terminar", :n => 4, :tot => 4), true]], steps[5]
+    random = "#{t(:list_entry, :name => 'Modo Random', :n => 3, :tot => 4)}, #{t(:mk_on)}. Todo aleatorio."
+    assert_equal [["Aviso.", false], ["¿Activarlo?", false], [random, false]], steps[5], "the option waits for its question"
     assert_nil gone
   end
 
@@ -1429,12 +1555,41 @@ class VitroScreensTest < ProfileProcessTest
     assert_equal t(:pc_cancel), closing
   end
 
+  test "the trainer card says the name first, apart from the date painted at its height" do
+    assert_equal [["Ana. Dinero $500. Pokédex 3/9. N° ID 01234. Tiempo 02:05. Iniciado 22 Dic 2026", false]], played(:trainer_card)
+  end
+
+  test "the slot machine names what its sheet draws, and its prizes by it" do
+    symbols, prizes = played(:slots)
+    assert_equal [t(:mg_slot_cherry), "ItemPOKEBALL", t(:mg_slot_shellder), t(:mg_slot_pikachu), "EspecieMARILL",
+                  t(:mg_slot_seven_orange), t(:mg_slot_seven_blue), t(:mg_slot_replay)], symbols
+    assert_equal t(:mg_slot_paytable, :a => "ItemPOKEBALL", :b => t(:mg_slot_shellder), :c => t(:mg_slot_pikachu),
+                                      :d => "EspecieMARILL"), prizes
+  end
+
   test "the list of Pokedexes says its row again as a Pokedex returns" do
     first, same, back = played(:dex_list)
     assert_equal 1, first.length
     assert_includes first[0][0], "Johto"
     assert_equal [], same
     assert_equal first[0][0], back[0][0]
+  end
+
+  test "the nest page says when the arrows are given to the map and back to the pages, and nothing as it opens" do
+    on = [[t(:vitro_nest_map_on), true]]
+    off = [[t(:vitro_nest_map_off), true]]
+    assert_equal [[], [], on, [], off], played(:nest_map)
+  end
+
+  test "an entry of a species only seen says the types its page draws, and not that it is caught" do
+    said = played(:seen_types)
+    assert_equal 1, said.length
+    assert_includes said[0][0], t(:pdx_type, :t => "Tipo13 Tipo3")
+    refute_includes said[0][0], t(:dex_caught)
+  end
+
+  test "the options screen gives the first option's help before any other is visited" do
+    assert_equal "Ajusta el volumen de la música del juego.", played(:option_help)
   end
 
   test "a Pokedex's fade under the list does not count as a return for the pause menu; the list closing does" do

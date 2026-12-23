@@ -20,6 +20,9 @@ class PokemonSprite
   end
 end unless defined?(PokemonSprite)
 
+# The moves the picker gives each Pokemon it makes for its list.
+def getNewMovesTrainer(_pokemon); []; end unless Object.private_method_defined?(:getNewMovesTrainer)
+
 picker = File.join(Harness::ROOT, "games", "reminiscencia", "picker.rb")
 eval(Harness.source(picker), TOPLEVEL_BINDING, picker)
 
@@ -143,7 +146,17 @@ class ReminPickerTest < PokeAccessTest
     assert_equal [line, false], SpeakCapture.log.first
   end
 
-  test "says only the base form's types, both when it has two, a sprite set with no form showing the base one" do
+  test "another form's types are those of the Pokemon the picker made with it" do
+    meowth = Struct.new(:species, :form, :type1, :type2).new(52, 2, 8, 8)
+    pick(lambda do
+      getNewMovesTrainer(meowth)
+      PokemonSprite.new.setSpeciesBitmap(52, false, 2)
+      paint_panel(*SECOND)
+    end)
+    assert_equal ["♀, #{types_line("Tipo8")}, #{SECOND_STATS}, Burbuja, Placaje", false], SpeakCapture.log.first
+  end
+
+  test "says the base form's types, both when it has two, a sprite set with no form showing it, and none for a form not made" do
     pikachu = "♀, #{types_line("Tipo13")}, #{SECOND_STATS}, Burbuja, Placaje"
     plain = "♀, #{SECOND_STATS}, Burbuja, Placaje"
     { [25, false, 0] => pikachu, [25] => pikachu, [25, false, 1] => plain,

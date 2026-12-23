@@ -2,8 +2,9 @@ module PokeAccess
   # The pictures Rejuvenation's events show with something to tell: the tutorials painted in pictures (Zygarde's in
   # Map637 and Map678, Fields' in Map304 and Map079, the Ruthless and Prism reports in Map055 and Map008), the bars
   # painted as pictures (the ??? health bar of Map671, Spacea and Tiempa's in the Game Show, Map478, and the motivation
-  # bar of Map420) and the up arrow the hold-up sequences show. A sheet's page is told by the cell the event shifts it
-  # to; each is said once while the event keeps showing it, a page cutting the one before.
+  # bar of Map420), the choices painted side by side (Map053, Map420, Map441, Map461, Map637 and Map668), the up arrow the
+  # hold-up sequences show and what RejuvWritten transcribes. A sheet's page is told by the cell the event shifts it to;
+  # each is said once while the event keeps showing it, a page cutting the one before.
   module RejuvPictures
     ZYGARDE_3 = "Zygarde's stats and abilities depend on its host's capabilities. Zygarde has one additional core " \
                 "allocated to the highest base stat of its host. HP 1. Attack 96. Defense 78. Sp. Atk 78. Sp. Def 78. " \
@@ -30,6 +31,16 @@ module PokeAccess
                                           "become theirs.\"",
       ["tutorial_zygarde", -1024, -384] => ZYGARDE_3,
       ["tutorial_zygarde", -1536, -384] => ZYGARDE_4,
+      ["PrologueSong", 0, 0] => "Oh, for the one, who sings for better times...",
+      ["PrologueSong", -512, 0] => "Cast away your sadness!",
+      ["PrologueSong", -1024, 0] => "Delve into the light...",
+      ["PrologueSong", 0, -384] => "Oh, for the one, who seeks the guiding light...",
+      ["PrologueSong", -512, -384] => "The era of hate is fading!",
+      ["PrologueSong", -1024, -384] => "So long, farewell... The Angels will sing...",
+      ["PrologueSong", 0, -768] => "\"Bask in our light!\"",
+      ["PrologueSong", -512, -768] => "So long, farewell... To our suffer and pain...",
+      ["PrologueSong", -1024, -768] => "And we all shall bathe in God's light!",
+      ["v14VitusStorm", -512, -384] => "Nim, Goddess of the Moon",
       ["tutorial_fields", 0, 0] => "Field Effects! Trainers in Aevium are accustomed to using their environment to " \
                                    "their advantage! Fields have the power to empower (or depower) certain moves and " \
                                    "abilities. Fields make themselves known by a message upon battle entry. The " \
@@ -91,24 +102,58 @@ module PokeAccess
     # The up arrow shown while an event counts the frames the up key is held.
     UP_ARROW = "helpUpArrowkey"
 
+    # The choices painted side by side: the picture with their words (the V13 one has none, so who it draws) => what each
+    # says, from the left; the frame drawn round the one chosen => its place; and the chains over one shut => its place.
+    PATHS = ["Path 1", "Path 2", "Path 3"]
+    CHOICES = {
+      "V10Choice" => ["Abandon Them", "Hand It Over"], "V13Choice" => [:rj_choice_clear, :rj_choice_friends],
+      "v14Choice_1" => %w[Allow Intercept], "v14Choice2_1" => ["Surrender", "Fight Back"],
+      "pathways_2" => PATHS, "pathways2" => PATHS[0, 2]
+    }
+    CHOICE_FRAMES = { "V10Choice_2" => 0, "V10Choice_1" => 1, "V13Choice_1" => 0, "V13Choice_2" => 1, "pathways_3" => 0,
+                      "pathways_4" => 1, "pathways_5" => 2, "pathways2_1" => 0, "pathways2_2" => 1 }
+    CHAINS = { "pathways_7" => 1, "pathways_6" => 2 }
+
+    # A picture on its way back past another one, a few frames long => the picture it comes from: nothing to hear again.
+    PASSING = { "BlakeoryAtheneumSearch_2" => "BlakeoryAtheneumWebPage_1", "V13Monitor6" => "V13Monitor7" }
+    # What is said behind what the pictures before it left being read: they follow one another too closely.
+    BEHIND = /\A(?:V13Monitor[46]|PrologueSong|clapboardaction|QuestComplete_2)\z/
+
     # Frames without the picture after which the same one is told again.
     GAP = 20
 
     @last = nil
     @at = nil
+    @name = nil
     @maxed = false
+    @options = nil
 
     # What a picture tells, shown at x and y, or nil for one with nothing to tell.
     def self.text(name, x, y)
       n = name.to_s
       page = PAGES[[n, x.to_i, y.to_i]]
       return PokeAccess::KeyHints.localize(page, FIELD_KEYS) if page
+      written = PokeAccess::RejuvWritten.text(n)
+      return written if written
       cells = n == ZED_BAR ? ZED_CELLS[x.to_i] : nil
       return PokeAccess::I18n.t(:rj_bar_level, :bar => PokeAccess::DexEntry.unknown_marks(ZED_LABEL), :n => cells, :total => ZED_CELLS.size) if cells
       pct = GAME_SHOW_BARS[n]
       return PokeAccess::I18n.t(:rj_bar_percent, :bar => PokeAccess::I18n.t(:rj_bar_pair, :a => GAME_SHOW_NAMES[0], :b => GAME_SHOW_NAMES[1]), :pct => pct) if pct
       return PokeAccess::I18n.t(:rj_hold_up) if n == UP_ARROW
-      motivation(n)
+      choice(n) || motivation(n)
+    end
+
+    # A painted choice's options as it opens, or the one its frame is on; nil for any other picture. Chains drawn over one
+    # after it opens are kept, and said with it.
+    def self.choice(name)
+      if CHOICES.key?(name)
+        @options = CHOICES[name].map { |option| option.is_a?(Symbol) ? PokeAccess::I18n.t(option) : option }
+        return PokeAccess::I18n.t(:rj_choice_open, :list => @options.join(", "))
+      end
+      return nil unless @options
+      shut = CHAINS[name]
+      @options[shut] = PokeAccess::I18n.t(:rj_choice_chained, :option => PATHS[shut]) if shut
+      CHOICE_FRAMES.key?(name) ? @options[CHOICE_FRAMES[name]] : nil
     end
 
     # The motivation bar's words the first time it maxes out in a filling; a new filling starts with its first picture.
@@ -119,25 +164,31 @@ module PokeAccess
       MOTIVATION_TEXT
     end
 
-    # Says a picture just shown, cutting in, unless the event is showing the same one again.
+    # Says a picture just shown, cutting in unless it is one of BEHIND, and not when the event is showing the same one
+    # again or only passes by it. A transcribed one is the same wherever it is shown.
     # param x, y where the picture is shown
     def self.shown(name, x, y)
-      key = [name.to_s, x.to_i, y.to_i]
+      n = name.to_s
+      key = [n, PokeAccess::RejuvWritten.text(n) ? nil : [x.to_i, y.to_i]]
       now = (Graphics.frame_count rescue 0)
       fresh = @at.nil? || now - @at > GAP
+      before = @name
       @at = now
-      return if key == @last && !fresh
+      @name = n
+      return if (key == @last && !fresh) || (before && PASSING[n] == before)
       t = text(name, x, y)
       return unless t
       @last = key
-      PokeAccess.speak(t, true)
+      PokeAccess.speak(t, n !~ BEHIND)
     end
 
-    # Forgets the last picture told and the motivation reached, on a map change (Caches).
+    # Forgets the last picture told, the choice open and the motivation reached, on a map change (Caches).
     def self.reset
       @last = nil
       @at = nil
+      @name = nil
       @maxed = false
+      @options = nil
     end
   end
 end

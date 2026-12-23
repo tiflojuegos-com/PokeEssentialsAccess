@@ -13,6 +13,7 @@ module PokeAccess
       @skip = PokeAccess.recently_said?(t)
       PokeAccess.note_dialogue_seen
       @head = @skip ? nil : PokeAccess.take_head
+      @name = PokeAccess.boxed_name(message)
       PokeAccess.say_dialogue_skip(message, @head)
       @win = win
       @chars = PokeAccess.ivar(win, :@textchars)
@@ -43,14 +44,14 @@ module PokeAccess
     end
 
     # Speaks the characters drawn since the last page, interrupting, filed as dialogue (or battle); the first page
-    # heard carries the message's head.
+    # heard carries the message's head and the name in its box, which the window's characters lack.
     def self.flush(w, chars)
       cur = [PokeAccess.ivar_i(w, :@curchar), chars.length].min
       return if cur <= @said
       text = PokeAccess.dialogue_text(chars[@said...cur].join)
       @said = cur
       return if @skip || text.strip.empty?
-      text = PokeAccess.led(@head, text) unless @heard
+      text = PokeAccess.led(@head, PokeAccess.led(@name, text)) unless @heard
       @heard = true
       PokeAccess.speak(text, true, PokeAccess.dialogue_category)
     end

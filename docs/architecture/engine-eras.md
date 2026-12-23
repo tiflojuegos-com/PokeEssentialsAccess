@@ -12,9 +12,9 @@ Each fangame starts from one Essentials version and keeps its API, so the mod me
 
 | Era | Essentials versions | Data | Battle scene |
 |---|---|---|---|
-| gen-6 | v16 and v17 | `PB*` tables | `PokeBattle_Scene` |
-| GameData | v18 | `GameData::*` | `PokeBattle_Scene` |
-| GameData | v19 to v21.1 | `GameData::*` | `Battle::Scene` |
+| gen-6 | v16 to v18 | `PB*` tables | `PokeBattle_Scene` |
+| GameData | v19 and v19.1 | `GameData::*` | `PokeBattle_Scene` |
+| GameData | v20 to v21.1 | `GameData::*` | `Battle::Scene` |
 | GameData with the v22 interface | v22 | `GameData::*` | `Battle::Visuals` |
 
 v22 renames the battle scene `Battle::Visuals`, with its menus under it (`Battle::Visuals::CommandMenu`, `FightMenu`
@@ -26,10 +26,15 @@ purpose and bind only under `Battle::Scene`: `pbDisplayPausedMessage` and `pbSho
 that text to `pbMessageDisplay`, which the dialogue reader already says, and `pbFightMenu`, whose v22 argument names no
 mechanic. For the same reason the v22 message hook keeps only the battle, for the hp and field keys.
 
-The Sky fork puts the v22 interface, `UI::BaseScreen` and the `UI::*Visuals` classes, on a v21.1 base. Añil, Royal
-and World Frontier run it: they define `Essentials::VERSION` as `"21.1"` and `UI::BaseScreen` (Añil's
-`297_UI_base.rb`). Their screens take the v22 readers and their battles the v21 one, on `Battle::Scene`. Revival is
+The Sky fork puts part of the v22 interface, `UI::BaseScreen` and some `UI::*Visuals` classes, on a v21.1 base. Añil,
+Royal and World Frontier run it: they define `Essentials::VERSION` as `"21.1"` and `UI::BaseScreen` (Añil's
+`297_UI_base.rb`). Añil's only `UI::` screen is the move reminder; Royal and World Frontier have the options too. Those
+take the readers of the `UI::` screens, the rest the v21 ones, battles included, on `Battle::Scene`. Revival is
 built on an earlier release of the same base, without the v22 interface.
+
+Ancient Platinum, also on v21.1, is the game with the most `UI::` screens: the pause menu, bag, party, summary, PC,
+load, save and move reminder of the v22 interface while Essentials was still developing it. Its shops, options, Pokédex
+and trainer card are v21's.
 
 `Engine.kind` tells only two eras apart, `:gen6` and `:gamedata`. Every finer distinction is a capability.
 
@@ -39,9 +44,10 @@ built on an earlier release of the same base, without the v22 interface.
 
 - `Engine.gamedata?` is true when `GameData::Species` is defined. `Engine.gen6?` is its negation.
 - `Engine.version` is the Essentials version as a Float. It reads `Essentials::VERSION` or `ESSENTIALS_VERSION`.
-  Without either, a GameData game reads 19.0 with `Battle::Scene` and 18.0 without it, and a gen-6 game reads its
-  `ESSENTIALSVERSION` (17.0 when that parses below 1) or 16.0.
-- `Engine.fork` is `:sky` on GameData with a version below 21.9 and `UI::BaseScreen` defined, and `nil` otherwise.
+  Without either, a GameData game is taken for 20.0 with `Battle::Scene` and for 19.0 without it, and a gen-6 game reads
+  its `ESSENTIALSVERSION` (17.0 when that parses below 1) or is taken for 16.0.
+- `Engine.fork` is `:sky` on GameData with a version below 21.9 and `UI::BaseScreen` defined, Ancient Platinum
+  included, and `nil` otherwise.
 - `Engine.player` is `$player`, or `$Trainer` where `$player` is not set.
 
 The version serves the diagnostic dump, the header of a session recording and the fork test; readers never compare

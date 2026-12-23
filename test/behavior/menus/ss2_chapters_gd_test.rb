@@ -4,26 +4,6 @@ class Ss2ChaptersGdTest < PokeAccessTest
   # The card's badge icons, numbered 1 to 18: one per chapter completed, as the load and save screens count them.
   ICONS = "Graphics/Pictures/Trainer Card/icon_badges"
 
-  # The card's badge line and the trainer line's badges part as the profile file makes them, from one evaluation whose
-  # changes (both readers, the overrides listing, the profile name) are taken back at once; with_chapters puts these
-  # two in place for a test.
-  CHAPTER_READERS = begin
-    card = PokeAccess::TrainerCard
-    stock = [card.method(:badge_line), PokeAccess::Info::TRAINER_PARTS[:badges]]
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    begin
-      path = File.join(Harness::ROOT, "games", "soulstones2", "chapters.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      [card.method(:badge_line), PokeAccess::Info::TRAINER_PARTS[:badges]]
-    ensure
-      card.define_singleton_method(:badge_line, stock[0])
-      PokeAccess::Info::TRAINER_PARTS[:badges] = stock[1]
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-    end
-  end
-
   test "says the card's badge icons as the chapters they number" do
     with_chapters { read_front }
     assert_equal [["Name Tester. #{PokeAccess::I18n.t(:ss2_chapters, :n => 2)}", false]], SpeakCapture.log
@@ -57,18 +37,6 @@ class Ss2ChaptersGdTest < PokeAccessTest
     end
   end
 
-  # Runs the block with Soulstones 2's badge line and badges part in place of the ones there, put back after.
-  def with_chapters
-    card = PokeAccess::TrainerCard
-    line, part = CHAPTER_READERS
-    held = [card.method(:badge_line), PokeAccess::Info::TRAINER_PARTS[:badges]]
-    card.define_singleton_method(:badge_line, line)
-    PokeAccess::Info::TRAINER_PARTS[:badges] = part
-    yield
-  ensure
-    if held
-      card.define_singleton_method(:badge_line, held[0])
-      PokeAccess::Info::TRAINER_PARTS[:badges] = held[1]
-    end
-  end
+  # Runs the block with Soulstones 2's badge line and badges part in place of the stock ones.
+  def with_chapters(&blk); with_files("games/soulstones2/chapters.rb", &blk); end
 end

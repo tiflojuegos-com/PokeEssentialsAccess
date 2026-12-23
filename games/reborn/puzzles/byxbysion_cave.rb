@@ -30,7 +30,7 @@ PokeAccess::Game.define("reborn") do
     auto
     not_control cave::BUTTONS
     name cave::BUTTONS, :rbf_byx_button, :numbered => true
-    count :rbf_byx_count, :switches => [380, 381, 382]
+    count :rbf_byx_count, :switches => [380, 381, 382], :reset => ""
     arrival_hint :rbf_byx_rule
     phase lambda { PokeAccess::Puzzles.assist? && !$game_switches[383] }, :quiet => true, :hint => lambda { cave.hint }
     solved(:rbf_byx_open) { $game_switches[383] }

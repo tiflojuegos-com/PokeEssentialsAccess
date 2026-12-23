@@ -2,14 +2,15 @@
 # the same spot of the other one (switch 172, then the map's parallel event). The HM Tesseract (event 7 of map 462,
 # switch 196) lies past four of those moves: the stairs at 24,23 of map 462 up to 463, the statue of 463 into the past
 # (466), the stairs at 12,13 of 466 down to 464, its exits at the bottom back to the top right of 463, and the stairs at
-# 24,7 of 463 down beside the item. From the past of the first floor (465) its statue leads there at once. WAY holds,
-# per map, the box of a part (nil for the rest) and the event that leads on from it.
+# 24,7 of 463 down beside the item. From the past of the first floor (465) its statue leads there at once, and the small
+# room of 463 up the stairs of 464 only has those stairs. WAY holds, per map, the box of a part (nil for the rest) and the
+# event that leads on from it.
 module PokeAccess
   module ZOTimelocked
     HM = 196
     STATUES = [[462, 6], [463, 5], [465, 4], [466, 5]]
-    WAY = [[462, [23, 31, 5, 8], 7], [462, nil, 3], [463, [22, 31, 5, 10], 3], [463, nil, 5], [466, nil, 1],
-           [464, nil, 5], [465, nil, 4]]
+    WAY = [[462, [23, 31, 5, 8], 7], [462, nil, 3], [463, [22, 31, 5, 10], 3], [463, [5, 12, 12, 14], 1],
+           [463, nil, 5], [466, nil, 1], [464, nil, 5], [465, nil, 4]]
 
     # A test true while the HM is not taken, the puzzle assist is on and the player stands in box (anywhere for nil).
     def self.leg(box)

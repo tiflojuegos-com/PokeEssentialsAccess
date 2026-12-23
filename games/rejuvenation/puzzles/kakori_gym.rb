@@ -73,10 +73,7 @@ module PokeAccess
     end
 
     # True while the player stands in the box.
-    def self.inside?(box)
-      x0, x1, y0, y1 = box
-      $game_player.x.between?(x0, x1) && $game_player.y.between?(y0, y1)
-    end
+    def self.inside?(box); PokeAccess::World::Mechanics.at(*box).call; end
 
     # The grass course's next step by where the player stands and which floor is up, past the Pinsir once it is gone;
     # nil outside the course or once its sigil is lit.

@@ -9,7 +9,6 @@ module PokeAccess
     UP = [2, 4]
     DOWN = [3, 5]
     STAIRS_X = [13, 19]
-    OWNER = 8
 
     # The floor variable's value.
     def self.floor

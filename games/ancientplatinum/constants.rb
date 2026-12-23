@@ -6,7 +6,6 @@ PokeAccess::Game.define("ancientplatinum") do
   remap_extra(:ap_save, :V, :ap_key_v)
 
   # The HM Catalogue reader declares a Surf that asks nothing of who walks along, as Grueling Gold's pbSurf is; this
-  # one refuses while a follower walks along (has_follower?). :dependents puts back the stock check, which v21 makes
-  # through can_ride_vehicle_with_follower?, the same test, since the game has no dependent events.
+  # one refuses while a follower walks along (has_follower?), the test the stock check :dependents puts back makes.
   surf_company(:dependents)
 end

@@ -8,21 +8,10 @@ class RebornPuzzlesRemateGTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
-    @v521 = $game_variables[521]
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    $game_variables[521] = @v521
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornVrGemRooms.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -213,11 +202,38 @@ class RebornPuzzlesRemateGTest < PokeAccessTest
     end
     refute plan.in_time?(28, 0), "six rows under the arrow's start leave no time"
     assert plan.in_time?(60, 3)
-    refute plan.in_time?(43, 3), "three rows down from 43 leave 22 frames, the arrow placed a row below its start"
-    assert plan.in_time?(40, -1), "a row up from 40 leaves 24 frames"
+    refute plan.in_time?(43, 3), "three rows down from 43 leave 22 frames"
+  end
+
+  test "The time an arrow leaves is what the game's own loop gives it" do
+    plan = PokeAccess::RebornVrEmeraldPlan
+    (23..65).each do |y|
+      (-1..6).each do |rows|
+        next if y + rows <= [y - 22, 22].max
+        left = arrow_frame(y + rows - [y - 22, 22].max) - 8 * rows.abs
+        assert_equal left >= plan::REACT_FRAMES, plan.in_time?(y, rows), "from #{y}, #{rows} rows: #{left} frames"
+      end
+    end
   end
 
   private
+
+  # The frame the arrow comes to its nth row in, by the game's parts: its event moves 2 ** (5 * 1.25) of a tile's 128 a
+  # frame, and the loop that sends it down a row then waits "1", two frames, the first of them the one that sets it.
+  def arrow_frame(rows)
+    row = 0
+    drawn = 0.0
+    wait = 0
+    (0..999).each do |frame|
+      drawn = [drawn + 2**(5 * 1.25), row * 128].min
+      if wait == 0
+        row += 1 if drawn == row * 128
+        return frame if row == rows
+        wait = 2
+      end
+      wait -= 1
+    end
+  end
 
   # Makes I18n.t answer each key and its values as "{key name=value ...}", so what the puzzles say is compared by its
   # keys and values rather than by the text of a language.

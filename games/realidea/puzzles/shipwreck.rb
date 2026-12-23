@@ -49,7 +49,7 @@ module PokeAccess
 
     # Once, queued: the keys the panel paints (and M for the guide once it is owned), then the ones it does not, which
     # enter a dot or a dash on the press, unheld (inputtecla: Left or numpad plus, Right or numpad minus); with the
-    # puzzle assist, how many symbols the answer has.
+    # puzzle assist, the answer.
     def self.morse_keys(scene)
       return unless PokeAccess::Cursor.changed?(scene, :rea_morse_keys, true)
       parts = []
@@ -61,10 +61,20 @@ module PokeAccess
       end
       target = PokeAccess.ivar(scene, :@secuenciacorrecta)
       if PokeAccess::Puzzles.assist? && target.is_a?(Array)
-        parts.push(PokeAccess::I18n.t(:rea_morse_goal, :n => target.length))
+        parts.push(PokeAccess::I18n.t(:puzzle_answer, :a => symbols_text(target)))
       end
       line = PokeAccess.sentences(parts)
       PokeAccess.speak(line, false) unless line.empty?
+    end
+
+    # The telegraph's symbols in words, by the rows they are painted in: "punto raya raya punto; punto punto...".
+    def self.symbols_text(symbols)
+      rows = []
+      symbols.each_with_index do |symbol, i|
+        rows.push([]) if i % MORSE_ROW == 0
+        rows.last.push(PokeAccess::I18n.t(symbol.to_s == "raya" ? :rea_dash : :rea_dot))
+      end
+      rows.map { |row| row.join(" ") }.join("; ")
     end
 
     # A symbol entered: dot or dash with where it is painted ("raya, fila 1, 2"), or with the assist its place in
@@ -189,7 +199,7 @@ module PokeAccess
       chart = PokeAccess.sprite(scene, "mapa")
       shown = chart ? ((chart.visible rescue false) ? true : false) : false
       return unless PokeAccess::Cursor.changed?(scene, :rea_timon_chart, shown) && shown
-      PokeAccess.speak(PokeAccess::Verbosity.with_hint(route_text, PokeAccess::I18n.t(:rea_chart_back)), true)
+      PokeAccess.speak(PokeAccess::Verbosity.with_hint(route_text, hint(:rea_chart_back)), true)
     end
 
     # Examining the sea chart in the bag (examinarobj with MAPAMAR): its route, said under the empty box that
@@ -197,6 +207,20 @@ module PokeAccess
     def self.examined(item)
       id = PokeAccess.const_at("PBItems::MAPAMAR")
       PokeAccess.speak(route_text, true) if id && item == id
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # The engraving the paper (PAPEL1) carries once inked with the music box's drum, row by row as Morse2 draws it.
+    PAPER = ["--", ".-", "-.", ".-"]
+
+    # Examining that paper: its rows of dots and dashes, queued behind what Jeremiah says over the picture.
+    def self.examined_paper(item)
+      id = PokeAccess.const_at("PBItems::PAPEL1")
+      return unless id && item == id
+      rows = PAPER.map { |r| r.split("").map { |c| PokeAccess::I18n.t(c == "." ? :rea_dot : :rea_dash) }.join(" ") }
+      PokeAccess.speak(PokeAccess::I18n.t(:rea_paper_rows, :list => rows.join("; ")), false)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -216,6 +240,11 @@ module PokeAccess
     GOAL = [16, 11]
     # The terrain tags of the currents the picture's arrows mark.
     CURRENT_TAGS = [38, 39, 40]
+    # The one shortest way, found by search over the grid as the game moves the fish (an arrow moves each fish whose next
+    # tile is free, and the currents carry them on): where the three stand before each arrow, and that arrow.
+    FISH_PLAN = [[[[18, 6], [17, 7], [18, 9]], :dir_right], [[[19, 6], [17, 7], [18, 9]], :dir_down],
+                 [[[18, 9], [17, 8], [18, 10]], :dir_right], [[[18, 9], [18, 8], [19, 10]], :dir_left],
+                 [[[17, 9], [17, 8], [18, 10]], :dir_left]]
     # Frames the fish must stand still, currents done, before their places are said.
     FISH_SETTLE = 6
 
@@ -250,6 +279,15 @@ module PokeAccess
       exit_key = PokeAccess::KeyHints.localize(PokeAccess::I18n.t(:rea_fish_exit))
       intro = PokeAccess::Verbosity.with_hint(PokeAccess::I18n.t(:rea_fish_intro), exit_key)
       PokeAccess.sentences([intro, PokeAccess::I18n.t(:rea_fish_board), fish_status])
+    end
+
+    # What the puzzle assist says: the arrows left of the plan from where the fish stand, or to start over off it.
+    def self.fish_hint
+      now = fish_events.compact.map { |ev| [ev.x, ev.y] }
+      step = FISH_PLAN.index { |at, _arrow| at == now }
+      return hint(:rea_fish_off_plan) unless step
+      arrows = FISH_PLAN[step..-1].map { |_at, arrow| PokeAccess::I18n.t(arrow) }
+      [:rea_fish_plan, { :list => arrows.join(", ") }]
     end
 
     # An arrow the puzzle took (gambaizda, gambadcha, gambabajo or gambarriba): the fish are awaited afresh.
@@ -321,6 +359,7 @@ PokeAccess::Game.define("realidea") do
   end
   poll_each_frame { PokeAccess::RealideaShipwreck.poll }
   kernel("examinarobj", :before) { |a, _r| PokeAccess::RealideaShipwreck.examined(a[0]) }
+  kernel("examinarobj", :after) { |a, _r| PokeAccess::RealideaShipwreck.examined_paper(a[0]) }
   %w[gambaizda gambadcha gambabajo gambarriba].each do |f|
     kernel(f, :before) { |_a, _r| PokeAccess::RealideaShipwreck.fish_push }
   end
@@ -329,6 +368,7 @@ PokeAccess::Game.define("realidea") do
   mechanic(:state, PokeAccess::RealideaShipwreck::FISH_MAP) do
     phase lambda { PokeAccess::RealideaShipwreck.fish_active? },
           :title => lambda { PokeAccess::RealideaShipwreck.fish_title },
+          :hint => lambda { PokeAccess::RealideaShipwreck.fish_hint },
           :spots => [{ :at => PokeAccess::RealideaShipwreck::GOAL, :label => :rea_fish_circle }]
   end
 end

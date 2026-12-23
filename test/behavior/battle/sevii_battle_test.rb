@@ -1,5 +1,4 @@
-require "rbconfig"
-require "timeout"
+require File.expand_path("elite_battle_cases", File.dirname(__FILE__))
 
 # Sevii's Elite Battle System in its Next Generation style (command and move buttons, databoxes, the question boxes,
 # its bag, the ability strip and the level-up panels), driven through loops shaped as Sevii's own in a Ruby of their
@@ -374,7 +373,7 @@ class SeviiBattleTest < PokeAccessTest
       MOVES = [SvMove.new(33, "Tackle", 35), SvMove.new(45, "Growl", 40), SvMove.new(0, "", 0), SvMove.new(0, "", 0)]
       SEVII_HOOKS = %w[NextGenCommandWindow#refreshCommands NextGenCommandWindow#update NextGenCommandWindow#text=
                        NextGenFightWindow#battler= NextGenFightWindow#update NextGenFightWindow#megaButtonTrigger
-                       NextGenDataBox#refresh NewChoiceSel#update NewChoiceSel#dispose NewBattleBag#show
+                       NextGenDataBox#refresh NewChoiceSel#update NewBattleBag#show
                        NewBattleBag#update NewBattleBag#useItem? PokeBattle_Scene#showAbilityMessage
                        PokeBattle_Scene#pbLevelUp PokeBattle_Scene#pbTopRightWindow]
 
@@ -665,13 +664,7 @@ class SeviiBattleTest < PokeAccessTest
     end
   RUBY
 
-  test "the profile loads over the Next Generation classes" do
-    assert_equal [], outcome("load")
-  end
-
-  test "every hook of its battle readers binds" do
-    assert_equal [], outcome("unbound")
-  end
+  EliteBattleCases.define(self, "sevii")
 
   test "every menu still returns the choice the game's loop made" do
     { "commands" => 1, "commands with core labels" => 3, "safari commands" => 3, "double commands" => 0,
@@ -726,21 +719,8 @@ class SeviiBattleTest < PokeAccessTest
     assert_equal [50, 30], outcome("level under Illusion")
   end
 
-  test "the fight menu opens on its move, queued, then says Mega Evolution is ready" do
-    assert_equal [[tackle, false], [t(:bt_mega_ready), false]], outcome("fight opened")[:log]
-  end
-
   test "with the fight menu open the info key describes the focused move" do
     assert_match(/Tackle/, outcome("fight opened")[:info].to_s)
-  end
-
-  test "moving along the moves reads each, interrupting" do
-    assert_equal [[tackle, false], [growl, true]], outcome("fight moved")[:log]
-  end
-
-  test "the Mega Evolution button pressed says on and off" do
-    assert_equal [[tackle, false], [t(:bt_mega_ready), false], [t(:bt_mega_on), true], [t(:bt_mega_off), true]],
-                 outcome("fight mega toggled")[:log]
   end
 
   test "the Mega Evolution button starts off on every opening, also after one left with it on" do
@@ -750,15 +730,6 @@ class SeviiBattleTest < PokeAccessTest
 
   test "with switch 168 on the Mega Evolution button is neither said nor pressed" do
     assert_equal [[tackle, false]], outcome("fight mega switch")[:log]
-  end
-
-  test "a battle question is said, then its boxes, the first queued" do
-    assert_equal [["Use next Pokémon?", false], ["Yes", false], ["No", true]], outcome("question")[:log]
-  end
-
-  test "the bag's main screen says each pocket button by the name its list's header paints, and back" do
-    assert_equal [["Medicine", true], ["Poké Balls", true], ["Battle Items", true], ["Berries", true],
-                  [t(:bb_back), true]], outcome("bag pockets")[:log]
   end
 
   test "a pocket with nothing usable says the game's message and stays on the pockets" do
@@ -777,25 +748,10 @@ class SeviiBattleTest < PokeAccessTest
     assert_equal "Caramelo Raro", walked[:info], "the focused item is what the info key describes"
   end
 
-  test "a pocket's page is said when the cursor reaches its seventh item" do
-    assert_equal [["Medicine", true], ["Medicine, 1/2. Pocion, x1", true], ["Item3, x1", true], ["Item5, x1", true],
-                  ["Medicine, 2/2. Item7, x1", true], ["Medicine", true]], outcome("bag pages")[:log]
-  end
-
   test "choosing an item says its description, then the use and don't-use boxes, the first queued" do
     assert_equal [["Medicine", true], ["Medicine, 1/1. Pocion, x3", true], ["Caramelo Raro, x2", true],
                   ["msg50", true], [t(:ura_bag_use), false], [t(:ura_bag_dont_use), true], ["Medicine", true]],
                  outcome("bag declined")[:log], "declined, the bag goes back to its pockets"
-  end
-
-  test "accepting the item ends the confirmation on its first box" do
-    assert_equal [["Medicine", true], ["Medicine, 1/1. Pocion, x3", true], ["Caramelo Raro, x2", true],
-                  ["msg50", true], [t(:ura_bag_use), false]], outcome("bag accepted")[:log]
-  end
-
-  test "with an item used before, the last-used button names it" do
-    assert_equal [["Medicine", true], ["Berries", true], ["#{t(:bb_last)}, Caramelo Raro", true], ["Medicine", true]],
-                 outcome("bag last used")[:log]
   end
 
   test "the ability strip holds the Pokemon and the ability it paints, said queued when its wait is over" do
@@ -820,12 +776,12 @@ class SeviiBattleTest < PokeAccessTest
   test "a level-up says the gains, then the totals panel as written" do
     gains = [t(:lvl_stat, :stat => t(:st_hp), :n => 3), t(:lvl_stat, :stat => t(:st_atk), :n => 2),
              t(:lvl_stat, :stat => t(:st_spatk), :n => 1), t(:lvl_stat, :stat => t(:st_speed), :n => 3)].join(", ")
-    totals = "Max. HP 45. Attack 30. Defense 28. Sp. Atk 25. Sp. Def 27. Speed 40"
+    totals = "Max. HP, 45. Attack, 30. Defense, 28. Sp. Atk, 25. Sp. Def, 27. Speed, 40"
     assert_equal [[gains, false], [totals, false]], outcome("level up")[:log]
   end
 
   test "a stat panel shown outside a level-up is said whole" do
-    assert_equal [["Max. HP 45. Attack 30", false]], outcome("panel outside a level-up")[:log]
+    assert_equal [["Max. HP, 45. Attack, 30", false]], outcome("panel outside a level-up")[:log]
   end
 
   test "a wild foe's databox keeps its shiny name, caught ball and Mega symbol, said as it enters" do
@@ -851,53 +807,5 @@ class SeviiBattleTest < PokeAccessTest
   test "a databox not yet set up keeps no marks" do
     box = outcome("marks before the box is set up")
     assert_equal [nil, [], []], [box[:ret], box[:marks], box[:log]]
-  end
-
-  # Every scenario's outcome, from one run of the world (a script in a temporary folder, stopped after two minutes),
-  # kept for the whole test process: name => [:ok, value] or [:error, message]; a run that printed none keeps its
-  # raw output under nil.
-  def self.outcomes
-    @outcomes ||= Dir.mktmpdir("pa-sevii") do |dir|
-      support = File.join(Harness::ROOT, "test", "support")
-      path = File.join(dir, "sevii_world.rb")
-      File.write(path, "require #{File.join(support, 'harness').inspect}\n#{WORLD}\n" \
-                       "ERRS = Harness.load_all('sevii')\n" \
-                       "%w[speak_capture reset].each { |f| require File.join(#{support.inspect}, f) }\n" \
-                       "SpeakCapture.install\n#{SCENARIOS}")
-      out = IO.popen([{ "PA_ENGINE" => "gen6" }, RbConfig.ruby, path], :err => [:child, :out]) do |io|
-        begin
-          Timeout.timeout(120) { io.read }
-        rescue Timeout::Error
-          Process.kill("KILL", io.pid)
-          "the world ran past two minutes and was stopped"
-        end
-      end
-      rows = out.to_s.scan(/^OUTCOME (.+?)\t(\S+)$/).map { |name, data| [name, Marshal.load(data.unpack1("m0"))] }
-      rows.empty? ? { nil => out.to_s } : rows.to_h
-    end
-  end
-
-  private
-
-  def t(key, vars = nil); PokeAccess::I18n.t(key, vars); end
-
-  # The value a scenario of the world ended with; fails with the reason when it raised or never ran.
-  def outcome(name)
-    all = self.class.outcomes
-    flunk "the world printed no outcome: #{all[nil].to_s[0, 400]}" if all.key?(nil)
-    status, value = all.fetch(name) { flunk "no outcome named #{name.inspect}" }
-    flunk "#{name} raised #{value}" unless status == :ok
-    value
-  end
-
-  def tackle; move_line(0, "Tackle"); end
-  def growl; move_line(1, "Growl"); end
-
-  # What core's move reader says for the world's move at index, in the world's own process, checked to open with the
-  # name its button paints.
-  def move_line(index, painted)
-    line = outcome("move lines")[index]
-    assert_match(/\A#{Regexp.escape(painted)}\. /, line.to_s, "the line for #{painted} opens with its painted name")
-    line
   end
 end

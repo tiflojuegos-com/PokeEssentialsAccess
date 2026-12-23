@@ -182,6 +182,11 @@ module PokeAccess
       publish(scene)
     end
 
+    # Back from a sum the table refuses: the row under the menu's arrow again, unless the raise was taken.
+    def self.raise_again(scene)
+      PokeAccess.speak(row_words(scene).to_s, false) unless PokeAccess.ivar(scene, :@betplaced) == 1
+    end
+
     # The sum the raise stands at, as the menu's box paints it.
     def self.raised(scene)
       PokeAccess.speak(PokeAccess::I18n.t(:pkr_raise, :n => PokeAccess.ivar_i(scene, :@raisevalue)), true)
@@ -201,6 +206,9 @@ PokeAccess::Hooks.before_hook("Pokepoker", :roundwinner, :optional => true) do |
 end
 PokeAccess::Hooks.after_hook("Pokepoker", :updatepot, :optional => true, :hook_container => true) do |scene, _ret, _args|
   PokeAccess::PokePoker.pot_painted(scene)
+end
+PokeAccess::Hooks.around_hook("Pokepoker", :betscene, :optional => true) do |scene, nxt, _args|
+  PokeAccess::MenuReturn.over(lambda { PokeAccess::PokePoker.raise_again(scene) }) { nxt.call }
 end
 PokeAccess::Hooks.before_hook("Pokepoker", :betscene, :optional => true) { |scene, _args| PokeAccess::PokePoker.raise_menu(scene) }
 PokeAccess::Hooks.after_hook("Pokepoker", :betscene, :optional => true, :hook_container => true) do |scene, _ret, _args|

@@ -5,6 +5,7 @@ class ExitNamingTest < PokeAccessTest
   # The gen-6 games' pbGetMetadata fields, numbered as their scripts number them (MetadataOutdoor, MetadataHealingSpot).
   METADATA_OUTDOOR = 1
   METADATA_HEALING_SPOT = 5
+  METADATA_SHOW_AREA = 2
 
   test "map names come from MapInfos.rxdata itself where no engine loader answers, a failed load tried on the next map" do
     info = Struct.new(:name).new("Ruta Probada")
@@ -75,7 +76,7 @@ class ExitNamingTest < PokeAccessTest
   end
 
   test "names a door into a gatehouse named like this map by the one place outdoors its far side leads to" do
-    with_metadata([1, 40, 41]) do
+    with_metadata([1, 40, 41, 43]) do
       with_map_names(35 => "Mapa 1", 40 => "Ruta 2", 41 => "Ruta 3", 42 => "Mapa 1") do
         said = [[1, 1, 40, 40], [1, 40, 41], [1], [1, 42]].each_with_index.map do |far, i|
           with_transfers(35 => far) { Loc.target_name(door(130 + i, 35)) }
@@ -83,6 +84,14 @@ class ExitNamingTest < PokeAccessTest
         assert_equal [t(:loc_gate_to, :map => "Ruta 2"), t(:loc_building), t(:loc_building), t(:loc_building)], said
         taken = with_transfers(35 => [1, 40]) { Loc.target_name(guide(140, 35)) }
         assert_equal "#{t(:loc_person)}, #{t(:loc_takes_to, :map => "Ruta 2")}", taken
+        ruled = ["Barquero", "Barquero, #{t(:loc_takes_to, :map => "Ruta 2")}"].map do |name|
+          with_ruled_name(name) { with_transfers(35 => [1, 40]) { Loc.target_name(guide(140, 35)) } }
+        end
+        assert_equal ["Barquero, #{t(:loc_takes_to, :map => "Ruta 2")}"] * 2, ruled, "by a profile's name, once"
+        with_infos(1 => "Mapa 1", 43 => "Escena") do
+          staged = with_transfers(35 => [1, 40, 43]) { Loc.target_name(door(142, 35)) }
+          assert_equal t(:loc_gate_to, :map => "Ruta 2"), staged, "a scene's map is no other side"
+        end
       end
     end
     with_metadata([1, 40], 35 => [1, 5, 5]) do
@@ -126,6 +135,30 @@ class ExitNamingTest < PokeAccessTest
       "" => t(:loc_exit) }.each_with_index do |(name, said), i|
       ev = World.touch(:id => 60 + i, :name => name, :x => 3, :y => 3, :list => [TestCmd.new(201, [0, 77, 1, 1])])
       assert_equal said, Loc.target_name(ev), "named #{name.inspect}"
+    end
+  end
+
+  test "names a door to a scene's or a test's map an exit alone, whatever its event is called" do
+    names = { 60 => "Escena Crisanto", 61 => "Route 1  (SCENE)", 62 => "cutscene_1", 63 => "TEST MAP", 64 => "MAP574",
+              65 => "Cinemática2", 66 => "Escenario Unktena", 67 => "Scenic Trail", 68 => "Map of Kanto" }
+    with_infos(names) do
+      names.each_with_index do |(dest, name), i|
+        ev = World.touch(:id => 60 + i, :name => "tileo", :x => 3, :y => 3, :list => [TestCmd.new(201, [0, dest, 1, 1])])
+        assert_equal dest < 66 ? t(:loc_exit) : t(:loc_exit_to, :map => name), Loc.target_name(ev), name
+      end
+      assert_equal t(:loc_exit), Loc.edge_name(60), "a map edge"
+      assert_equal t(:loc_person), Loc.target_name(guide(80, 60)), "someone who takes the player there"
+    end
+  end
+
+  test "names a scene's map the game shows the sign of, and one the player named" do
+    with_infos(60 => "Escena", 61 => "Escena") do
+      with_metadata([], {}, [60]) do
+        assert_equal t(:loc_exit_to, :map => "Escena"), Loc.target_name(door(60, 60)), "its sign shown"
+        with_map_names(61 => "El puente") do
+          assert_equal t(:loc_exit_to, :map => "El puente"), Loc.target_name(door(61, 61)), "renamed"
+        end
+      end
     end
   end
 
@@ -180,6 +213,13 @@ class ExitNamingTest < PokeAccessTest
   test "names an item on a counter after the person its sprite draws with item names turned off" do
     PokeAccess::Config.name_items = false
     assert_equal t(:loc_person), Loc.target_name(clerk(96, "EV096", "pbStoreItem(:POTION)"))
+  end
+
+  test "names an unnamed attendant who says who they are by it and as a shopkeeper" do
+    page = TestPage.new(:trigger => 0, :sprite => "HGSS_008",
+                        :list => [TestCmd.new(101, ["\\xn[La mujer]Mira."]), TestCmd.new(355, ["pbPokemonMart([:POTION])"])])
+    ev = TestGameEvent.new(:id => 98, :x => 3, :y => 3, :name => "EV098", :pages => [page])
+    assert_equal "La mujer, #{t(:loc_shopkeeper)}", Loc.target_name(ev)
   end
 
   test "keeps a named shop attendant's own name" do
@@ -431,15 +471,38 @@ class ExitNamingTest < PokeAccessTest
     Loc.instance_variable_set(:@conn_edges, nil)
   end
 
-  # Runs the block with the gen-6 map metadata giving the outdoor maps and the healing spots (map id => [map, x, y]).
-  def with_metadata(outdoor, spots = {})
+  # Runs the block with MapInfos naming the maps given (map id => name), and no other.
+  def with_infos(names)
+    had = Loc.instance_variable_get(:@mapinfos)
+    info = Struct.new(:name)
+    Loc.instance_variable_set(:@mapinfos, Hash[names.map { |id, name| [id, info.new(name)] }])
+    Loc.clear_verdicts
+    yield
+  ensure
+    Loc.instance_variable_set(:@mapinfos, had)
+    Loc.clear_verdicts
+  end
+
+  # Runs the block with the gen-6 map metadata giving the outdoor maps, the healing spots (map id => [map, x, y]) and
+  # the maps whose sign the game shows.
+  def with_metadata(outdoor, spots = {}, signed = [])
     meta = lambda do |mid, idx|
       case idx
       when METADATA_OUTDOOR then outdoor.include?(mid) ? true : nil
+      when METADATA_SHOW_AREA then signed.include?(mid)
       when METADATA_HEALING_SPOT then spots[mid]
       end
     end
     GameFunctions.with(:pbGetMetadata => meta) { yield }
+  end
+
+  # Runs the block with name as what a profile calls every event.
+  def with_ruled_name(name)
+    own = Loc.method(:ruled_name)
+    Loc.define_singleton_method(:ruled_name) { |_ev| name }
+    yield
+  ensure
+    Loc.define_singleton_method(:ruled_name, own)
   end
 
   # Runs the block with the player's names for maps given (map id => name), their own put back after and the names

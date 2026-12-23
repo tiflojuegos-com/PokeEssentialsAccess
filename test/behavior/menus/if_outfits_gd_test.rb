@@ -45,6 +45,46 @@ class HairMartAdapter
   def switchVersion(_item, delta = 1); @version += delta; end
 end
 
+# The hat adapter's layers (the wardrobe) and second hat (a shop), reduced to its flags.
+class HatsMartAdapter
+  attr_reader :is_secondary_hat
+  def initialize(shop, hat2 = "beanie"); @shop = shop; @worn_clothes2 = hat2; @second_hat_visible = true; end
+  def isShop?; @shop; end
+  def toggleSecondHat; @second_hat_visible = !@second_hat_visible; end
+
+  def switchVersion(_item, _delta = 1)
+    return toggleSecondHat if isShop?
+    @is_secondary_hat = !@is_secondary_hat
+  end
+end
+
+# The wardrobe's views, reduced to the repaint of their preview and of the layer's frame.
+class ClothesShopView
+  def updatePreviewWindow; nil; end
+end
+
+class HatShopView < ClothesShopView
+  def initialize(adapter)
+    @adapter = adapter
+    @sprites = { "itemwindow" => Object.new }
+  end
+
+  def updateSelectedLayerGraphicsVisibility; nil; end
+  def list; @sprites["itemwindow"]; end
+end
+
+# The wardrobe's dye menus, reduced to the options taken from them, each a change of dye before the preview's repaint.
+class ClothesShopPresenter
+  def initialize; @scene = ClothesShopView.new; end
+
+  def dyeClothes(steps = [])
+    steps.each { |step| step.call; @scene.updatePreviewWindow }
+    :dyed
+  end
+
+  def dyeOptions(_second = false, steps = []); dyeClothes(steps); end
+end
+
 class IfOutfitsGdTest < PokeAccessTest
   PATH = File.join(Harness::ROOT, "games", "infinitefusion_common", "outfits.rb")
   # What the player wears: clothes, the hats (the second one Hoenn's), the hair and each dye.
@@ -52,10 +92,7 @@ class IfOutfitsGdTest < PokeAccessTest
 
   # Evaluates the profile file once, as boot does, its hooks bound to the stand-ins above.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 
@@ -240,6 +277,49 @@ class IfOutfitsGdTest < PokeAccessTest
     shop.switchVersion(nil, 1)
     shop.switchVersion(nil, -1)
     assert_equal [[t(:if_hair_version, :n => 2), true], [t(:if_hair_version, :n => 1), true]], SpeakCapture.log
+  end
+
+  test "a dye menu's reset is said, first option taken or not, and a hue shifted only once" do
+    $Trainer.clothes_color = 20
+    reset = lambda { $Trainer.clothes_color = 0 }
+    assert_equal :dyed, ClothesShopPresenter.new.dyeClothes([reset, reset])
+    assert_equal [[t(:if_dye_off), true]], SpeakCapture.log
+    SpeakCapture.clear
+    ClothesShopPresenter.new.dyeClothes([lambda { shiftClothesColor(10) }, lambda { shiftClothesColor(-10) }, reset])
+    assert_equal [t(:if_hue, :n => 10), t(:if_hue, :n => 0)], SpeakCapture.lines
+  end
+
+  test "the second hat's dye reset is said too, and a wardrobe's repaint outside a dye menu is not" do
+    $Trainer.hat2_color = 40
+    ClothesShopPresenter.new.dyeOptions(true, [lambda { $Trainer.hat2_color = 0 }])
+    assert_equal [t(:if_dye_off)], SpeakCapture.lines
+    SpeakCapture.clear
+    $Trainer.hat2_color = 40
+    ClothesShopView.new.updatePreviewWindow
+    $Trainer.hat2_color = 0
+    ClothesShopView.new.updatePreviewWindow
+    assert_nothing_spoken
+  end
+
+  test "the hat wardrobe says its layer, queued as it opens, and leaves its hat to the list's row, read again behind it" do
+    adapter = HatsMartAdapter.new(false)
+    view = HatShopView.new(adapter)
+    2.times { view.updateSelectedLayerGraphicsVisibility }
+    assert PokeAccess::Menus.read_queued?(view.list)
+    PokeAccess::Cursor.store(view.list, :cmd_focus, [0, nil, nil])
+    adapter.switchVersion(nil)
+    view.updateSelectedLayerGraphicsVisibility
+    assert PokeAccess::Menus.read_queued?(view.list)
+    assert PokeAccess::Cursor.pending?(view.list, :cmd_focus), "the same row is read again"
+    assert_equal [[t(:if_hat_layer, :n => 1), false], [t(:if_hat_layer, :n => 2), true]], SpeakCapture.log
+  end
+
+  test "a hat shop has no layers, and says whether its preview shows the second hat, when one is worn" do
+    adapter = HatsMartAdapter.new(true)
+    2.times { adapter.switchVersion(nil) }
+    HatShopView.new(adapter).updateSelectedLayerGraphicsVisibility
+    HatsMartAdapter.new(true, nil).toggleSecondHat
+    assert_equal [[t(:if_hat2_off), true], [t(:if_hat2_on), true]], SpeakCapture.log
   end
 
   private

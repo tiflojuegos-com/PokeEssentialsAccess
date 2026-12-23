@@ -22,11 +22,22 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
     Battler = Struct.new(:name, :pokemon)
     Battle = Struct.new(:doublebattle, :battlers, :scene)
 
+    # The command menu's display: the question in its box and the commands.
+    class CommandMenuDisplay
+      attr_reader :index
+      def setTexts(value); @title = value[0]; end
+      def index=(value); @index = value; end
+    end
+
     # The scene up to its menus: the command menu's opening, and the Ball's target, which B leaves at -1 without
     # deselecting (Battle_Scene.rb:4989-5019).
     class PokeBattle_Scene
       def initialize(battle); @battle = battle; end
-      def pbCommandMenuEx(_index, _texts, _mode = 0); 0; end
+      def pbCommandMenuEx(_index, texts, _mode = 0)
+        window = CommandMenuDisplay.new
+        window.setTexts(texts)
+        window.index = 0
+      end
       def pbUpdateSelected(index); index; end
       def pbChooseBallTarget(_index)
         pbUpdateSelected(1)
@@ -75,11 +86,11 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
   profile "rejuvenation", WORLD, PLAY
 
   test "a double battle's command menu says whose turn it is, as painted, queued ahead of the command" do
-    assert_equal [["What will Eevee do?", false]], played(:doubles)
+    assert_equal [["What will Eevee do?", false], ["Fight", false]], played(:doubles)
   end
 
   test "a single battle's command menu leaves the turn's line out" do
-    assert_equal [], played(:singles)
+    assert_equal [["Fight", false]], played(:singles)
   end
 
   test "each Ball thrown in doubles says its first target, also after one left with B" do

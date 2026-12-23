@@ -33,5 +33,6 @@ PokeAccess::Game.define("reborn") do
     count :rbb_cory_books, :selfs => [cory::BOOKS, "A"], :assist => true, :announce => false
     phase lambda { cory.path? && $game_player.y >= 65 }, :title => :rbb_cory_path_seen, :hint => :rbb_cory_hint_exit
     phase lambda { true }, :quiet => true, :hint => lambda { cory.hint }
+    solved(nil, :quiet => true) { $game_variables[381].to_i >= 9 }
   end
 end

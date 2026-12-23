@@ -23,8 +23,9 @@ class ThisGymOfMineProfileTest < ProfileProcessTest
     end
     module PBTrainers
       RIDERGANG = 70
-      def self.getName(id); { 70 => "Rider Gang" }[id]; end
+      def self.getName(id); { 70 => "Rider Gang", 20 => "Lady", 32 => "Rough Rider", 39 => "Pok\u00E9mon Ranger" }[id]; end
     end
+    module PBStatuses; POISON = 2; end unless defined?(PBStatuses)
     class PokemonPokedexMenu_Scene
       attr_reader :sprites
       def pbStartScene(commands, commands2)
@@ -41,6 +42,10 @@ class ThisGymOfMineProfileTest < ProfileProcessTest
   PLAY = <<-'RUBY'
     probe(:profile_name) { PokeAccess::Game.profile_name }
     probe(:plain_passability) { PokeAccess::World::Probe.plain? }
+    probe(:poison) do
+      foe = Struct.new(:status, :statusCount)
+      [foe.new(2, 0), foe.new(2, 1), foe.new(1, 3)].map { |b| PokeAccess::Battle.shown_status(b) }
+    end
     probe(:dex_list) do
       scene = PokemonPokedexMenu_Scene.new
       opened = said { scene.pbStartScene(["Armonie Pokédex", "National Pokédex", "Exit"], [[10, 5, 150], [12, 5, 721]]) }
@@ -81,6 +86,10 @@ class ThisGymOfMineProfileTest < ProfileProcessTest
         :shane => filed.call(45, 1, "Dev", "trchar073", say.call("Hello, \\PN!")),
         :lillith => filed.call(77, 1, "EV001", "NPC 04", say.call("Oh, hello.")),
         :mr_fish => filed.call(88, 1, "EV001", "NPC 12", say.call("They call me Mr. Fish.") + shop),
+        :kim => filed.call(3, 4, "EV004", "trchar032", say.call("CrushGirl Kim: Give them everything you've got and")),
+        :davy => filed.call(20, 1, "EV001", "trchar039", say.call("Camper Davy: My sister has always wanted a Vulpix")),
+        :visitor => filed.call(4, 20, "EV020", "trchar020", say.call("Love what your doing with the place, \\PN.")),
+        :friendship => filed.call(16, 3, "EV003", "trchar032", say.call("Hey! I can see if your Pokemon like you or not. Would")),
         :candy_man => filed.call(84, 4, "Mart", "NPC 07", say.call("I'm the Rare Candy Man.") + shop),
         :clerk => filed.call(18, 2, "Mart", "NPC 19", shop),
         :not_a_shop => filed.call(18, 9, "Mart", "NPC 19", say.call("Welcome!")),
@@ -110,6 +119,12 @@ class ThisGymOfMineProfileTest < ProfileProcessTest
 
   profile "thisgymofmine", WORLD, PLAY
 
+  test "a bad poisoning is said apart from a plain one, as the box draws it" do
+    plain, bad, asleep = played(:poison)
+    assert_equal t(:st_toxic), bad
+    refute_includes [plain, asleep], bad
+  end
+
   test "the profile loads whole under its engine, every hook of it bound or optional" do
     assert_equal [[], []], [played(:load_errors), played(:missing_hooks)]
   end
@@ -132,6 +147,13 @@ class ThisGymOfMineProfileTest < ProfileProcessTest
     expected = { :desiree => "Desiree", :jacob => "Jacob", :liz => "Liz", :amanda => "Amanda", :shane => "Shane",
                  :lillith => "Lillith", :mr_fish => "Mr. Fish", :candy_man => "Rare Candy Man" }
     expected.each { |key, name| assert_equal [name, :people], names[key], key.to_s }
+  end
+
+  test "a challenger on a trainer's sheet is said by the name they give, not by the class the game renamed to its gang" do
+    names = played(:naming)
+    assert_equal [["Crush Girl Kim", :people], ["Camper Davy", :people], ["Lady", :people]],
+                 [names[:kim], names[:davy], names[:visitor]]
+    assert_equal [t(:loc_look_girl), :people], names[:friendship]
   end
 
   test "a clerk the editor calls Mart is a shopkeeper, and a Mart that sells nothing keeps its name" do

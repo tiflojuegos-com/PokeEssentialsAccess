@@ -5,28 +5,29 @@ Harness.load_common("rv_common")
 # Reborn's Move Tutor app: the tutor moves behind a hidden list (the cursor's row, and whether the list has the cursor),
 # whose pbUpdate drives the page.
 class MoveTutorScene
-  List = Struct.new(:index, :active)
+  # The list: its rows drawn hidden, whether it has the cursor and which row that is.
+  class List < Window_DrawableCommand
+    attr_accessor :active
+    def initialize(moves); super(moves.map { |m| m.to_s.capitalize }); @active = true; end
+  end
 
   def initialize(moves)
     @moves = moves
-    @sprites = { "commands" => List.new(0, true) }
+    @sprites = { "commands" => List.new(moves) }
   end
 
   def pbUpdate; nil; end
+
+  # The list's loop, one frame of it: it ends as a move is picked or the page is left.
+  def pbChooseMove; pbUpdate; end
 end
 
 # The bag class the game asks what each party member can do with a move; each test gives its own answer.
 class PokemonBag; end
-
 # Reborn's Move Tutor profile evaluated once over the scene above, as boot does (a second evaluation would hook it
 # again); the profiles it declares are put back.
-begin
-  profiles = PokeAccess::Game.profiles.dup
-  tutor = File.join(Harness::ROOT, "games", "reborn", "move_tutor.rb")
-  eval(Harness.source(tutor), TOPLEVEL_BINDING, tutor)
-ensure
-  PokeAccess::Game.profiles.replace(profiles)
-end
+tutor = File.join(Harness::ROOT, "games", "reborn", "move_tutor.rb")
+eval(Harness.source(tutor), TOPLEVEL_BINDING, tutor)
 
 class RebornScreensTest < PokeAccessTest
   Cache = Struct.new(:pkmn, :moves, :abil, :mapinfos)
@@ -118,6 +119,17 @@ class RebornScreensTest < PokeAccessTest
         assert_equal [[parts.join(". "), false]], SpeakCapture.log, "for #{move}"
       end
       SpeakCapture.clear
+    end
+  end
+
+  test "the Move Tutor says the focused move again, queued, when a question gives its list back" do
+    with_tutor([:SURF, :CUT], :SURF => [1, 2, 0]) do |scene|
+      scene.pbChooseMove
+      SpeakCapture.clear
+      with_party_marks(:SURF => [2, 2, 0]) { scene.pbChooseMove }
+      details = [t(:mv_type, :t => "Water"), t(:mv_pp, :pp => 15, :tot => 15),
+                 t(:tut_knows_list, :names => "Lapras, Vaporeon")].join(". ")
+      assert_equal [["Surf", false], [details, false]], SpeakCapture.log
     end
   end
 

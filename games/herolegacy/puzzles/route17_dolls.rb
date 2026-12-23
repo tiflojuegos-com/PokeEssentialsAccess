@@ -22,14 +22,11 @@ module PokeAccess
              [13, [13, 15], [[1, [13, 11], :smash]]],
              [6, [7, 12], [[26, [10, 11], 4], [24, [7, 13], 4]]],
              [19, [10, 7], [[26, [9, 11], 8], [26, [9, 10], 8], [26, [9, 9], 8]]]]
-    DIRS = { 2 => :dir_down, 4 => :dir_left, 6 => :dir_right, 8 => :dir_up }
 
     def self.taken?(id)
       $game_self_switches[[MAP, id, "A"]] ? true : false
     end
 
-    # Where a push in each direction moves a boulder.
-    STEP = { 2 => [0, 1], 4 => [-1, 0], 6 => [1, 0], 8 => [0, -1] }
     # The boulders the order never pushes, on the tiles it needs them on.
     HOME = { 25 => [7, 11], 27 => [13, 13], 28 => [14, 12], 29 => [12, 9], 36 => [16, 8], 37 => [16, 7], 38 => [20, 8],
              40 => [26, 8] }
@@ -48,7 +45,8 @@ module PokeAccess
           row[2].each do |id, xy, dir|
             next if dir == :smash
             (t[id] ||= []) << xy
-            last[id] = [xy[0] + STEP[dir][0], xy[1] + STEP[dir][1]]
+            push = PokeAccess::DIR_DELTA[dir]
+            last[id] = [xy[0] + push[0], xy[1] + push[1]]
           end
         end
         last.each { |id, xy| t[id] << xy }
@@ -84,17 +82,26 @@ module PokeAccess
       left
     end
 
+    # Whether the player can walk to where the first thing left is done from, a push's tile or beside a rock or the doll:
+    # not when a boulder has moved along the order ahead of the ones before it.
+    def self.open?(row, left)
+      _id, xy, dir = left.empty? ? [nil, row[1], :touch] : left[0]
+      push = PokeAccess::DIR_DELTA[dir]
+      x, y = push ? [xy[0] - push[0], xy[1] - push[1]] : xy
+      PokeAccess::Routes::Planner.plan(x, y, push ? true : false).kind == :walk
+    end
+
     # The assist's line: what the next doll still needs, then the doll; or that the boulders have left the order.
     def self.hint
       row = next_step
       return nil unless row
       x, y = row[1]
       left = steps_left(row)
-      return :hl_banette_offplan unless left
+      return :hl_banette_offplan unless left && open?(row, left)
       return [:hl_banette_next, { :x => x, :y => y }] if left.empty?
       steps = left.map do |_b, (bx, by), dir|
         next PokeAccess::I18n.t(:hl_banette_smash, :x => bx, :y => by) if dir == :smash
-        PokeAccess::I18n.t(:hl_banette_push, :x => bx, :y => by, :dir => PokeAccess::I18n.t(DIRS[dir]))
+        PokeAccess::I18n.t(:hl_banette_push, :x => bx, :y => by, :dir => PokeAccess::Routes::Text.dir(dir))
       end
       [:hl_banette_pushes, { :steps => steps.join("; "), :x => x, :y => y }]
     end

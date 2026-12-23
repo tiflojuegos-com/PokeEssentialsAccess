@@ -1,27 +1,16 @@
 # Pokemon Africanvs' optional and side puzzles on the shipped profile (games/africanus/puzzles): the chest on rails of the
-# Dionysus Palace, the fires of the Cyclopean Cave, Constantinople's dyes and Utica's arrow plates; what each says with
-# no help and what the assist adds.
+# Dionysus Palace, the fires of the Cyclopean Cave, Constantinople's dyes, Utica's arrow plates, Pisae's lost camp and
+# Alesia's berries; what each says with no help and what the assist adds.
 class AfricanvsPulidoTest < PokeAccessTest
-  VARIABLES = [81, 106, 115]
+  VARIABLES = [34, 44, 81, 106, 108, 115]
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @player = [$game_player.x, $game_player.y]
   end
 
   def teardown
-    World.clear_events
-    VARIABLES.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @player
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -37,6 +26,17 @@ class AfricanvsPulidoTest < PokeAccessTest
     on_map(63)
     tile(13, 17, 16, 1045)
     assert_equal [[17, 16, t(:af_palace_sword)]], listed
+  end
+
+  test "the palace's sword says, with the assist alone, what moves it aside until it has" do
+    on_map(63)
+    tile(13, 17, 16, 1045)
+    frame
+    assert_nil PokeAccess::Puzzles.info_line
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal t(:af_palace_sword_hint), PokeAccess::Puzzles.info_line
+    $game_variables[81] = 8
+    assert_nil PokeAccess::Puzzles.info_line
   end
 
   test "the cave's fires are numbered and, with the assist, the one of each step is the right way" do
@@ -70,6 +70,30 @@ class AfricanvsPulidoTest < PokeAccessTest
     assert_equal [t(:puzzle_progress, :label => t(:af_banners), :n => 2, :of => 4)], frame { $game_variables[115] = 2 }
     $game_variables[115] = 4
     refute PokeAccess::Puzzles.active?
+  end
+
+  test "Pisae gives the lost camp's number with the assist alone, from Lelio's question until the camp is entered" do
+    on_map(91)
+    refute_includes info_key.to_s, t(:af_camp_hint)
+    PokeAccess::Config.puzzle_assist = true
+    refute_includes info_key.to_s, t(:af_camp_hint), "before he asks"
+    $game_variables[34] = 3
+    assert_includes info_key, t(:af_camp_hint)
+    $game_variables[44] = 1
+    refute_includes info_key.to_s, t(:af_camp_hint), "once the camp is entered"
+  end
+
+  test "Alesia's berries are counted with the assist, from the centurion's request until he takes them" do
+    on_map(274)
+    PokeAccess::Config.puzzle_assist = true
+    $game_switches[314] = true
+    frame
+    assert_equal [t(:puzzle_progress, :label => t(:af_alesia_berries), :n => 1, :of => 4)],
+                 frame { $game_variables[108] = 1 }
+    $game_switches[316] = true
+    refute PokeAccess::Puzzles.active?
+  ensure
+    $game_switches[314] = $game_switches[316] = false
   end
 
   test "Utica's plates, seen through the amulet alone, are named and kept off with the assist, the arrows out of the lists" do
@@ -146,6 +170,10 @@ class AfricanvsPulidoTest < PokeAccessTest
   end
 
   # What the puzzles say on the next map frame, after the block.
+  def info_key
+    PokeAccess::Info.map_text
+  end
+
   def frame
     SpeakCapture.clear
     yield if block_given?

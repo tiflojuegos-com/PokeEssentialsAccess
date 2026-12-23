@@ -18,6 +18,18 @@ class SummaryEggTest < PokeAccessTest
     assert_equal [[PAINTED, false]], SpeakCapture.log
   end
 
+  test "the marks set on an egg are said after its page, which is said again once they change" do
+    scene = PokemonSummaryScene.new
+    pk = egg
+    marks = 0
+    pk.define_singleton_method(:markings) { marks }
+    scene.drawPageOne(pk)
+    marks = 1
+    scene.drawPageOne(pk)
+    assert_equal [PAINTED, "#{PAINTED} #{PokeAccess::I18n.t(:mk_list, :list => PokeAccess::Marking.shown(pk).join(', '))}"],
+                 SpeakCapture.lines
+  end
+
   test "the same egg page drawn again says nothing" do
     scene = PokemonSummaryScene.new
     pk = egg

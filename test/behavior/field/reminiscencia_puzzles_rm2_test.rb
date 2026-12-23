@@ -4,17 +4,11 @@ class ReminiscenciaPuzzlesRm2Test < PokeAccessTest
   def setup
     super
     @selfs = $game_self_switches
-    @map = $game_map.map_id
     $game_self_switches = {}
   end
 
   def teardown
-    World.clear_events
     $game_self_switches = @selfs
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

@@ -51,12 +51,11 @@ end
 class BagPartyPanelGdTest < PokeAccessTest
   T = PokeAccess::I18n
   BAG = PokeAccess::BagParty
-  PATH = File.join(Harness::ROOT, "plugins", "bag_screen_party.rb")
-  HOOK_BLOCK = /^PokeAccess::Hooks\.(?:around_hook|on_paint)\("PokemonBag_Scene".*?^end\r?\n/m
-  BOUND = {}
   MALE = " ♂"
   ABLE = ["APTO", "NO APTO", "APTO"].freeze
   GROUPS = "APTO: Pika, Squi. NO APTO: Bulbi"
+
+  Harness.named(:PokemonBag_Scene => BagAnnotationScene) { Harness.evaluate("plugins/bag_screen_party.rb") }
 
   test "says a member with every icon its panel draws, the star once and the cured pokerus as its own icon" do
     with_switches(true, true) do
@@ -122,44 +121,54 @@ class BagPartyPanelGdTest < PokeAccessTest
 
   test "reads the focused member while a selection loop runs, interrupting" do
     scene = team_scene
-    bound do
-      scene.loops[:pbChoosePoke] = lambda do |s|
-        [0, 2].each { |i| s.select(i); BAG.poll }
-      end
-      scene.pbChoosePoke
+    scene.loops[:pbChoosePoke] = lambda do |s|
+      [0, 2].each { |i| s.select(i); BAG.poll }
     end
+    scene.pbChoosePoke
     assert_equal [[member("Pika", 20, 30, 50), true], [member("Squi", 15, 25, 40), true]], SpeakCapture.log
   end
 
   test "marks the panel a moved item's origin is tinted on, and no other" do
     scene = team_scene
     scene.instance_variable_get(:@sprites)["pokemon0"].instance_variable_set(:@preselected, true)
-    bound do
-      scene.loops[:pbChoosePoke] = lambda do |s|
-        [0, 2].each { |i| s.select(i); BAG.poll }
-      end
-      scene.pbChoosePoke
+    scene.loops[:pbChoosePoke] = lambda do |s|
+      [0, 2].each { |i| s.select(i); BAG.poll }
     end
+    scene.pbChoosePoke
     chosen = SpeakCapture.lines.map { |l| l.include?(T.t(:swap_chosen)) }
     assert_equal [true, false], chosen, SpeakCapture.lines.inspect
   end
 
   test "says a member once while the cursor rests on it" do
     scene = team_scene
-    bound do
-      scene.loops[:pbChoosePoke] = lambda { |s| s.select(1); 3.times { BAG.poll } }
-      scene.pbChoosePoke
-    end
+    scene.loops[:pbChoosePoke] = lambda { |s| s.select(1); 3.times { BAG.poll } }
+    scene.pbChoosePoke
     assert_equal [[member("Bulbi", 12, 20, 30), true]], SpeakCapture.log
+  end
+
+  test "a panel that changes under the cursor waits for the message that tells it, and so does the one back from a nested loop" do
+    scene = team_scene
+    pika = scene.instance_variable_get(:@sprites)["pokemon0"].instance_variable_get(:@pokemon)
+    scene.loops[:pbChoosePokemon] = lambda { |s| s.select(2); BAG.poll }
+    scene.loops[:pbChoosePoke] = lambda do |s|
+      s.select(0)
+      BAG.poll
+      pika.hp = 50
+      BAG.poll
+      s.pbChoosePokemon
+      BAG.poll
+    end
+    scene.pbChoosePoke
+    squi = member("Squi", 15, 25, 40)
+    assert_equal [[member("Pika", 20, 30, 50), true], [member("Pika", 20, 50, 50), false], [squi, true], [squi, false]],
+                 SpeakCapture.log
   end
 
   test "keeps the focused member whole for the info key and Ctrl+T at any verbosity" do
     scene = team_scene
     PokeAccess::Config.verbosity = :brief
-    bound do
-      scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
-      scene.pbChoosePoke
-    end
+    scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
+    scene.pbChoosePoke
     assert_equal [[T.t(:pty_member_nolv, :name => "Pika", :sex => "", :hp => 30, :tot => 50), true]], SpeakCapture.log,
                  "brief says the name and HP"
     assert_equal member("Pika", 20, 30, 50), PokeAccess::Info.row_text, "Ctrl+T says the whole panel"
@@ -169,27 +178,23 @@ class BagPartyPanelGdTest < PokeAccessTest
 
   test "stops reading once the selection loop returns" do
     scene = team_scene
-    bound do
-      scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
-      scene.pbChoosePoke
-      SpeakCapture.clear
-      scene.select(1)
-      BAG.poll
-    end
+    scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
+    scene.pbChoosePoke
+    SpeakCapture.clear
+    scene.select(1)
+    BAG.poll
     assert_nothing_spoken
   end
 
   test "keeps reading the outer selection loop after the fusion picker inside it returns" do
     scene = team_scene
-    bound do
-      scene.loops[:pbChoosePokemon] = lambda { |s| s.select(0); BAG.poll }
-      scene.loops[:pbChoosePoke] = lambda do |s|
-        s.pbChoosePokemon
-        s.select(1)
-        BAG.poll
-      end
-      scene.pbChoosePoke
+    scene.loops[:pbChoosePokemon] = lambda { |s| s.select(0); BAG.poll }
+    scene.loops[:pbChoosePoke] = lambda do |s|
+      s.pbChoosePokemon
+      s.select(1)
+      BAG.poll
     end
+    scene.pbChoosePoke
     assert_equal [[member("Pika", 20, 30, 50), true], [member("Bulbi", 12, 20, 30), true]], SpeakCapture.log
   end
 
@@ -197,19 +202,15 @@ class BagPartyPanelGdTest < PokeAccessTest
     scene = team_scene
     PokeAccess::UIV21.speak_changed(:party, member("Pika", 20, 30, 50), 0)
     SpeakCapture.clear
-    bound do
-      scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
-      scene.pbChoosePoke
-    end
+    scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
+    scene.pbChoosePoke
     assert_equal [[member("Pika", 20, 30, 50), true]], SpeakCapture.log
   end
 
   test "leaves the party screen free to say a member again once the loop returns" do
     scene = team_scene
-    bound do
-      scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
-      scene.pbChoosePoke
-    end
+    scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
+    scene.pbChoosePoke
     SpeakCapture.clear
     PokeAccess::UIV21.speak_changed(:party, member("Pika", 20, 30, 50), 0)
     assert_equal [[member("Pika", 20, 30, 50), true]], SpeakCapture.log
@@ -218,21 +219,17 @@ class BagPartyPanelGdTest < PokeAccessTest
   test "reads nothing where the selection cursor is on no member" do
     blank = BagAnnotationPanel.new(nil)
     scene = BagAnnotationScene.new([BagAnnotationPanel.new(plain("Pika", 20, 30, 50)), blank])
-    bound do
-      scene.loops[:pbChoosePoke] = lambda do |s|
-        [nil, -1, "0", 1, 2].each { |i| s.select(i); BAG.poll }
-      end
-      scene.pbChoosePoke
+    scene.loops[:pbChoosePoke] = lambda do |s|
+      [nil, -1, "0", 1, 2].each { |i| s.select(i); BAG.poll }
     end
+    scene.pbChoosePoke
     assert_nothing_spoken "no index, a negative or a non-integer one, a blank panel, past the panels"
   end
 
   test "survives a focused member it cannot read, saying nothing" do
     scene = BagAnnotationScene.new([BagAnnotationPanel.new(unreadable)])
-    bound do
-      scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
-      scene.pbChoosePoke
-    end
+    scene.loops[:pbChoosePoke] = lambda { |s| s.select(0); BAG.poll }
+    scene.pbChoosePoke
     assert_nothing_spoken
   end
 
@@ -244,11 +241,9 @@ class BagPartyPanelGdTest < PokeAccessTest
 
   test "answers what the game's loops answer" do
     scene = team_scene
-    bound do
-      [:pbChoosePoke, :pbChoosePokemon, :pbChooseItem].each do |loop|
-        scene.loops[loop] = lambda { |_s| loop }
-        assert_equal loop, scene.send(loop), loop.to_s
-      end
+    [:pbChoosePoke, :pbChoosePokemon, :pbChooseItem].each do |loop|
+      scene.loops[loop] = lambda { |_s| loop }
+      assert_equal loop, scene.send(loop), loop.to_s
     end
   end
 
@@ -287,13 +282,11 @@ class BagPartyPanelGdTest < PokeAccessTest
   test "keeps the annotations with the item's row for Ctrl+T, at any verbosity" do
     PokeAccess::Config.verbosity = :brief
     scene = team_scene
-    bound do
-      scene.loops[:pbChooseItem] = lambda do |s|
-        PokeAccess::Info.set_info(:text, "MT26", "MT26")
-        s.focus(:TM26)
-      end
-      scene.pbChooseItem
+    scene.loops[:pbChooseItem] = lambda do |s|
+      PokeAccess::Info.set_info(:text, "MT26", "MT26")
+      s.focus(:TM26)
     end
+    scene.pbChooseItem
     assert_equal "MT26. #{GROUPS}", PokeAccess::Info.row_text
   end
 
@@ -310,33 +303,27 @@ class BagPartyPanelGdTest < PokeAccessTest
 
   test "says what the panels already show for the item the list opens on" do
     scene = team_scene
-    bound do
-      scene.focus(:TM26)
-      scene.loops[:pbChooseItem] = lambda { |s| s.focus(:TM26) }
-      scene.pbChooseItem
-    end
+    scene.focus(:TM26)
+    scene.loops[:pbChooseItem] = lambda { |s| s.focus(:TM26) }
+    scene.pbChooseItem
     assert_equal [[GROUPS, false]], SpeakCapture.log
   end
 
   test "says nothing for the panels redrawn once the item loop has returned" do
     scene = team_scene
-    bound do
-      scene.loops[:pbChooseItem] = lambda { |s| s.focus(:TM26) }
-      scene.pbChooseItem
-      SpeakCapture.clear
-      scene.focus(:TM27)
-    end
+    scene.loops[:pbChooseItem] = lambda { |s| s.focus(:TM26) }
+    scene.pbChooseItem
+    SpeakCapture.clear
+    scene.focus(:TM27)
     assert_nothing_spoken
   end
 
   test "says nothing for the panels of a screen whose item list is not the one browsed" do
     scene = team_scene
     other = team_scene
-    bound do
-      scene.focus(:TM26)
-      scene.loops[:pbChooseItem] = lambda { |_s| other.focus(:TM26) }
-      scene.pbChooseItem
-    end
+    scene.focus(:TM26)
+    scene.loops[:pbChooseItem] = lambda { |_s| other.focus(:TM26) }
+    scene.pbChooseItem
     assert_nothing_spoken "outside any item loop, and another screen's panels during one"
   end
 
@@ -383,10 +370,8 @@ class BagPartyPanelGdTest < PokeAccessTest
   # What browsing items one frame each in scene's item loop says, with the hooks bound.
   def browsed(scene, items)
     SpeakCapture.clear
-    bound do
-      scene.loops[:pbChooseItem] = lambda { |s| items.each { |it| s.focus(it) } }
-      scene.pbChooseItem
-    end
+    scene.loops[:pbChooseItem] = lambda { |s| items.each { |it| s.focus(it) } }
+    scene.pbChooseItem
     SpeakCapture.log.dup
   end
 
@@ -418,36 +403,5 @@ class BagPartyPanelGdTest < PokeAccessTest
   ensure
     Object.send(:remove_const, :BagScreenWiInParty)
     Object.const_set(:BagScreenWiInParty, had) if had
-  end
-
-  # Runs the block with the plugin's PokemonBag_Scene hooks on the stand-in under the game's name. A hook binds once
-  # per class name and another spec binds pbChooseItem to a scene of its own, so whatever is bound under the name is
-  # set aside and put back after, with the name; the plugin's hooks are bound the first time and their chains kept.
-  def bound
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    aside = {}
-    chains.keys.grep(/\APokemonBag_Scene#/).each { |k| aside[k] = chains.delete(k) }
-    held = Object.const_defined?(:PokemonBag_Scene) ? Object.const_get(:PokemonBag_Scene) : nil
-    begin
-      Object.send(:remove_const, :PokemonBag_Scene) if held
-      Object.const_set(:PokemonBag_Scene, BagAnnotationScene)
-      BOUND.empty? ? bind_plugin_hooks(chains) : chains.update(BOUND)
-      yield
-    ensure
-      chains.keys.grep(/\APokemonBag_Scene#/).each { |k| chains.delete(k) }
-      chains.update(aside)
-      Object.send(:remove_const, :PokemonBag_Scene) if Object.const_defined?(:PokemonBag_Scene)
-      Object.const_set(:PokemonBag_Scene, held) if held
-    end
-  end
-
-  # Evaluates each PokemonBag_Scene hook block of the plugin at its own line, as the harness would load it, and keeps
-  # the chains they bind in BOUND.
-  def bind_plugin_hooks(chains)
-    src = Harness.source(PATH)
-    blocks = []
-    src.scan(HOOK_BLOCK) { blocks.push([$&, $~.begin(0)]) }
-    blocks.each { |code, at| eval(code, TOPLEVEL_BINDING, PATH, src[0, at].count("\n") + 1) }
-    chains.each { |k, v| BOUND[k] = v if k =~ /\APokemonBag_Scene#/ }
   end
 end

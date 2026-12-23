@@ -18,7 +18,10 @@ module PokeAccess
               505 => [[[17, 18, 19, 23, 24, 25], :honey, 655]] }
     WATCHED = { 502 => [5, 9, 10], 503 => [9, 10, 25, 27, 28, 29, 32, 33], 504 => (27..37).to_a,
                 505 => [29, 30, 31, 32, 33, 34, 39] }
-    CARRIED = [[[638, 640, 647, 652], :honey], [[641, 646], :raspberry], [[642, 648], :sap]]
+    # Each map's switch for a bait picked up; those of maps 502 and 505 stay on once it is used, which another one tells.
+    CARRIED = { 502 => { 638 => :honey }, 503 => { 640 => :honey, 641 => :raspberry, 642 => :sap },
+                504 => { 647 => :honey, 646 => :raspberry, 648 => :sap }, 505 => { 652 => :honey } }
+    USED = { 502 => 639, 505 => 655 }
     BAIT_KEYS = { :honey => :xv_bait_honey, :raspberry => :xv_bait_raspberry, :sap => :xv_bait_sap }
     TREE_KEYS = { :honey => :xv_bait_tree_honey, :raspberry => :xv_bait_tree_raspberry, :sap => :xv_bait_tree_sap }
 
@@ -27,7 +30,7 @@ module PokeAccess
     ABRA_ON = [1, 4, 6, 7, 19]
 
     PAD = /\Apedanenido\z/
-    PADS_ON = { 496 => [3, 4, 5], 497 => [2, 5, 6], 499 => [3] }
+    PADS_ON = { 496 => [3, 4, 5], 497 => [2, 5], 499 => [3] }
     PADS_BACK = { 499 => [12] }
 
     DOORS = { 509 => [2, 3, 4], 510 => [2, 3, 4], 511 => [2, 4, 3], 512 => [2, 3, 4], 513 => [2, 3, 4],
@@ -69,8 +72,9 @@ module PokeAccess
 
     # The info key's line: the bait the player carries, or nil.
     def self.carried_line
-      hit = CARRIED.find { |sws, _bait| sws.any? { |s| $game_switches[s] } }
-      hit ? [:xv_bait_carried, { :bait => PokeAccess::I18n.t(BAIT_KEYS[hit[1]]) }] : nil
+      return nil if USED[map] && $game_switches[USED[map]]
+      picked = (CARRIED[map] || {}).keys.find { |switch| $game_switches[switch] }
+      picked ? [:xv_bait_carried, { :bait => PokeAccess::I18n.t(BAIT_KEYS[CARRIED[map][picked]]) }] : nil
     end
 
     # An Abra's name with the assist: whether it teleports the player on or sends them out.

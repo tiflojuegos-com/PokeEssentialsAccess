@@ -9,7 +9,6 @@ class RealideaPulidoTest < PokeAccessTest
     "rea_snow_watcher" => "watcher %{dir}", "rea_farm_flowers_red.other" => "red %{n}",
     "rea_daruma_push.one" => "push %{where} %{dir} %{n}", "rea_daruma_push.other" => "push %{where} %{dir} %{n}"
   }
-  SWITCHES = [79, 82, 80, 318, 355, 501, 146, 313, 195, 196, 131, 388, 465, 316, 444]
   # A room two rows deep, the player at its top left: four presses along the top row to (5,1), six round the second.
   ROOM = ["#######",
           "#@....#",
@@ -17,7 +16,6 @@ class RealideaPulidoTest < PokeAccessTest
           "#######"]
   STRAIGHT = [6, 6, 6, 6]
   ROUND = [2, 6, 6, 6, 6, 8]
-  VARIABLES = [37, 38, 41, 44, 117, 120, 173]
 
   def setup
     super
@@ -27,13 +25,7 @@ class RealideaPulidoTest < PokeAccessTest
   def teardown
     @floor_methods.each { |m| $game_map.singleton_class.send(:remove_method, m) } if @floor_methods
     @floor_methods = nil
-    World.clear_events
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Config.puzzle_assist = false
-    SWITCHES.each { |i| $game_switches[i] = false }
-    VARIABLES.each { |i| $game_variables[i] = 0 }
     $game_self_switches = @was_selfs if @was_selfs
-    $game_map.map_id = @was_map if @was_map
     super
   end
 
@@ -56,14 +48,16 @@ class RealideaPulidoTest < PokeAccessTest
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_purrloin_hint_catch)
   end
 
-  test "the second floor of Metis Labs says its doors as they open, and the third names its spinning tiles" do
+  test "the second floor of Metis Labs says which colour's doors are open, and the third names its spinning tiles" do
     on_map(133)
-    assert_equal t(:rea_metis_button_open), name_of(place(30, 30, 12))
-    assert_equal t(:rea_metis_button_shut), name_of(place(37, 22, 12))
+    assert_equal t(:rea_metis_button_orange), name_of(place(30, 30, 12))
+    assert_equal t(:rea_metis_button_purple), name_of(place(37, 22, 12))
+    doors = [place(2, 26, 16), place(17, 43, 40)]
+    assert_equal [t(:rea_metis_orange_shut), t(:rea_metis_purple_open)], doors.map { |ev| name_of(ev) }
     frame
-    said = frame { $game_switches[318] = true }
-    assert_equal 1, said.length
-    assert said[0].start_with?("#{t(:rea_metis_doors)}: #{t(:rea_metis_doors_open)}"), said[0]
+    assert_equal ["#{t(:rea_metis_doors)}: #{t(:rea_metis_doors_orange)}"], frame { $game_switches[318] = true }
+    assert_equal [t(:rea_metis_orange_open), t(:rea_metis_purple_shut)], doors.map { |ev| name_of(ev) }
+    assert_equal ["#{t(:rea_metis_doors)}: #{t(:rea_metis_doors_purple)}"], frame { $game_switches[318] = false }
     on_map(56)
     assert_equal t(:rea_metis_spin_trap), name_of(place(4, 14, 49))
   end
@@ -142,12 +136,15 @@ class RealideaPulidoTest < PokeAccessTest
     assert_nil fx.sourced_effect(hidden), "another map's events are their own"
   end
 
-  test "the Amberino gym names the three sands that lead to a Flygon only with the assist" do
+  test "the Amberino gym names its quicksands, those that lead to a Flygon still to beat apart with the assist alone" do
     on_map(252)
     sand = place(3, 7, 10)
-    refute_equal t(:rea_amberino_flygon_sand), name_of(sand)
+    other = place(4, 14, 13)
+    assert_equal [t(:rea_amberino_sand)] * 2, [sand, other].map { |ev| name_of(ev) }
     PokeAccess::Config.puzzle_assist = true
-    assert_equal t(:rea_amberino_flygon_sand), name_of(sand)
+    assert_equal [t(:rea_amberino_flygon_sand), t(:rea_amberino_sand)], [sand, other].map { |ev| name_of(ev) }
+    $game_self_switches[[253, 11, "B"]] = true
+    assert_equal t(:rea_amberino_sand), name_of(sand)
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_amberino_hint)
     $game_variables[117] = 3
     assert_nil PokeAccess::Puzzles.info_line
@@ -182,8 +179,8 @@ class RealideaPulidoTest < PokeAccessTest
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_desert_hint, :n => 1)
     $game_variables[120] = 3
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_desert_hint, :n => 4)
-    $game_switches[465] = true
-    assert_nil PokeAccess::Puzzles.info_line, "once at the oasis the desert says no more"
+    $game_switches[529] = true
+    assert_nil PokeAccess::Puzzles.info_line, "with Mesprit beaten the desert says no more"
   end
 
   test "the spikes of the Temple of Azelf are named up or down, and the info key says the row beside the player" do
@@ -208,6 +205,8 @@ class RealideaPulidoTest < PokeAccessTest
     assert_equal [t(:rea_snow_left), t(:rea_snow_ahead)], SpeakCapture.lines
     assert_equal t(:rea_snow_watcher, :dir => t(:dir_left)), name_of(place(8, 37, 39, :direction => 4))
     PokeAccess::Config.puzzle_assist = true
+    assert_includes PokeAccess::Puzzles.info_line, t(:rea_snow_hint_alone), "with no talisman yet"
+    $game_switches[146] = true
     assert_includes PokeAccess::Puzzles.info_line, t(:rea_snow_hint)
     $game_switches[316] = true
     assert_nil PokeAccess::Puzzles.info_line
@@ -320,7 +319,6 @@ class RealideaPulidoTest < PokeAccessTest
   # Puts the player on a map of the game with its self switches clear and the texts of the keys that take values known.
   def on_map(map)
     @was_selfs ||= $game_self_switches
-    @was_map ||= $game_map.map_id
     $game_self_switches = {}
     $game_map.map_id = map
     PokeAccess::Config.puzzle_assist = false

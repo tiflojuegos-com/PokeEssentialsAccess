@@ -1,7 +1,8 @@
 module PokeAccess
   # Rejuvenation's Pokedex (PokedexScene.rb): list rows shaped [species, name, height, weight, base stats, number,
   # gender, form], a header with the dex's name and its seen and owned counts, and, once two dexes are open, a menu of
-  # regions first, each its name, owned of total and a seen bar, turned with left and right.
+  # regions first, each its name, owned of total and a seen bar, turned with left and right. An entry's page paints the
+  # types of a species only seen, and the caught mark of the form it shows.
   module RejuvDex
     # A list row as drawItem paints it: its number and name with the caught or seen ball, or its number and dashes;
     # nil for a row of another shape. The national dex counts a species seen in any form, a regional one or a search
@@ -19,6 +20,41 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Runs the reading of an entry's page with the Pokemon it shows.
+    def self.reading(pk)
+      was = @entry
+      @entry = pk
+      yield
+    ensure
+      @entry = was
+    end
+
+    # Whether an entry's page is being read, the game handing it the Pokemon it shows.
+    def self.reading?
+      @entry.respond_to?(:species)
+    end
+
+    # Whether the entry's page paints the form it shows as caught, or nil outside one: another form of the species
+    # caught leaves this one in question marks.
+    def self.entry_owned?
+      return nil unless reading?
+      $Trainer.pokedex.meaningful_owned?(@entry.species, @entry.form) ? true : false
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # Notes the form page about to be painted, for the words its text leaves to its picture.
+    def self.painting_form(scene); @form_page = scene; end
+
+    # What the form page shows of the sprite asked for only in its picture: the egg, or the form it takes in battle.
+    def self.form_marks
+      marks = []
+      marks.push(PokeAccess::I18n.t(:pty_egg)) if PokeAccess.ivar(@form_page, :@egg)
+      marks.push(PokeAccess::I18n.t(:rj_dex_battle_form)) if PokeAccess.ivar(@form_page, :@battle)
+      marks
     end
 
     # The text a window of the list's sprites paints, or "".
@@ -68,6 +104,27 @@ end
 PokeAccess::Game.define("rejuvenation") do
   override("PokeAccess::Menus", :dex_list_row) do |_mod, original, args|
     PokeAccess::RejuvDex.row(args[0], args[1]) || original.call
+  end
+
+  override("PokeAccess::DexEntry", :gen6_info) do |_mod, original, args|
+    PokeAccess::RejuvDex.reading(args[2]) { original.call }
+  end
+
+  override("PokeAccess::DexEntry", :painted_entry) do |_mod, original, args|
+    owned = PokeAccess::RejuvDex.entry_owned?
+    args[1] = owned unless owned.nil?
+    original.call
+  end
+
+  override("PokeAccess::DexEntry", :gen6_types) do |_mod, original, args|
+    args[2] = true if PokeAccess::RejuvDex.reading?
+    original.call
+  end
+
+  before("PokedexFormScene", :pbUpdate, :optional => true) { |scene, _a| PokeAccess::RejuvDex.painting_form(scene) }
+
+  override("PokeAccess::DexFormsRV", :painted_text) do |_mod, original, _args|
+    [original.call].concat(PokeAccess::RejuvDex.form_marks).reject { |t| t.empty? }.join(", ")
   end
 
   after("PokemonPokedexScene", :pbRefreshMainMenu, :optional => true) do |scene, _r, _a|

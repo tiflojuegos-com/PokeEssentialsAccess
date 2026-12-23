@@ -8,14 +8,8 @@ class EncounterListUI_withforms
   def getEncData; @encarray2 = @list; :filled; end
 end
 
-# The profile file, evaluated over the window above under the game's name; the profile's name is taken back after.
-encounters_profiles = PokeAccess::Game.profiles.dup
-begin
-  encounters_path = File.join(Harness::ROOT, "games", "soulstones1", "encounter_list.rb")
-  eval(Harness.source(encounters_path), TOPLEVEL_BINDING, encounters_path)
-ensure
-  PokeAccess::Game.profiles.replace(encounters_profiles)
-end
+encounters_path = File.join(Harness::ROOT, "games", "soulstones1", "encounter_list.rb")
+eval(Harness.source(encounters_path), TOPLEVEL_BINDING, encounters_path)
 
 class Soulstones1EncountersTest < PokeAccessTest
   Encounters = PokeAccess::Soulstones1Encounters

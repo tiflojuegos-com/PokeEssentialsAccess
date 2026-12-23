@@ -56,9 +56,22 @@ def tarjeta_desbloqueada?(indice); indice != 1; end
 # The cards list, a sprite grid repainted every frame: choose moves the cursor and repaints.
 class TarjetasLiga_Scene
   def initialize; @tarjeta_elegida = 0; end
+  def pbStartScene; actualizarTarjetasPantalla; end
   def choose(i); @tarjeta_elegida = i; actualizarTarjetasPantalla; end
   def actualizarTarjetasPantalla; :redrawn; end
   def pbEndScene; :ended; end
+end
+
+# The League Card, whose loop opens the cards list on C, and the function that runs the list.
+class TarjetaEntrenador_Scene
+  def pbStartScene; pbDrawTextPositions(nil, [["TARJETA DE LIGA", 70, 25], ["Nombre:", 58, 78], ["Ana", 302, 78]]); end
+  def pbStartActions; TarjetasLiga(); end
+end
+
+def TarjetasLiga
+  scene = TarjetasLiga_Scene.new
+  scene.pbStartScene
+  scene.pbEndScene
 end
 
 # A card's page: its name and key hints painted as it opens, its description as it is read.
@@ -87,7 +100,7 @@ class ResultadosCurryPuntos_Scene
   def pbStartScene; :rank; end
 end
 
-[%w[royal currydex], %w[royal_common creador], %w[royal tarjetas_liga],
+[%w[royal currydex], %w[royal_common creador], %w[royal tarjetas_liga], %w[royal tarjeta_entrenador],
  %w[royal curry_result]].each do |dir, name|
   path = File.join(Harness::ROOT, "games", dir, "#{name}.rb")
   eval(Harness.source(path), TOPLEVEL_BINDING, path)
@@ -258,6 +271,26 @@ class RoyalScreensGdTest < PokeAccessTest
     end
   end
 
+  test "the League Card opens its list on the title, the first card and its key, and says its own title once back" do
+    said = with_keys("C") do
+      vb_levels do
+        SpeakCapture.clear
+        TarjetaEntrenador_Scene.new.pbStartActions
+        SpeakCapture.log.dup
+      end
+    end
+    first = [I18n.t(:list_entry, :name => "Lionel", :n => 1, :tot => 4), false]
+    list = ["LISTA DE TARJETAS", true]
+    back = ["TARJETA DE LIGA", true]
+    key = ["[C]: Ver tarjeta", false]
+    assert_equal [[list, ["Lionel", false], back], [list, first, key, back], [list, first, key, back]], said
+  end
+
+  test "the list opened from elsewhere leaves the card's title unsaid" do
+    with_keys("C") { TarjetasLiga() }
+    refute_includes SpeakCapture.lines, "TARJETA DE LIGA"
+  end
+
   test "takes the lore off the info key as the list closes" do
     scene = TarjetasLiga_Scene.new
     scene.choose(0)
@@ -329,6 +362,16 @@ class RoyalScreensGdTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block with the game's KeybindingReader naming every button's key so.
+  def with_keys(key)
+    reader = Module.new
+    reader.define_singleton_method(:key_name) { |_button| key }
+    Object.const_set(:KeybindingReader, reader)
+    yield
+  ensure
+    Object.send(:remove_const, :KeybindingReader)
+  end
 
   # The Currydex row under index, as the list reader says it.
   def focused(index)

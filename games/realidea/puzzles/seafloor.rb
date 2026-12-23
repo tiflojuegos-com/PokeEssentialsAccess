@@ -1,6 +1,7 @@
 # The Seafloor reached by submarine (maps 274 and 275): invisible currents (events Trainer(n), drawn see-through) push
 # the player one or two tiles once in their sight. On map 274 four lead from the arrival (51,12) to the west exit: EV18
-# down, EV13 up, EV17 down, EV19 down; the rest send back or into a dead end, whose one current (EV15) leads back up.
+# down, EV13 up, EV17 down, EV19 down, with EV20 on the way to the second, which only pushes a tile onward; the rest send
+# back or into a dead end, whose one current (EV15) leads back up.
 module PokeAccess
   module RealideaSeafloor
     MAP = 274

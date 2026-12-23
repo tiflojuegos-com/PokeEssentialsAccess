@@ -40,6 +40,16 @@ class PictureCuesTest < PokeAccessTest
     end
   end
 
+  test "on another map or save the same picture speaks again, though none erased it" do
+    with_cues("pa_plain" => "texto plano") do
+      Game_Picture.new.show("pa_plain")
+      PokeAccess::Events.emit(:map_changed)
+      SpeakCapture.clear
+      Game_Picture.new.show("pa_plain")
+      assert_equal [["texto plano", true]], SpeakCapture.log
+    end
+  end
+
   test "only another registered picture in between lets the first speak again" do
     texts = { "pa_a" => "texto a", "pa_b" => "texto b" }
     { %w[pa_a pa_b pa_a] => ["texto a", "texto b", "texto a"],

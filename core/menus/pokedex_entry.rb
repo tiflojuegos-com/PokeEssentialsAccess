@@ -145,6 +145,14 @@ module PokeAccess
       nil
     end
 
+    # Says the form page of a copy that redraws it in pbUpdate, on every frame or only as it changes: once per species,
+    # gender and form shown. A game whose page paints other lines overrides it.
+    # param _rows what the redraw painted (PaintCapture.sample)
+    def self.gen6_form_updated(scene, _rows)
+      key = [:@species, :@gender, :@form].map { |iv| PokeAccess.ivar(scene, iv) }
+      PokeAccess::Cursor.on_change(scene, :dex_form, key) { gen6_form(scene) }
+    end
+
     # Runs the form chooser with the page reader standing down (chooser_closed after it).
     def self.choose_form(scene)
       @choosing_form = true
@@ -158,15 +166,16 @@ module PokeAccess
       r
     end
 
-    # Once a chooser that redrew the page closes, keeps the page's line for the info key; cancelled with B, which
-    # redraws the form it puts back, says it when the last move drew another.
+    # Once a chooser that redrew the page closes, keeps the last line drawn for the info key; cancelled with B, says it
+    # where the chooser redrew the form it puts back and its last move had drawn another. A copy that puts the form back
+    # without redrawing leaves the page on the last one moved to, which its row said.
     def self.chooser_closed(scene, cancelled)
       drawn = @chooser_drawn || []
       @chooser_drawn = nil
-      t = drawn.empty? ? nil : form_line(scene)
+      t = drawn.last
       return if t.nil?
       PokeAccess::Info.set_info(:text, t, t)
-      PokeAccess.speak(t, true) if cancelled && drawn.length >= 2 && drawn[-2] != t
+      PokeAccess.speak(t, true) if cancelled && drawn.length >= 2 && drawn[-2] != t && t == form_line(scene)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -272,8 +281,13 @@ end
 PokeAccess::Hooks.around_hook("PokemonPokedexScene", :pbDexEntry, :optional => true) do |_s, nxt, _a|
   PokeAccess::DexEntry.browse { nxt.call }
 end
-# The v16-v17 form page; older copies (Insurgence) and reworked ones (Reborn, Uranium) redraw it without pbRefresh.
+# The v16-v17 form page; an older or reworked copy, with no pbRefresh, redraws it in pbUpdate.
 PokeAccess::Hooks.after_hook("PokedexFormScene", :pbRefresh, :optional => true) { |s, _r, _a| PokeAccess::DexEntry.gen6_form(s) }
+unless PokeAccess::Engine.has?("PokedexFormScene#pbRefresh")
+  PokeAccess::Hooks.on_paint("PokedexFormScene", :pbUpdate, :optional => true) do |s, rows, _a|
+    PokeAccess::DexEntry.gen6_form_updated(s, rows)
+  end
+end
 
 # The form chooser's window is read by the generic hook; the page reader stands down while it is up.
 PokeAccess::Hooks.around_hook("PokedexFormScene", :pbChooseForm, :optional => true) do |s, nxt, _a|

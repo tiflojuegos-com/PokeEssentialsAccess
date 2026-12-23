@@ -2,8 +2,6 @@
 # page: the readers inside that draw speak, then the page the scene is back on, not the vanilla fifth (ribbons).
 class IfDexPageGdTest < PokeAccessTest
   T = PokeAccess::I18n
-  PROFILE = File.join(Harness::ROOT, "games", "infinitefusion_common", "dex_page.rb")
-  INSTALLED = {}
   Move = Struct.new(:id, :name, :pp, :total_pp, :type)
 
   test "says what the readers inside the Pokedex page's draw say, then the moves page it steps back to" do
@@ -77,27 +75,6 @@ class IfDexPageGdTest < PokeAccessTest
     SpeakCapture.log.dup
   end
 
-  # The block's value with the profile's override of SummaryV21.speak_page in place, the core's put back after. The
-  # profile is evaluated once and its override kept, so a test never stacks a second one.
-  def with_dex_page
-    plain = PokeAccess::SummaryV21.method(:speak_page)
-    install_profile if INSTALLED.empty?
-    PokeAccess::SummaryV21.define_singleton_method(:speak_page, INSTALLED[:speak_page])
-    yield
-  ensure
-    PokeAccess::SummaryV21.define_singleton_method(:speak_page, plain)
-  end
-
-  # Evaluates the profile's file as the harness loads one, keeps the override it installs, and takes its profile name
-  # back out.
-  def install_profile
-    game = PokeAccess::Game
-    profiles = game.profiles.dup
-    name = game.instance_variable_get(:@profile_name)
-    eval(Harness.source(PROFILE), TOPLEVEL_BINDING, PROFILE)
-    INSTALLED[:speak_page] = PokeAccess::SummaryV21.method(:speak_page)
-  ensure
-    game.profiles.replace(profiles)
-    game.instance_variable_set(:@profile_name, name)
-  end
+  # The block's value with the profile's summary page over the core's.
+  def with_dex_page(&blk); with_files("games/infinitefusion_common/dex_page.rb", &blk); end
 end

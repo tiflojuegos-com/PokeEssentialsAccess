@@ -1,7 +1,8 @@
 # The v22 prompts that paint their question through the visuals, past UI::BaseScreen#show_choice_message
-# (core/menus/v22/screen_v22.rb): show_menu, also behind show_choice_from_menu_handler, and the price-multiplied quantity
-# prompt; and the party screen's help line (UI::PartyVisuals#set_help_text). Their hooks are evaluated again over these
-# stand-ins of the game's methods so they bind.
+# (core/menus/v22/screen_v22.rb): show_menu, also behind show_choice_from_menu_handler, the price-multiplied quantity
+# prompt and the Pokedex entry's question of a region; the list of Pokedexes on coming back to it; and the party screen's
+# help line (UI::PartyVisuals#set_help_text). Their hooks are evaluated again over these stand-ins of the game's methods
+# so they bind.
 module UI
   # v22's BaseScreen methods down to what they hand on: show_menu passes its question to the visuals, the handler menu
   # asks show_menu only when it brings a question and show_choice otherwise.
@@ -19,6 +20,21 @@ module UI
     end
 
     def choose_number_as_money_multiplier(_help_text, _money_per_unit, _maximum, init_value = 1); init_value; end
+  end
+
+  # The entry's area page asks which region's map to see through a choice message of its own.
+  class PokedexEntryVisuals < BaseVisuals
+    def show_choice_message(text, _options, index = 0); [text, index]; end
+  end
+
+  # v22's list of Pokedexes, a command window its loop makes active.
+  class PokedexDexesVisuals < BaseVisuals
+    def initialize(names)
+      super()
+      @sprites[:dex_list] = Window_CommandPokemon.new(names)
+    end
+
+    def navigate; @sprites[:dex_list].update; end
   end
 
   # The help line as v22's party visuals take it: the text goes into its help window.
@@ -46,6 +62,8 @@ class ScreenV22PromptsGdTest < PokeAccessTest
   private_class_method :register
   register(/^  \[:show_menu, :choose_number_as_money_multiplier\]\.each do.*?^  end\r?\n/m)
   register(/^PokeAccess::Hooks\.after_hook\("UI::PartyVisuals".*?^end if [^\n]*\n/m)
+  register(/^PokeAccess::Hooks\.before_hook\("UI::PokedexEntryVisuals".*?^end\r?\n/m)
+  register(/^PokeAccess::Hooks\.before_hook\("UI::PokedexDexesVisuals".*?^end\r?\n/m)
 
   test "a menu's question is said, queued, and the menu still answers what the screen answers" do
     ret = UI::BaseScreen.new.show_menu("¿Qué hacer con Pika?", ["Datos", "Salir"], 1, align: :vertical)
@@ -66,6 +84,20 @@ class ScreenV22PromptsGdTest < PokeAccessTest
   test "a handler menu with no question says nothing of its own" do
     UI::BaseScreen.new.show_choice_from_menu_handler(:party_screen_interact)
     assert_nothing_spoken
+  end
+
+  test "the question of which region's map to see is said" do
+    assert_equal ["Which region?", 1], UI::PokedexEntryVisuals.allocate.show_choice_message("Which region?", %w[Kanto Johto], 1)
+    assert_equal [["Which region?", false]], SpeakCapture.log
+  end
+
+  test "the list of Pokedexes says its row once on opening, and again on coming back from the one chosen" do
+    vis = UI::PokedexDexesVisuals.new(["Kanto", "Johto"])
+    vis.update_visuals
+    vis.navigate
+    assert_equal ["Kanto"], SpeakCapture.lines.map { |l| l[/Kanto|Johto/] }
+    vis.navigate
+    assert_equal ["Kanto"] * 2, SpeakCapture.lines.map { |l| l[/Kanto|Johto/] }
   end
 
   test "the price-multiplied quantity prompt says its question, queued, and still answers the quantity" do

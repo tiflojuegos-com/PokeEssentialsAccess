@@ -130,6 +130,18 @@ module PokeAccess
           ev && f.script(:switch, id) ? f.page_value(:switch, id, ev) : PokeAccess::World::Floors.live?(id)
         end
 
+        # Adds to over what the scripted switches of event ev's pages that ask for its temporary switch ch (tsOn?, tsOff?)
+        # hold once that is on.
+        def self.temp_switches(ev, ch, over)
+          pages(ev).each do |pg|
+            c = pg.condition
+            [(c.switch1_valid && c.switch1_id rescue nil), (c.switch2_valid && c.switch2_id rescue nil)].each do |id|
+              s = id && PokeAccess::World::Flags.script(:switch, id)
+              over[[:switch, id]] = $1 == "On" if s.to_s =~ /\A\s*ts(On|Off)\?\(\s*["']#{ch}["']\s*\)\s*\z/
+            end
+          end
+        end
+
         # A variable as over gives it, else as it stands for event ev's page (Flags.page_value).
         def self.variable(id, over, ev = nil)
           k = [:var, id]

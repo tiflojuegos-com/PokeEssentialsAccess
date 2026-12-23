@@ -31,7 +31,7 @@ class SkyDamageNumbersGdTest < PokeAccessTest
       onix.pbReduceHP(30)
       onix.pbRecoverHP(16)
     end
-    assert_equal [figures(:bt_lose, 30, 31), figures(:bt_gain, 16, 60)], SpeakCapture.lines
+    assert_equal [figures(:bt_lose, 30, 32), figures(:bt_gain, 16, 60)], SpeakCapture.lines
   end
 
   test "the foe seam says the numbers shown" do
@@ -43,7 +43,7 @@ class SkyDamageNumbersGdTest < PokeAccessTest
     { "hidden" => [Settings, 1], "switched off" => [SettingsOff, 0], "missing" => [nil, 0] }.each do |what, (set, opt)|
       SpeakCapture.clear
       with_indicator(set, opt) { onix.pbReduceHP(30) }
-      assert_equal [share(:bt_lose, 19, 31)], SpeakCapture.lines, what
+      assert_equal [share(:bt_lose, 18, 32)], SpeakCapture.lines, what
     end
   end
 

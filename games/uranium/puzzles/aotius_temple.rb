@@ -77,9 +77,9 @@ module PokeAccess
       PokeAccess::I18n.t(:ura_pp_aotius_safe, :cells => cells.join("; "))
     end
 
-    # The hint: the next lever, or once the way north is open the flames to step on.
+    # The hint: the next lever, or once the way north is open the flames to step on; none past them, before Aotius.
     def self.hint
-      return "" if done?
+      return "" if done? || $game_player.y < north[1]
       return safe_way if reachable_north?
       lever = next_lever
       lever ? PokeAccess::I18n.t(:ura_pp_aotius_next, :n => number(lever)) : ""

@@ -1,5 +1,6 @@
-# Infinite Fusion Hoenn's contests (games/infinitefusion_hoenn/contests.rb): the summary's contest face, the talent
-# round's narration, moves, hearts and applause, the crowd's votes and the results, shown only as icons and bars.
+# Infinite Fusion Hoenn's contests (games/infinitefusion_hoenn/contests.rb): the talent round's narration, moves, hearts,
+# stars and applause, the crowd's votes and the results, shown only as icons and bars, and the summary's contest face, the
+# common's (games/infinitefusion_common/contest_face.rb).
 
 # The game's contest data: each contest type by its name, and Hoenn's contest fields on a move (its type, appeal and
 # jamming hearts and contest description); a move no contest takes has none but a line saying so, and the type its
@@ -60,6 +61,8 @@ class PokemonContestTalent_Scene
   end
 
   def updateApplauseMeter; :meter; end
+  def pbUpdateContestantInfo(_pkmn, _hide_turn = false); :painted; end
+  def pbUpdateAllContestantInfo; @contest.roundOrder.each { |p| pbUpdateContestantInfo(p) }; end
 
   def pbDrawContestantHeartMeters
     @contest.roundOrder.each { |p| p.c_total_hearts += p.c_round_hearts if p.respond_to?(:c_total_hearts) }
@@ -83,7 +86,7 @@ end
 class IfhContestsGdTest < PokeAccessTest
   SUMMARY = PokeAccess::SummaryGameData.singleton_class
   SUMMARY_V21 = PokeAccess::SummaryV21.singleton_class
-  PATH = File.join(Harness::ROOT, "games", "infinitefusion_hoenn", "contests.rb")
+  PATHS = %w[games/infinitefusion_common/contest_face.rb games/infinitefusion_hoenn/contests.rb]
   # A move as a Pokemon knows it.
   Move = Struct.new(:id, :name, :pp, :total_pp)
   # A contestant: its moves, its last move and combo, its hearts and scores, its votes and its five conditions.
@@ -105,21 +108,16 @@ class IfhContestsGdTest < PokeAccessTest
     attr_accessor :cool, :beauty, :cute, :smart, :tough
   end
 
-  # Evaluates the profile file once, as boot does, and answers its summary readers [legacy_page_text, speak_move]; its
-  # hooks stay bound to the stand-ins above, while the core's readers are put back for the other tests of the process
-  # (with_contest_face puts these in).
+  # Evaluates the common's file and the profile's, their hooks bound to the stand-ins above, and answers the summary readers
+  # [legacy_page_text, speak_move]; the core's are put back, for the tests to set the two side by side (with_contest_face).
   def self.load_profile
     core = [SUMMARY.instance_method(:legacy_page_text), SUMMARY_V21.instance_method(:speak_move)]
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
     begin
-      eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
+      PATHS.each { |rel| Harness.evaluate(rel) }
       [SUMMARY.instance_method(:legacy_page_text), SUMMARY_V21.instance_method(:speak_move)]
     ensure
       SUMMARY.send(:define_method, :legacy_page_text, core[0])
       SUMMARY_V21.send(:define_method, :speak_move, core[1])
-      PokeAccess::Game.profiles.replace(profiles)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
     end
   end
   CORE_READERS = [SUMMARY.instance_method(:legacy_page_text), SUMMARY_V21.instance_method(:speak_move)]
@@ -271,6 +269,16 @@ class IfhContestsGdTest < PokeAccessTest
     assert_equal [[t(:if2_ct_order, :list => "Wurmple, Zigzagoon"), false]], SpeakCapture.log
   end
 
+  test "the running order says the marks each panel keeps: stars, a round to sit out and an awaited combo" do
+    starred = entrant("Wurmple")
+    { :c_spirit => 2, :c_hasattention => true, :c_missturn => false, :c_nomoremoves => false }.each { |m, v| starred.define_singleton_method(m) { v } }
+    resting = entrant("Zigzagoon")
+    { :c_spirit => 0, :c_nomoremoves => true }.each { |m, v| resting.define_singleton_method(m) { v } }
+    PokemonContestTalent_Scene.new(Contest.new(resting, [starred, resting], 0)).pbStartRound
+    list = "Wurmple, #{t(:if_ho_ct_stars, :n => 2)}, #{t(:if_ho_ct_awaited)}; Zigzagoon, #{t(:if_ho_ct_resting)}"
+    assert_equal [[t(:if2_ct_order, :list => list), false]], SpeakCapture.log
+  end
+
   test "a round with no order says none" do
     PokemonContestTalent_Scene.new(Contest.new(entrant("Zigzagoon"), nil, 0)).pbStartRound
     assert_nothing_spoken
@@ -384,6 +392,25 @@ class IfhContestsGdTest < PokeAccessTest
     assert_equal 0, talent_round(entrant("Zigzagoon")).pbApplyHeartsChange(rival), "the change's own return"
     assert_equal 2, rival.c_round_hearts, "the hearts landed"
     assert_nothing_spoken
+  end
+
+  test "a taunt that takes a contestant's stars says so, and a panel painted again with the same ones does not" do
+    wurmple, zigzagoon = %w[Wurmple Zigzagoon].map do |name|
+      pk = entrant(name)
+      pk.singleton_class.send(:attr_accessor, :c_spirit)
+      pk.c_spirit = 0
+      pk
+    end
+    scene = PokemonContestTalent_Scene.new(Contest.new(zigzagoon, [wurmple, zigzagoon], 0))
+    wurmple.c_spirit = 2
+    scene.pbUpdateAllContestantInfo
+    zigzagoon.c_spirit = 1
+    painted = scene.pbUpdateContestantInfo(zigzagoon)
+    wurmple.c_spirit = 0
+    2.times { scene.pbUpdateContestantInfo(wurmple) }
+    assert_equal :painted, painted
+    assert_equal [["Zigzagoon, #{t(:if_ho_ct_stars, :n => 1)}", false], ["Wurmple, #{t(:if_ho_ct_stars, :n => 0)}", false]],
+                 SpeakCapture.log
   end
 
   test "the applause level is said once per change, queued" do

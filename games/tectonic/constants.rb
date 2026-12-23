@@ -7,6 +7,14 @@ PokeAccess::Game.define("tectonic") do
   override("PokeAccess::MoveInfo", :category_word) do |_mod, original, args|
     args[0] == 3 ? PokeAccess::I18n.t(:tec_cat_adaptive) : original.call
   end
+
+  # Its messages write the name of the party's first Pokémon with a code of their own, \pfp.
+  override(PokeAccess, :dialogue_text) do |_mod, original, args|
+    if args[0].to_s =~ /\\pfp/i
+      args[0] = args[0].gsub(/\\pfp/i) { ($Trainer.party[0].name rescue nil).to_s }
+    end
+    original.call
+  end
 end
 
 module PokeAccess

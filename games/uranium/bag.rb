@@ -49,9 +49,11 @@ module PokeAccess
       chosen.include?(item) ? :bag_registered : :bag_registrable
     end
 
-    # The message the panel paints over an empty pocket, in the game's words.
+    # The message the panel paints over an empty pocket, in the game's words, also the info key's.
     def self.empty_text
-      (_INTL("It's empty.") rescue nil) || PokeAccess::I18n.t(:row_empty)
+      text = (_INTL("It's empty.") rescue nil) || PokeAccess::I18n.t(:row_empty)
+      PokeAccess::Info.set_info(:text, text)
+      text
     end
   end
 end
@@ -66,4 +68,5 @@ PokeAccess::Game.define("uranium") do
   before("PokemonBag_Scene", :pbChooseItem) do |scene, _a|
     PokeAccess::Cursor.reset(PokeAccess.sprite(scene, "itemwindow"), :ura_bag_list)
   end
+  clear_info_on("PokemonBag_Scene", :pbEndScene)
 end

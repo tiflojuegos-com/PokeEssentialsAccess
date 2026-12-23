@@ -2,6 +2,7 @@
 # that the stock Battle::Scene menus the core reads never see: read as painted, the first line of each opening queued
 # and each cursor move interrupting.
 require File.expand_path("ebdx_stand_ins", File.dirname(__FILE__))
+EbdxStandIns.load_plugin
 
 class EbdxMenusGdTest < PokeAccessTest
   T = PokeAccess::I18n

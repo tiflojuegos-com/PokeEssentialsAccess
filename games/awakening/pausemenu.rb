@@ -39,12 +39,22 @@ module PokeAccess
     # The shortcut icons along the bottom, each with the letter it carries; hidden until the story opens it.
     SHORTCUTS = [["0", :awk_key_quests], ["1", :awk_key_class], ["2", :awk_key_gacha]]
 
-    # The top bar (counters, map, name and money as written, the day-time picture) and, with hints on, the
-    # shortcuts; no clock (see PausePanel).
+    # Who is drawn beside the player's portrait, by the switch that puts them there; the last one set is on top.
+    COMPANIONS = [[328, "Cariel"], [329, "Holly"], [330, "Silene"]]
+
+    # The companion drawn on the menu, or nil.
+    def self.companion
+      row = COMPANIONS.reverse.find { |switch, _name| ($game_switches[switch] rescue false) }
+      row ? PokeAccess::I18n.t(:awk_companion, :name => row[1]) : nil
+    end
+
+    # The top bar (counters, map, name and money as written, the day-time picture), the companion and, with hints
+    # on, the shortcuts; no clock (see PausePanel).
     def self.bar_lines(menu)
       lines = [:@act, :@map, :@nom, :@dinero].map { |iv| (PokeAccess.ivar(menu, iv).vtxt rescue nil) }
       day = DAYTIME[(PokeAccess.ivar(menu, :@dia).src_rect.x rescue nil)]
       lines.push(PokeAccess::I18n.t(day)) if day
+      lines.push(companion)
       lines.concat(shortcut_lines(menu)) if PokeAccess::Verbosity.hints?
       lines.compact
     end

@@ -35,6 +35,9 @@ class VoltseonSpecEntry
   def name; @name; end
 end
 
+# The component that draws the party's icons, bars and marks, told by its class's name.
+class VPM_PokemonPartyHud; end
+
 class VoltseonMenuTest < PokeAccessTest
   PLUGIN = File.join(Harness::ROOT, "plugins", "voltseon_pausemenu.rb")
   MANIFEST = File.join(Harness::ROOT, "plugins", "manifest.rb")
@@ -173,6 +176,24 @@ class VoltseonMenuTest < PokeAccessTest
     PokeAccess::VoltseonMenu.instance_variable_set(:@panels, nil)
   end
 
+  test "the info key gives the panels and, where the menu draws the party's, each member by its icon, bars and marks" do
+    scene = VoltseonPanelsScene.new(v1_menu(0))
+    party = [TestPoke.build(:hp => 10, :totalhp => 40), TestPoke.build(:hp => 0, :totalhp => 40)]
+    party.each_with_index { |pk, i| pk.define_singleton_method(:exp_fraction) { [0.455, 0.0][i] } }
+    with_party(party) do
+      scene.pbRefresh
+      assert_equal "Ruta 5", PokeAccess::Info.instance_variable_get(:@data), "no party panel"
+      scene.instance_variable_set(:@components, [VPM_PokemonPartyHud.new])
+      scene.pbRefresh
+    end
+    species = PokeAccess::Data.species_name(party[0].species)
+    exp = [45, 0].map { |n| PokeAccess::I18n.t(:bt_exp_bar, :n => n) }
+    assert_equal "Ruta 5. #{species}, #{PokeAccess::I18n.t(:bt_hp_pct, :n => 25)}, #{exp[0]}. " \
+                 "#{species}, #{exp[1]}, #{PokeAccess::I18n.t(:pk_fainted)}", PokeAccess::Info.instance_variable_get(:@data)
+  ensure
+    PokeAccess::VoltseonMenu.instance_variable_set(:@panels, nil)
+  end
+
   test "says the panels of one opening once, and none when nothing was painted" do
     vm = PokeAccess::VoltseonMenu
     vm.capture_panels { pbDrawTextPositions(nil, [["Ruta 5", 0, 12, 1, nil, nil]]) }
@@ -188,6 +209,15 @@ class VoltseonMenuTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block with the player's party set to party.
+  def with_party(party)
+    player = PokeAccess::Engine.player
+    player.define_singleton_method(:party) { party }
+    yield
+  ensure
+    player.singleton_class.send(:remove_method, :party)
+  end
 
   # A 1.x carousel of entry objects, focused on index.
   def v1_menu(index)

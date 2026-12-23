@@ -169,24 +169,6 @@ class AwakeningPluginsTest < PokeAccessTest
   end
   private_class_method :run_child
 
-  # Awakening's color_mark, from games/awakening/quests.rb evaluated once per process: the core's, the overrides and
-  # the profiles are put back at once, and with_awakening_quests installs this one for a test.
-  def self.awakening_color_mark
-    @awakening_color_mark ||= begin
-      quests = PokeAccess::Quests
-      core = quests.method(:color_mark)
-      overrides = PokeAccess::Hooks.overrides.length
-      profiles = PokeAccess::Game.profiles.dup
-      path = File.join(Harness::ROOT, "games", "awakening", "quests.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      mark = quests.method(:color_mark)
-      quests.define_singleton_method(:color_mark, core)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-      mark
-    end
-  end
-
   test "the Awakening profile loads whole over classes shaped as its copies" do
     assert_equal [], child["errors"]
   end
@@ -291,9 +273,12 @@ class AwakeningPluginsTest < PokeAccessTest
     assert_equal [[T.t(:gacha_stars, :n => 5), true]], SpeakCapture.log
   end
 
-  test "the gachapon's Info button says the focused banner's description" do
-    GachaScene.new([Banner.new("Estandarte de Liam", "Liam aparece más a menudo.")]).summaryWindow
-    assert_equal [["Liam aparece más a menudo.", true]], SpeakCapture.log
+  test "the gachapon's Info button says the focused banner's description, and the focused button again as it closes" do
+    scene = GachaScene.new([Banner.new("Estandarte de Liam", "Liam aparece más a menudo.")])
+    scene.refresh
+    SpeakCapture.clear
+    scene.summaryWindow
+    assert_equal [["Liam aparece más a menudo.", true], ["Tirar", true]], SpeakCapture.log
   end
 
   test "closing the gachapon takes its text off the info key" do
@@ -320,7 +305,7 @@ class AwakeningPluginsTest < PokeAccessTest
   end
 
   test "Awakening's quest log tells gold, red and light blue apart, a boss's red clamped as the screen draws it" do
-    { [255, 160, 50] => :awk_quest_gold, [272, 67, 67] => :awk_quest_red,
+    { [255, 160, 50] => :awk_quest_gold, [272, 67, 67] => :quest_in_red,
       [139, 247, 215] => :awk_quest_blue }.each do |rgb, mark|
       row = with_awakening_quests { PokeAccess::Quests.quest_row(Quest.new("Mercader", true, Colour.new(*rgb))) }
       assert_equal "Mercader, #{T.t(mark)}, #{T.t(:qu_status_done)}", row, "for #{rgb.inspect}"
@@ -380,13 +365,6 @@ class AwakeningPluginsTest < PokeAccessTest
     $PokemonGlobal.singleton_class.send(:remove_method, :gachaCoins)
   end
 
-  # Runs the block with Awakening's color_mark in the quest log, the core's put back after; the block's value.
-  def with_awakening_quests
-    quests = PokeAccess::Quests
-    core = quests.method(:color_mark)
-    quests.define_singleton_method(:color_mark, self.class.awakening_color_mark)
-    yield
-  ensure
-    quests.define_singleton_method(:color_mark, core)
-  end
+  # The block's value with Awakening's color_mark in the quest log.
+  def with_awakening_quests(&blk); with_files("games/awakening/quests.rb", &blk); end
 end

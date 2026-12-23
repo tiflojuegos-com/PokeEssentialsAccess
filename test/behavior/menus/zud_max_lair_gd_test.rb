@@ -11,7 +11,7 @@ class LairMapScene
     def disposed?; false; end
   end
   Tint = Struct.new(:alpha)
-  Crop = Struct.new(:y)
+  Crop = Struct.new(:y, :x)
   attr_accessor :tiles, :script
 
   def pbStartMapScene(_map)
@@ -149,10 +149,20 @@ class ZudMaxLairGdTest < PokeAccessTest
     assert_equal t(:dir_up), Lair.path_line(lair, 0)
   end
 
-  test "a locked door ends a path; a switch is named and passed" do
+  test "a locked door ends a path; a switch is named, on or off as each release draws it, and passed" do
     lair = crossroads
     lair.tiles = { [5, 5] => [:selection, [0]], [5, 4] => [:switch], [5, 3] => [:door] }
     assert_equal "#{t(:dir_up)}: #{t(:zlair_t_switch)}, #{t(:zlair_t_door)}", Lair.path_line(lair, 0)
+    switch = Map::Sprite.new(*lair.at(5, 4))
+    { "mapSwitches0" => 128, "Switch_0" => 160 }.each do |name, on|
+      lair.instance_variable_get(:@sprites)[name] = switch
+      switch.src_rect = Map::Crop.new(0, 96)
+      assert_equal :switch, Lair.switch_kind(lair, lair.at(5, 4))
+      switch.src_rect = Map::Crop.new(0, on)
+      assert_equal "#{t(:dir_up)}: #{t(:zlair_t_switch_on)}, #{t(:zlair_t_door)}", Lair.path_line(lair, 0)
+      assert_equal t(:zlair_t_switch_on), Lair.describe(lair, lair.at(5, 4))
+      lair.instance_variable_get(:@sprites).delete(name)
+    end
   end
 
   test "the map view says its keys as it opens, then the tile the cursor selects; the boss's raid with its mark" do
@@ -227,11 +237,37 @@ class ZudMaxLairGdTest < PokeAccessTest
     state = PokeAccess.sentences(["DYNAMAX ADVENTURE", "Rental Party:", "Select 3 more rental Pokémon."])
     squirtle = PokeAccess.sentences(["Squirtle \xE2\x99\x80", t(:zud_raid_types, :list => "TypeWATER"),
                                      t(:zlair_ability, :name => "AbilityTORRENT"),
-                                     t(:zlair_holding, :item => "ItemORANBERRY"), t(:dmax_factor),
+                                     t(:pty_item), t(:dmax_factor),
                                      t(:zlair_trained, :stat => "Attack"),
                                      t(:sm_moves, :list => "MoveTACKLE, MoveWATERGUN")])
     assert_equal [[state, false], [PokeAccess::Verbosity.list_entry(squirtle, 2, 2), true]], SpeakCapture.log
     assert_equal squirtle, PokeAccess::Info.row_text, "the info key keeps the slot whole"
+  end
+
+  test "a rental just chosen says nothing until the screen is drawn anew without it" do
+    scene = MaxLairEventScene.new
+    first, second, third = %w[Charmander Squirtle Bulbasaur].map { |name| mon(name) }
+    left = nil
+    with_stats do
+      scene.script = { :pbRentalSelect => lambda do |s|
+        set = lambda { |name, value| s.instance_variable_set(name, value) }
+        set.call(:@rentals, [first, second])
+        set.call(:@rentalparty, party = [])
+        set.call(:@textPos, [["Select 3 more rental Pokémon.", 230, -6]])
+        set.call(:@sprites, { "rightarrow" => arrow(true, 80) })
+        Menus.poll
+        SpeakCapture.clear
+        party.push(first)
+        Menus.poll
+        left = SpeakCapture.lines.dup
+        set.call(:@rentals, [second, third])
+        set.call(:@textPos, [["Select 2 more rental Pokémon.", 230, -6]])
+        Menus.poll
+      end }
+      scene.pbRentalSelect
+    end
+    assert_equal [], left
+    assert_match(/Rental Party: Charmander\. Select 2 more/, SpeakCapture.lines[0])
   end
 
   test "the swap screen opens on the new Pokemon whole and the party, then reads the member the arrow points at" do
@@ -324,12 +360,13 @@ class ZudMaxLairGdTest < PokeAccessTest
                                     summary_hint])
     ember = PokeAccess.sentences([PokeAccess::Verbosity.list_entry("Charmander", 1, 2),
                                   "#{t(:zlair_new)}, Ember, TypeTYPE1, #{t(:cat_physical)}", "BP: 40", "AC: 100",
-                                  "PP: 25", t(:sm_moves, :list => "Scratch, Growl")])
+                                  "PP: 25", t(:zlair_trained, :stat => "Attack"),
+                                  t(:sm_moves, :list => "Scratch, Growl")])
     none = PokeAccess.sentences([PokeAccess::Verbosity.list_entry("Bulbasaur", 2, 2), "No moves to learn."])
     assert_equal [[opening, false], [ember, false], [none, true]], SpeakCapture.log
   end
 
-  test "the prize screen reads the prize beside its arrow, a shiny one's sparkle with it" do
+  test "the prize screen reads the prize beside its arrow, a shiny one's sparkle with it, the summary key the first time" do
     prizes = [mon("Eevee"), mon("Ditto", :shiny => true)]
     scene = MaxLairEventScene.new
     with_stats do
@@ -338,11 +375,14 @@ class ZudMaxLairGdTest < PokeAccessTest
           s.instance_variable_set(:@sprites, { "partysprite0" => arrow(true, 60), "partysprite1" => arrow(true, 100),
                                                "rightarrow" => arrow(true, 105) })
           Menus.poll
+          s.instance_variable_get(:@sprites)["rightarrow"] = arrow(true, 65)
+          Menus.poll
         end
       }
       scene.pbPrizeSelect(prizes)
     end
-    assert_equal [[PokeAccess::Verbosity.list_entry("Ditto, #{t(:pk_shiny)}", 2, 2), false]], SpeakCapture.log
+    ditto = PokeAccess.sentences([PokeAccess::Verbosity.list_entry("Ditto, #{t(:pk_shiny)}", 2, 2), summary_hint])
+    assert_equal [[ditto, false], [PokeAccess::Verbosity.list_entry("Eevee", 1, 2), true]], SpeakCapture.log
   end
 
   test "the release for 20 keeps its prizes in the adventure, and hands the newcomer of a swap only to its drawing" do
@@ -362,7 +402,8 @@ class ZudMaxLairGdTest < PokeAccessTest
         end
       }
       scene.pbPrizeSelect
-      assert_equal [[PokeAccess::Verbosity.list_entry("Eevee", 1, 2), false]], SpeakCapture.log
+      eevee = PokeAccess.sentences([PokeAccess::Verbosity.list_entry("Eevee", 1, 2), summary_hint])
+      assert_equal [[eevee, false]], SpeakCapture.log
       SpeakCapture.clear
       scene.pbDrawSwapScreen(nil)
       assert_equal [], SpeakCapture.log, "repainted with no newcomer"
@@ -380,7 +421,8 @@ class ZudMaxLairGdTest < PokeAccessTest
     scene.script = {
       :pbEndlessRecordScreen => lambda do |s|
         s.instance_variable_set(:@changetext, text)
-        pbDrawTextPositions(text, [["Pikachu", 236, 150, 0, nil, nil]])
+        party = [["Pikachu", 236, 150, 0, nil, nil], ["Eevee", 236, 190, 0, nil, nil]]
+        (1..2).each { |n| pbDrawTextPositions(text, party.first(n)) }
         pbDrawTextPositions(text, [["Adventure Record", 256, 60, 2, nil, nil], ["Floor Reached:", 161, 250, 0, nil, nil],
                                    ["Pokémon Battled:", 161, 279, 0, nil, nil], ["B5F", 321, 250, 0, nil, nil],
                                    ["12", 321, 279, 0, nil, nil]])
@@ -390,7 +432,7 @@ class ZudMaxLairGdTest < PokeAccessTest
       end
     }
     scene.pbEndlessRecordScreen
-    assert_equal [[PokeAccess.sentences(["Adventure Record", "Pikachu", "Floor Reached: B5F", "Pokémon Battled: 12"]),
+    assert_equal [[PokeAccess.sentences(["Adventure Record", "Pikachu", "Eevee", "Floor Reached: B5F", "Pokémon Battled: 12"]),
                    false]], SpeakCapture.log
   end
 

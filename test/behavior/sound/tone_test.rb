@@ -88,6 +88,21 @@ class ToneTest < PokeAccessTest
     end
   end
 
+  test "works out no pitch on a tone pass with nothing changed" do
+    with_sound_engine do
+      Sound::Scheduler.tones
+      worked = []
+      real = PokeAccess.method(:tone_to_pitch)
+      PokeAccess.define_singleton_method(:tone_to_pitch) { |tone| worked.push(tone); real.call(tone) }
+      begin
+        Sound::Scheduler.tones
+      ensure
+        PokeAccess.define_singleton_method(:tone_to_pitch, real)
+      end
+      assert_equal [], worked
+    end
+  end
+
   test "sends a changed tone to its family's channels alone" do
     { [:audio3d_tone_door, 100] => [[:door, 200]],
       [:audio3d_tone_wind, 0] => [[:wind_n, 50], [:wind_e, 50], [:wind_s, 50], [:wind_w, 50]],

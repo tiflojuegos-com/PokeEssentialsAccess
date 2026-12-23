@@ -1,17 +1,13 @@
 # Rejuvenation's quick summary (games/rejuvenation/quick_summary.rb): Z on a party member opens a panel of formatted
 # rows, said as painted with its type icons worded, each move as the summary says moves and the gauge under the last
 # label in the game's own words; cutting in as it opens, queued behind the member's line when a cursor move redraws it,
-# and kept whole on the info key until it closes, when the key goes back to the member. The stand-in holds
-# PokemonScreen_Scene's name only while the file is evaluated, so the hooks bind to it and the other tests keep the stub
-# party scene.
+# and kept whole on the info key until it closes, when the key goes back to the member. 
 Harness.load_common("rv_common")
 
-unless defined?(PokeAccess::RejuvInspect)
-  inspect_path = File.join(Harness::ROOT, "games", "rejuvenation", "inspect.rb")
-  inspect_source = Harness.source(inspect_path)
-  inspect_module = inspect_source[0, inspect_source.index("\n", inspect_source.index(/^end\s*$/)) + 1]
-  eval(inspect_module, TOPLEVEL_BINDING, inspect_path)
-end
+inspect_path = File.join(Harness::ROOT, "games", "rejuvenation", "inspect.rb")
+inspect_source = Harness.source(inspect_path)
+inspect_module = inspect_source[0, inspect_source.index("\n", inspect_source.index(/^end\s*$/)) + 1]
+eval(inspect_module, TOPLEVEL_BINDING, inspect_path)
 
 # The party scene as Rejuvenation paints the panel (Party.rb:1038-1121): a drawFormattedTextEx row each, its colour
 # tags and icons in the text, the gauge a bar; @qsviewport stands for the panel while it is open.
@@ -56,17 +52,7 @@ class RejuvQuickSummaryScene
   end
 end
 
-quick_summary = File.join(Harness::ROOT, "games", "rejuvenation", "quick_summary.rb")
-party_stub = Object.const_defined?(:PokemonScreen_Scene) ? Object.send(:remove_const, :PokemonScreen_Scene) : nil
-Object.const_set(:PokemonScreen_Scene, RejuvQuickSummaryScene)
-profiles = PokeAccess::Game.profiles.dup
-begin
-  eval(Harness.source(quick_summary), TOPLEVEL_BINDING, quick_summary)
-ensure
-  Object.send(:remove_const, :PokemonScreen_Scene)
-  Object.const_set(:PokemonScreen_Scene, party_stub) if party_stub
-  PokeAccess::Game.profiles.replace(profiles)
-end
+Harness.named(:PokemonScreen_Scene => RejuvQuickSummaryScene) { Harness.evaluate("games/rejuvenation/quick_summary.rb") }
 
 class RejuvenationQuickSummaryTest < PokeAccessTest
   TYPES = { :FIRE => "Fire", :FLYING => "Flying", :NORMAL => "Normal", :GHOST => "Ghost", :QMARKS => "???" }

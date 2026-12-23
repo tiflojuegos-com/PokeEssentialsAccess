@@ -127,3 +127,9 @@ PokeAccess::FlSetControls.box_reader =
 PokeAccess::Hooks.wrap_kernel("pbConfirmMessage", "plugin_fl_set_controls_confirm", :after) do |_args, _r|
   PokeAccess::FlSetControls.forget_box
 end
+
+# The list, on the row it was left on, once a refusal to leave has been told.
+PokeAccess::Hooks.around_hook("PokemonControlsScene", :pbMain, :optional => true) do |scene, nxt, _a|
+  again = lambda { PokeAccess::Menus.list_again(PokeAccess.sprite(scene, "controlwindow")) }
+  PokeAccess::MenuReturn.over(again) { nxt.call }
+end

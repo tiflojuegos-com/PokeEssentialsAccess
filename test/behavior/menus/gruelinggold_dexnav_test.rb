@@ -1,6 +1,6 @@
 # Grueling Gold's New DexNav (games/gruelinggold/new_dexnav.rb): the area as its window paints it as the DexNav opens,
-# then the species under the arrow, followed each frame of its loop, with its Pokedex mark and its place; and the panel
-# a search leaves on the map, from main2 or from the quick search the overworld key runs.
+# then the species under the arrow, followed each frame of its loop, with its place; and the panel a search leaves on the
+# map, from main2 or from the quick search the overworld key runs.
 
 # The icon of the item a searched species may hold, as ItemIconSprite keeps it.
 NewDexNavItemIcon = Struct.new(:item)
@@ -74,10 +74,10 @@ class GruelinggoldDexnavTest < PokeAccessTest
                   [PokeAccess::Verbosity.list_entry("Rattata", 2, 3), true]], SpeakCapture.log[2..-1]
   end
 
-  test "a species is marked seen or caught as the Pokedex reading marks it" do
+  test "nothing is said of a species seen or caught, whose icon is in colour as every other" do
     with_dex([:PIDGEY, :RATTATA], [:PIDGEY]) { NewDexNav.new(AREA, SPECIES, [1, 2]).main }
-    marks = ["Pidgey, #{t(:dex_caught)}", "Rattata, #{t(:dex_seen)}", "Sentret"]
-    assert_equal marks.each_with_index.map { |m, i| PokeAccess::Verbosity.list_entry(m, i + 1, 3) }, SpeakCapture.lines[1..-1]
+    names = %w[Pidgey Rattata Sentret]
+    assert_equal names.each_with_index.map { |n, i| PokeAccess::Verbosity.list_entry(n, i + 1, 3) }, SpeakCapture.lines[1..-1]
   end
 
   test "an area with no encounters says so and nothing more" do

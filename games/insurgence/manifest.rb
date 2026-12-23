@@ -1,20 +1,24 @@
-# Load order for the Pokemon Insurgence modules (no .rb), after core. Insurgence is gen-6 Essentials on the RPG Maker
-# XP player, which the launcher converts to mkxp-z (catalog "convert"); its plugins are FL's Set the Controls and the
-# six-page summary it shares with Sevii.
+# Load order for the Pokemon Insurgence modules (no .rb), after core and the commons it imports: insurgence_common, for
+# what it shares with Zeta and Omicron, and rocks_common, for its rooms of boulders. Insurgence is gen-6 Essentials on
+# the RPG Maker XP player, which the launcher converts to mkxp-z (catalog "convert"); its plugins are FL's Set the
+# Controls, the six-page summary it shares with Sevii, Carmaniac's speech bubbles and Alexandre's online trade.
 {
+  :imports => %w[insurgence_common rocks_common],
   :modules => %w[
     constants
     hm7
     soaring
     races
-    custom_move
     battle_marks
-    battle_menus
+    synergy
     water
     field_moves
     routes
-    dex_forms
     naming
+    characters
+    leftovers
+    secret_base
+    puzzles/steps
     puzzles/lasers
     puzzles/vipik_gym
     puzzles/sonata_gym
@@ -47,20 +51,23 @@
     puzzles/league_pathway
     puzzles/relic_song
     puzzles/samsara_cave
+    puzzles/safari_zone
+    puzzles/turtwig
+    puzzles/no_mans_land
     intro
     picture_cues
+    legend_entrance
+    trainer_warning
     certificate
     turbo
     bag
     mouse
     dexnav
     leaf_booklet
-    challenges
     sponsor
     tournament
     base_upgrades
     egg_generator
-    pause_menu
   ],
-  :plugins => %w[fl_set_controls summary_six_pages]
+  :plugins => %w[fl_set_controls summary_six_pages speech_bubbles online_trade]
 }

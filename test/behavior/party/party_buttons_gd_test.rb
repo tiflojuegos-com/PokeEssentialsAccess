@@ -13,6 +13,15 @@ class PartyButtonsGdTest < PokeAccessTest
     assert_equal [[word(:pc_cancel), true]], SpeakCapture.log
   end
 
+  test "keeps the button for the info key and Ctrl+T, by the loop or by pbSelect" do
+    [:move_cursor, :pbSelect].each do |by|
+      scene = party_scene
+      scene.move_cursor(1)
+      scene.send(by, BUTTON)
+      assert_equal [word(:pc_cancel)] * 2, [PokeAccess::Info.info_text, PokeAccess::Info.row_text], by.to_s
+    end
+  end
+
   test "says nothing when the loop marks the same button again" do
     scene = party_scene
     scene.move_cursor(BUTTON)
@@ -176,6 +185,15 @@ class PartyButtonsGdTest < PokeAccessTest
     assert_equal [["[D]: Cajas del PC", false]], SpeakCapture.log
   end
 
+  test "names in the Box Link line the key the player gave its button, painted by its name or its key" do
+    PokeAccess::Config.rebinds = { :z => 0x46 }
+    { "[D]: Cajas del PC" => "[F]: Cajas del PC", "[Special]: To Boxes" => "[F]: To Boxes",
+      "[Especial]: Cajas del PC" => "[F]: Cajas del PC", "" => "" }.each do |painted, said|
+      open_with_box_link(painted)
+      assert_equal said, SpeakCapture.last.to_s, painted.inspect
+    end
+  end
+
   test "leaves the Box Link key line out while key hints are not said" do
     PokeAccess::Config.verbosity = :brief
     open_with_box_link
@@ -249,9 +267,9 @@ class PartyButtonsGdTest < PokeAccessTest
   end
 
   # Opens a party screen that writes its Box Link key line; the speech starts empty.
-  def open_with_box_link
+  def open_with_box_link(line = "[D]: Cajas del PC")
     scene = party_scene
-    sprites(scene)["storagetext"] = Struct.new(:text).new("[D]: Cajas del PC")
+    sprites(scene)["storagetext"] = Struct.new(:text).new(line)
     SpeakCapture.clear
     scene.pbStartScene
   end

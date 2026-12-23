@@ -79,7 +79,8 @@ class DataboxMarksTest < PokeAccessTest
     [0, 2].each do |index|
       mine = Battler.new(index)
       drawn(mine, :shiny => true)
-      assert_equal "#{plain_state}, #{T.t(:pk_shiny)}", Battle.battler_state(mine, true), "slot #{index}'s HP key"
+      assert_equal "#{plain_state}, #{[T.t(:pk_shiny)].concat(Battle.own_types(mine)).join(', ')}",
+                   Battle.battler_state(mine, true), "slot #{index}'s HP key"
     end
     assert_nothing_spoken
   end

@@ -98,11 +98,15 @@ previous run.
 
 A reader must not break the game. The body of a `before_hook`, `after_hook`, `frame_hook` or `read_on_open` runs
 inside a rescue: its exception is swallowed, and the first one of each registration is written to the marker file.
-Failures are logged per registration, so one failing reader does not hide another's failure on the same method. The
-`:before` and `:after` bodies of the function wrappers are swallowed too, with the first failure logged per function.
+Failures are logged per registration, so one failing reader does not hide another's failure on the same method. mkxp-z's
+own errors derive from `Exception`, not `StandardError`, so every such rescue names them too (`PokeAccess.engine_errors`,
+`core/foundation/failures.rb`), and so do the rescues of the map frame and the pulse. An exit and the engine's reset go
+through. The `:before` and `:after` bodies of the function wrappers are swallowed too, with the first failure logged per
+function.
 
-`around_hook`, `override` and the `:around` timing of the function wrappers log the exception and raise it again.
-Their body decides whether the game's method runs, so swallowing an exception could skip the method silently.
+`around_hook`, `override` and the `:around` timing of the function wrappers decide whether the game's method runs, so
+their body goes through `Hooks.shielded`: its exception is logged once and the call answers what the game's method
+does, run then if the body had not called it. An exception of the game's own method goes on to the game.
 
 A hook that binds can still read nothing. Accessors and instance variables changed names between Essentials
 versions, and each fangame kept the names of the version it started from. `PokeAccess.ivar` and

@@ -37,30 +37,37 @@ module PokeAccess
     end
 
     # Sets and persists a custom label (empty string clears the name but keeps cat/hidden).
-    def self.set(mid, eid, label)
-      rec!(mid, eid)["name"] = one_line(label)
-      prune(mid, eid); save
+    # param eids one event's id or, as in set_category and set_hidden, those of a wide doorway's tiles
+    def self.set(mid, eids, label)
+      change(mid, eids) { |r| r["name"] = one_line(label) }
     end
 
     # Sets the category override (nil = back to automatic) and persists.
-    def self.set_category(mid, eid, cat)
-      r = rec!(mid, eid)
-      if cat.nil? then r.delete("cat") else r["cat"] = cat.to_s end
-      prune(mid, eid); save
+    def self.set_category(mid, eids, cat)
+      change(mid, eids) { |r| cat.nil? ? r.delete("cat") : r["cat"] = cat.to_s }
     end
 
     # Hides or shows an object and persists.
-    def self.set_hidden(mid, eid, val)
-      r = rec!(mid, eid)
-      if val then r["hidden"] = true else r.delete("hidden") end
-      prune(mid, eid); save
+    def self.set_hidden(mid, eids, val)
+      change(mid, eids) { |r| val ? r["hidden"] = true : r.delete("hidden") }
     end
 
-    # Forgets an object's whole record (name, category, hidden) and persists; set with "" clears only the name.
-    def self.delete(mid, eid)
-      evs = store[mid]
-      return unless evs && evs.key?(eid)
-      evs.delete(eid)
+    # Runs the block over the record of each event, and saves them all at once.
+    def self.change(mid, eids)
+      [eids].flatten.each do |eid|
+        yield(rec!(mid, eid))
+        prune(mid, eid)
+      end
+      save
+    end
+
+    # Forgets the whole record (name, category, hidden) of an object, or of each of a wide doorway's tiles, and persists;
+    # set with "" clears only the name.
+    def self.delete(mid, eids)
+      evs = store[mid] || {}
+      gone = [eids].flatten.select { |eid| evs.key?(eid) }
+      return if gone.empty?
+      gone.each { |eid| evs.delete(eid) }
       store.delete(mid) if evs.empty?
       save
     end
@@ -80,6 +87,10 @@ module PokeAccess
     end
 
     # ---- the Dictionary hooks: the record shape and the line format ----
+
+    def self.by_field?
+      true
+    end
 
     def self.header
       ["PokeAccess: overrides de objetos. Formato: mapa:evento=nombre, con tabulador cat=categoria y hide",

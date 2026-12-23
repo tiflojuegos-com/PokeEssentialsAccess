@@ -1,12 +1,13 @@
 # Tectonic's edits to stock screens, and the circuit puzzles' board: the splash's credits and the title's version
 # labels, the speaker's name setSpeaker shows beside messages, the bag's pocket row (chosen before the item list wakes),
-# Voltorb Flip's side panel when played for points (pbVoltorbFlip(false), its only call), the PC's cursor modes,
-# multiselection and dimmed icons, the options' titles and descriptions in its own scene base, the Totems on the town
-# map (their names, and the jump keys through them), its credits text, the quest
-# log's detail loop under its own name with the overview of the quest's stage and the reward always shown, the circuit
-# board's cursor and switches (the assist's answer for it is in puzzles/circuit_board.rb), the PokEstate plot's sign,
-# the move panel's last row in the summary's detail and on the info key, the binoculars' view, the controls help's Q
-# and Space pictures, and the status icon (fear, a severe status) and shiny variant's star of the party, PC and summary.
+# Voltorb Flip's side panel when played for points (pbVoltorbFlip(false), its only call), the PC's box names, cursor
+# modes, multiselection, dimmed icons and HP bar, the party showcase's icons, the options' titles and descriptions in
+# its own scene base, the Totems on the town map (their names, and the jump keys through them), its credits text, the
+# quest log's detail loop under its own name with the overview of the quest's stage and the reward always shown, the
+# circuit board's cursor and switches (the assist's answer for it is in puzzles/circuit_board.rb), the PokEstate plot's
+# sign, what the summary's pages paint of their own, the move panel's last row in its detail and on the info key, the
+# binoculars' view, the controls help's Q and Space pictures, and the status icon (fear, a severe status) and shiny
+# variant's star of the party, PC and summary.
 module PokeAccess
   # The controls help's pictures that name a key core leaves unnamed (ButtonEventScene, page 4): help_q, the quicksave
   # button (AUX1), and help_space, the bicycle's (AUX2), each said as the key bound to that button now.
@@ -68,7 +69,8 @@ module PokeAccess
     end
   end
 
-  # The bag's pocket step (pbChooseItem picks a pocket with the item list asleep): the pocket the overlay names.
+  # The bag's pocket step (pbChooseItem picks a pocket with the item list asleep): the pocket the overlay names, with
+  # the word the list paints in one that holds nothing. A pocket said here leads no row of its list.
   module TecBag
     def self.pocket(scene)
       list = PokeAccess.sprite(scene, "itemlist")
@@ -76,12 +78,82 @@ module PokeAccess
       bag = PokeAccess.ivar(scene, :@bag)
       names = PokemonBag.pocketNames
       i = bag.lastpocket.to_i
-      PokeAccess::Cursor.announce(scene, :tec_pocket, i) do
-        PokeAccess::Verbosity.list_entry(names[i].to_s, i, names.length - 1)
+      empty = list.itemCount == 1
+      said = PokeAccess::Cursor.announce(scene, :tec_pocket, [i, empty]) do
+        name = [names[i].to_s, empty ? PokeAccess::Tectonic.intl("EMPTY") : nil].compact.join(", ")
+        PokeAccess::Verbosity.list_entry(name, i, names.length - 1)
       end
+      PokeAccess::Menus.mark_bag_pocket(list) if said
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The list was closed: the pocket is due again, and so is the row it opens on.
+    def self.closed(scene)
+      PokeAccess::Cursor.reset(scene, :tec_pocket)
+      PokeAccess::Cursor.reset(PokeAccess.sprite(scene, "itemlist"), :cmd_focus)
+    end
+
+    # The pocket step taken up again after an item's menu, which repaints nothing: the pocket is said, unless the list
+    # opens at once or has not been read since the pocket was said.
+    def self.back(scene, opens)
+      list = PokeAccess.sprite(scene, "itemlist")
+      return if opens || list.nil? || PokeAccess::Cursor.pending?(list, :cmd_focus)
+      closed(scene)
+      pocket(scene)
+    end
+  end
+
+  # What Tectonic's summary paints of its own: where a Pokemon was obtained and at what level on page one, and its
+  # Style Points (kept as EVs) and tribes beside the stats.
+  module TecSummary
+    # Where and at what level it was obtained, as page one painted it: the line for the level and the one under it.
+    # param rows the strings the page painted
+    def self.obtained(pk, rows)
+      rows = Array(rows).map { |r| PokeAccess.clean(r.to_s) }
+      i = rows.index(PokeAccess.clean(PokeAccess::Tectonic.intl("Obtained at level {1} in", pk.obtain_level)))
+      i ? "#{rows[i, 2].join(' ')}." : nil
+    end
+
+    # The Style Points the stats page writes beside each stat, those at 0 left out, or nil when all are.
+    def self.style_points(pk)
+      rows = []
+      GameData::Stat.each_main { |s| rows.push("#{s.name} #{pk.ev[s.id]}") unless pk.ev[s.id].to_i == 0 }
+      rows.empty? ? nil : "#{PokeAccess::Tectonic.intl('Style Points')}: #{rows.join(', ')}."
+    end
+
+    # The tribes the stats page lists, as it writes them: none, all of them, or each by its name.
+    def self.tribes(pk)
+      list = pk.tribes
+      names = if list.empty? then PokeAccess::Tectonic.intl("None")
+              elsif list.length == GameData::Tribe.legal_tribes_count then PokeAccess::Tectonic.intl("All")
+              else list.map { |t| getTribeName(t) }.join(", ")
+              end
+      "#{PokeAccess::Tectonic.intl('Tribes')}: #{names}."
+    end
+  end
+
+  # The icons at the foot of a party showcase (drawPartyShowcase), as words: the one ahead of the tribal bonuses on
+  # every page and, on the player's own, a randomizer run and, on the snapshot of a victory, one won under a curse and a
+  # perfect one.
+  module TecShowcase
+    # Names, ahead of the bonuses the page writes next, the icon it draws for them.
+    # param images the rows of a pbDrawImagePositions call
+    def self.tribal(images)
+      return unless PokeAccess::PaintCapture.armed?(:showcase) && images.is_a?(Array)
+      return unless images.any? { |r| r.is_a?(Array) && r[0].to_s =~ /icon_tribal_bonus\z/ }
+      PokeAccess::PaintCapture.note(PokeAccess::I18n.t(:tec_show_tribal), :icons)
+    end
+
+    def self.icons(scene)
+      return [] if PokeAccess.ivar(scene, :@npcTrainer)
+      flags = Array(PokeAccess.ivar(scene, :@flags))
+      out = []
+      out.push(:tec_show_randomizer) if (::Randomizer.on? rescue false)
+      out.push(:tec_show_cursed) if flags.include?("cursed")
+      out.push(:tec_show_perfect) if flags.include?("perfect")
+      out.map { |k| PokeAccess::I18n.t(k) }
     end
   end
 
@@ -89,8 +161,6 @@ module PokeAccess
   # the component under it with the position it is turned to; said again when a press turns it.
   module TecCircuit
     SLOT = :tec_circuit
-    COLS = 8
-    ROWS = 6
     @screen = nil
     @opening = false
 
@@ -164,10 +234,27 @@ module PokeAccess
     end
   end
 
-  # Tectonic's PC: the plus each selected slot shows, kept by the screen as [box, slot] pairs (box -1 for the party),
-  # the icons a choice among the boxes dims (pbChooseBoxPokemon's ableProc, PokemonBoxIcon#faded), and the panel's
-  # star, the plain one for a shiny variant too.
+  # Tectonic's PC: a box's name, which its boxes give by getName, and its padlock, the plus each selected slot shows,
+  # kept by the screen as [box, slot] pairs (box -1 for the party), the icons a choice among the boxes dims
+  # (pbChooseBoxPokemon's ableProc, PokemonBoxIcon#faded), and the panel's HP bar and star, the plain one for a shiny
+  # variant too.
   module TecStorage
+    # The box's name as painted, with the word for the padlock beside it while the box is locked to sorting.
+    def self.box_name(storage, box)
+      return "" unless box.is_a?(Integer) && box >= 0 && storage[box]
+      name = storage[box].getName(box).to_s
+      storage[box].isLocked? ? "#{name}, #{PokeAccess::I18n.t(:tec_pc_locked)}" : name
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      ""
+    end
+
+    # The panel's HP bar, which draws no figures and nothing at 0, as a detail of the panel; none while it is not drawn.
+    def self.hp_bar(pk)
+      return [] unless pk.hp > 0
+      [[PokeAccess::Battle.hp_phrase(pk.hp, pk.totalhp, true), :full]]
+    end
+
     # Whether the slot shows the plus.
     def self.selected?(scene, box, slot)
       sel = (PokeAccess.ivar(scene, :@screen).multiSelectedSlots rescue nil)
@@ -258,6 +345,15 @@ end
 
 PokeAccess::Game.define("tectonic") do
   after("PokemonBag_Scene", :pbRefreshIndexChanged) { |scene, _r, _a| PokeAccess::TecBag.pocket(scene) }
+  override("PokeAccess::Menus", :bag_again) { |_mod, _original, args| PokeAccess::TecBag.back(args[0], args[1][0]) }
+  after("PokemonBag_Scene", :pbChooseItemEx, :hook_container => true) do |scene, item, _a|
+    PokeAccess::TecBag.closed(scene) if item.nil?
+  end
+  # The key items a use spends keep their count in the bag, though not in the item storage nor the ready menu.
+  override("PokeAccess::Menus", :bag_row_hides_qty?) do |_mod, original, args|
+    (GameData::Item.get(args[0]).is_consumable_key_item? rescue false) ? false : original.call
+  end
+  override("PokeAccess::Menus", :bag_close_label) { |_m, _original, _a| PokeAccess::Tectonic.intl("CLOSE POCKET") }
 
   around("PokemonStorageScene", :pbSetCursorMode) do |scene, nxt, _a|
     was = PokeAccess.ivar(scene, :@cursormode)
@@ -270,6 +366,9 @@ PokeAccess::Game.define("tectonic") do
     ret
   end
 
+  override("PokeAccess::Party", :painted_box_name) do |_mod, _original, args|
+    PokeAccess::TecStorage.box_name(args[0], args[1])
+  end
   override("PokeAccess::Party", :slot_marks) do |_mod, original, args|
     box = (PokeAccess.ivar(args[0], :@storage).currentBox rescue nil)
     PokeAccess::TecStorage.marks(args[0], box, args[1], original.call)
@@ -354,7 +453,12 @@ PokeAccess::Game.define("tectonic") do
     (args[0].shiny_variant? rescue false) ? PokeAccess::I18n.t(:tec_shiny_variant) : original.call
   end
   override("PokeAccess::Party", :pc_details) do |_mod, original, args|
-    PokeAccess::TecStorage.plain_star(original.call)
+    PokeAccess::TecStorage.hp_bar(args[0]).concat(PokeAccess::TecStorage.plain_star(original.call))
+  end
+
+  kernel("pbDrawImagePositions") { |args, _r| PokeAccess::TecShowcase.tribal(args[1]) }
+  after("PokemonPartyShowcase_Scene", :drawPartyShowcase, :hook_container => true) do |scene, _r, _a|
+    PokeAccess::TecShowcase.icons(scene).each { |t| PokeAccess::PaintCapture.note(t, :icons) }
   end
 
   override("PokeAccess::RegionMap", :fly_here?) do |_mod, original, args|
@@ -372,6 +476,19 @@ PokeAccess::Game.define("tectonic") do
     (renamed.nil? || renamed.to_s.empty? ? PokeAccess::TecEstate.name(args[0]) : nil) || original.call
   end
 
+  # The page with the move cursor draws no types of the Pokemon's own; the one that lists the moves, their names alone,
+  # in their type's colour. Page one paints every original trainer in one colour.
+  override("PokeAccess::Summary", :detail_types) { |_mod, _original, _args| [] }
+  override("PokeAccess::Summary", :listed_pp) { |_mod, _original, _args| nil }
+  override("PokeAccess::Summary", :ot_sex) { |_mod, _original, _args| nil }
+  override("PokeAccess::SummaryGameData", :page_text) do |_mod, original, args|
+    text = original.call
+    next text unless text && args[1] == 1
+    [text, PokeAccess::TecSummary.obtained(PokeAccess.ivar(args[0], :@pokemon), args[3])].compact.join(" ")
+  end
+  override("PokeAccess::SummaryGameData", :stats_extras) do |_mod, original, args|
+    original.call.concat([PokeAccess::TecSummary.style_points(args[0]), PokeAccess::TecSummary.tribes(args[0])].compact)
+  end
   override("PokeAccess::SummaryGameData", :move_detail) do |_mod, original, args|
     PokeAccess::Tectonic.with_panel(original.call, PokeAccess::MoveInfo.id_of(args[1]), :summary_move)
   end

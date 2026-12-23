@@ -3,6 +3,8 @@
 # lava, Azurine's Foongus, Chrysolia's forest, Tanzan's base, Route 1's bulls, Vanhanen's chess and the Ruby Tower.
 # Without the assist, what the screen shows; with it, the way.
 class RebornPuzzlesATest < PokeAccessTest
+  include PuzzleMapHelpers
+
   include TileWorldHelpers
 
   SWITCHES = [98, 99, 101, 102, 103, 104, 105, 106, 140, 141, 142, 143, 144, 145, 146, 150, 164, 165, 167, 168, 174,
@@ -13,22 +15,12 @@ class RebornPuzzlesATest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornJumpTiles.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -235,7 +227,10 @@ class RebornPuzzlesATest < PokeAccessTest
     assert_equal [9, 9, 1], base.spin(11, 11, 4)
     on_map(255, 10, 8)
     assert_equal [8, 10, 1], base.spin(10, 8, 2), "off, map 255's disc turns as the others on"
-    assert_equal :rba_tz_hint_cells, base.hint(254)
+    assert_equal [:rba_tz_hint_cells, { :name => "Laura" }], base.hint(254)
+    $game_switches[258] = true
+    assert_equal [:rba_tz_hint_cells, { :name => "Charlotte" }], base.hint(254), "who waits there goes by the story's path"
+    $game_switches[258] = false
     $game_variables[149] = 8
     assert_equal :rba_tz_hint_locks, base.hint(255)
     $game_variables[149] = 10
@@ -291,7 +286,7 @@ class RebornPuzzlesATest < PokeAccessTest
     assert_equal({ :from => "b3", :to => "b8", :into => "{rba_vc_bishop}" }, hint[1])
     $game_map.events[49].y = 8
     hint = chess.hint(318)
-    assert_equal [:rba_vc_hint_diagonal, { :from => "b8", :to => "e5", :face => "{dir_right}", :key => "{dir_down}" }], hint
+    assert_equal [:rba_vc_hint_diagonal, { :from => "b8", :to => "e5", :face => "{toward_right}", :key => "{dir_down}" }], hint
   end
 
   test "the Ruby Tower's statues take the answer that turns their switch on" do
@@ -330,20 +325,6 @@ class RebornPuzzlesATest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rba_kept_t)
     i18n.send(:remove_method, :rba_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, trigger = 0, sprite = "", list = nil)

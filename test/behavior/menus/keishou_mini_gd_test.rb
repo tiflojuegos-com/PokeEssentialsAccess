@@ -22,22 +22,11 @@ class KeishouMiniGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y, $game_player.direction]
   end
 
   def teardown
-    World.clear_events
-    [81, 138, 139, 142].each { |i| $game_variables[i] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y, $game_player.direction = @at
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

@@ -3,6 +3,7 @@
 {
   :imports => %w[infinitefusion_common],
   :modules => %w[
+    naming
     starters
     color_door
     pokeblocks
@@ -13,6 +14,7 @@
     market
     rival
     secret_base
+    furniture
     chair_clock
     weather
     title

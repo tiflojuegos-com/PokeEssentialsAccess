@@ -164,12 +164,41 @@ module PokeAccess
       end
     end
 
-    # A walk from a tile over the tiles not stepped on that reaches the drop, or nil when none is found within CAP.
+    # A walk from a tile over the tiles not stepped on that reaches the drop, or nil when none is found within CAP: straight
+    # over the zones whose block an earlier visit broke, where it can.
     def self.plan_from(at, stepped)
       return nil unless at
+      crossed(at, stepped) || searched(at, stepped)
+    end
+
+    # The search of a walk that steps on every tile a zone still counts.
+    def self.searched(at, stepped)
       @budget = CAP
       @failed = {}
-      walk(at, stepped, ZONES.map { |z| $game_variables[z[2]].to_i }, open_mask)
+      counts = ZONES.map { |z| $game_variables[z[2]].to_i }
+      (ZONES[0][0]..ZONES[-1][1]).each { |id| counts[zone_of(id)] += 1 if stepped[id] == 1 && !stepped?(id) }
+      walk(at, stepped, counts, open_mask)
+    end
+
+    # The walk that crosses the broken zones by the fewest tiles to the drop, or to a tile of a zone still shut and on from
+    # there; nil from a tile of one, or with no such way.
+    def self.crossed(at, stepped)
+      mask = open_mask
+      shut = lambda { |id| (z = zone_of(id)) && mask[z] == 0 }
+      return nil if shut.call(at)
+      ways = { at => [] }
+      line = [at]
+      while (id = line.shift)
+        (LEGS[id] || []).each do |to, need, _n|
+          next if need & mask != need || ways.key?(to) || stepped[to] == 1
+          ways[to] = ways[id].dup << to
+          return ways[to] if GOAL.include?(to)
+          next line.push(to) unless shut.call(to)
+          rest = searched(to, ways[to].inject(stepped) { |bits, t| bits | (1 << t) })
+          return ways[to].dup.concat(rest) if rest
+        end
+      end
+      nil
     end
 
     def self.walk(at, seen, counts, mask)

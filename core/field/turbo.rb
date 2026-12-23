@@ -49,6 +49,22 @@ module PokeAccess
       @fast = fast?(@rate)
     end
 
+    # Says the speed the game's key sets off the free map too, where tick keeps quiet. Called from the profile of a game
+    # whose Input.update steps the speed and where nothing else moves it.
+    def self.follow_key
+      PokeAccess::Hooks.wrap_singleton("Input", :update, "turbo_key", :around) { |_args, nxt| around_key { nxt.call } }
+    end
+
+    # Runs one Input.update (the block), saying the multiplier it left when the key stepped it off the free map; its value
+    # is kept.
+    def self.around_key
+      before = current_speed
+      ret = yield
+      now = current_speed
+      say_speed(now) unless now.nil? || now == before || free_map?
+      ret
+    end
+
     # True on the map with no battle running, in either era's terms.
     def self.free_map?
       return false unless $game_player && $scene.is_a?(Scene_Map)

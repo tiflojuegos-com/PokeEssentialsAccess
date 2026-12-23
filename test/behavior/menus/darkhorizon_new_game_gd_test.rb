@@ -56,7 +56,11 @@ end
 
 # The TV report: pbTextUpdate paints the next page left-aligned in its text box and counts it.
 class TV_Window
-  def initialize(pages); @TVText = pages; @txtCnt = 0; end
+  def initialize(pages, pictures = nil)
+    @TVText = pages
+    @TVBitmap = pictures
+    @txtCnt = 0
+  end
 
   def pbTextUpdate
     pbDrawTextPositions(nil, @TVText[@txtCnt].each_with_index.map { |l, i| [l, 36, 300 + 30 * i] })
@@ -68,12 +72,10 @@ class TV_Window
 end
 
 # The profile's shared helpers (constants.rb's module), loaded once and without the profile's settings.
-unless defined?(PokeAccess::DarkHorizon)
-  constants = File.join(Harness::ROOT, "games", "darkhorizon", "constants.rb")
-  src = Harness.source(constants)
-  part = src[/^module PokeAccess\r?\n.*?^end\r?\n/m]
-  eval(part, TOPLEVEL_BINDING, constants, src[0, src.index(part)].count("\n") + 1)
-end
+constants = File.join(Harness::ROOT, "games", "darkhorizon", "constants.rb")
+src = Harness.source(constants)
+part = src[/^module PokeAccess\r?\n.*?^end\r?\n/m]
+eval(part, TOPLEVEL_BINDING, constants, src[0, src.index(part)].count("\n") + 1)
 
 new_game = File.join(Harness::ROOT, "games", "darkhorizon", "new_game.rb")
 eval(Harness.source(new_game), TOPLEVEL_BINDING, new_game)
@@ -153,6 +155,22 @@ class DarkhorizonNewGameGdTest < PokeAccessTest
     assert_equal [["...Good evening, dear viewers!", false],
                   ["Today on ONBS: We're talking about the two years since", true]], SpeakCapture.log
     assert_equal "Today on ONBS: We're talking about the two years since", PokeAccess::Info.info_text
+  end
+
+  test "a TV page says what its picture shows when the picture changes, and not again while it stays" do
+    pages = [["Good evening."], ["Es Cade was captured."], ["He fled."], ["Off to the Colosseum!"]]
+    pictures = ["TV_Scene_Reporter", "TV_Scene_Reporter_EsCade", "TV_Scene_Reporter_EsCade", ""]
+    tv = TV_Window.new(pages, pictures)
+    4.times { tv.pbTextUpdate }
+    assert_equal ["Good evening. #{PokeAccess::I18n.t(:dh_tv_reporter)}",
+                  "Es Cade was captured. #{PokeAccess::I18n.t(:dh_tv_escade)}", "He fled.", "Off to the Colosseum!"],
+                 SpeakCapture.log.map { |line| line[0] }
+  end
+
+  test "with descriptions left out, a TV page says only its text" do
+    PokeAccess::Config.verbosity = :brief
+    TV_Window.new([["Good evening."]], ["TV_Scene_Reporter"]).pbTextUpdate
+    assert_equal [["Good evening.", false]], SpeakCapture.log
   end
 
   test "keeps every screen's own returns" do

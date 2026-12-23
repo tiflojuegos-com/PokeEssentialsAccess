@@ -4,9 +4,14 @@ module PokeAccess
   module ReminHoopa
     @spinning = false
 
-    # Runs the roulette with the prize watch on.
+    # Runs the roulette with the prize watch on, said first: its Pokemon flash by with nothing asking for a key.
     def self.spin
       @spinning = true
+      line = PokeAccess::I18n.t(:rem_roulette)
+      if PokeAccess::Verbosity.hints?
+        line = "#{line} #{PokeAccess::I18n.t(:rem_roulette_stop, :c => PokeAccess::KeyHints.key(:c, "C"))}"
+      end
+      PokeAccess.speak(line, false)
       yield
     ensure
       @spinning = false

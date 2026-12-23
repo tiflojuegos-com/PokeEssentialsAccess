@@ -31,8 +31,9 @@ module PokeAccess
       nil
     end
 
-    # The option under the cursor as [key, line].
+    # The option under the cursor as [key, line]; nil under a message, as an offer changes the menu before it is told.
     def self.focus(scene)
+      return nil if PokeAccess.message_depth > 0
       options = scene.pbMenuOptions
       sel = PokeAccess.ivar(scene, :@selected)
       return nil unless sel.is_a?(Integer) && options[sel]
@@ -80,10 +81,10 @@ module PokeAccess
       PokeAccess::Info.set_info(:text, PokeAccess.sentences([row, code.empty? ? nil : "#{_INTL('Código:')} #{code}"]), row)
     end
 
-    READER = PokeAccess::SceneWatcher.reader("TradeUI_Base", :mainLoop, :vitro_trade, :optional => true) do |scene|
+    PokeAccess::SceneWatcher.reader("TradeUI_Base", :mainLoop, :vitro_trade, :again => true, :optional => true) do |scene|
       PokeAccess::VitroTrade.focus(scene)
     end
-    ENTRY = PokeAccess::SceneWatcher.reader("TradeCodeManualEntry", :pbStart, :vitro_trade_entry, :optional => true) do |scene|
+    PokeAccess::SceneWatcher.reader("TradeCodeManualEntry", :pbStart, :vitro_trade_entry, :optional => true) do |scene|
       PokeAccess::VitroTrade.entry_focus(scene)
     end
   end
@@ -111,11 +112,12 @@ module PokeAccess
       PokeAccess::Verbosity.list_entry(line, i + 1, PokeAccess.ivar(win, :@entries).length)
     end
 
-    # A page's lines with the trade's code and session ID left out, which run from the code's heading to the date.
+    # A page's lines with the trade's code and session ID left out, which run from the code's heading, or the ID's where a
+    # trade received keeps no code, to the date.
     def self.without_code(lines)
       code = false
       lines.reject do |line|
-        code = true if line == _INTL("Código:")
+        code = true if line == _INTL("Código:") || line.index(_INTL("ID de sesión: {1}", "").strip) == 0
         code = false if line.index(_INTL("Fecha: {1}", "")) == 0
         code
       end
@@ -170,4 +172,3 @@ PokeAccess::Game.define("vitro") do
 end
 
 PokeAccess::MenuReturn.bare_fn("pbFakeSummary")
-PokeAccess::MenuReturn.on_return { PokeAccess::Cursor.reset(PokeAccess::VitroTrade::READER, :vitro_trade) }

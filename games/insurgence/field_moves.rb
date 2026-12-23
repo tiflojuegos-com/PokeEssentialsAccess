@@ -125,6 +125,9 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("insurgence") do
+  # Its Kernel.pbSurf (166_PokemonFollow.rb) asks nothing of who walks along.
+  surf_company(:anyone)
+
   override("PokeAccess::FieldMoves", :can?) do |_mod, original, args|
     PokeAccess::InsurgenceFieldMoves.handles?(args[0]) ? PokeAccess::InsurgenceFieldMoves.can?(args[0]) : original.call
   end

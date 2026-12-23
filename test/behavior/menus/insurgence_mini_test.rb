@@ -22,7 +22,7 @@ class InsurgenceMiniTest < PokeAccessTest
       { "s" => 3, "i" => 12 }[cell(x, y)] || super
     end
 
-    def passable?(x, y, d = 0)
+    def passable?(x, y, d = 0, _self_event = nil)
       return false if (cell(x, y) == "^" || cell(x, y) == "f") && d == 8
       super
     end
@@ -65,13 +65,8 @@ class InsurgenceMiniTest < PokeAccessTest
   def teardown
     $game_map = @old_map
     $game_player = @old_player
-    $game_switches[136] = false
-    $game_switches[137] = false
-    $game_variables[63] = 0
     $game_temp.message_window_showing = false
     race.reset
-    PokeAccess::Pathfinder.invalidate_cache(true)
-    PokeAccess::World::Epoch.touch(:tiles)
     super
   end
 

@@ -8,7 +8,11 @@ class SeviiCableClubStub
   def pbDisplay(_text); :displayed; end
   def pbDisplayDots(_text); :dots; end
   def pbHideMessageBox; :hidden; end
-  def pbEnterText(_helptext, _starttext, _passwordbox, _maxlength); "12345"; end
+  attr_reader :hid
+  def pbEnterText(_helptext, _starttext, _passwordbox, _maxlength)
+    @hid = PokeAccess::TextEntry.hiding?
+    "12345"
+  end
 end
 
 # The v16 preview card: both teams painted at once, and the countdown a timer window shows, refreshed each frame.
@@ -19,14 +23,41 @@ class SeviiTeamPreviewStub
   def tick(text); @sprites["timer"].text = text; update; end
 end
 
-# The plugin binds to both stand-ins under the scenes' names, taken away again so no other test finds the plugin.
+# An online battle: the partner's switch and command wait on the message box, painted anew each frame with more dots,
+# while the player's own switch paints nothing.
+class SeviiOnlineSceneStub
+  def pbFrameUpdate(_box = nil); end
+end
+class SeviiOnlineBattleStub
+  BOX = Struct.new(:text)
+  def initialize; @scene = SeviiOnlineSceneStub.new; end
+  def pbOwnedByPlayer?(index); index % 2 == 0; end
+  def pbSwitchInBetween(index, _lax = false, _cancancel = false)
+    pbOwnedByPlayer?(index) ? @scene.pbFrameUpdate(BOX.new("Go! Pikachu!")) : wait
+    index
+  end
+  def pbDefaultChooseEnemyCommand(_index); wait; end
+  def wait
+    3.times { |i| @scene.pbFrameUpdate(BOX.new("Waiting" + "." * (i + 1))) }
+    @scene.pbFrameUpdate(BOX.new("Ash has forfeited the match."))
+    :chosen
+  end
+end
+
+# The plugin binds to the stand-ins under the scenes' names, taken away again so no other test finds the plugin.
 begin
-  scenes = { :TeamPreview_Scene => SeviiTeamPreviewStub, :CableClub_Scene => SeviiCableClubStub }
-  scenes.each { |name, stub| Object.const_set(name, stub) }
+  scenes = { :TeamPreview_Scene => SeviiTeamPreviewStub, :CableClub_Scene => SeviiCableClubStub,
+             :PokeBattle_CableClub => SeviiOnlineBattleStub, :PokeBattle_Scene => SeviiOnlineSceneStub }
+  kept = {}
+  scenes.each do |name, stub|
+    kept[name] = Object.send(:remove_const, name) if Object.const_defined?(name)
+    Object.const_set(name, stub)
+  end
   path = File.join(Harness::ROOT, "plugins", "cable_club.rb")
   eval(Harness.source(path), TOPLEVEL_BINDING, path)
 ensure
   scenes.each_key { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
+  kept.each { |name, scene| Object.const_set(name, scene) }
 end
 
 class CableClubTest < PokeAccessTest
@@ -55,6 +86,13 @@ class CableClubTest < PokeAccessTest
     club = SeviiCableClubStub.new
     rets = Array.new(3) { club.pbDisplayDots("Your ID: 04336\nSearching") }
     assert_equal [[:dots] * 3, [["Your ID: 04336 Searching", false]]], [rets, SpeakCapture.log]
+  end
+
+  test "in battle the partner's wait is said once each time, without its dots, and the player's own switch says none" do
+    battle = SeviiOnlineBattleStub.new
+    assert_equal [0, []], [battle.pbSwitchInBetween(0), SpeakCapture.log]
+    assert_equal [:chosen, 1], [battle.pbDefaultChooseEnemyCommand(1), battle.pbSwitchInBetween(1)]
+    assert_equal [["Waiting", false]] * 2, SpeakCapture.log
   end
 
   test "says the waiting line again once a declined battle has asked its question in the box" do
@@ -91,6 +129,12 @@ class CableClubTest < PokeAccessTest
   test "says what the field already holds as it reopens with a rejected ID" do
     SeviiCableClubStub.new.pbEnterText(ID_QUESTION, "123", false, 5)
     assert_equal ["#{ID_QUESTION}. #{PokeAccess::I18n.t(:nm_current, :t => "123")}"], SpeakCapture.lines
+  end
+
+  test "keeps what a password field holds unsaid, and its text hidden while it is up" do
+    club = SeviiCableClubStub.new
+    assert_equal "12345", club.pbEnterText("Password?", "secreto", true, 32)
+    assert_equal [["Password?"], true, false], [SpeakCapture.lines, club.hid, PokeAccess::TextEntry.hiding?]
   end
 
   test "reads both teams as the card is drawn, each member's sign and held item as the card shows them" do

@@ -6,7 +6,7 @@ PokeAccess::Game.define("rejuvenation") do
   mechanic(:state, 5, :part => :exploud) do
     auto
     name 29, :rj_exploud
-    active { PokeAccess::Puzzles.assist? }
+    active { PokeAccess::Puzzles.assist? && ($game_switches[93] || !$game_map.events[29].character_name.to_s.empty?) }
     hint lambda { $game_switches[93] ? :rj_exploud_awake_hint : :rj_exploud_hint }
   end
 end

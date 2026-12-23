@@ -5,11 +5,11 @@
   :imports => %w[fireash_common],
   :modules => %w[
     passability
-    field_moves
-    fishing_speed
     summary_ivs
     badges
-    events
+    sinnoh_people
+    contests
+    pokedex_battled
   ],
   :plugins => %w[multi_save_v19]
 }

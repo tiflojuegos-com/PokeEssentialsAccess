@@ -3,6 +3,7 @@
 # Running the gym, its challengers, rewards and reputation are map and common events, whose choices core reads.
 {
   :modules => %w[
+    battle
     naming
     passability
     puzzles/cavern_of_knowledge

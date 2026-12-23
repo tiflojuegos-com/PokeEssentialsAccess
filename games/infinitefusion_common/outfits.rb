@@ -1,7 +1,8 @@
 module PokeAccess
   # The wardrobe menus: each change says what is on now, the clothes, hat or hairstyle by its outfit-data name
   # and a shifted dye by its hue number, which the player's preview shows only as a colour; so do the preview's
-  # other changes (the hat toggled, a dye reset) and the hair shop's hat toggle and colour swap.
+  # other changes (the hat toggled, a dye reset), the hair shop's hat toggle and colour swap, the layer the hat
+  # wardrobe works on and the second hat a hat shop hides.
   module IFOutfits
     # The colour version a full hair id leads with, captured ("3_afro", getFullHairId in both games).
     HAIR_VERSION = /\A(\d+)_/
@@ -52,6 +53,29 @@ module PokeAccess
     # Takes what the preview shows as heard, so the next repaint says only what changed after it.
     def self.remember
       @dress = dress if @dress
+      @dyes = dyes if @dyes
+    end
+
+    # The dyes a wardrobe's dye menu may reset: the hat's, the second hat's and the clothes'.
+    def self.dyes
+      [:hat_color, :hat2_color, :clothes_color].map { |k| ($Trainer.send(k) rescue nil).to_i }
+    end
+
+    # Runs a wardrobe's dye menu, whose Reset only its preview shows (dye_shown).
+    def self.dyeing
+      @dyes = dyes
+      yield
+    ensure
+      @dyes = nil
+    end
+
+    # Says, as the dye menu repaints its preview, a dye just reset.
+    def self.dye_shown
+      return if @dyes.nil?
+      was = @dyes
+      @dyes = dyes
+      return unless [0, 1, 2].any? { |i| was[i] != 0 && @dyes[i] == 0 }
+      PokeAccess.speak(PokeAccess::I18n.t(:if_dye_off), true)
     end
 
     # Forgets the preview as its menu closes, so the next menu starts from what it first shows; the repaint's own
@@ -96,6 +120,27 @@ module PokeAccess
       nil
     end
 
+    # Says the hat wardrobe's layer in use as it changes, which only a frame shows: queued as the list opens, and behind
+    # it the list's row, read again as it is the hat worn there.
+    def self.layer_shown(view)
+      adapter = PokeAccess.ivar(view, :@adapter)
+      return if adapter.nil? || adapter.isShop?
+      second = PokeAccess.ivar(adapter, :@is_secondary_hat) ? true : false
+      opening = PokeAccess::Cursor.pending?(view, :if_layer)
+      return unless PokeAccess::Cursor.changed?(view, :if_layer, second)
+      PokeAccess.speak(PokeAccess::I18n.t(:if_hat_layer, :n => second ? 2 : 1), !opening)
+      list = PokeAccess.sprite(view, "itemwindow")
+      PokeAccess::Cursor.reset(list, :cmd_focus) if list
+      PokeAccess::Menus.queue_next_read(list)
+    end
+
+    # Says whether a hat shop's preview now shows the second hat, when one is worn.
+    def self.say_second_hat(adapter)
+      return if PokeAccess.ivar(adapter, :@worn_clothes2).nil?
+      shown = PokeAccess.ivar(adapter, :@second_hat_visible)
+      PokeAccess.speak(PokeAccess::I18n.t(shown ? :if_hat2_on : :if_hat2_off), true)
+    end
+
     # The hair shop's hat toggle: whether the preview now shows the hat.
     def self.say_hat_shown(visible)
       PokeAccess.speak(PokeAccess::I18n.t(visible ? :if_hat_on : :if_hat_off), true)
@@ -120,6 +165,14 @@ PokeAccess::Game.define("infinitefusion_common") do
   after("HairMartAdapter", :toggleEvent, :optional => true) do |s, _r, _a|
     PokeAccess::IFOutfits.say_hat_shown(PokeAccess.ivar(s, :@hat_visible)) if PokeAccess.ivar(s, :@worn_hat)
   end
+  [:dyeClothes, :dyeOptions].each do |menu|
+    around("ClothesShopPresenter", menu, :optional => true) { |_p, nxt, _a| PokeAccess::IFOutfits.dyeing { nxt.call } }
+  end
+  after("ClothesShopView", :updatePreviewWindow, :optional => true) { |_s, _r, _a| PokeAccess::IFOutfits.dye_shown }
+  after("HatShopView", :updateSelectedLayerGraphicsVisibility, :optional => true) do |view, _r, _a|
+    PokeAccess::IFOutfits.layer_shown(view)
+  end
+  after("HatsMartAdapter", :toggleSecondHat, :optional => true) { |s, _r, _a| PokeAccess::IFOutfits.say_second_hat(s) }
   after("HairMartAdapter", :switchVersion, :optional => true) do |s, _r, _a|
     PokeAccess::IFOutfits.say_version(PokeAccess.ivar(s, :@version))
   end

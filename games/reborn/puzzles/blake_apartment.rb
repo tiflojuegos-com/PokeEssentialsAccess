@@ -41,7 +41,7 @@ PokeAccess::Game.define("reborn") do
     name 25, :rbb_blake_monitor
     info { blake.held_line }
     hint lambda { blake.hint }
-    active { $game_switches[507] }
+    active { $game_switches[507] && !$game_switches[508] }
     solved(nil, :quiet => true) { $game_switches[508] }
   end
 end

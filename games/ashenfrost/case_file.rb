@@ -9,11 +9,11 @@ module PokeAccess
       texts = PokeAccess::PaintCapture.laid_out(rows).map { |t| PokeAccess.clean(t.to_s) }.reject { |t| t.empty? }
       first = scene.instance_variable_get(:@access_case_open).nil?
       scene.instance_variable_set(:@access_case_open, true)
-      return opening(scene, nil, nil) if first && texts.empty?
+      return opening(scene, nil) if first && texts.empty?
       return if texts.empty?
       line = PokeAccess::Verbosity.info_line(:ashen_evidence, parts(scene, texts))
       scene.instance_variable_set(:@access_case_row, PokeAccess::Info.info_text)
-      opening(scene, line, texts) if first
+      opening(scene, line) if first
       PokeAccess.speak(line, true) unless first
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -41,7 +41,7 @@ module PokeAccess
     end
 
     # The screen's first words, ahead of its first piece: what it asks when it asks to present, and the count it paints.
-    def self.opening(scene, line, _texts)
+    def self.opening(scene, line)
       found = PokeAccess.clean(((PokeAccess.ivar(scene, :@sprites)["found"].text rescue "")).to_s)
       lead = []
       lead.push(PokeAccess::I18n.t(:ashen_ev_present)) if PokeAccess.ivar(scene, :@picking)

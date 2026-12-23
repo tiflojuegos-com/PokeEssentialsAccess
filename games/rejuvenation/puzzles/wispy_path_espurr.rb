@@ -5,6 +5,6 @@ PokeAccess::Game.define("rejuvenation") do
     auto
     active { PokeAccess::Puzzles.assist? && $game_variables[533].to_i < 3 }
     count :rj_espurr_friendship, :value => lambda { [$game_variables[532].to_i, 1000].min }, :of => 1000,
-                                 :announce => false, :assist => true
+                                 :announce => false, :reset => false, :assist => true
   end
 end

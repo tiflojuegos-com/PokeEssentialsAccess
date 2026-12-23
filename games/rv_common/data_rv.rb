@@ -111,22 +111,32 @@ module PokeAccess
       row.is_a?(Hash) ? row : nil
     end
 
+    # Whether the game runs under the randomizer of Reborn and Rejuvenation with its types shuffled, whose tables are
+    # $rndcache.
+    def self.random_types?
+      ($game_switches[:Randomized_Challenge] && $Randomizer.randomTypes) ? true : false
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
+    end
+
     # The spoken types the Pokedex entry paints for a species: those of the form last seen, from the randomizer's
-    # table in a randomized game; nil without such a row. Desolation keeps a form's own types in the species'
-    # formData, by form name, over the base form's.
+    # table in a randomized game ($rndcache, or Desolation's $random_dex); nil without such a row. Desolation keeps a
+    # form's own types in the species' formData, by form name, over the base form's, whose second one goes once the form
+    # has a first of its own.
     def self.dex_shown_types(sp)
       seen = (dex_row(sp) || {})[:lastSeen]
       return nil unless seen.is_a?(Hash)
       base = $cache.pkmn[sp]
       form = (base.forms.values.index(seen[:form]) rescue nil) || 0
       unless plain_table?
-        d = ($random_dex ? ($random_dex[sp, form] rescue nil) : nil) || $cache.pkmn[sp, form]
+        d = (random_types? ? ($rndcache.pkmn[sp, form] rescue nil) : nil) || $cache.pkmn[sp, form]
         return type_names(d.Type1, d.Type2)
       end
       d = ($random_dex ? ($random_dex[sp] rescue nil) : nil) || base
       over = form == 0 ? nil : (base.formData[base.forms[form]] rescue nil)
       over = {} unless over.is_a?(Hash)
-      type_names(over[:Type1] || d.Type1, over[:Type2] || d.Type2)
+      type_names(over[:Type1] || d.Type1, (over[:Type1] || over[:Type2]) ? over[:Type2] : d.Type2)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -154,7 +164,8 @@ module PokeAccess
       return nil if table.nil?
       d = table[map_id]
       return {} if d.nil?
-      { :outdoor_map => d.Outdoor, :teleport_destination => d.HealingSpot, :dive_map_id => d.DiveMap }
+      { :outdoor_map => d.Outdoor, :announce_location => d.ShowArea, :teleport_destination => d.HealingSpot,
+        :dive_map_id => d.DiveMap }
     end
 
     # Every map whose map data names a map under its sea, as { map id => that map's id }; nil off the engine.

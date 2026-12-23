@@ -85,7 +85,9 @@ class HooksTest < PokeAccessTest
   end
 
   class AroundFails
-    def run; :ran; end
+    attr_reader :runs
+    def run; @runs = @runs.to_i + 1; :ran; end
+    def late; @runs = @runs.to_i + 1; :ran_late; end
   end
 
   class Swallowed
@@ -272,26 +274,107 @@ class HooksTest < PokeAccessTest
     assert_equal [], marker_lines(/hook body HooksTest::AroundEnsure#boom@\d+: RuntimeError: kaboom/)
   end
 
-  test "writes an around-hook's own failure to the marker and raises it on to the caller" do
+  test "an around-hook that fails never reaches the game, whose method runs once and answers as ever" do
+    failing_bodies_expected
     Hooks.around_hook("HooksTest::AroundFails", :run) { |_i, _nxt, _a| raise ArgumentError, "the around body fails" }
-    error = assert_raises(ArgumentError) { AroundFails.new.run }
-    assert_equal "the around body fails", error.message
+    Hooks.around_hook("HooksTest::AroundFails", :late) { |_i, nxt, _a| nxt.call; raise ArgumentError, "after the call" }
+    early = AroundFails.new
+    late = AroundFails.new
+    assert_equal [:ran, 1, :ran_late, 1], [early.run, early.runs, late.late, late.runs]
     assert_equal 1, marker_lines(/hook body HooksTest::AroundFails#run@\d+: ArgumentError: the around body fails/).size
   end
 
+  # What a game's method and a body around it may do wrong, one method a case.
+  class AroundCases
+    attr_reader :inside
+    def quiet; @inside = $!; :quiet; end
+    def inner; raise ArgumentError, "a body's own mistake"; end
+    def outer; :outer; end
+    def fails; raise "the game's"; end
+  end
+
+  test "the method a failed body never reached runs with no error pending" do
+    failing_bodies_expected
+    Hooks.around_hook("HooksTest::AroundCases", :quiet) { |_i, _nxt, _a| raise ArgumentError, "too early" }
+    scene = AroundCases.new
+    assert_equal [:quiet, nil], [scene.quiet, scene.inside]
+  end
+
+  test "a hooked method that fails when a body calls it on its own is the body's failure, not the game's" do
+    failing_bodies_expected
+    Hooks.around_hook("HooksTest::AroundCases", :inner) { |_i, nxt, _a| nxt.call }
+    Hooks.around_hook("HooksTest::AroundCases", :outer) { |i, nxt, _a| i.inner; nxt.call }
+    assert_equal :outer, AroundCases.new.outer
+    assert_equal 1, marker_lines(/hook body HooksTest::AroundCases#outer@\d+: ArgumentError: a body's own mistake/).size
+  end
+
+  test "the game's error goes on to it though the body fails too as it unwinds" do
+    failing_bodies_expected
+    Hooks.around_hook("HooksTest::AroundCases", :fails) do |_i, nxt, _a|
+      begin
+        nxt.call
+      ensure
+        raise ArgumentError, "the body's, unwinding"
+      end
+    end
+    assert_equal "the game's", assert_raises(RuntimeError) { AroundCases.new.fails }.message
+  end
+
   test "swallows a failing before- or after-hook body, the call answering as if unhooked" do
+    failing_bodies_expected
     Hooks.before_hook("HooksTest::Swallowed", :open) { |_i, _a| raise "the before body fails" }
     Hooks.after_hook("HooksTest::Swallowed", :read) { |_i, _r, _a| raise "the after body fails" }
     assert_equal [:opened, :read], [Swallowed.new.open, Swallowed.new.read]
   end
 
+  # mkxp-z's own errors, which derive from Exception, and the engine's F12, an exit and an interruption, which do too.
+  class EngineFailure < Exception; end
+  class EngineReset < Exception; end
+
+  # What a body of each kind may let out, one method a kind.
+  class EngineCases
+    def before; :before; end
+    def after; :after; end
+    def around; :around; end
+    def paint; :paint; end
+  end
+
+  test "an error of the engine's own in a body stays out of the game, whatever kind of hook it is" do
+    failing_bodies_expected
+    raiser = lambda { raise EngineFailure, "Failed to set clipboard text" }
+    with_engine_error(EngineFailure) do
+      wire_engine_cases(raiser)
+      assert_equal [:before, :after, :around, :paint],
+                   [:before, :after, :around, :paint].map { |m| EngineCases.new.send(m) }
+      [:before, :after, :around].each do |timing|
+        with_global(:pa_wg_engine, lambda { |x| x }) do
+          Hooks.wrap_global("pa_wg_engine", "hooks_test_engine", timing) { |*_a| raiser.call }
+          assert_equal 7, pa_wg_engine(7), "a function's #{timing} body"
+        end
+      end
+    end
+  end
+
+  test "the engine's reset, an exit and an interruption go through a body" do
+    [EngineReset, SystemExit, Interrupt].each do |error|
+      klass = Class.new { def before; end; def after; end; def around; end }
+      HooksTest.const_set(:"Through#{error.name.split('::').last}", klass)
+      Hooks.before_hook(klass.name, :before) { |_i, _a| raise error, "out" }
+      Hooks.after_hook(klass.name, :after) { |_i, _r, _a| raise error, "out" }
+      Hooks.around_hook(klass.name, :around) { |_i, _nxt, _a| raise error, "out" }
+      [:before, :after, :around].each { |m| assert_raises(error, "#{m} hook") { klass.new.send(m) } }
+    end
+  end
+
   test "writes a failing hook body to the marker once, however often it fails" do
+    failing_bodies_expected
     Hooks.after_hook("HooksTest::FailsOnce", :read) { |_i, _r, _a| raise "the body fails again" }
     3.times { FailsOnce.new.read }
     assert_equal 1, marker_lines(/hook body HooksTest::FailsOnce#read@\d+: RuntimeError: the body fails again/).length
   end
 
   test "writes the failures of two hooks on one method apart" do
+    failing_bodies_expected
     Hooks.after_hook("HooksTest::FailsTwice", :read) { |_i, _r, _a| raise "the first fails" }
     Hooks.after_hook("HooksTest::FailsTwice", :read) { |_i, _r, _a| raise "the second fails" }
     FailsTwice.new.read
@@ -451,6 +534,22 @@ class HooksTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block with an error class counted among the engine's own, as mkxp-z defines SDLError on Object.
+  def with_engine_error(klass)
+    Object.const_set(:SDLError, klass)
+    yield
+  ensure
+    Object.send(:remove_const, :SDLError)
+  end
+
+  # A hook of each kind on EngineCases whose body fails as raiser does.
+  def wire_engine_cases(raiser)
+    Hooks.before_hook("HooksTest::EngineCases", :before) { |_i, _a| raiser.call }
+    Hooks.after_hook("HooksTest::EngineCases", :after) { |_i, _r, _a| raiser.call }
+    Hooks.around_hook("HooksTest::EngineCases", :around) { |_i, _nxt, _a| raiser.call }
+    Hooks.on_paint("HooksTest::EngineCases", :paint) { |_i, _rows, _a| raiser.call }
+  end
 
   # Runs the block with the typo, unbound, absent-function and silenced-pair lists empty, the session's put back after.
   def kept_records

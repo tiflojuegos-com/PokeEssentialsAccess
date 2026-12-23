@@ -2,6 +2,8 @@
 # Regice's ice, Regigigas' secret switches and the Tapus' Unown.
 # Without the assist, what the screen shows; with it, the way.
 class RebornPuzzlesITest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [1377, 1379, 1380, 1381, 1382, 1383, 1559, 1666, 1667, 1668, 1669]
   VARS = [576, 577, 579, 580, 581, 582, 583, 584, 585, 588, 621, 779]
 
@@ -9,22 +11,12 @@ class RebornPuzzlesITest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
     PokeAccess::RebornNewWorldJumps.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -35,14 +27,15 @@ class RebornPuzzlesITest < PokeAccessTest
       world.map_id = 837
       world.events[5] = jump_tile(5, 3, 3, { 8 => [0, -2] }, :switch1_valid => true, :switch1_id => 1559)
       nw = PokeAccess::RebornNewWorldJumps
+      jumps = PokeAccess::RebornJumpTiles
       nw.forget
-      assert_nil nw.hop(3, 4, 8), "the tile stands only with switch 1559"
-      refute nw.from?(3, 4)
+      assert_nil jumps.hop(3, 4, 8, nw.table), "the tile stands only with switch 1559"
+      refute jumps.from?(3, 4, nw.table)
       $game_switches[1559] = true
       PokeAccess::World::Epoch.dirty!
-      assert nw.from?(3, 4)
-      assert_equal [3, 2], nw.hop(3, 4, 8)
-      assert_nil nw.hop(3, 4, 4), "no facing of the tile throws from its east"
+      assert jumps.from?(3, 4, nw.table)
+      assert_equal [3, 2], jumps.hop(3, 4, 8, nw.table)
+      assert_nil jumps.hop(3, 4, 4, nw.table), "no facing of the tile throws from its east"
       up = PokeAccess::Routes::DIRS.find { |v| v[2] == 8 }
       s = PokeAccess::Pathfinder.searching { PokeAccess::Routes::Moves.step(3, 4, 0, up, PokeAccess::Pathfinder.replay_mode) }
       assert_equal [3, 2], [s.x, s.y]
@@ -131,8 +124,8 @@ class RebornPuzzlesITest < PokeAccessTest
     first = place(44, 112, 88, "EV044")
     second = place(47, 67, 85, "EV047")
     statues = place(59, 106, 73, "EV059")
-    assert_equal "{rbi_gigas_switch}", PokeAccess::Puzzles.piece_name(first)
-    assert_equal "{rbi_gigas_statues}", PokeAccess::Puzzles.piece_name(statues)
+    assert_equal "{rbn_di_painted}", PokeAccess::Puzzles.piece_name(first), "the paint shows, the switch does not"
+    assert_equal "{rbn_di_painted}", PokeAccess::Puzzles.piece_name(statues)
     refute_includes info_key, "rbi_gigas_"
     PokeAccess::Config.puzzle_assist = true
     assert_equal "{rbi_gigas_switch_next}", PokeAccess::Puzzles.piece_name(first)
@@ -149,6 +142,35 @@ class RebornPuzzlesITest < PokeAccessTest
     assert_includes listed, [98, 56, "{rbi_gigas_boulder_goal}"]
     $game_variables[588] = 18
     refute_includes info_key, "rbi_gigas_"
+  end
+
+  test "Regigigas' two boulders are listed alike and neither is said as it moves without the assist" do
+    on_map(840, 112, 89)
+    $game_variables[588] = 13
+    rocks = [[79, 82, 65], [80, 97, 66]].map { |id, x, y| place(id, x, y, "Boulder", 1, "rockstrength") }
+    PokeAccess::World::Mechanics.forget
+    frame
+    assert_equal [[82, 65], [97, 66]], listed.select { |r| r[2] == "{loc_strength_boulder}" }.map { |r| r[0, 2] }.sort
+    rocks.each { |ev| assert_equal [], frame { ev.x += 1 }, "boulder #{ev.id}" }
+    PokeAccess::Config.puzzle_assist = true
+    refute(listed.any? { |r| r[2] == "{loc_strength_boulder}" })
+    frame
+    assert(frame { rocks[0].x += 1 }.any? { |line| line.include?("rbrd_gigas_boulder") })
+  end
+
+  test "Regigigas' boulders go one to each place, whichever is put first at either" do
+    gigas = PokeAccess::RebornRegigigas
+    on_map(840, 112, 89)
+    $game_variables[588] = 13
+    west, east = [[79, 82, 65], [80, 97, 66]].map { |id, x, y| place(id, x, y, "Boulder", 1, "rockstrength") }
+    assert_equal [79, [95, 56]], gigas.next_boulder
+    west.x, west.y = 98, 56
+    assert_equal [80, [95, 56]], gigas.next_boulder, "what stands at a place stays there"
+    west.x, west.y = 82, 65
+    east.x, east.y = 95, 56
+    assert_equal [79, [98, 56]], gigas.next_boulder
+    west.x, west.y = 98, 56
+    assert_nil gigas.next_boulder
   end
 
   test "the Tapus' Unown says its letter as it is used, and the stage's terrain comes with the assist" do
@@ -185,20 +207,6 @@ class RebornPuzzlesITest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbi_kept_t)
     i18n.send(:remove_method, :rbi_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, trigger = 0, sprite = "", list = nil)

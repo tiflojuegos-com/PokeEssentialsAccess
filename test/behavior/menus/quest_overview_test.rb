@@ -1,5 +1,5 @@
 # The Modern Quest System's journal (plugins/quest_ui.rb): its rows, its tab, a quest's two pages and Soulstones 2's
-# two edits to them; also the row of Marin's favours list (plugins/easy_questing.rb).
+# and Dark Horizon's edits to them; also the row of Marin's favours list (plugins/easy_questing.rb).
 
 # The journal's list, keeping its quests as the plugin's Window_Quest does.
 class Window_Quest < Window_DrawableCommand
@@ -11,7 +11,7 @@ end
 # (pbFadeInAndShow { pbUpdate }); swapQuestType puts another tab up, the cursor back on top and its heading painted;
 # pbQuest shows a quest from its first page and goes back to the list; the draw methods paint the two pages.
 class QuestList_Scene
-  attr_accessor :current_quest
+  attr_accessor :current_quest, :foot, :painted_rows
   def initialize(active, completed = [])
     @quests = [active, completed]
     @quests_text = ["Active", "Completed"]
@@ -22,7 +22,9 @@ class QuestList_Scene
   def list; @sprites["itemlist"]; end
 
   def pbStartScene
+    (@painted_rows || []).each_with_index { |t, i| drawFormattedTextEx(nil, 6, 40 + i * 32, 436, t, nil, nil) }
     pbDrawTextPositions(nil, [["Active tasks", 6, -2]])
+    (@foot || []).each_with_index { |t, i| drawFormattedTextEx(nil, 38, 320 + i * 32, 436, t, nil, nil) }
     list.update
     :started
   end
@@ -55,9 +57,6 @@ end
 
 class QuestOverviewTest < PokeAccessTest
   UI = PokeAccess::QuestUI
-  SS2_PROFILE = File.join(Harness::ROOT, "games", "soulstones2", "quests.rb")
-  OWN_FORMS = [:overview, :new_badge?].map { |m| [m, UI.method(m)] }
-  SS2_FORMS = []
   STAMP = Time.local(2025, 9, 3, 14, 20)
   PAINTED_STAMP = "September 03 2025 14:20"
 
@@ -77,6 +76,11 @@ class QuestOverviewTest < PokeAccessTest
   # Soulstones 2's edited copy: the same getters but an overview per stage.
   class EditedData < PluginData
     def getQuestDescription(id, stage); "Resumen de #{id} en el paso #{stage}"; end
+  end
+
+  test "a quest's field already kept as question marks is said as unknown" do
+    assert_equal PokeAccess::I18n.t(:quest_unset), PokeAccess::QuestUI.shown("???")
+    assert_equal "Serena", PokeAccess::QuestUI.shown("Serena")
   end
 
   test "a quest's first page says its name, then its overview, task and place after their labels" do
@@ -200,6 +204,61 @@ class QuestOverviewTest < PokeAccessTest
     end
   end
 
+  test "Soulstones 2 marks the main story's quests, which its journal tells apart by their red name alone" do
+    row = Struct.new(:id, :color)
+    said = with_soulstones2 do
+      with_quest_data(PluginData.new) do
+        GameFunctions.with(:colorQuest => lambda { |name| name == "red" ? "089D5EBF" : "2D4A5694" }) do
+          %w[089D5EBF 2D4A5694].map { |color| UI.text(list_of(row.new(:Q1, color)), 0) }
+        end
+      end
+    end
+    assert_equal ["Mision Q1, #{t(:quest_story)}", "Mision Q1"], said
+  end
+
+  # The plugin's colours by name, as its colorQuest gives them (001_Quest_Config.rb), and its default.
+  PALETTE = { "blue" => "7DC076EF", "red" => "089D5EBF", "green" => "26CC4B56", "cyan" => "6F697395", "magenta" => "5CFA729D",
+              "yellow" => "135D47BF", "gray" => "56946F5A", "white" => "7FDE6B39", "purple" => "751272B7",
+              "orange" => "0E7F4F3F" }
+  PLAIN = "2D4A5694"
+
+  test "a quest's row says the colour the events gave its name, and nothing for plain text's" do
+    colours = { "red" => :quest_in_red, "green" => :quest_in_green, "blue" => :quest_in_blue, "purple" => :quest_in_purple,
+                "yellow" => :quest_in_yellow, "orange" => :quest_in_orange, "cyan" => :quest_in_cyan, "magenta" => :quest_in_pink }
+    said = painted_rows(colours.keys + ["gray", "white", nil])
+    assert_equal colours.values.map { |key| "Mision Q1, #{t(key)}" } + ["Mision Q1"] * 3, said
+  end
+
+  test "Emerald, which paints every quest alike, says no colour" do
+    assert_equal ["Mision Q1"], with_files("games/emerald/quests.rb") { painted_rows(["blue"]) }
+  end
+
+  test "Dark Horizon says the green its journal paints some quests' names in, and nothing for the white of the rest" do
+    row = Struct.new(:id, :color, :story)
+    said = with_darkhorizon do
+      with_quest_data(PluginData.new) do
+        GameFunctions.with(:colorQuest => lambda { |name| name == "green" ? "22601980" : "7FDE5694" }) do
+          %w[22601980 7FDE5694].map { |color| UI.text(list_of(row.new(:Q1, color, false)), 0) }
+        end
+      end
+    end
+    assert_equal ["Mision Q1, #{t(:quest_in_green)}", "Mision Q1"], said
+  end
+
+  test "Dark Horizon's one page says the client it paints under the place, unknown where it paints question marks" do
+    clients = { "Cody" => "Cody", "???" => t(:quest_unset), "" => t(:quest_unset) }
+    clients.each do |client, said|
+      data = Class.new(PluginData) do
+        def getStageDescription(_id, _stage); ""; end
+        define_method(:getQuestGiver) { |_id| client }
+      end
+      SpeakCapture.clear
+      with_darkhorizon { with_quest_data(data.new) { journal.drawQuestDesc(quest(:Q1, 0)) } }
+      lines = [t(:quest_overview, :text => "Resumen de Q1"), t(:quest_location, :text => "Pueblo Raiz"), t(:quest_giver, :who => said)]
+      assert_equal [[["Mision Q1", *lines].join(". "), true]], SpeakCapture.log, "with #{client.inspect}"
+    end
+  end
+
   test "Soulstones 2 keeps the plugin's badge where the game cannot list its completed quests" do
     said = with_soulstones2 do
       with_quest_data(PluginData.new) do
@@ -240,6 +299,14 @@ class QuestOverviewTest < PokeAccessTest
     assert_equal [["Completed tasks", true]], SpeakCapture.log
   end
 
+  test "a quest whose name reads like a key, or holds the tab's, is neither a key nor the heading" do
+    scene = journal
+    scene.painted_rows = ["CHAPTER 1: Prologue", "Active Volcano"]
+    scene.foot = ["ARROWS: Navigate"]
+    with_quest_data(PluginData.new) { scene.pbStartScene }
+    assert_equal ["Active tasks. ARROWS: Navigate"], SpeakCapture.lines
+  end
+
   test "a tab with no name, or none at the journal's index, says nothing" do
     { "a blank name" => ["Active", ""], "no tab there" => ["Active"] }.each do |what, names|
       UI.category(World.stub_scene(:@quests_text => names, :@current_quest => 1), [])
@@ -256,6 +323,18 @@ class QuestOverviewTest < PokeAccessTest
       scene.list.update
       assert_equal ["Mision Q1"], SpeakCapture.lines, "then the first quest, on the list's own update"
     end
+  end
+
+  test "the journal says the keys it writes at its foot after the heading, while hints are said" do
+    scene = journal
+    scene.foot = ["<c2=0660>ARROWS:</c2> Navigate", "<c2=0660>A/S:</c2> Jump Down/Up", "<c2=0660>New Activity:</c2>"]
+    with_quest_data(PluginData.new) do
+      scene.pbStartScene
+      scene.swapQuestType
+      PokeAccess::Config.verbosity = :brief
+      scene.pbStartScene
+    end
+    assert_equal ["Active tasks. ARROWS: Navigate. A/S: Jump Down/Up", "Active tasks", "Active tasks"], SpeakCapture.lines
   end
 
   test "a tab change says the new tab's heading, then its first quest queued behind it" do
@@ -329,6 +408,16 @@ class QuestOverviewTest < PokeAccessTest
     Window_Quest.new([q])
   end
 
+  # The rows of a quest painted in each of the plugin's colours, by name, nil for its default.
+  def painted_rows(names)
+    row = Struct.new(:id, :color)
+    with_quest_data(PluginData.new) do
+      GameFunctions.with(:colorQuest => lambda { |name| PALETTE[name] || PLAIN }) do
+        names.map { |name| UI.text(list_of(row.new(:Q1, PALETTE[name] || PLAIN)), 0) }
+      end
+    end
+  end
+
   # The block's value with $quest_data set to data, put back after.
   def with_quest_data(data)
     had = $quest_data
@@ -343,27 +432,9 @@ class QuestOverviewTest < PokeAccessTest
     GameFunctions.with(:getActiveQuests => lambda { active }, :getCompletedQuests => lambda { completed }, &blk)
   end
 
-  # The block's value with Soulstones 2's two edits in place of the plugin's forms, put back after.
-  def with_soulstones2
-    soulstones2_forms.each { |m, f| UI.define_singleton_method(m, f) }
-    yield
-  ensure
-    OWN_FORMS.each { |m, f| UI.define_singleton_method(m, f) }
-  end
+  # The block's value with Soulstones 2's two edits over the plugin's forms.
+  def with_soulstones2(&blk); with_files("games/soulstones2/quests.rb", &blk); end
 
-  # The forms Soulstones 2's profile leaves, its file evaluated once over the plugin's own as boot does; the overrides
-  # listed and the profiles declared are put back.
-  def soulstones2_forms
-    return SS2_FORMS unless SS2_FORMS.empty?
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    begin
-      OWN_FORMS.each { |m, f| UI.define_singleton_method(m, f) }
-      eval(Harness.source(SS2_PROFILE), TOPLEVEL_BINDING, SS2_PROFILE)
-      SS2_FORMS.concat(OWN_FORMS.map { |m, _f| [m, UI.method(m)] })
-    ensure
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-    end
-  end
+  # The block's value with Dark Horizon's.
+  def with_darkhorizon(&blk); with_files("games/darkhorizon/quests.rb", &blk); end
 end

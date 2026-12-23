@@ -1,7 +1,7 @@
 # Infinite Fusion (Kanto)'s minigames: the Art Gallery's frames (games/infinitefusion_common/art_gallery.rb), the
 # S.S. Anne's waiter quest (ss_anne_waiter.rb), Route 19's surf race (surf_race.rb), Mt. Moon Summit's cloud path
-# (cloud_path.rb) and Moonlit Forest's Magikarp ride (magikarp_ride.rb), each on the data shapes its scripts and map
-# events give.
+# (cloud_path.rb), Moonlit Forest's Magikarp ride (magikarp_ride.rb) and the night's silhouette (silhouette.rb), each on
+# the data shapes its scripts and map events give.
 
 # The game's sprite-to-species lookup, as the Credits code defines it.
 def getPokemonSpeciesFromPifSprite(sprite)
@@ -9,8 +9,14 @@ def getPokemonSpeciesFromPifSprite(sprite)
   Struct.new(:head_pokemon, :body_pokemon).new(part.new("Bulbasaur#{sprite.head_id}"), part.new("Charmander"))
 end
 
+# The silhouette's spawning, which finds no free tile when there is no place for it.
+def spawnSilhouette
+  at = InfinitefusionMiniGdTest.silhouette
+  $game_map.events[(($game_map.events.keys.max) || -1) + 1] = TestGameEvent.new(:id => 9, :x => at[0], :y => at[1]) if at
+end
+
 %w[infinitefusion_common/art_gallery infinitefusion/ss_anne_waiter infinitefusion/surf_race
-   infinitefusion/cloud_path infinitefusion/magikarp_ride].each do |f|
+   infinitefusion/cloud_path infinitefusion/magikarp_ride infinitefusion/silhouette].each do |f|
   path = File.join(Harness::ROOT, "games", "#{f}.rb")
   eval(Harness.source(path), TOPLEVEL_BINDING, path)
 end
@@ -33,25 +39,23 @@ class InfinitefusionMiniGdTest < PokeAccessTest
   Move = Struct.new(:code, :parameters)
   RpgEvent = Struct.new(:x, :y, :pages)
 
+  class << self
+    # Where the next silhouette stands, or nil.
+    attr_accessor :silhouette
+  end
+
   def setup
     super
-    assist = (PokeAccess::Config.puzzle_assist rescue false)
-    @saved = [$game_player, $game_map.events.dup, $game_map.map_id, $game_self_switches, assist]
+    @saved = [$game_player, $game_self_switches]
     $game_self_switches = {}
     [PokeAccess::IFSurfRace, PokeAccess::IFCloudPath, PokeAccess::IFMagikarpRide].each do |m|
       m.instance_variable_set(:@state, nil)
     end
     PokeAccess::IFMagikarpRide.instance_variable_set(:@told, false)
-    $game_map.events.clear
   end
 
   def teardown
-    $game_player, events, $game_map.map_id, $game_self_switches, assist = @saved
-    $game_map.events.clear
-    $game_map.events.merge!(events)
-    PokeAccess::Config.puzzle_assist = assist
-    [619, 806, 807, 1017, 1018, 1091].each { |s| $game_switches[s] = false }
-    [26, 260, 313].each { |v| $game_variables[v] = 0 }
+    $game_player, $game_self_switches = @saved
     super
   end
 
@@ -64,6 +68,16 @@ class InfinitefusionMiniGdTest < PokeAccessTest
     ev.through = opts.fetch(:through, false)
     $game_map.events[id] = ev
     ev
+  end
+
+  test "the night's silhouette is said with where it stands as it appears, and not when it finds no place" do
+    $game_player = IfMiniPlayer.new(10, 10, [])
+    self.class.silhouette = nil
+    spawnSilhouette
+    assert_nothing_spoken
+    self.class.silhouette = [13, 8]
+    spawnSilhouette
+    assert_equal [["#{T.t(:if_ka_silhouette)}, #{PokeAccess::Locator.dir_phrase(3, -2)}", false]], SpeakCapture.log
   end
 
   test "a gallery frame names its fusion's head and body after its message, and the locator names the frame" do
@@ -219,7 +233,7 @@ class InfinitefusionMiniGdTest < PokeAccessTest
     karp.x = 13
     PokeAccess::IFMagikarpRide.poll
     blocked = T.t(:if_karp_ahead, :one => T.t(:if_karp_blocked), :two => T.t(:if_karp_free))
-    here = T.t(:if_karp_next, :hop => T.t(:if_karp_charge_here, :dir => right))
+    here = T.t(:if_karp_next, :hop => T.t(:if_karp_charge_here, :dir => T.t(:toward_right)))
     assert_equal [PokeAccess.sentences([blocked, here]), true], said.last, "a hop cuts what came before"
     $game_switches[807] = true
     PokeAccess::IFMagikarpRide.poll
@@ -262,7 +276,7 @@ class InfinitefusionMiniGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     PokeAccess::IFMagikarpRide.poll
     ahead = T.t(:if_karp_ahead, :one => T.t(:if_karp_free), :two => T.t(:if_karp_blocked))
-    spend = T.t(:if_karp_next, :hop => T.t(:if_karp_spend, :dir => T.t(:dir_right)))
+    spend = T.t(:if_karp_next, :hop => T.t(:if_karp_spend, :dir => T.t(:toward_right)))
     assert_equal PokeAccess.sentences([T.t(:if_karp_rule), ahead, spend]), SpeakCapture.last
     SpeakCapture.clear
     $game_switches[807] = false

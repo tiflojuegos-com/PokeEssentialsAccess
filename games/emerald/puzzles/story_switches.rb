@@ -1,7 +1,9 @@
 # Single controls of side stories: the generator switch of New Mauville (map 263, event 13, switch 204), the trash can
 # of Mauville's Game Corner that hides a red button once the Ranger's errand has begun (map 182, event 43, var 176 at 1),
 # and the Regi door of the Sealed Chamber (map 475), which Dig opens with Wailord first in the party and Relicanth last
-# (the game's script 400_Sealed Chamber Regis, switch 1075); the braille on its walls says so.
+# (the game's script 400_Sealed Chamber Regis, switch 1075); the braille on its walls says so. The game refuses Dig with
+# no way out noted: walking north over row 20 notes it once a visit (switch 1077), an Escape Rope spends it, and only
+# diving out to map 474 lets it be noted again.
 module PokeAccess
   module EmStorySwitches
     # Whether the party stands as the Sealed Chamber's Dig asks: Wailord first and Relicanth last.
@@ -11,9 +13,17 @@ module PokeAccess
       party.length >= 2 && party[0].species == :WAILORD && party[-1].species == :RELICANTH
     end
 
-    # The assist's line in the Sealed Chamber, by whether the party is ready.
+    # The assist's line in the Sealed Chamber: the party to bring, then Dig, or how to have the game take it.
     def self.sealed_hint
-      party_ready? ? :em_sealed_ready : :em_sealed_hint
+      return :em_sealed_hint unless party_ready?
+      return :em_sealed_ready if way_out?
+      $game_switches[1077] ? :em_sealed_dive : :em_sealed_enter
+    end
+
+    # Whether the game has a way out noted, without which it refuses Dig.
+    def self.way_out?
+      at = ($PokemonGlobal.escapePoint rescue nil)
+      at.respond_to?(:empty?) && !at.empty?
     end
   end
 end

@@ -1,12 +1,20 @@
 # The Pokemon Nightmare profile loaded whole, over doubles with the shape of its scripts and plugins: the pictures its
 # events show (the intro's info screens and choice of character, Theodore's machine part, the closing thanks), the
-# ferry's two edited Sea Gallop scenes and Zaffre's cable car. In a process of its own, since its overrides would reach
+# ferry's two edited Sea Gallop scenes, Zaffre's cable car, the names of its events and its speed key. In a process of its own, since its overrides would reach
 # every other test here. Enhanced UI's IV ratings and leaves are enhanced_ui_v1_ratings_gd_test's: every plugin reader
 # loads in this process, and Enhanced Pokemon UI would say the same line again.
 class NightmareProfileGdTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     $VERBOSE = nil
     require File.join(Harness::ROOT, "test", "support", "world_builder")
+
+    # The game's own species, items and trainer classes, for the names its sheets and events give.
+    module GameData
+      class Species
+        KNOWN = %w[LEAVANNY ELECTRIKE WOOLOO LYCANROC SWANNA RIOLU]
+        def self.try_get(id); KNOWN.include?(id.to_s) ? id : nil; end
+      end
+    end
 
     # The ferry's two edited copies of Sea Gallop, down to the method the profile hooks.
     class Seagallop_Scene; def pbStartScene(mirror); mirror; end; end
@@ -54,8 +62,78 @@ class NightmareProfileGdTest < ProfileProcessTest
     end
 
     probe(:theodore) { nm_shown(["TheodoreParts", "thanks"]) }
+    probe(:brackets) { nm_shown(%w[scoreboard_1 scoreboard_2_Female scoreboard_3 scoreboard_4]) }
+
+    # What the locator calls an event of the map given, with its category.
+    def nm_name(map, id, name, sheet, *texts)
+      $game_map.map_id = map
+      list = texts.map { |text| TestCmd.new(101, [text]) } + [TestCmd.new(0, [])]
+      ev = TestGameEvent.new(:id => id, :name => name, :pages => [TestPage.new(:sprite => sheet, :list => list)])
+      $game_map.events[id] = ev
+      World.next_frame
+      loc = PokeAccess::Locator
+      [loc.target_name(ev), loc.event_category(ev), loc.hidden?(ev)]
+    end
+
+    probe(:sheets) do
+      { :species => nm_name(69, 4, "BAXCALIBUR", "LEAVANNY"), :form => nm_name(102, 28, "Xavier Pkmn", "LYCANROC_2"),
+        :leader => nm_name(89, 6, "Guard", "trainer_LEADER_Nix", "Hang in there!"),
+        :rival => nm_name(10, 30, "Trainer 4", "trainer_RIVAL_Xavier"),
+        :dark => nm_name(87, 4, "Xavier", "trainer_RIVAL_Xavier_Dark"), :professor => nm_name(48, 27, "Prof", "trainer_PROFESSOR"),
+        :sailor => nm_name(43, 5, "Swanna", "trainer_SAILOR"), :officer => nm_name(72, 14, "Xavier", "NPC 01"),
+        :guard => nm_name(2, 8, "Guard", "NPC 01"), :trainer => nm_name(9, 2, "Trainer(2)", "trainer_LASS"),
+        :look => nm_name(66, 24, "MareanieQuest", "NPC_49"), :scientist => nm_name(106, 7, "Quest", "NPC_66"),
+        :bundled => nm_name(48, 20, "NPC", "NPC_42"),
+        :shop => nm_name(14, 7, "Mart", "NPC_Shopkeeper"), :vendor => nm_name(98, 28, "Prize vendor left", "NPC_Shopkeeper6"),
+        :speaker => nm_name(6, 4, "Mega G", "trainer_ACETRAINER_M", "Mega Greninja: *Yawn* Man..."),
+        :mystery => nm_name(10, 50, "Mystery Gift Master", "NPC 01"), :starter => nm_name(5, 7, "Fire", "Object ball") }
+    end
+
+    probe(:unmet) do
+      [[65, 10, 16, "Rival Dad", "NPC 24", "\\c[3]???\\c[0]: Hey... you look familiar."], [98, 18, 9, "Fossil Guy", "Npc Maniac"],
+       [120, 66, 33, "Marcella", "trainer_LEADER_Marcella"]].map do |switch, *event|
+        [false, true].map { |met| $game_switches[switch] = met; nm_name(*(met ? event.first(4) : event))[0] }
+      end
+    end
+
+    probe(:things) do
+      { :laser => nm_name(132, 5, ".noshadow", "Lazer-1"), :sparkle => nm_name(42, 2, "EV002", "Sparkle-large--ccoa"),
+        :wing => nm_name(87, 13, "MoonstoneWing", "LUNARWING"), :console => nm_name(132, 19, "PC .noshadow", "[SL] PC Screen", "A key card is required.") }
+    end
+
+    probe(:unseen) do
+      [nm_name(131, 2, "Wall left", "elevatorwall"), nm_name(87, 20, "Store pkmn in global ", "", "..."),
+       nm_name(48, 17, "Nix", "trainer_LEADER_Nix"), nm_name(48, 29, "Nix2", "trainer_LEADER_Nix")].map { |r| r[2] }
+    end
+
+    # What a press of the speed key says, in a battle and on the free map: the game steps $GameSpeed inside Input.update.
+    probe(:speed) do
+      $GameSpeed = 0
+      inner = Input.method(:update__access_orig)
+      Input.define_singleton_method(:update__access_orig) { |*_a| $GameSpeed += 1; :updated }
+      was = $scene
+      begin
+        $scene = Scene_Map.new
+        PokeAccess::Battle.battle_started
+        fight = said { Input.update }
+        PokeAccess::Battle.battle_ended
+        [fight, said { Input.update }]
+      ensure
+        $scene = was
+        Input.define_singleton_method(:update__access_orig, inner)
+      end
+    end
 
     probe(:ferry) { [said { Seagallop_Scene.new.pbStartScene(false) }, said { SeagallopSnd_Scene.new.pbStartScene(true) }] }
+
+    # A quest the events give as one of the story, as they give every one.
+    probe(:quest) do
+      $quest_data = Object.new
+      $quest_data.define_singleton_method(:getName) { |_id| "Trade" }
+      list = Object.new
+      list.instance_variable_set(:@quests, [Struct.new(:id, :story, :new).new(:Quest3, true, true)])
+      PokeAccess::QuestUI.text(list, 0)
+    end
 
     probe(:cable_car) do
       [said { CableCarScene.new(true, 61, 10, 9, 8, true) }, said { CableCarScene.new(false, 60, 10, 6, 2, false) }]
@@ -101,8 +179,57 @@ class NightmareProfileGdTest < ProfileProcessTest
     assert_equal [["Thank you for playing!", false]], thanks
   end
 
+  test "the tournament's bracket says who meets whom in each round, the girl's copy as the boy's" do
+    first, second, third, other = played(:brackets)
+    assert_equal [[t(:nmr_bracket_1, :player => "Unnamed"), false]], first
+    assert_equal [[t(:nmr_bracket_2, :player => "Unnamed"), false]], second
+    assert_equal [[t(:nmr_bracket_3, :player => "Unnamed"), false]], third
+    assert_equal [], other
+  end
+
+  test "a sheet tells who stands there: the species drawn, the character, and whom the editor's word does not name" do
+    said = played(:sheets)
+    assert_equal ["Species Leavanny", "Species Lycanroc"], [said[:species][0], said[:form][0]]
+    assert_equal %w[Nix Xavier Xavier], [said[:leader][0], said[:rival][0], said[:dark][0]]
+    assert_equal ["Prof. Parsley", "Sailor"], [said[:professor][0], said[:sailor][0]]
+    assert_equal [t(:loc_look_officer), "Guard"], [said[:officer][0], said[:guard][0]], "someone else's name, and a role"
+    assert_equal [t(:loc_look_man), t(:nmr_look_scientist), t(:nmr_look_bundled)],
+                 [said[:look][0], said[:scientist][0], said[:bundled][0]]
+    assert_equal [t(:loc_shopkeeper), "Prize vendor"], [said[:shop][0], said[:vendor][0]]
+    assert_equal ["Mega Greninja", "Mystery Man"], [said[:speaker][0], said[:mystery][0]]
+    assert_equal "ItemPOKEBALL", said[:starter][0], "not the type of the Pokemon in the ball"
+    refute_equal "Trainer(2)", said[:trainer][0], "a trainer's mark is still read as one"
+  end
+
+  test "whoever has not said their name yet goes by what the sheet shows, and by it afterwards" do
+    curtis, caleb, marcella = played(:unmet)
+    assert_equal [t(:loc_look_man), "Curtis"], curtis
+    assert_equal %w[Maniac Caleb], caleb
+    assert_equal [t(:loc_look_girl), "Marcella"], marcella
+  end
+
+  test "lasers, sparkles, the wings and the consoles are things, not people" do
+    said = played(:things)
+    assert_equal [:objects] * 4, said.values_at(:laser, :sparkle, :wing, :console).map { |r| r[1] }
+    assert_equal [t(:nmr_pz_laser), t(:nmr_sparkle), "ItemLUNARWING"], [said[:laser][0], said[:sparkle][0], said[:wing][0]]
+  end
+
+  test "the elevator's walls, the test events and Nix waiting in her corner stay out; Nix in her scene does not" do
+    assert_equal [true, true, true, false], played(:unseen)
+  end
+
+  test "the speed key says the new speed in a battle; on the free map the core's own watch says it" do
+    fight, map = played(:speed)
+    assert_equal [[t(:turbo_speed, :n => "2"), true]], fight
+    assert_equal [], map
+  end
+
   test "each way of the ferry says the crossing, queued, as it starts" do
     assert_equal [[[t(:gallop_sea), false]], [[t(:gallop_sea), false]]], played(:ferry)
+  end
+
+  test "the quest log says no quest is the story's, since the game writes them all in bold" do
+    assert_equal "Trade, #{t(:quest_new)}", played(:quest)
   end
 
   test "the cable car says whether it goes up or down, queued, as the ride starts" do

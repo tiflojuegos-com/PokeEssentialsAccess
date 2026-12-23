@@ -1,60 +1,71 @@
-# Abyssal Venesi (map 71), the dream maze: touching a Master rolls the good branch of the stage into variable 35 (0 to 2)
-# and the stage number sits in variable 30; going through the good door moves on and puts variable 35 at 4, any other
-# door sends the player back to the first Master. Each Master's three branches end at the events of its stage's row.
+# Abyssal Venesi (map 71), the dream maze: a Master, drawn as a flower, rolls the good branch of its stage into variable 35
+# (0 to 2) and shows Antarki at it for a moment; the stage sits in variable 30. The good branch moves on and puts variable
+# 35 at 4 or leaves it; any other sends the player back beside the first Master, or from the last stage's left branch to
+# where that stage begins, with the stage as it was, which only the first Master sets to 0. The branches lead to five parts
+# of the map, each with the Masters of the stages that go through it.
 module PokeAccess
-  # The maze's stage and rolled branch as the assisted hints read them.
+  # The maze's part, stage and rolled branch as the assisted hints read them.
   module UraniumAbyss
-
-    # Each Master as its stage, its event and the end events of its branches 0, 1 and 2.
-    def self.stages
-      [[0, 27, [24, 25, 28]], [1, 38, [37, 43, 42]], [1, 66, [67, 67, 67]],
-       [2, 44, [53, 54, 45]], [2, 77, [78, 80, 74]], [3, 57, [58, 60, 59]]]
+    # Each Master by the part of the maze it is reached from and its stage: its event, whether it is spoken to rather than
+    # stepped on, and for its branches 0, 1 and 2 the tile to stand on and the way to step from it.
+    def self.masters
+      { [:start, 0] => [27, false, [[12, 73, 4], [23, 71, 8], [25, 74, 6]]],
+        [:west, 1] => [38, false, [[3, 72, 4], [4, 76, 2], [7, 73, 6]]],
+        [:north, 1] => [66, false, [[25, 50, 2], nil, nil]],
+        [:north, 2] => [77, false, [[17, 26, 4], [25, 28, 8], [25, 30, 2]]],
+        [:bridge, 2] => [44, true, [nil, nil, nil]],
+        [:east, 2] => [44, true, [[49, 73, 4], [54, 71, 8], [62, 70, 8]]],
+        [:east, 3] => [57, false, [[45, 48, 4], [50, 48, 8], [55, 48, 8]]] }
     end
 
-    # The maze's stage, variable 30.
-    def self.stage
-      $game_variables[30].to_i
-    end
+    # The events that stand for the branches, each where Antarki shows.
+    def self.branches; [24, 25, 28, 37, 43, 42, 67, 78, 80, 74, 53, 54, 45, 58, 60, 59]; end
 
-    # Whether a Master has rolled the branch of the stage the maze is at.
-    def self.rolled?
-      (0..3).include?(stage) && (0..2).include?($game_variables[35].to_i)
-    end
-
-    # The Master of the stage nearest to the player, within reach of the player, as a row of STAGES.
-    def self.master
-      rows = stages.select { |row| row[0] == stage && $game_map.events[row[1]] }
-      near = rows.map { |row| [distance(row[1]), row] }.select { |d, _row| d <= 30 }
-      near.empty? ? nil : near.sort_by { |d, _row| d }.first[1]
-    end
-
-    # Walking distance as the crow flies from the player to an event.
-    def self.distance(id)
+    # Where Antarki shows, on the map and from the player; nothing on the player's own tile, the branch already taken.
+    def self.shown(id)
       ev = $game_map.events[id]
-      (ev.x - $game_player.x).abs + (ev.y - $game_player.y).abs
+      place = PokeAccess::Puzzles.offset_phrase(ev.x - $game_player.x, ev.y - $game_player.y)
+      place.empty? ? "" : [:ura_po_abyss_antarki, { :x => ev.x, :y => ev.y, :place => place }]
     end
 
-    # The event whose spot lies on the good branch, or nil.
-    def self.target
-      return nil unless rolled?
-      row = master
-      row ? row[2][$game_variables[35].to_i] : nil
+    # Where the north's second stage starts: an opening to its room that only lets the player up.
+    def self.opening; [25, 32, 8]; end
+
+    def self.stage; $game_variables[30].to_i; end
+
+    # The part of the maze the player stands in: the first room, the way over its bridge, or where the branches lead.
+    def self.part
+      x, y = $game_player.x, $game_player.y
+      return :west if x < 12
+      return :east if x > 40
+      return :north if y < 70 && x > 16
+      x > 26 ? :bridge : :start
     end
 
-    # Whether the event is the end of the good branch.
-    def self.way?(id)
-      target == id
+    # The Master that rolls the player's next branch; the first one where the stage has none in this part, as after a
+    # wrong branch.
+    def self.master
+      masters[[part, stage]] || masters[[:start, 0]]
     end
 
-    # The good branch's hint with the spot where the game makes its guide flash.
+    # The good branch rolled, as the tile to stand on and the way to step, or nil with none rolled in this part.
+    def self.branch
+      return opening if part == :north && stage == 2 && $game_player.y > 31
+      row = masters[[part, stage]]
+      drawn = $game_variables[35].to_i
+      row && drawn.between?(0, 2) ? row[2][drawn] : nil
+    end
+
+    # Whether the maze is still to be gone through: the four stages, until the good branch of the last.
+    def self.live?; stage.between?(0, 3); end
+
+    # The next step: the good branch's, or the flower that rolls it.
     def self.hint
-      ev = $game_map.events[target]
-      [:ura_po_abyss_hint, { :x => ev.x, :y => ev.y }]
-    end
-
-    # Whether a Master has still to roll the branch of the stage.
-    def self.pending?
-      (0..3).include?(stage) && !(0..2).include?($game_variables[35].to_i) && !master.nil?
+      way = branch
+      return [:ura_po_abyss_hint, { :x => way[0], :y => way[1], :way => PokeAccess::Routes::Text.toward(way[2]) }] if way
+      event, spoken = master
+      ev = $game_map.events[event]
+      [spoken ? :ura_po_abyss_speak : :ura_po_abyss_touch, { :x => ev.x, :y => ev.y }]
     end
   end
 end
@@ -65,11 +76,14 @@ PokeAccess::Game.define("uranium") do
   mechanic(:state, 71) do
     auto
     arrival_hint :ura_po_abyss_rule, :once => true
-    name [27, 38, 44, 57, 66, 77], :ura_po_abyss_master
-    [24, 25, 28, 37, 43, 42, 53, 54, 45, 58, 60, 59, 78, 80, 74, 67].each do |id|
-      spot :event => id, :label => :ura_po_abyss_way, :assist => true, :when => lambda { maze.way?(id) }
+    solved(nil, :quiet => true) { maze.stage > 3 }
+    maze.branches.each { |id| watch :event => id, :as => "antarki", :say => lambda { maze.shown(id) } }
+    name [27, 38, 44, 57, 66, 77], lambda { |ev| ev.character_name.to_s.empty? ? nil : :zo_flower }
+    avoid lambda { |ev| [27, 38, 57, 66, 77].include?(ev.id) && maze.live? && !maze.branch.nil? }
+    maze.masters.values.map { |row| row[2] }.flatten(1).compact.push(maze.opening).each do |step|
+      spot :at => step[0, 2], :label => :ura_po_abyss_way, :assist => true, :onto => true,
+           :when => lambda { maze.live? && maze.branch == step }
     end
-    phase lambda { maze.target }, :quiet => true, :hint => lambda { maze.hint }
-    phase lambda { maze.pending? }, :quiet => true, :hint => :ura_po_abyss_touch
+    phase lambda { maze.live? }, :quiet => true, :hint => lambda { maze.hint }
   end
 end

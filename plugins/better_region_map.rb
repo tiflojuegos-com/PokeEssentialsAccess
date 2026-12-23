@@ -96,19 +96,50 @@ module PokeAccess
       []
     end
 
+    # What a step of the cursor under way keeps, cleared by a jump.
+    STEP = { :@dirs => [], :@mdirs => [], :@hor_count => nil, :@ver_count => nil, :@sx => nil, :@sy => nil, :@mx => nil,
+             :@my => nil }
+
+    # True for Marin's own release (Vitro's), with no move_cursor_to, which keeps how far its map scrolls.
+    def self.marin?(scene)
+      !scene.respond_to?(:move_cursor_to) && !PokeAccess.ivar(scene, :@windowminx).nil?
+    end
+
     # Places the cursor and repaints, which is also what makes the reader above speak the new square.
     def self.move(scene, x, y)
-      scene.move_cursor_to(x, y)
+      marin?(scene) ? place(scene, x, y) : scene.move_cursor_to(x, y)
       scene.update_text
+    end
+
+    # Puts the cursor on a square with the map scrolled to hold it, as Marin's screen opens on one.
+    def self.place(scene, x, y)
+      STEP.each { |name, value| scene.instance_variable_set(name, value.is_a?(Array) ? [] : value) }
+      win = PokeAccess.ivar(scene, :@window)
+      cursor = PokeAccess.ivar(scene, :@sprites)["cursor"]
+      $PokemonGlobal.regionMapSel = [x, y]
+      left = 16 + BetterRegionMap::TileWidth * x
+      top = 32 + BetterRegionMap::TileHeight * y
+      win.x = scroll(left, Graphics.width, PokeAccess.ivar(scene, :@windowminx))
+      win.y = scroll(top, Graphics.height, PokeAccess.ivar(scene, :@windowminy))
+      cursor.x = left + win.x
+      cursor.y = top + win.y
+    end
+
+    # The map's scroll that holds a place at mid-screen, no further than the map's end.
+    def self.scroll(at, screen, least)
+      at > screen / 2 ? [screen / 2 - at, least].max : 0
     end
   end
 end
 
-# Detected by shape (move_cursor_to, update_text and pbGetHealingSpot); the fly places are @spots only on a map
-# opened to fly, as for the fly mark.
+# Detected by shape (update_text and pbGetHealingSpot, with move_cursor_to or Marin's own scroll); the fly places are @spots
+# only on a map opened to fly, as for the fly mark.
 PokeAccess::TownMap.register(
   "better_region_map",
-  lambda { |s| s.respond_to?(:move_cursor_to) && s.respond_to?(:update_text) && s.respond_to?(:pbGetHealingSpot) },
+  lambda do |s|
+    s.respond_to?(:update_text) && s.respond_to?(:pbGetHealingSpot) &&
+      (s.respond_to?(:move_cursor_to) || PokeAccess::BetterMap.marin?(s))
+  end,
   lambda { |s| PokeAccess::BetterMap.cursor(s) },
   lambda { |s, x, y| PokeAccess::BetterMap.move(s, x, y) },
   lambda { |s| PokeAccess::BetterMap.points(s) },

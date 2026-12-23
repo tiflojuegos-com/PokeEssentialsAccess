@@ -59,24 +59,29 @@ PokeAccess::Game.define("pokemon_z") do
     to == [59, 39, 321] ? PokeAccess::I18n.t(:z_ice_fell) : nil
   end
 
-  # The same map's buttons, which the player treads on, sound and change the tile blocks with no graphic or text, near or
-  # out of sight: events 71 (569 on), 72 (571, 570, 572, 573 on, 569 off), 87 (579, 577, 569 on) and 94 (575, 574, 576 on,
-  # 579 off), each only reachable after the last, and the last opens the way to the north door (event 62). Var 209
-  # reaches 10 with the bastion beaten. The room a fall lands in leaves by its door (event 41) alone.
   fractal_open = lambda { $game_variables[209] < 10 }
-  mechanic(:state, 321) do
-    watch :switch => 569, :label => :z_fractal_mid, :on => :z_fractal_open, :off => :z_fractal_shut
-    watch :switch => 571, :label => :z_fractal_low, :on => :z_fractal_low_on, :off => :z_fractal_shut
-    watch :switch => 577, :label => :z_fractal_high, :on => :z_fractal_high_on, :off => :z_fractal_shut
-    watch :switch => 576, :label => :z_fractal_north, :on => :z_fractal_north_on, :off => :z_fractal_shut
+  ice_hall = at(5, 8, 19, 25)
+  on_ice = lambda do
+    !$game_switches[541] && (ice_event[[$game_player.x, $game_player.y]] || ($game_variables[204] < 38 && ice_hall.call))
+  end
+  mechanic(:state, 321, :part => :ice) do
     ice.each do |x, y, _id|
       phase lambda { fractal_open.call && !$game_switches[541] && $game_player.x == x && $game_player.y == y },
             :title => lambda { ice_around.call([x, y]) }, :hint => lambda { ice_next.call([x, y]) },
             :progress => { :var => 204, :of => 38, :label => :z_ice_count, :hide_zero => true }
     end
-    ice_hall = at(5, 8, 19, 25)
-    phase lambda { fractal_open.call && !$game_switches[541] && $game_variables[204] < 38 && ice_hall.call },
-          :title => :z_ice_rule
+    phase lambda { fractal_open.call && on_ice.call }, :title => :z_ice_rule
+  end
+
+  # The same map's buttons, which the player treads on, sound and change the tile blocks with no graphic or text, near or
+  # out of sight: events 71 (569 on), 72 (571, 570, 572, 573 on, 569 off), 87 (579, 577, 569 on) and 94 (575, 574, 576 on,
+  # 579 off), each only reachable after the last, and the last opens the way to the north door (event 62). Var 209
+  # reaches 10 with the bastion beaten. The room a fall lands in leaves by its door (event 41) alone. On the ice they wait.
+  mechanic(:state, 321) do
+    watch :switch => 569, :label => :z_fractal_mid, :on => :z_fractal_open, :off => :z_fractal_shut
+    watch :switch => 571, :label => :z_fractal_low, :on => :z_fractal_low_on, :off => :z_fractal_shut
+    watch :switch => 577, :label => :z_fractal_high, :on => :z_fractal_high_on, :off => :z_fractal_shut
+    watch :switch => 576, :label => :z_fractal_north, :on => :z_fractal_north_on, :off => :z_fractal_shut
     ice_landing = at(50, 62, 39, 48)
     phase lambda { fractal_open.call && ice_landing.call }, :quiet => true, :hint => :z_fractal_back, :hidden => right_way(41)
     [[lambda { !$game_switches[569] && !$game_switches[571] }, 71, :z_fractal_go1, [71, 72, 87, 94]],
@@ -84,7 +89,7 @@ PokeAccess::Game.define("pokemon_z") do
      [lambda { !$game_switches[577] }, 87, :z_fractal_go3, [87, 94]],
      [lambda { !$game_switches[576] }, 94, :z_fractal_go4, [94]],
      [lambda { true }, 62, :z_fractal_go5, []]].each do |live, event, key, buttons|
-      phase lambda { fractal_open.call && live.call }, :hint => key, :hidden => right_way(event),
+      phase lambda { fractal_open.call && !on_ice.call && live.call }, :hint => key, :hidden => right_way(event),
             :spots => buttons.map { |id| { :event => id, :label => :z_fractal_button } }
     end
   end

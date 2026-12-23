@@ -1,12 +1,14 @@
 # Roei's Badgecase UI (BadgeCase_Scene) and the Medalcase UI made from it (MedalCase_Scene): a grid of pictures with no
-# words, each with a page behind confirm. The grid says the badge under the cursor (named if held or where its page
-# names it), held or not, and its place; the page says what it paints top to bottom, with the type its icon shows.
+# words, each with a page behind confirm. The grid says the badge under the cursor (named if held or where its page, which
+# the player can open, names it), held or not, and its place; the page says what it paints top to bottom, with the type
+# its icon shows.
 module PokeAccess
   module RoeiCase
     # Scene class => the word its ivars and $PokemonGlobal's holder are named after.
     KINDS = { "BadgeCase_Scene" => "badge", "MedalCase_Scene" => "medal" }
-    # Scene class => the setting that shows the name of one not held yet on its page.
-    NAME_ALWAYS = { "BadgeCase_Scene" => "BadgecaseSetting::BADGE_NAME_ALWAYS", "MedalCase_Scene" => "MEDAL_NAME_ALWAYS" }
+    # Scene class => the settings that open the page of one not held yet and show its name there.
+    NAMES_MISSING = { "BadgeCase_Scene" => %w[BadgecaseSetting::SHOW_UNOBTAINED_BADGES BadgecaseSetting::BADGE_NAME_ALWAYS],
+                      "MedalCase_Scene" => %w[SHOW_UNOBTAINED_MEDALS MEDAL_NAME_ALWAYS] }
     # Heights the page paints its rows at: the type row, whose value is an icon, and the three of the ace Pokemon.
     TYPE_ROW = 118
     ACE_ROWS = [304, 324, 358]
@@ -21,7 +23,7 @@ module PokeAccess
       held = ($PokemonGlobal.send("#{word}s").has?(entry.id) rescue false)
       state = PokeAccess::I18n.t(held ? :case_held : :case_missing)
       count = PokeAccess::I18n.t(:loc_count, :n => index + 1, :total => shown)
-      named = held || PokeAccess.const_at(NAME_ALWAYS[scene.class.name]) == true
+      named = held || NAMES_MISSING[scene.class.name].all? { |setting| PokeAccess.const_at(setting) == true }
       named ? "#{PokeAccess.clean(entry.name.to_s)}, #{state}, #{count}" : "#{state}, #{count}"
     rescue StandardError => e
       PokeAccess.swallowed(e)

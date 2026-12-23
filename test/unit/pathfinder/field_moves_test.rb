@@ -227,6 +227,21 @@ class FieldMovesTest < PokeAccessTest
     end
   end
 
+  test "the badge a move needs is a BADGE_FOR_<MOVE> of no module on 18, and the move's in Rejuvenation's table" do
+    with_finder(:pk) do
+      tables = [{ :BADGE_FOR_SURF => 2 }, { :HM_TO_BADGE => { :SURF => 2, :CUT => 0 } }]
+      got = tables.map do |table|
+        with_constants(table) do
+          [[true, true, false], [false, false, true]].map { |won| with_badges(won) { [FM.can?(:SURF), FM.can?(:FLASH)] } }
+        end
+      end
+      assert_equal [[[false, true], [true, true]]] * 2, got
+      with_constants(:HM_TO_BADGE => { :CUT => 2 }, :HIDDENMOVESCOUNTBADGES => true) do
+        assert_equal [false, true], [[true], [true, true]].map { |won| with_badges(won) { FM.can?(:CUT) } }
+      end
+    end
+  end
+
   test "the engine's own badge check is asked where it has one, showing no message" do
     asked = []
     with_finder(:pk) do

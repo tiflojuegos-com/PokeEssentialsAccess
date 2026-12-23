@@ -8,6 +8,8 @@ module PokeAccess
   module Buscasalvaje
     # A painted legend line that names keys ("C: Buscar | Z: Fijar", "D: Volver").
     HINT = /\A\S{1,12}: \S/
+    # A run of the star the legend counts the next encounter's sure perfect IVs with.
+    STARS = /(?:#{[0x2605].pack('U')})+/
     # Where the held item's line goes among the legend's rows: below every line of text.
     ITEM_ROW = 10_000
     # The pinned species' line, under the held item's.
@@ -16,15 +18,17 @@ module PokeAccess
     @rows = nil
     @page_info = nil
 
-    # Runs the screen (the block) with draw_text recording what is drawn on its scene's legend, which pulse reads.
+    # Runs the screen (the block) with draw_text recording what is drawn on its scene's legend, which pulse reads; after a
+    # message over it the legend is due again.
     def self.running(screen)
       scene, bmp = legend_of(screen)
       rows = []
       wrapped = wrap(bmp, rows)
       @scene = wrapped ? scene : nil
       @rows = rows
+      again = lambda { PokeAccess::Cursor.again(@scene, :radar_legend) if @scene }
       begin
-        yield
+        PokeAccess::MenuReturn.over(again) { yield }
       ensure
         @scene = nil
         @rows = nil
@@ -105,11 +109,13 @@ module PokeAccess
       PokeAccess.swallowed(e)
     end
 
-    # Reads the legend drawn since the last frame, its last repaint alone.
+    # Reads the legend drawn since the last frame, its last repaint alone; with nothing drawn, the last one if it is due
+    # again.
     def self.pulse
       scene = @scene
       rows = @rows
-      return if scene.nil? || rows.nil? || rows.empty?
+      return if scene.nil? || rows.nil?
+      return repeat(scene) if rows.empty?
       drawn = last_repaint(rows)
       rows.clear
       read(scene, lines(drawn))
@@ -124,8 +130,8 @@ module PokeAccess
       rows[start, rows.length - start]
     end
 
-    # The drawn chunks as lines, top to bottom, each its chunks joined in paint order with its bars read as stops; a
-    # chunk's shadow, drawn just before it with the same text, is left out.
+    # The drawn chunks as lines, top to bottom, each its chunks joined in paint order with its bars read as stops and its
+    # stars counted; a chunk's shadow, drawn just before it with the same text, is left out.
     def self.lines(rows)
       kept = []
       rows.each_with_index do |r, i|
@@ -134,6 +140,7 @@ module PokeAccess
       end
       kept.map { |r| r[2] }.uniq.map do |y|
         text = kept.select { |r| r[2] == y }.map { |r| r[0].to_s }.join
+        text = text.gsub(STARS) { |run| PokeAccess::I18n.t(:stars_count, :n => run.scan(/./m).length) }
         PokeAccess.sentences(text.split(" | ").map { |part| PokeAccess.clean(part) })
       end.reject { |l| l.empty? }
     end
@@ -153,7 +160,7 @@ module PokeAccess
     end
 
     # Says a repainted legend: queued behind the page just drawn, which the info key keeps ahead of it, else cutting
-    # in unless it says what was said last.
+    # in unless it says of the same place what was said last.
     def self.read(scene, lines)
       return if lines.empty?
       page = [PokeAccess.ivar(scene, :@index), PokeAccess.ivar(scene, :@eLength)]
@@ -161,9 +168,18 @@ module PokeAccess
       @page_info = page_info(scene) if turned
       PokeAccess::Info.set_info(:text, PokeAccess.sentences([@page_info, PokeAccess.sentences(lines)]))
       t = said(scene, lines)
-      fresh = PokeAccess::Cursor.changed?(scene, :radar_legend, t)
+      back = PokeAccess::Cursor.again?(scene, :radar_legend)
+      @shown = [PokeAccess.ivar(scene, :@selidx), t]
+      fresh = PokeAccess::Cursor.changed?(scene, :radar_legend, @shown)
       return if t.empty? || !(fresh || turned)
-      PokeAccess.speak(t, !turned)
+      PokeAccess.speak(t, !(turned || back))
+      PokeAccess::Cursor.said(scene, :radar_legend)
+    end
+
+    # The legend as last said, once it is due again with no repaint to read.
+    def self.repeat(scene)
+      return unless PokeAccess::Cursor.again?(scene, :radar_legend)
+      PokeAccess::Cursor.announce(scene, :radar_legend, @shown) { @shown[1] }
     end
   end
 end

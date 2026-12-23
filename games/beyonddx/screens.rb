@@ -126,7 +126,15 @@ module PokeAccess
   end
 end
 
+# Its options box holds the focused row's help from the first one on, which is what the box opens with.
 PokeAccess::Game.define("beyonddx") do
+  # The party panel draws the ball each member was caught in (0143_PScreen_Party), where the stock one draws one for all.
+  override("PokeAccess::Party", :panel_marks) do |_mod, original, args|
+    ball = PokeAccess::Summary.ball_name(args[0])
+    ball ? original.call.dup.push(PokeAccess::I18n.t(:sum_ball, :b => ball)) : original.call
+  end
+
+  before("PokemonOption_Scene", :pbStartScene) { |scene, _a| scene.instance_variable_set(:@access_help_ok, true) }
   on_paint("PokemonSummary_Scene", :drawPageFive) { |_scene, rows, _a| PokeAccess::BeyondScreens.keep_values(rows) }
   override("PokeAccess::SummaryGen6", :ribbons_text) { |_mod, _original, _args| PokeAccess::BeyondScreens.values_text }
   override("PokeAccess::PokedexInfoV21", :page_text) do |mod, original, args|

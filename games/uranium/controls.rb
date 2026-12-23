@@ -1,16 +1,31 @@
 module PokeAccess
-  # Uranium's key binding screen (ControlBindingScene over Window_ControlBinding): each action with the keys it
-  # paints, the two commands after them, the title on opening and the prompt shown while a new key is awaited.
+  # Uranium's key binding screen (ControlBindingScene over Window_ControlBinding): each action with the keys and the
+  # gamepad button it paints, the two commands after them, the title on opening and the prompt shown while a new key is
+  # awaited.
   module UraniumControls
+    # What each cell of the screen's strip of button icons shows, a label or the lettering on it.
+    BUTTONS = [[:ura_ctrl_dpad, :dir_up], [:ura_ctrl_dpad, :dir_down], [:ura_ctrl_dpad, :dir_left], [:ura_ctrl_dpad, :dir_right],
+               "START", "BACK", [:ura_ctrl_stick, "L"], [:ura_ctrl_stick, "R"], "LB", "RB", "RT", "LT", "A", "B", "X", "Y"]
+
     # A row as painted: the action and its keys ("None" when it has none), marked required where the screen paints
-    # an action it cannot save unbound in red; after the actions, Restore Defaults and Save.
+    # an action it cannot save unbound in red, then its gamepad button; after the actions, Restore Defaults and Save.
     def self.row(win, i)
       opts = PokeAccess.ivar(win, :@options) || []
       return (i == opts.length ? _INTL("Restore Defaults") : _INTL("Save")) if i >= opts.length
       o = opts[i]
-      text = "#{o.name}: #{o.text}"
-      return text unless (o.keyboard.empty? && o.required rescue false)
-      "#{text}, #{PokeAccess::I18n.t(:ura_ctrl_required)}"
+      parts = ["#{o.name}: #{o.text}"]
+      parts.push(PokeAccess::I18n.t(:ura_ctrl_required)) if o.keyboard.empty? && o.required
+      parts.push(button(o.controller)).compact.join(", ")
+    end
+
+    # A gamepad button by the icon the screen draws for its number (Window_ControlBinding#drawItem), or nil with none.
+    def self.button(number)
+      return nil unless number
+      icon = BUTTONS[number > 15 ? number - 6 : number]
+      return nil unless icon
+      key, what = icon
+      name = key.is_a?(Symbol) ? PokeAccess::I18n.t(key, :what => PokeAccess::Puzzles.label_of(what)) : icon
+      PokeAccess::I18n.t(:ura_ctrl_pad, :button => name)
     end
 
     # Says the focused row once per change of row or of the keys it shows (a key added or cleared), the first

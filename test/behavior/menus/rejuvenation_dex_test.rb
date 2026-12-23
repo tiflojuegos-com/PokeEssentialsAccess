@@ -43,28 +43,7 @@ class RejuvenationDexTest < PokeAccessTest
   REGIONS = { 0 => { :name => "National Dex", :seen => "30", :owned => "10", :total => 400 },
               1 => { :name => "Floria Dex", :seen => "12", :owned => "5", :total => 150 } }
 
-  class << self
-    # The profile's list-row reader, kept aside by load_profile.
-    attr_reader :rows
-  end
-
-  # Evaluates the profile file once, as boot does. Its list-row reader is kept aside, and the core's reader and the
-  # lists of profiles and overrides put back, so the other tests of the process keep the core's; with_profile_rows
-  # puts the profile's in for a test.
-  def self.load_profile
-    overrides = PokeAccess::Hooks.overrides.length
-    meta = PokeAccess::Menus.singleton_class
-    core = meta.instance_method(:dex_list_row)
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "pokedex.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @rows = meta.instance_method(:dex_list_row)
-  ensure
-    meta.send(:define_method, :dex_list_row, core)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-  end
-  load_profile
+  Harness.evaluate("games/rejuvenation/pokedex.rb")
 
   test "a list row says its number, from the sixth field, its name, and caught or seen, as drawItem paints it" do
     want = { :BULBASAUR => "1, Bulbasaur, #{t(:dex_seen)}", :IVYSAUR => "2, #{t(:dex_unknown)}",
@@ -158,6 +137,20 @@ class RejuvenationDexTest < PokeAccessTest
     assert_nothing_spoken
   end
 
+  test "back from the search, its results or an entry, the row under the cursor is said again, queued" do
+    [:pbDexSearch, :pbCloseSearch, :pbDexEntry].each do |leave|
+      list = Window_DrawableCommand.new(["001 Bulbasaur", "002 Ivysaur"])
+      list.active = true
+      list.update
+      scene = PokemonPokedexScene.new
+      scene.instance_variable_set(:@pokedexSprites, { "pokedex" => list })
+      SpeakCapture.clear
+      scene.send(leave)
+      2.times { list.update }
+      assert_equal [["001 Bulbasaur", false]], SpeakCapture.log, leave.to_s
+    end
+  end
+
   test "the region menu says the region it opens on with its counts, queued" do
     region_scene(1).pbStartRegionScene
     assert_equal [[floria, false]], SpeakCapture.log
@@ -232,7 +225,7 @@ class RejuvenationDexTest < PokeAccessTest
     win = Window_Pokedex.new(rows)
     win.instance_variable_set(:@scene, ListScene.new(search)) unless search.nil?
     win.index = i
-    with_profile_rows { with_player(index, dex) { PokeAccess::Menus.focused_text(win) } }
+    with_player(index, dex) { PokeAccess::Menus.focused_text(win) }
   end
 
   # A dex scene whose header windows paint the dex's name and its seen and owned counts.
@@ -249,16 +242,6 @@ class RejuvenationDexTest < PokeAccessTest
     scene.instance_variable_set(:@list, REGIONS)
     scene.instance_variable_set(:@regionMenuIndex, index)
     scene
-  end
-
-  # Runs the block with the profile's list-row reader in place of the one there, put back after.
-  def with_profile_rows
-    meta = PokeAccess::Menus.singleton_class
-    was = meta.instance_method(:dex_list_row)
-    meta.send(:define_method, :dex_list_row, self.class.rows)
-    yield
-  ensure
-    meta.send(:define_method, :dex_list_row, was)
   end
 
   # Runs the block with the player holding dex and the dex the list is on (nil: no index to read), put back after.

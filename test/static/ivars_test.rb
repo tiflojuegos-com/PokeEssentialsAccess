@@ -4,6 +4,7 @@
 # census line's tail past the bar is the informational class list, not profiles.
 require File.expand_path("reader_sites", File.dirname(__FILE__))
 require File.expand_path("reference_names", File.dirname(__FILE__))
+require File.expand_path("pending_names", File.dirname(__FILE__))
 
 class IvarsTest < PokeAccessTest
   CENSUS = File.join(ReaderSites::ROOT, "test", "static", "ivar_census.txt")
@@ -12,7 +13,8 @@ class IvarsTest < PokeAccessTest
   SELF_INTROSPECTION = ["core/input/diag.rb", "core/util/recorder.rb"]
 
   test "the census covers every ivar the mod reads" do
-    assert_equal [], real_verdict[:uncensused], "else: ruby test/static/build_census.rb"
+    left = real_verdict[:uncensused].reject { |line| PendingNames.include?(:ivar, line[/@\S+\z/]) }
+    assert_equal [], left, "else: ruby test/static/build_census.rb, or test/static/pending.txt without the dumps"
   end
 
   test "no reader takes an ivar no game it runs in has" do

@@ -5,26 +5,6 @@ class PokedexInfoPaintedGdTest < PokeAccessTest
   # The species' data the composed info page reads.
   INFO = Struct.new(:category, :height, :weight, :pokedex_entry)
 
-  class << self
-    # Royal's shown_types, kept aside by load_royal.
-    attr_reader :royal_types
-  end
-
-  # Evaluates Royal's dex_types once, as boot does. Its shown_types is kept aside and core's put back, so the other
-  # tests of the process keep core's; with_royal_types puts Royal's in for a test.
-  def self.load_royal
-    meta = PokeAccess::PokedexInfoV21.singleton_class
-    core = meta.instance_method(:shown_types)
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "royal_common", "dex_types.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @royal_types = meta.instance_method(:shown_types)
-  ensure
-    meta.send(:define_method, :shown_types, core)
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_royal
-
   test "the info page is said top to bottom and left to right, the caught mark and types after the header" do
     assert_equal [[owned_line.join(", "), true]], with_owned(true) { page_said(pikachu_page) }
   end
@@ -338,12 +318,5 @@ class PokedexInfoPaintedGdTest < PokeAccessTest
   end
 
   # Runs the block with Royal's shown_types in core's place.
-  def with_royal_types
-    meta = PokeAccess::PokedexInfoV21.singleton_class
-    core = meta.instance_method(:shown_types)
-    meta.send(:define_method, :shown_types, self.class.royal_types)
-    yield
-  ensure
-    meta.send(:define_method, :shown_types, core)
-  end
+  def with_royal_types(&blk); with_files("games/royal_common/dex_types.rb", &blk); end
 end

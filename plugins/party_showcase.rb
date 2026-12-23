@@ -14,9 +14,11 @@ module PokeAccess
       PokeAccess::PaintCapture.take(:showcase)
     end
 
-    # Speaks the page as painted, once per state, repeated rows kept (members share levels, items and moves).
+    # Speaks the page as painted, once per state, repeated rows kept (members share levels, items and moves), a row that
+    # ends in a colon joined to the next.
     def self.say(scene)
-      t = PokeAccess::PaintCapture.text(PokeAccess::PaintCapture.take(:showcase), false)
+      rows = PokeAccess::PaintCapture.pair_labels(PokeAccess::PaintCapture.take(:showcase))
+      t = PokeAccess::PaintCapture.text(rows, false)
       return if t.to_s.strip.empty?
       return unless PokeAccess::Cursor.changed?(scene, :showcase, t.to_s)
       PokeAccess.speak_clean(t, false)
@@ -30,6 +32,12 @@ module PokeAccess
       return unless @scene
       say(@scene)
       member_cursor(@scene)
+    end
+
+    # Back on a trainer's showcase from the menu its accept key opens, or what was chosen there: the member under the
+    # cursor is due again.
+    def self.again
+      PokeAccess::Cursor.again(@scene, :showcase_member) if @scene
     end
 
     # The member under a trainer's showcase cursor (@selectedIndex over @party, moved in the constructor's loop): its
@@ -107,11 +115,14 @@ PokeAccess::Hooks.around_hook("PokemonPartyShowcase_Scene", :initialize, :option
   PokeAccess::PaintCapture.arm(:showcase)
   PokeAccess::PartyShowcase.hold(scene)
   begin
-    nxt.call
+    PokeAccess::MenuReturn.over(lambda { PokeAccess::PartyShowcase.again }) { nxt.call }
   ensure
     PokeAccess::PartyShowcase.release
   end
 end
+
+# A member's moves open with no fade around the screen.
+PokeAccess::MenuReturn.bare("PokemonPartyShowcase_Scene", :showExternalSummary, :optional => true)
 
 PokeAccess::Frame.each_pulse { PokeAccess::PartyShowcase.poll }
 

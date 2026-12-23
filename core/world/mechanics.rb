@@ -32,6 +32,8 @@ module PokeAccess
       # the same declaration under each id; returns it. A map takes one mechanic per :part: declaring a part again
       # replaces it, and another part stands beside it, each with its own win, line and pieces.
       def self.define(kind, maps, opts = {}, &blk)
+        Declared.word("mechanic", kind, @types.keys)
+        Declared.options("mechanic", opts, [:part])
         b = Builder.new(kind)
         b.instance_eval(&blk) if blk
         Array(maps).each { |m| declare(m, b.spec, opts[:part]) }
@@ -101,6 +103,11 @@ module PokeAccess
         out = @queue
         @queue = []
         out
+      end
+
+      # Takes off the queue the changes the block picks, given each as drain has it.
+      def self.unqueue
+        @queue = @queue.reject { |spec, c| yield(spec, c) }
       end
 
       # Queues what the player's use of an event says, for each declaration that has a line for it (on_use).
@@ -231,11 +238,11 @@ module PokeAccess
           hit = nil if hit && hit[:kind] == :wall && walked_through?(ev)
           nm = named_as(inst, ev)
           if hit
-            out.push(Piece.new(:obstacle, ev, nm ? nm[0] : hit[:label], hit[:kind] == :mover, !nm.nil?, nm && nm[1]))
+            out.push(Piece.new(:obstacle, ev, nm ? nm[0] : hit[:label], hit[:kind] == :mover, !nm.nil?, nm && nm[1], nm && nm[2]))
           elsif statue && cn =~ statue
             out.push(statue_piece(spec[:label], ev))
           elsif (w = inst.controls[id]) && acts?(ev)
-            out.push(Piece.new(:control, ev, nm ? nm[0] : w[:label], false, !nm.nil?, nm && nm[1], nm && nm[2]))
+            out.push(Piece.new(:control, ev, nm ? nm[0] : w[:label], false, !nm.nil?, nm && nm[1], nm && nm[2], nm && nm[3]))
           elsif nm && (!cn.empty? || (ev.tile_id rescue 0).to_i > 0 || acts?(ev))
             out.push(Piece.new(:named, ev, nm[0], false, true, nm[1], nm[2], nm[3]))
           end
@@ -305,8 +312,8 @@ module PokeAccess
       end
 
       # The events whose page, fired by the player (action button or touch), writes a flag the declaration watches
-      # (event id => the first such watch entry), for a declaration that asks for controls; found once per map: their
-      # commands never change. Autorun and parallel controllers are left out.
+      # (event id => the first such watch entry), or that the entry names (:set_by), for a declaration that asks for
+      # controls; found once per map: their commands never change. Autorun and parallel controllers are left out.
       def self.controls_of(spec)
         out = {}
         watch = spec[:watch]
@@ -314,10 +321,15 @@ module PokeAccess
         ($game_map.events || {}).each do |id, ev|
           rev = PokeAccess.ivar(ev, :@event)
           pages = ((rev && rev.pages) || []).select { |pg| (pg.trigger rescue 5) <= 2 }
-          w = watch.find { |e| pages.any? { |pg| writes?(pg, e) } }
+          w = watch.find { |e| set_by?(e, id) || pages.any? { |pg| writes?(pg, e) } }
           out[id] = w if w
         end
         out
+      end
+
+      # True when watch entry w names an event among those that set its flag (:set_by).
+      def self.set_by?(w, id)
+        (w[:set_by] || {}).key?(id)
       end
 
       # True if a page's commands set the switch (121), variable (122) or a self switch (self_write) a watch entry
@@ -388,8 +400,7 @@ module PokeAccess
         return unless inst.spec[:obstacles]
         px = $game_player.x
         py = $game_player.y
-        around = [[px - 1, py], [px + 1, py], [px, py - 1], [px, py + 1]]
-        beside = inst.pieces.select { |p| p.role == :obstacle && around.include?([p.ev.x, p.ev.y]) }
+        beside = inst.pieces.select { |p| p.role == :obstacle && beside?(p, px, py) }
         groups = beside.map { |p| group_of(p) }.uniq
         key = [px, py, inst.map_id, groups]
         return if inst.near == key
@@ -397,6 +408,13 @@ module PokeAccess
         inst.near = key
         fresh = beside.reject { |p| was.include?(group_of(p)) }
         out.push([:near, fresh]) unless fresh.empty?
+      end
+
+      # Whether (px,py) is off a piece and next to a tile of it.
+      def self.beside?(p, px, py)
+        tiles = Events.tiles_of(p.ev)
+        return (tiles[0][0] - px).abs + (tiles[0][1] - py).abs == 1 if tiles.length == 1
+        !tiles.include?([px, py]) && tiles.any? { |x, y| (x - px).abs + (y - py).abs == 1 }
       end
 
       # What groups obstacles side by side: their label as it reads now, and whether they move.

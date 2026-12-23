@@ -89,6 +89,21 @@ class EvAllocatorGdTest < PokeAccessTest
     assert_equal [["#{row(:SPECIAL_ATTACK, 12, :ATTACK)}, #{pool_left('108')}", true]], SpeakCapture.log
   end
 
+  test "the info key says the page as it stands while allocating, the pool after its rows" do
+    scene, = opened
+    before = PokeAccess::Info.info_text
+    scene.pokemon.ev[:HP] = 88
+    paint(scene, "104")
+    pk = scene.pokemon
+    stats = PokeAccess::I18n.t(:sum_stats, :hp => pk.hp, :tot => pk.totalhp, :atk => pk.attack, :def => pk.defense,
+                                           :spa => pk.spatk, :spd => pk.spdef, :spe => pk.speed)
+    want = lambda do |hp, pool|
+      rows = [[:HP, hp], [:ATTACK, 12], [:DEFENSE, 0], [:SPECIAL_ATTACK, 12], [:SPECIAL_DEFENSE, 4], [:SPEED, 252]]
+      PokeAccess.sentences([stats, rows.map { |st, n| row(st, n) }.push(pool_left(pool)).join(", ")])
+    end
+    assert_equal [want.call(84, "108"), want.call(88, "104")], [before, PokeAccess::Info.info_text]
+  end
+
   test "leaving the mode gives the page back to the summary's reader, which reads it again as a turn" do
     scene, = summary
     page_three(scene)

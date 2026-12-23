@@ -161,6 +161,35 @@ class DialoguePagesTest < PokeAccessTest
     assert_equal [["Niño, 2 izquierda: Cuento uno.", true], ["Y dos.", true]], SpeakCapture.log
   end
 
+  test "leads the first page heard with the name the message's code puts in a box, and only the first" do
+    $game_variables[14] = "Elm"
+    { '\xn[Erika,ef2110,ffadbd,0,0]' => "Erika", '\tg[\v[14]]' => "Elm", '\sh\js[<c2=65467b14>Jess</c2>]' => "Jess",
+      '\tg[???]' => PokeAccess::I18n.t(:msg_speaker_unknown) }.each do |code, name|
+      forget_dialogue
+      win = follow("#{code}Cuento uno. Y dos.", "Cuento uno.\1Y dos.")
+      win.pause_at(11)
+      Pages.poll
+      win.draw_all
+      Pages.poll
+      Pages.close(win)
+      assert_equal [["#{name}: Cuento uno.", true], ["Y dos.", true]], SpeakCapture.log, code
+      assert_equal "#{name}: Cuento uno. Y dos.", PokeAccess.last_dialogue, code
+    end
+  end
+
+  test "says the name in the box once after the promised head, by pages as whole" do
+    lines = [true, false].map do |heard|
+      forget_dialogue
+      PokeAccess.before_next_line("Niño, 2 izquierda")
+      win = follow('\xn[Erika]Hola.', "Hola.")
+      win.draw_all
+      Pages.poll if heard
+      Pages.close(win)
+      SpeakCapture.lines
+    end
+    assert_equal [["Niño, 2 izquierda: Erika: Hola."]] * 2, lines
+  end
+
   test "keeps the message led by its head for the repeat key" do
     PokeAccess.before_next_line("Niño, 2 izquierda")
     win = follow("Cuento uno. Y dos.", "Cuento uno.\1Y dos.")

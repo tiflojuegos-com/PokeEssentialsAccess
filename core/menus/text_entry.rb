@@ -27,7 +27,7 @@ module PokeAccess
       lastlen = win.instance_variable_get(:@access_textlen)
       if !lastcur.nil? && cur != lastcur && len == lastlen
         c = txt.scan(/./m)[cur]
-        PokeAccess.speak(c.nil? ? PokeAccess::I18n.t(:te_end) : (c == " " ? PokeAccess::I18n.t(:key_space) : c), true)
+        PokeAccess.speak(c.nil? ? PokeAccess::I18n.t(:te_end) : char_text(c, win), true)
       end
       win.instance_variable_set(:@access_cursor, cur)
       win.instance_variable_set(:@access_textlen, len)
@@ -36,22 +36,73 @@ module PokeAccess
       nil
     end
 
-    # A character as echoed: a space by its name.
-    def self.char_text(c)
-      c == " " ? PokeAccess::I18n.t(:key_space) : c
+    # The signs the games' letter grids hold that no key types, by code point, each with the key of its spoken name; the
+    # brackets and the four zodiac signs as the games' font draws them (a leaf, a flame, a drop and a bolt).
+    SIGNS = {
+      0x25 => :sgn_percent, 0x26 => :sgn_ampersand, 0x28 => :sgn_paren_open, 0x3E => :sgn_greater, 0x40 => :sgn_at,
+      0x5F => :sgn_underscore, 0xB1 => :sgn_plus_minus, 0xB3 => :sgn_cubed, 0xB6 => :sgn_pilcrow,
+      0xB9 => :sgn_superscript_one, 0xBB => :sgn_guillemet_close, 0xBC => :sgn_quarter, 0xBD => :sgn_half,
+      0xBE => :sgn_three_quarters, 0xD7 => :sgn_times, 0xF7 => :sgn_divided, 0x2018 => :sgn_single_quote_open,
+      0x2019 => :sgn_single_quote_close, 0x201C => :sgn_quote_open, 0x201D => :sgn_quote_close, 0x2022 => :sgn_bullet,
+      0x2026 => :sgn_ellipsis, 0x25A1 => :mk_square, 0x25B3 => :mk_triangle, 0x25CB => :mk_circle,
+      0x25CE => :sgn_double_circle, 0x2605 => :mk_star, 0x263D => :sgn_moon_waxing, 0x263E => :sgn_moon_waning,
+      0x2648 => :sgn_leaf, 0x264C => :sgn_flame, 0x2650 => :sgn_bolt, 0x2652 => :sgn_drop, 0x2660 => :sgn_spade,
+      0x2663 => :sgn_club, 0x2665 => :mk_heart, 0x2666 => :sgn_diamond, 0x2669 => :sgn_quarter_note,
+      0x266A => :sgn_eighth_note, 0x266B => :sgn_beamed_notes, 0x2728 => :sgn_sparkles, 0xFD3E => :sgn_paren_open,
+      0xFD3F => :key_paren_close
+    }
+
+    # A character as said: a space and a sign, which a screen reader leaves unsaid, by its name; any other as itself.
+    # param win the field that holds it, whose masked text (hidden?) is said as the asterisks it paints
+    def self.char_text(c, win = nil)
+      return PokeAccess::I18n.t(:key_asterisk) if hidden?(win)
+      return PokeAccess::I18n.t(:te_space) if c == " "
+      code = (c.unpack("U*") rescue [])
+      return c unless code.length == 1
+      name = SIGNS[code[0]] || PokeAccess::ConfigMenu::CHAR_NAMES[code[0]]
+      name ? PokeAccess::I18n.t(name) : c
+    end
+
+    @hiding = false
+
+    # Whether a field masks its text, a password's: by its own mask character, or for being up in a password box's call.
+    def self.hidden?(win)
+      return true if @hiding
+      win.respond_to?(:passwordChar) && !win.passwordChar.to_s.empty?
+    end
+
+    # Whether a password box's call is running (see hiding).
+    def self.hiding?; @hiding; end
+
+    # Runs a password box's call with what it holds kept from the voice, the painted strings and the session recorder.
+    def self.hiding
+      was = @hiding
+      @hiding = true
+      PokeAccess::Keys.typing!
+      PokeAccess::PaintCapture.unseen { yield }
+    ensure
+      @hiding = was
+    end
+
+    # Runs a free-text field's call: what it already holds is said as it opens, or, in a password box, hidden (hiding).
+    def self.free_text(current, password)
+      return hiding { yield } if password
+      free_text_opened(current)
+      yield
     end
 
     # What a free-text field over a message (pbFreeText) already holds as it opens, queued behind the question; an
-    # empty field and a password box say nothing.
-    def self.free_text_opened(current, password)
+    # empty field says nothing.
+    def self.free_text_opened(current)
       t = current.to_s
-      return if password || t.strip.empty?
-      PokeAccess.speak(PokeAccess::I18n.t(:nm_current, :t => t), false)
+      PokeAccess.speak(PokeAccess::I18n.t(:nm_current, :t => t), false) unless t.strip.empty?
     end
 
     # What a deletion says: the character it took away, or that something was deleted when that is not known.
-    def self.deleted_text(c)
-      c.nil? || c.empty? ? PokeAccess::I18n.t(:te_deleted) : PokeAccess::I18n.t(:te_deleted_char, :c => char_text(c))
+    # param win the field it was in (see char_text)
+    def self.deleted_text(c, win = nil)
+      return PokeAccess::I18n.t(:te_deleted) if c.nil? || c.empty?
+      PokeAccess::I18n.t(:te_deleted_char, :c => char_text(c, win))
     end
 
     # The first character of before that after lost, the one a single deletion took away; nil if none was.
@@ -80,7 +131,7 @@ module PokeAccess
       after = (win.instance_variable_get(:@helper).text rescue nil)
       known = !(before.nil? || after.nil?)
       c = known ? removed_char(before, after) : nil
-      PokeAccess.speak(deleted_text(c), true) unless known && c.nil?
+      PokeAccess.speak(deleted_text(c, win), true) unless known && c.nil?
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -108,18 +159,19 @@ module PokeAccess
   end
 end
 
-# The free-text field's starting text (pbFreeText(msgwindow, currenttext, ...)), as the field opens. The password flag
-# is its one true or false argument: third in the stock order, last in Rejuvenation's (after maxlength and width).
-PokeAccess::Hooks.wrap_kernel("pbFreeText", "free_text_current", :before) do |args, _r|
-  PokeAccess::TextEntry.free_text_opened(args[1], args[2..-1].find { |a| a == true || a == false })
+# The free-text field (pbFreeText(msgwindow, currenttext, ...)). The password flag is its one true or false argument:
+# third in the stock order, last in Rejuvenation's (after maxlength and width).
+PokeAccess::Hooks.wrap_kernel("pbFreeText", "free_text_current", :around) do |args, nxt|
+  password = (args[2..-1] || []).find { |a| a == true || a == false }
+  PokeAccess::TextEntry.free_text(args[1], password) { nxt.call }
 end
 
 # Echo each inserted character (insert is inherited by the keyboard window); one a full field turned away (false)
 # is not said.
-PokeAccess::Hooks.after_hook("Window_TextEntry", :insert) do |_w, r, args|
+PokeAccess::Hooks.after_hook("Window_TextEntry", :insert) do |w, r, args|
   PokeAccess::Keys.typing!
   c = args[0].to_s
-  PokeAccess.speak(PokeAccess::TextEntry.char_text(c), true) unless c.empty? || r == false
+  PokeAccess.speak(PokeAccess::TextEntry.char_text(c, w), true) unless c.empty? || r == false
 end
 
 # Announce deletions with the character deleted (TextEntry.deleting).
@@ -147,8 +199,8 @@ module PokeAccess
                   4 => [:nm_upper, :nm_lower, :nm_accents, :nm_symbols] }
 
     # Speaks the focused character or control on a cursor or mode change, and echoes an insert or delete (the
-    # character deleted), then any cursor move it caused (onto OK when the name is full); a tab changed under the
-    # cursor is named first.
+    # character deleted), then any cursor move it caused (onto OK when the name is full); a letter put in a full name
+    # takes the last one's place, its length the same. A tab changed under the cursor is named first.
     def self.poll(scene)
       mode = PokeAccess.ivar_i(scene, :@mode)
       pos = PokeAccess.ivar(scene, :@cursorpos)
@@ -158,8 +210,8 @@ module PokeAccess
       lastpos = scene.instance_variable_get(:@access_pos)
       lastmode = scene.instance_variable_get(:@access_mode)
       lasttext = scene.instance_variable_get(:@access_text)
-      if !lastlen.nil? && len != lastlen
-        say = if len > lastlen
+      if !lastlen.nil? && txt != lasttext
+        say = if len >= lastlen
                 PokeAccess::TextEntry.char_text(txt.scan(/./m)[-1].to_s)
               else
                 PokeAccess::TextEntry.deleted_text(PokeAccess::TextEntry.removed_char(lasttext, txt))
@@ -205,8 +257,7 @@ module PokeAccess
         return k ? PokeAccess::I18n.t(k) : ""
       end
       chars = (scene.class.send(:class_variable_get, :@@Characters)[mode][0] rescue nil)
-      c = chars ? chars[pos].to_s : ""
-      c == " " ? PokeAccess::I18n.t(:key_space) : c
+      PokeAccess::TextEntry.char_text(chars ? chars[pos].to_s : "")
     end
 
     # The i18n key of a character tab by its mode number, from the tabs this layout has; nil past them.

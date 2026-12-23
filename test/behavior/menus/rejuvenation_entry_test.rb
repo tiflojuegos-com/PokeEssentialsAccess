@@ -85,15 +85,7 @@ class RejuvenationEntryTest < PokeAccessTest
   # A keyboard window that cannot say whether it is active.
   Unflagged = Class.new(Window_BoundedTextEntry_Keyboard) { def active; raise NoMethodError, "active"; end }
 
-  # Evaluates the profile file once, as boot does, leaving the list of profiles as it was.
-  def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "text_entry.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
-  end
-  load_profile
+  Harness.evaluate("games/rejuvenation/text_entry.rb")
 
   test "the type pick opens with its question, the first reel's type and the help, queued" do
     with_type_pick do
@@ -260,7 +252,7 @@ class RejuvenationEntryTest < PokeAccessTest
 
   test "a move on the letter grid says the character under it, and its controls by name, cutting in" do
     grid = opened_grid
-    { 1 => "B", 10 => t(:key_space), -5 => t(:nm_upper), -4 => t(:nm_lower), -3 => t(:nm_symbols),
+    { 1 => "B", 10 => t(:te_space), -5 => t(:nm_upper), -4 => t(:nm_lower), -3 => t(:nm_symbols),
       -2 => t(:nm_back), -1 => t(:nm_ok) }.each do |pos, said|
       SpeakCapture.clear
       grid.move_to(pos)

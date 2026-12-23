@@ -14,13 +14,19 @@ module PokeAccess
       nil
     end
 
+    # What an entrant's picture shows: its species, or an egg.
+    def self.species_word(pk)
+      return PokeAccess::I18n.t(:pty_egg) if (pk.isEgg? rescue false)
+      (PBSpecies.getName(pk.species) rescue pk.name).to_s
+    end
+
     # The PC viewer's card as painted: species and sex sign, level, nickname, original trainer, moves; an egg as
     # "Egg". Brief is species and nickname; medium adds the level; full the rest. The info key keeps it whole until
     # the scene ends.
     def self.pc_card(pk)
       return nil unless pk
       egg = (pk.isEgg? rescue false)
-      species = egg ? PokeAccess::I18n.t(:pty_egg) : (PBSpecies.getName(pk.species) rescue pk.name).to_s
+      species = species_word(pk)
       sign = egg ? nil : PokeAccess::Party.gender_glyph(pk)
       signed = [species, sign].compact.join(" ")
       parts = [[PokeAccess::Verbosity.keep?(:hall_of_fame, :full) ? signed : species, :brief]]
@@ -40,15 +46,25 @@ module PokeAccess
     end
 
     # The PC viewer's record as writeNormalDataPC paints it (its number and place among the records), then the team
-    # it holds, which the viewer shows only as pictures; on the first record read, the keys to pick and to leave.
+    # it holds by species, which the viewer shows only as pictures; on the first record read, the keys to pick, to leave
+    # and, where the viewer draws its arrows, to change record. Kept without the keys for back_to_record.
     def self.pc_record(scene)
       pairs = PokeAccess::PaintCapture.sample { yield }
       parts = PokeAccess::PaintCapture.lines(pairs)
-      team = (PokeAccess.ivar(scene, :@hallEntry) || []).map { |pk| (pk.name rescue nil) }.compact
+      team = (PokeAccess.ivar(scene, :@hallEntry) || []).map { |pk| species_word(pk) }.reject { |name| name.empty? }
       parts.push(PokeAccess::I18n.t(:hofbw_team, :list => team.join(", "))) unless team.empty?
       line = PokeAccess.sentences(parts)
+      scene.instance_variable_set(:@access_hof_record, line)
       return line unless PokeAccess::Cursor.changed?(scene, :hofbw6_keys, true)
-      PokeAccess::Verbosity.with_hint(line, PokeAccess::KeyHints.localize(PokeAccess::I18n.t(:hofbw_pc_keys)))
+      several = ($PokemonGlobal.hallOfFame.length > 1 rescue false)
+      keys = PokeAccess::I18n.t(several ? :hofbw_pc_keys_records : :hofbw_pc_keys)
+      PokeAccess::Verbosity.with_hint(line, PokeAccess::KeyHints.localize(keys))
+    end
+
+    # The record again as its cards are left: the viewer puts out the light on the picked entrant and paints nothing new.
+    def self.back_to_record(scene)
+      line = PokeAccess.ivar(scene, :@access_hof_record)
+      PokeAccess.speak(line, true) if line
     end
 
     # Holds the PC viewer while its selection loop runs.
@@ -99,6 +115,9 @@ PokeAccess::Hooks.around_hook("HallOfFameScene", :writeNormalDataPC, :optional =
   index = PokeAccess.ivar(scene, :@hallIndex)
   PokeAccess::Cursor.announce(scene, :hofbw6_record, [index, t], true, false) { t }
   ret
+end
+PokeAccess::Hooks.after_hook("HallOfFameScene", :showLight, :optional => true) do |scene, _r, args|
+  PokeAccess::HallOfFameBWGen6.back_to_record(scene) if args[0] == false
 end
 PokeAccess::Hooks.around_hook("HallOfFameScene", :pbPCSelection, :optional => true) do |s, nxt, _a|
   PokeAccess::HallOfFameBWGen6.watch(s)

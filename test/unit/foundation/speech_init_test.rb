@@ -2,8 +2,8 @@
 # retry; its speech and braille calls pass on what the DLL answers and never raise; codepoints become UTF-8 bytes.
 class SpeechInitTest < PokeAccessTest
   BACKEND_FILE = File.join(Harness::ROOT, "core", "speech", "backend.rb")
-  FUNCTIONS = [:PEA_INIT, :PEA_SPEAK, :PEA_STOP, :PEA_PAUSE, :PEA_RESUME, :PEA_SPEAKING, :PEA_BRAILLE, :PEA_BACKEND]
-  CONTROLS = { :stop_speech => :PEA_STOP, :pause_speech => :PEA_PAUSE, :resume_speech => :PEA_RESUME }
+  FUNCTIONS = [:PEA_INIT, :PEA_SPEAK, :PEA_STOP, :PEA_SPEAKING, :PEA_BRAILLE, :PEA_BACKEND]
+  CONTROLS = { :stop_speech => :PEA_STOP }
   # The bridge as the mod's loading leaves it, [up, start attempted], read when this file loads, before any test runs.
   AT_LOAD = [PokeAccess.speech_ready?, PokeAccess.instance_variable_get(:@init_attempted)]
 
@@ -173,6 +173,15 @@ class SpeechInitTest < PokeAccessTest
     end
   end
 
+  test "braille hands nothing over with the mod off" do
+    dll = DllFunction.new(1)
+    was = PokeAccess::Keys.instance_variable_get(:@enabled)
+    PokeAccess::Keys.instance_variable_set(:@enabled, false)
+    with_bridge_up(:PEA_BRAILLE => dll) { assert_equal [false, []], [PokeAccess.braille("abc"), dll.calls] }
+  ensure
+    PokeAccess::Keys.instance_variable_set(:@enabled, was)
+  end
+
   test "braille hands nothing over for an empty or missing text" do
     dll = DllFunction.new(1)
     with_bridge_up(:PEA_BRAILLE => dll) do
@@ -213,11 +222,9 @@ class SpeechInitTest < PokeAccessTest
   end
 
   test "a DLL lacking a function answers that call's safe value with the bridge up" do
-    with_bridge_up(:PEA_STOP => nil, :PEA_PAUSE => nil, :PEA_RESUME => nil, :PEA_SPEAKING => nil,
-                   :PEA_BRAILLE => nil, :PEA_BACKEND => nil) do
-      assert_equal [false, false, false, nil, false, ""],
-                   [PokeAccess.stop_speech, PokeAccess.pause_speech, PokeAccess.resume_speech, PokeAccess.speaking?,
-                    PokeAccess.braille("abc"), PokeAccess.speech_backend]
+    with_bridge_up(:PEA_STOP => nil, :PEA_SPEAKING => nil, :PEA_BRAILLE => nil, :PEA_BACKEND => nil) do
+      assert_equal [false, nil, false, ""],
+                   [PokeAccess.stop_speech, PokeAccess.speaking?, PokeAccess.braille("abc"), PokeAccess.speech_backend]
     end
   end
 

@@ -149,15 +149,17 @@ class UraniumProfileTest < PokeAccessTest
       def selectBoy(first = false); @select = 0; end
       def selectNeutral; @select = 1; end
       def selectGirl; @select = 2; end
+      def selection(answer); @finished = answer == :yes; end
     end
     class Window_TextEntry
-      def initialize(text = ""); @text = text; end
+      Helper = Struct.new(:text)
+      def initialize(text = ""); @helper = Helper.new(text); end
       def insert(ch); true; end
       def delete; true; end
       def update; nil; end
       def deleteAtCursor
-        return false if @text.empty?
-        @text = @text[0...-1]
+        return false if @helper.text.empty?
+        @helper.text = @helper.text[0...-1]
         true
       end
     end
@@ -441,13 +443,17 @@ class UraniumProfileTest < PokeAccessTest
   end
 
   scenario :overrides, 'PokeAccess::Hooks.overrides.select { |o| o.include?("game_uranium") }.sort'
-  test "replaces exactly its ten core readers" do
-    assert_equal ["PokeAccess::DexEntry.gen6_info (game_uranium)", "PokeAccess::DexSearch.list (game_uranium)",
-                  "PokeAccess::FieldMoves.can? (game_uranium)", "PokeAccess::LoadScreen.auto_sub (game_uranium)",
-                  "PokeAccess::OptionHelp.read (game_uranium)", "PokeAccess::Options.value_of (game_uranium)",
-                  "PokeAccess::Party.status_slot (game_uranium)", "PokeAccess::Summary.header_icons (game_uranium)",
-                  "PokeAccess::Summary.painted_memo (game_uranium)",
-                  "PokeAccess::SummaryGen6.stats_extras (game_uranium)"], outcome(:overrides)
+  test "replaces exactly its eighteen core readers" do
+    assert_equal ["PokeAccess::DexEntry.gen6_form_updated (game_uranium)",
+                  "PokeAccess::DexEntry.gen6_info (game_uranium)", "PokeAccess::DexSearch.list (game_uranium)",
+                  "PokeAccess::FieldMoves.badge_for (game_uranium)", "PokeAccess::FieldMoves.can? (game_uranium)", "PokeAccess::LoadScreen.auto_sub (game_uranium)",
+                  "PokeAccess::Locator.placeholder_name? (game_uranium)", "PokeAccess::OptionHelp.read (game_uranium)",
+                  "PokeAccess::Options.value_of (game_uranium)", "PokeAccess::Party.status_slot (game_uranium)",
+                  "PokeAccess::RegionMap.player_square? (game_uranium)", "PokeAccess::RegionMap.square_marks (game_uranium)",
+                  "PokeAccess::Summary.header_icons (game_uranium)", "PokeAccess::Summary.ot_sex (game_uranium)",
+                  "PokeAccess::Summary.painted_memo (game_uranium)", "PokeAccess::SummaryGen6.stats_extras (game_uranium)",
+                  "PokeAccess::TownMap.jump (game_uranium)", "PokeAccess::Util.playtime_seconds (game_uranium)",
+                  "PokeAccess::World::Probe.surfs_from? (game_uranium)"], outcome(:overrides)
   end
 
   scenario :system_message, <<-'RUBY'
@@ -693,9 +699,23 @@ class UraniumProfileTest < PokeAccessTest
                  outcome(:gender_pictures)
   end
 
+  scenario :gender_given_back, <<-'RUBY'
+    scene = GenderSelectorScene.new
+    [:selectBoy, :selectNeutral, :selectGirl].map do |lit|
+      scene.send(lit)
+      SpeakCapture.clear
+      scene.selection(:no)
+      SpeakCapture.log.dup
+    end.push((SpeakCapture.clear; scene.selection(:yes); SpeakCapture.log))
+  RUBY
+  test "says the lit picture again as a No gives the choice back, and nothing as it is confirmed" do
+    assert_equal [[[t(:gsel_boy), true]], [[t(:ura_gsel_neutral), true]], [[t(:gsel_girl), true]], []],
+                 outcome(:gender_given_back)
+  end
+
   scenario :delete_char, 'Window_TextEntry.new("Vitor").deleteAtCursor; SpeakCapture.log'
-  test "says a character deleted on the naming screen, interrupting" do
-    assert_equal [[t(:te_deleted), true]], outcome(:delete_char)
+  test "says which character Delete took on the naming screen, interrupting" do
+    assert_equal [[t(:te_deleted_char, :c => "r"), true]], outcome(:delete_char)
   end
 
   scenario :delete_nothing, 'Window_TextEntry.new("").deleteAtCursor; SpeakCapture.log'
@@ -1141,8 +1161,8 @@ class UraniumProfileTest < PokeAccessTest
     end
   RUBY
   test "names the way to Nowtoch's Gym as its story leaves it, and Maria inside by the name her battle gives" do
-    assert_equal [[t(:ura_nowtoch_gym_closed), t(:ura_maria_house), t(:ura_maria_admirer), nil, nil],
-                  [nil, t(:ura_maria_house)], [nil, nil], ["Maria", nil, nil, nil]], outcome(:nowtoch_landmarks)
+    assert_equal [[t(:ura_nowtoch_gym_closed), t(:ura_maria_house), t(:ura_maria_admirer), t(:ura_n_door), nil],
+                  [t(:ura_n_door), t(:ura_maria_house)], [t(:ura_n_door), nil], ["Maria", nil, nil, nil]], outcome(:nowtoch_landmarks)
   end
 
   scenario :gym_guides, <<-'RUBY'

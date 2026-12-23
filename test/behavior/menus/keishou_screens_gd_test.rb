@@ -1,6 +1,7 @@
 # Keishou's other screens, on stand-ins shaped as its scripts: the Charm Case's rows (plugins/charm_case.rb), the Punch Bag
 # (plugins/punch_bag_v12.rb), the tournament record (games/keishou/aki_record.rb), its Rock Climb
-# (games/keishou/rock_climb.rb) and the summary's Tera Type (plugins/terastal_phenomenon.rb).
+# (games/keishou/rock_climb.rb) and the Tera Type on the summary
+# and the databox (plugins/terastal_phenomenon.rb).
 class AkiEventScene
   attr_accessor :team
 
@@ -300,5 +301,12 @@ class KeishouScreensGdTest < PokeAccessTest
     mark = T.t(:ss2_adv_tera, :t => name)
     assert_equal mark, PokeAccess::TerastalPhenomenon.mark(pk)
     assert_nil PokeAccess::TerastalPhenomenon.mark(Struct.new(:name).new("x")), "a release with no Tera Type says none"
+  end
+
+  test "the Tera strip on a terastallized battler's databox counts as one of its marks" do
+    icons = PokeAccess::PaintCapture.icons do
+      pbDrawImagePositions(nil, [["Graphics/Plugins/Terastal Phenomenon/tera_types", 208, 4, 0, 64, 32, 32]])
+    end
+    assert_equal [PokeAccess::I18n.t(:bt_m_tera)], PokeAccess::Battle.marks_of(icons)
   end
 end

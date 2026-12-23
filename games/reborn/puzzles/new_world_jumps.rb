@@ -23,22 +23,6 @@ module PokeAccess
 
     # Drops what was read.
     def self.forget; @table = nil; end
-
-    # True when a standing jump tile next to (x,y) throws the player who faces it from there.
-    def self.from?(x, y)
-      PokeAccess::RebornJumpTiles::DELTA.any? { |d, (dx, dy)| (j = table[[x + dx, y + dy]]) && j[d] }
-    end
-
-    # Where a press toward d from (x,y) lands: the landing, false where the jump stays in place, nil with no standing
-    # jump tile thrown that way in front.
-    def self.hop(x, y, d)
-      dx, dy = PokeAccess::RebornJumpTiles::DELTA[d]
-      j = (table[[x + dx, y + dy]] || {})[d]
-      return nil unless j
-      lx = x + j[0]
-      ly = y + j[1]
-      PokeAccess::RebornJumpTiles.landable?(lx, ly) ? [lx, ly] : false
-    end
   end
 end
 
@@ -46,5 +30,8 @@ PokeAccess::World::Epoch.on(:map) { PokeAccess::RebornNewWorldJumps.forget }
 
 PokeAccess::Game.define("reborn") do
   nw = PokeAccess::RebornNewWorldJumps
-  terrain_exit(:maps => nw::MAPS, :tiles => lambda { |x, y| nw.from?(x, y) }) { |x, y, dir| nw.hop(x, y, dir[2]) }
+  jumps = PokeAccess::RebornJumpTiles
+  terrain_exit(:maps => nw::MAPS, :tiles => lambda { |x, y| jumps.from?(x, y, nw.table) }) do |x, y, dir|
+    jumps.hop(x, y, dir[2], nw.table)
+  end
 end

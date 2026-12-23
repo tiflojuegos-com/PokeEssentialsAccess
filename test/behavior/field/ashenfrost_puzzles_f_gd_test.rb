@@ -2,6 +2,8 @@
 # switch, Missing Mom's room, Truffles' smells in Limegate Park, the Bouncer Stakeout's trail, the Number Man of Twisting Cave
 # (answered by the core) and the Houndour Game. Without the assist, what the screen shows; with it, the answer.
 class AshenFrostPuzzlesFTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [71]
   VARS = [1, 44, 45, 90]
 
@@ -9,24 +11,14 @@ class AshenFrostPuzzlesFTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("ashenfrost")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::Puzzles::Answers.forget
     PokeAccess::Puzzles::Reach.forget
     PokeAccess.take_tail
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -258,29 +250,6 @@ class AshenFrostPuzzlesFTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :aff_kept_t)
     i18n.send(:remove_method, :aff_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def info_key

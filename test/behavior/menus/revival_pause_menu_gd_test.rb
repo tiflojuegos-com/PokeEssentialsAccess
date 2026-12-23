@@ -52,10 +52,9 @@ module RevivalModularEntriesStandIn
 end
 
 class RevivalPauseMenuGdTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "revival", "pause_menu.rb")
-  # The game classes pause_menu.rb hooks, bound afresh for each test, and the module whose names it reads.
-  SCENES = { "PokemonPauseMenu_Scene" => RevivalModularSceneStandIn, "PokemonPauseMenu" => RevivalModularMenuStandIn }
-  NAMED = SCENES.keys + ["ModularMenu"]
+  # The game classes pause_menu.rb hooks, and the module whose names it reads.
+  SCENES = { :PokemonPauseMenu_Scene => RevivalModularSceneStandIn, :PokemonPauseMenu => RevivalModularMenuStandIn,
+             :ModularMenu => RevivalModularEntriesStandIn }
   ENTRIES = [:POKEMON, :BAG, :PHS, :Mapa, :SAVE]
 
   test "the pause menu says its lit button with its place, queued, as it opens, and each move at once" do
@@ -98,35 +97,14 @@ class RevivalPauseMenuGdTest < PokeAccessTest
     PokemonPauseMenu.new(PokemonPauseMenu_Scene.new(ENTRIES, index), presses, &entry).pbStartPokemonMenu
   end
 
-  # Runs the block with pause_menu.rb bound to a fresh subclass of each stand-in under its game name and ModularMenu
-  # naming the entries; the classes, their hook chains, the return listeners and the profile list are put back after.
+  # Runs the block with pause_menu.rb bound to the stand-ins under their game names, ModularMenu naming the entries.
   def with_menu
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    ours = lambda { |key| SCENES.key?(key.split("#", 2)[0]) }
-    kept_chains = chains.select { |key, _v| ours.call(key) }
-    kept = NAMED.map { |n| [n, Object.const_defined?(n, false) ? Object.const_get(n, false) : nil] }
-    listeners = PokeAccess::MenuReturn.instance_variable_get(:@listeners)
-    count = listeners.length
-    profiles = PokeAccess::Game.profiles.dup
-    chains.delete_if { |key, _v| ours.call(key) }
-    NAMED.each { |n| Object.send(:remove_const, n) if Object.const_defined?(n, false) }
-    SCENES.each { |n, base| Object.const_set(n, Class.new(base)) }
-    Object.const_set(:ModularMenu, RevivalModularEntriesStandIn)
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-    PokeAccess::MenuReturn.reset_nesting
-    yield
-  ensure
-    if kept_chains
-      chains.delete_if { |key, _v| ours.call(key) }
-      chains.update(kept_chains)
+    Harness.named(SCENES) do
+      with_files("games/revival/pause_menu.rb") do
+        PokeAccess::MenuReturn.reset_nesting
+        yield
+      end
     end
-    (kept || []).each do |n, k|
-      Object.send(:remove_const, n) if Object.const_defined?(n, false)
-      Object.const_set(n, k) if k
-    end
-    listeners.slice!(count..-1) if listeners
-    PokeAccess::Game.instance_variable_set(:@profiles, profiles) if profiles
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
   end
 
   # A button as the menu says it: its words with its place among the five shown.

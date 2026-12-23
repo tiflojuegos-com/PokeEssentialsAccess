@@ -128,6 +128,60 @@ class InternalWarpTest < PokeAccessTest
     assert_nothing_spoken
   end
 
+  test "a move within the map made while the game drives the player is told, once, when the drive ends, from where it took them" do
+    moved = PokeAccess::ForcedMove
+    moved.reset
+    stand(21, 5)
+    moved.tick
+    forced do
+      stand(89, 14)
+      moved.tick
+      stand(90, 14)
+      moved.tick
+    end
+    assert_nothing_spoken "while it lasts"
+    2.times { moved.tick }
+    assert_equal [[full_line(69, 9, :dir_e), false]], SpeakCapture.log
+    assert_equal PokeAccess::Routes::Text.moved_path([6], false), moved.line, "the info key has the steps since"
+  ensure
+    moved.reset
+  end
+
+  test "a drive that ends on another map, or back where it began, tells no move within the map" do
+    moved = PokeAccess::ForcedMove
+    [[89, 14, 2], [21, 5, $game_map.map_id]].each do |x, y, map|
+      moved.reset
+      $game_map.map_id = 1
+      stand(21, 5)
+      moved.tick
+      forced do
+        stand(89, 14)
+        moved.tick
+        $game_map.map_id = map
+        stand(x, y)
+        moved.tick
+      end
+      SpeakCapture.clear
+      moved.tick
+      assert_nothing_spoken "ending at #{[x, y, map].inspect}"
+    end
+  ensure
+    moved.reset
+    $game_map.map_id = 1
+  end
+
+  test "says why a teleport happened though a move route of the game's is still on, when a profile knows its cause" do
+    fell = lambda { |_from, to| to == [89, 14, $game_map.map_id] ? "Fell." : nil }
+    with_cause(fell) do
+      stand(21, 5)
+      forced { stand(89, 14) }
+      assert_equal [["Fell.", false]], SpeakCapture.log
+      SpeakCapture.clear
+      forced { stand(21, 5) }
+      assert_nothing_spoken "one it does not know"
+    end
+  end
+
   test "leaves the list to be rebuilt when next used after a move within the map, keeping the selection" do
     focus = selected
     stand(21, 5)
@@ -312,21 +366,15 @@ class InternalWarpTest < PokeAccessTest
     causes.replace(kept)
   end
 
-  # Runs the block on map 36 with Opalo's trap floor (games/opalo/floor_traps.rb) evaluated as the loader does; what
-  # it registers (its arrival rule, surface label, teleport cause and profile name) and the map are put back after.
+  # Runs the block on map 36 with Opalo's trap floor (games/opalo/floor_traps.rb) evaluated; the map is put back after.
   def with_opalo_traps
-    lists = [PokeAccess::Routes::Moves.instance_variable_get(:@arrival_rules),
-             PokeAccess::World::Terrain.instance_variable_get(:@label_rules),
-             Loc.instance_variable_get(:@teleport_causes), PokeAccess::Game.profiles]
-    kept = lists.map { |l| l.dup }
     map = $game_map.map_id
-    path = File.join(Harness::ROOT, "games", "opalo", "floor_traps.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    $game_map.map_id = 36
-    yield
+    PokeAccess::Routes::Moves.forget_map
+    with_files("games/opalo/floor_traps.rb") do
+      $game_map.map_id = 36
+      yield
+    end
   ensure
-    lists.each_with_index { |l, i| l.replace(kept[i]) } if kept
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
     PokeAccess::Routes::Moves.forget_map
     $game_map.map_id = map if map
   end

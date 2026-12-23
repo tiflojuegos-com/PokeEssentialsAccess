@@ -83,6 +83,21 @@ class AdvancedPokedexGdTest < PokeAccessTest
                  [page_text([NAME], true, ivars), page_text([NAME], false, ivars)]
   end
 
+  test "puts the stats table's figures each after its column's word, a total with none last" do
+    { "PS ATQ DEF VEL ATA DFE TOT" => "TOT 318", "PS ATQ DEF VEL ATA DFE" => "318" }.each do |words, total|
+      table = [["   #{words}", 30, 66], ["BASE: 045 049 049 045 065 065 318", 30, 98],
+               ["ESFUERZO: 000 000 000 000 001 000 001", 30, 130], ["EXP: 64", 30, 162], NAME, count(1, 7)]
+      assert_equal ["BASE: PS 45, ATQ 49, DEF 49, VEL 45, ATA 65, DFE 65, #{total}",
+                    "ESFUERZO: PS 0, ATQ 0, DEF 0, VEL 0, ATA 1, DFE 0, #{total.sub('318', '1')}", "EXP: 64",
+                    page(1, 7)].join(", "), page_text(table), words
+    end
+  end
+
+  test "leaves figures with no words over them, and words with no figures under them, as painted" do
+    rows = [["BASE: 045 049 049", 30, 66], ["Clorofila Espesura", 30, 98], ["GRUPO: Planta", 30, 130]]
+    assert_equal (rows.map { |r| r[0] } + [page(1, 7)]).join(", "), page_text(rows + [NAME, count(1, 7)])
+  end
+
   test "passes over a blank row of the grid" do
     assert_equal "PS: 35, #{page(1, 7)}", page_text([["  ", 30, 66], ["PS: 35", 30, 98], NAME, count(1, 7)])
   end

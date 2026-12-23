@@ -1,13 +1,17 @@
 # Rocket HQ of Five Island: the cell the player wakes in (map 199), where a toilet, the bed, the sink and the sleeping
 # guard open the way one after another (switches 81 to 83); the Rattata chase of the cave behind the cell's wall (map
 # 328), where twenty invisible floor tiles each send the rat to another corner of a grid of corridors (variable 58,
-# its last corner in 59) until two rockfalls (switches 139 and 140) let it be cornered and caught; and the warp tiles of
-# the base (maps 234, 235 and 99), whose way on is the tile beside the entrance.
+# its last corner in 59) until two rockfalls (switches 139 and 140) let it be cornered and caught; the warp tiles of the
+# base (maps 234, 235 and 99), whose way on is the tile beside the entrance; and the two item balls of map 99 that are an
+# Electrode.
 module PokeAccess
   module SeviiRocketHq
     PRISON = 199
     CHASE = 328
     BASE = 234
+    # The map of the four item balls, and the events of the two that are a Pokemon.
+    BALLS = 99
+    TRAPS = [3, 5]
     # The rat's corner for each value of variable 58: 1 to 3 the top row, 4 to 6 the middle one, 7 and 8 the bottom one;
     # 10 cornered, 11 caught.
     RAT_WORDS = { 1 => :sevii_rat_top_left, 2 => :sevii_rat_top, 3 => :sevii_rat_top_right, 4 => :sevii_rat_left,
@@ -17,10 +21,9 @@ module PokeAccess
     TILES = [5] + (7..25).to_a
     # The tile to step on next by [rat's corner, its last corner, switch 139, switch 140]: the one that corners the rat
     # in the fewest steps whatever its random turns pick, walkable from every tile that leads to that state, with the
-    # rockfall at the left corner of the middle row closing it (simulated against the tile events,
-    # auditoria/puzzles-2026-11/_pulido/sim/sevii/chase_sim.rb). From the start it takes ten tiles when EV23, with
-    # switch 140 on, sends the rat to the top middle; its jump to a label the page lacks runs on, so the rat may go to
-    # the bottom middle instead, and the table goes on from there.
+    # rockfall at the left corner of the middle row closing it. From the start it takes ten tiles when EV23, with switch
+    # 140 on, sends the rat to the top middle; its jump to a label the page lacks runs on, so the rat may go to the
+    # bottom middle instead, and the table goes on from there.
     NEXT_TILE = {
       [1, 1, false, false] => 5, [1, 2, false, false] => 5, [1, 2, true, false] => 10, [1, 2, true, true] => 10,
       [1, 4, false, false] => 5, [1, 4, true, false] => 10,
@@ -103,5 +106,10 @@ PokeAccess::Game.define("sevii") do
     spot :event => 3, :label => :sevii_hq_way_on, :assist => true, :onto => true
     hint :sevii_hq_way_hint
     solved(nil, :quiet => true) { $game_switches[120] }
+  end
+
+  mechanic(:state, hq::BALLS, :part => :traps) do
+    auto
+    name hq::TRAPS, :rbj_wtc_electrode, :assist => true, :when => lambda { |ev| !ev.character_name.to_s.empty? }
   end
 end

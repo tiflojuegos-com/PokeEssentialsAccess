@@ -4,24 +4,6 @@ class SeviiChaptersTest < PokeAccessTest
   # The card's emblems: the top row of badges.png, drawn once per completed chapter.
   EMBLEMS = "Graphics/Pictures/badges"
 
-  # The card's badge line as the profile file makes it, from one evaluation whose changes (the reader, the overrides
-  # listing, the profile list) are taken back at once; with_chapters puts it in place for a test.
-  CHAPTER_LINE = begin
-    card = PokeAccess::TrainerCard
-    stock = card.method(:badge_line)
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    begin
-      path = File.join(Harness::ROOT, "games", "sevii", "chapters.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      card.method(:badge_line)
-    ensure
-      card.define_singleton_method(:badge_line, stock)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-    end
-  end
-
   test "says the badge count as painted, then the emblems as the chapters completed" do
     with_chapters { read_front }
     assert_equal [["Badges 16. #{PokeAccess::I18n.t(:ss2_chapters, :n => 2)}", false]], SpeakCapture.log
@@ -42,13 +24,6 @@ class SeviiChaptersTest < PokeAccessTest
     end
   end
 
-  # Runs the block with Sevii's badge line in place of the one there, put back after.
-  def with_chapters
-    card = PokeAccess::TrainerCard
-    held = card.method(:badge_line)
-    card.define_singleton_method(:badge_line, CHAPTER_LINE)
-    yield
-  ensure
-    card.define_singleton_method(:badge_line, held) if held
-  end
+  # Runs the block with Sevii's badge line in place of the stock one.
+  def with_chapters(&blk); with_files("games/sevii/chapters.rb", &blk); end
 end

@@ -95,7 +95,7 @@ module PokeAccess
       # Whether the player faces something to interact with (facing), which bumps apart from a wall.
       def self.interact_ahead?
         ev = facing[0]
-        !ev.nil? && (PokeAccess::Locator.interactable?(ev) rescue false)
+        !ev.nil? && (PokeAccess::Locator.usable_in_sight?(ev) rescue false)
       end
 
       # The event the player faces and its tile, as [event, x, y]: on the tile ahead or, that tile a counter with none
@@ -134,14 +134,14 @@ module PokeAccess
         pos = [$game_player.x, $game_player.y, $game_player.direction, ev]
         return if pos == @radar_pos
         @radar_pos = pos
-        hit = ev && (PokeAccess::Locator.interactable?(ev) rescue false)
+        hit = ev && (PokeAccess::Locator.usable_in_sight?(ev) rescue false)
         key = hit ? [fx, fy] : nil
         Sound.earcon(:radar) if key && key != @radar_key
         @radar_key = key
       end
 
       # The tick of a ledge the player can jump right in front (Routes::Moves takes it as a jump), once each time they
-      # come to face one; off by default.
+      # come to face one (sound_ledges).
       def self.ledge
         pos = [$game_player.x, $game_player.y, $game_player.direction]
         return if pos == @ledge_pos

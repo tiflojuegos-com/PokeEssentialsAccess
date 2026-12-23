@@ -67,6 +67,12 @@ module PokeAccess
     def self.watch(scene); @open = scene; @title = nil; @shown = nil; end
     def self.unwatch; @open = nil; @title = nil; @shown = nil; end
 
+    # The list about to be painted: with a text open, which it closes, its section is due again.
+    def self.list_back(scene)
+      PokeAccess::Cursor.reset(scene, :awk_hist_section) if @open
+      unwatch
+    end
+
     def self.on_draw(text)
       return unless @open
       s = text.to_s
@@ -141,11 +147,11 @@ PokeAccess::Game.define("awakening") do
   after("Glosario_Historia_Secciones", :mover_cursor) { |s, _r, _a| PokeAccess::AwakeningStoryGlossary.section(s) }
   # dibujar_lista too, for the read on open (mover_cursor only runs on an arrow).
   after("Glosario_Historia_Secciones", :dibujar_lista) { |s, _r, _a| PokeAccess::AwakeningStoryGlossary.section(s) }
-  # mostrar_texto is the section's loop; the list redrawn inside it on leaving drops the watch first (below).
+  # mostrar_texto is the section's loop; the list redrawn inside it on leaving drops the watch first (list_back).
   around("Glosario_Historia_Secciones", :mostrar_texto) do |s, nxt, _args|
     PokeAccess::AwakeningStoryGlossary.watch(s)
     begin; nxt.call; ensure; PokeAccess::AwakeningStoryGlossary.unwatch; end
   end
-  before("Glosario_Historia_Secciones", :dibujar_lista) { |_s, _a| PokeAccess::AwakeningStoryGlossary.unwatch }
+  before("Glosario_Historia_Secciones", :dibujar_lista) { |s, _a| PokeAccess::AwakeningStoryGlossary.list_back(s) }
   kernel("pbDrawOutlineText", :before) { |args, _r| PokeAccess::AwakeningStoryGlossary.on_draw(args[5]) }
 end

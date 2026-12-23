@@ -1,5 +1,7 @@
-# Revival's NameBox (games/revival/namebox.rb), with the profile loaded whole in a process of its own: each message is
-# led by the speaker's name while the box the event loaded shows (Réfiro, Tunia and others), and by none once disposed.
+# Who speaks in Revival, with the profile loaded whole in a process of its own: each message is led once by the speaker's
+# name while the box NameBox.load put up shows, and by none once disposed; a box that hides the name behind question
+# marks says that it is unknown; and a name the message itself writes in bold, as nearly all do, is said once with no
+# box.
 class RevivalNameboxGdTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     $VERBOSE = nil
@@ -33,13 +35,18 @@ class RevivalNameboxGdTest < ProfileProcessTest
         pbMessageDisplay(nil, "Bienvenido a la isla.")
         NameBox.dispose
         pbMessageDisplay(nil, "Has llegado a Tunia.")
+        NameBox.load('???')
+        pbMessageDisplay(nil, "Nunca escuchan...")
+        NameBox.dispose
+        pbMessageDisplay(nil, "<ac><b>Tunia:</b> ¡He encontrado los códigos!")
       end
     end
   RUBY
 
   profile("revival", WORLD, PLAY, "gamedata")
 
-  test "a message is led by the name the event's box shows, and by none once the box is disposed" do
-    assert_equal [["Réfiro: Bienvenido a la isla.", false], ["Has llegado a Tunia.", false]], played(:talk)
+  test "a message says who speaks once, by the box while it shows or by the name it writes itself" do
+    assert_equal [["Réfiro: Bienvenido a la isla.", false], ["Has llegado a Tunia.", false],
+                  ["Desconocido: Nunca escuchan...", false], ["Tunia: ¡He encontrado los códigos!", false]], played(:talk)
   end
 end

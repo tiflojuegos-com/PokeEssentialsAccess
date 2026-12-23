@@ -6,6 +6,8 @@
 module PokeAccess
   module SeviiSkyPillar
     FLOORS = [572, 574]
+    # Rayquaza's own switch A at the top, on once it is met: caught or not, it is gone, and the climb with it.
+    RAYQUAZA = [576, 3, "A"]
 
     # The crack tiles of a floor: its tree events that drop the player.
     def self.cracks(map)
@@ -29,6 +31,7 @@ PokeAccess::Game.define("sevii") do
       avoid pillar.cracks(map), :assist => true
       arrival_hint :sevii_pillar_rule, :once => true
       hint :sevii_pillar_hint
+      solved(nil, :quiet => true) { $game_self_switches[pillar::RAYQUAZA] }
     end
   end
 end

@@ -79,32 +79,18 @@ class WfHolder < Battle::Battler
   attr_accessor :item
 end
 
-seams = [:shown_level, :shown_hp].map { |m| [m, PokeAccess::Battle.method(m)] }
-line_seams = [[PokeAccess, :say_dialogue], [PokeAccess::BattleScene, :message_shown?],
-              [PokeAccess::DBKMoveInfo, :effect_index]]
-core_lines = line_seams.map { |owner, m| [owner, m, owner.method(m)] }
 harness_scene = Battle.send(:remove_const, :Scene)
 Battle.const_set(:Scene, WfMenuScene)
-Object.const_set(:WFItemSplashScene, WfItemSplashHalf)
-begin
-  path = File.join(Harness::ROOT, "games", "worldfrontier", "battle_ui.rb")
-  eval(Harness.source(path), TOPLEVEL_BINDING, path)
-ensure
-  Object.send(:remove_const, :WFItemSplashScene)
-  Battle.send(:remove_const, :Scene)
-  Battle.const_set(:Scene, harness_scene)
-end
-WF_BATTLE_SEAMS = [:shown_level, :shown_hp].map { |m| [m, PokeAccess::Battle.method(m)] }
-seams.each { |m, original| PokeAccess::Battle.define_singleton_method(m, original) }
-WF_LINE_SEAMS = line_seams.map { |owner, m| [owner, m, owner.method(m)] }
-core_lines.each { |owner, m, original| owner.define_singleton_method(m, original) }
+Harness.named(:WFItemSplashScene => WfItemSplashHalf) { Harness.evaluate("games/worldfrontier/battle_ui.rb") }
+Battle.send(:remove_const, :Scene)
+Battle.const_set(:Scene, harness_scene)
 
 class WorldfrontierBattleGdTest < PokeAccessTest
   I18n = PokeAccess::I18n
 
   test "a battler's box is said without the level it does not paint" do
     pika = Battle::Battler.new("Pikachu", 30, 60, 0)
-    state = with_box { PokeAccess::Battle.battler_state(pika) }
+    state = PokeAccess::Battle.battler_state(pika)
     assert_equal I18n.t(:bt_state_nolevel, :name => "Pikachu#{PokeAccess::Battle.shown_sex(pika)}",
                                            :hp => I18n.t(:bt_hp_exact, :hp => 30, :tot => 60)), state
   end
@@ -112,12 +98,12 @@ class WorldfrontierBattleGdTest < PokeAccessTest
   test "a foe's hit points are the percentage its box rounds, never 0 while it stands nor 100 while hurt" do
     assert_equal [50, 1, 99, 0, 100], [[80, 160], [1, 160], [159, 160], [0, 160], [160, 160]].map { |hp, tot| PokeAccess::WfBattleBox.percent(hp, tot) }
     onix = Battle::Battler.new("Onix", 1, 160, 1)
-    assert_equal I18n.t(:bt_hp_pct, :n => 1), with_box { PokeAccess::Battle.shown_hp(onix, true) }
+    assert_equal I18n.t(:bt_hp_pct, :n => 1), PokeAccess::Battle.shown_hp(onix, true)
   end
 
   test "the player's own hit points stay exact" do
     pika = Battle::Battler.new("Pikachu", 1, 160, 0)
-    assert_equal I18n.t(:bt_hp_exact, :hp => 1, :tot => 160), with_box { PokeAccess::Battle.shown_hp(pika, false) }
+    assert_equal I18n.t(:bt_hp_exact, :hp => 1, :tot => 160), PokeAccess::Battle.shown_hp(pika, false)
   end
 
   test "the outlined mega and Dynamax icons and the Tera strip count as the box's marks" do
@@ -156,38 +142,32 @@ class WorldfrontierBattleGdTest < PokeAccessTest
     holder.item = :LEFTOVERS
     scene = WfSplashScene.new
     with_item_splash(true) do
-      with_wf_lines do
-        scene.pbShowItemSplash(holder)
-        scene.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
-        assert_equal ["ItemLEFTOVERS de Snorlax"], SpeakCapture.lines
-        PokeAccess.say_dialogue("Onix usó su ItemSITRUSBERRY.")
-      end
+      scene.pbShowItemSplash(holder)
+      scene.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
+      assert_equal ["ItemLEFTOVERS de Snorlax"], SpeakCapture.lines
+      PokeAccess.say_dialogue("Onix usó su ItemSITRUSBERRY.")
     end
     assert_equal ["ItemLEFTOVERS de Snorlax", "Onix usó su ItemSITRUSBERRY."], SpeakCapture.lines
   end
 
   test "a splash goes ahead of a message that does not name both the item and its holder" do
     with_item_splash(true) do
-      with_wf_lines do
-        ["¡Onix se recuperó!", "¡ItemSITRUSBERRY brilla!"].each do |message|
-          SpeakCapture.clear
-          WfSplashScene.new.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
-          PokeAccess.say_dialogue(message)
-          assert_equal [["ItemSITRUSBERRY de Onix", false], [message, false]], SpeakCapture.log
-        end
+      ["¡Onix se recuperó!", "¡ItemSITRUSBERRY brilla!"].each do |message|
+        SpeakCapture.clear
+        WfSplashScene.new.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
+        PokeAccess.say_dialogue(message)
+        assert_equal [["ItemSITRUSBERRY de Onix", false], [message, false]], SpeakCapture.log
       end
     end
   end
 
   test "a splash gives way to a message that names the item and its holder, in any case" do
     with_item_splash(true) do
-      with_wf_lines do
-        WfSplashScene.new.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
-        PokeAccess.say_dialogue("¡ONIX recuperó PS con su itemsitrusberry!")
-        assert_equal ["¡ONIX recuperó PS con su itemsitrusberry!"], SpeakCapture.lines
-        WfMenuScene.new.pbEndBattle
-        assert_equal 1, SpeakCapture.lines.length, "and nothing waits any more"
-      end
+      WfSplashScene.new.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
+      PokeAccess.say_dialogue("¡ONIX recuperó PS con su itemsitrusberry!")
+      assert_equal ["¡ONIX recuperó PS con su itemsitrusberry!"], SpeakCapture.lines
+      WfMenuScene.new.pbEndBattle
+      assert_equal 1, SpeakCapture.lines.length, "and nothing waits any more"
     end
   end
 
@@ -201,12 +181,10 @@ class WorldfrontierBattleGdTest < PokeAccessTest
 
   test "a blank message leaves the splash waiting" do
     with_item_splash(true) do
-      with_wf_lines do
-        WfSplashScene.new.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
-        PokeAccess.say_dialogue("  ")
-        assert_nothing_spoken
-        PokeAccess::WfItemSplash.flush
-      end
+      WfSplashScene.new.pbShowItemSplash(Battle::Battler.new("Onix", 10, 20, 1), :SITRUSBERRY)
+      PokeAccess.say_dialogue("  ")
+      assert_nothing_spoken
+      PokeAccess::WfItemSplash.flush
     end
     assert_equal ["ItemSITRUSBERRY de Onix"], SpeakCapture.lines
   end
@@ -227,26 +205,6 @@ class WorldfrontierBattleGdTest < PokeAccessTest
     assert_nothing_spoken
   end
 
-  test "the battle's first message is said once: the call the camera swallows after showing it says nothing" do
-    scene = Battle::Scene.new
-    with_wf_lines do
-      scene.pbDisplayPausedMessage("¡Lola te desafía!")
-      scene.instance_variable_set(:@ebs_suppress_next_paused, true)
-      scene.pbDisplayPausedMessage("¡Eco de Lola te desafía!")
-      scene.pbDisplayMessage("¡Eco de Lola saca a Onix!")
-      scene.instance_variable_set(:@ebs_suppress_next_paused, false)
-      scene.pbDisplayPausedMessage("¡Lola saca a Onix!")
-    end
-    assert_equal ["¡Lola te desafía!", "¡Lola saca a Onix!"], SpeakCapture.lines
-  end
-
-  test "a brief message passes the camera's swallowing, as the game lets it" do
-    scene = Battle::Scene.new
-    scene.instance_variable_set(:@ebs_suppress_next_paused, true)
-    with_wf_lines { scene.pbDisplayMessage("¡Adelante, Onix!", true) }
-    assert_equal ["¡Adelante, Onix!"], SpeakCapture.lines
-  end
-
   test "the move panel's icon follows its own table, the weather it weighs and the abilities it weighs, as painted" do
     with_effectiveness do
       {
@@ -254,10 +212,8 @@ class WorldfrontierBattleGdTest < PokeAccessTest
         [1.0, false, false] => 4, [2.0, true, false] => 1, [nil, true, false] => 1, [2.0, false, true] => 1
       }.each do |(value, blocked, immune), icon|
         scene = WfPanelScene.new(value, blocked, immune)
-        with_wf_lines do
-          assert_equal icon, PokeAccess::DBKMoveInfo.effect_index(:foe, :FIRE, scene, :move, :user),
-                       "#{value.inspect}, blocked #{blocked}, immune #{immune}"
-        end
+        assert_equal icon, PokeAccess::DBKMoveInfo.effect_index(:foe, :FIRE, scene, :move, :user),
+                     "#{value.inspect}, blocked #{blocked}, immune #{immune}"
       end
     end
   end
@@ -271,6 +227,26 @@ class WorldfrontierBattleGdTest < PokeAccessTest
     scene = WfPanelScene.new(1.0, false, false)
     def scene.pbMoveInfoTypeMod(*_a); raise "no battle"; end
     assert_nil PokeAccess::WfBattleBox.move_icon(:foe, :FIRE, scene, :move, :user)
+  end
+
+  test "the battler panel says a foe's Tera type only once it has terastallized, outside the game's own battles too" do
+    { [:own, false] => true, [:foe, false] => false, [:foe, true] => true }.each do |(side, terastallized), said|
+      battler = panel_battler(side == :foe, :tera? => terastallized)
+      want = said ? I18n.t(:dbk_tera_type, :t => PokeAccess::Data.type_name(:FIRE)) : nil
+      got = PokeAccess::DBKBattlerInfo.tera_part(battler)
+      want.nil? ? assert_nil(got, "#{side} not terastallized") : assert_equal(want, got, side.to_s)
+    end
+  end
+
+  test "the battler panel says a foe under Illusion at its disguise's level, and no other battler so" do
+    disguise = answering(:level => 62)
+    with_illusion do |key|
+      { panel_battler(true, :effects => { key => disguise }) => 62, panel_battler(true) => 50,
+        panel_battler(false, :effects => { key => disguise }) => 50,
+        panel_battler(true, :effects => { key => disguise }, :isRaidBoss? => true) => :unknown }.each do |battler, level|
+        assert_equal level, PokeAccess::DBKBattlerInfo.panel_level(battler)
+      end
+    end
   end
 
   test "core says every message a scene is handed, the camera's mark or not" do
@@ -347,6 +323,29 @@ class WorldfrontierBattleGdTest < PokeAccessTest
 
   private
 
+  # An object answering each of those messages with its value.
+  def answering(replies)
+    o = Object.new
+    replies.each { |name, value| o.define_singleton_method(name) { value } }
+    o
+  end
+
+  # A battler of the Battle Tower, no game battle, as the battler panel reads it: level 50, of the Fire Tera type, able
+  # to terastallize; more adds to or replaces what it answers.
+  def panel_battler(foe, more = {})
+    answering({ :opposes? => foe, :level => 50, :tera? => false, :isRaidBoss? => false, :effects => {}, :tera_type => :FIRE,
+                :pokemon => answering(:terastal_able? => true), :battle => answering(:internalBattle => false) }.merge(more))
+  end
+
+  # Runs the block, given the engine's Illusion effect, made up for it where the stubs have none.
+  def with_illusion
+    made = !PBEffects.const_defined?(:Illusion)
+    PBEffects.const_set(:Illusion, :illusion) if made
+    yield PBEffects::Illusion
+  ensure
+    PBEffects.send(:remove_const, :Illusion) if made
+  end
+
   # Runs the block with a fresh battle's scene; a hint still held is dropped after.
   def in_wf_battle
     yield WfMenuScene.new
@@ -379,23 +378,5 @@ class WorldfrontierBattleGdTest < PokeAccessTest
     yield
   ensure
     Object.send(:remove_const, :Effectiveness)
-  end
-
-  # The block's value with World Frontier's seams on the battle's lines in place, the core's put back after.
-  def with_wf_lines
-    kept = WF_LINE_SEAMS.map { |owner, m, _wf| [owner, m, owner.method(m)] }
-    WF_LINE_SEAMS.each { |owner, m, wf| owner.define_singleton_method(m, wf) }
-    yield
-  ensure
-    kept.each { |owner, m, original| owner.define_singleton_method(m, original) }
-  end
-
-  # The block's value with World Frontier's box seams in place, the core's put back after.
-  def with_box
-    kept = WF_BATTLE_SEAMS.map { |m, _wf| [m, PokeAccess::Battle.method(m)] }
-    WF_BATTLE_SEAMS.each { |m, wf| PokeAccess::Battle.define_singleton_method(m, wf) }
-    yield
-  ensure
-    kept.each { |m, original| PokeAccess::Battle.define_singleton_method(m, original) }
   end
 end

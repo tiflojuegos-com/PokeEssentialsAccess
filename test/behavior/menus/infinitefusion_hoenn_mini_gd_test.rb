@@ -5,7 +5,7 @@
 # cutting in; a wild Pokemon noticing the player says who, its reaction and where, queued. The overworld Safari
 # (safari.rb, preventive): its caught panel's rows as it opens, the info key's balls and watchers, a failed throw and,
 # there alone, a watcher losing sight. The PC of both games (infinitefusion_common/storage_selection.rb): the
-# multi-selection's count on each redraw and a dimmed slot. The stand-ins come before the profile files load.
+# multi-selection's count on each redraw, its closing, the group taken in hand and a dimmed slot. The stand-ins come before the profile files load.
 
 # The game's blackboard minigame, down to its input loop: each pulse the arrows held are taken in the game's order,
 # each with its sound, until the sequence is full.
@@ -32,7 +32,6 @@ def timeTrialStart; $game_variables[VAR_TIME_TRIAL_START] = Time.now; end
 
 # The bumps the game counts on $game_temp during a trial.
 class Game_Temp; attr_accessor :time_trial_bumps; end
-
 # The trial's finish line: a row of three tiles with no graphic.
 IfhFinishLine = Struct.new(:id, :name, :x, :y)
 
@@ -93,9 +92,44 @@ def try_catch_safari_pokemon(pokemon_event)
   pbSafariState.caught_pokemon << pokemon_event if IfhMiniGdTest.lands
 end
 
+# The radar's banner as a scan leaves it up, down to its count, in a colour of its own past 40.
+class PokeRadar_UI
+  def set_text(_text, _x, _y, _base = nil, _shadow = nil); end
+end
+
 # The PC's multi-selection redraw, which the game runs after each move while a rectangle is open.
 class PokemonStorageScene
   def pbUpdateSelectionRect(box, selected); end
+end
+
+# The PC's screen as its multi-selection uses it: the group picked up closes the rectangle first and is held after, and
+# putting it down empties the hand unless there is no room.
+class PokemonStorageScreen
+  attr_accessor :multiSelectRange, :multiheldpkmn, :room
+
+  def self.over(scene, range = nil)
+    screen = allocate
+    screen.instance_variable_set(:@scene, scene)
+    scene.instance_variable_set(:@screen, screen)
+    screen.multiSelectRange = range
+    screen.multiheldpkmn = []
+    screen
+  end
+
+  def getMultiSelection(_box, _selected); [0, 1]; end
+  def pbHeldPokemon; nil; end
+
+  def pbHoldMulti(box, _index)
+    return PokeAccess.say_screen_message(["That's your last Pokémon!"]) if box == -1
+    @multiSelectRange = nil
+    @scene.pbUpdateSelectionRect(0, 0)
+    @multiheldpkmn = [:first, :second]
+  end
+
+  def pbPlaceMulti(_box, _index)
+    return PokeAccess.say_screen_message(["There's not enough room!"]) unless @room
+    @multiheldpkmn = []
+  end
 end
 
 class IfhMiniGdTest < PokeAccessTest
@@ -128,14 +162,11 @@ class IfhMiniGdTest < PokeAccessTest
   # Evaluates the profile files once, as boot does, their hooks bound to the stand-ins above; the visible Pokemon's
   # names come from overworld.rb, evaluated only if no other test has.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     files = %w[clefairy_board time_trial bike_color wild_notice safari]
     files.unshift("overworld") unless defined?(PokeAccess::IF2Overworld)
     (files.map { |f| File.join(DIR, "#{f}.rb") } + [COMMON]).each do |path|
       eval(Harness.source(path), TOPLEVEL_BINDING, path)
     end
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 
@@ -152,7 +183,6 @@ class IfhMiniGdTest < PokeAccessTest
     PokeAccess::Frame.instance_variable_set(:@pulses, @pulses_were)
     $Trainer = @trainer_was
     $game_temp.time_trial_bumps = nil
-    $game_map.events.clear
     $PokemonTemp = @temp_was
     self.class.pulses = []
     self.class.held = []
@@ -330,6 +360,13 @@ class IfhMiniGdTest < PokeAccessTest
     assert_equal [[line, false]], SpeakCapture.log
   end
 
+  test "the radar's chain is said as painted, and that it is green once it reaches its top" do
+    ui = PokeRadar_UI.allocate
+    ui.set_text("PokéRadar Chain: 39", 72, 12)
+    ui.set_text("PokéRadar Chain: 40", 72, 12, :green, :dark_green)
+    assert_equal [["PokéRadar Chain: 39", false], ["PokéRadar Chain: 40, #{t(:if2_col_green)}", false]], SpeakCapture.log
+  end
+
   test "a fleeing behaviour says the notice and then the flight, queued" do
     notice(:flee)
     assert_equal [[seen(:if2_wild_seen_surprised, t(:loc_wild, :name => ZIG)), false],
@@ -382,6 +419,44 @@ class IfhMiniGdTest < PokeAccessTest
   test "a redraw with no rectangle open says nothing" do
     pc_scene([true], MultiScreen.new(nil, [0])).pbUpdateSelectionRect(0, 0)
     assert_nothing_spoken
+  end
+
+  test "the rectangle closed without taking anything says so, queued, once" do
+    scene = pc_scene([true, true], nil)
+    screen = PokemonStorageScreen.over(scene, [0, nil])
+    scene.pbUpdateSelectionRect(0, 1)
+    screen.multiSelectRange = nil
+    2.times { scene.pbUpdateSelectionRect(0, 0) }
+    assert_equal [[t(:if_pc_sel, :n => 2), false], [t(:if_pc_sel_off), false]], SpeakCapture.log
+  end
+
+  test "a group taken says the slot again with how many are in hand, not the rectangle's closing, and once down no more" do
+    scene = pc_scene([nil, true], nil)
+    screen = PokemonStorageScreen.over(scene, [0, nil])
+    scene.pbUpdateSelectionRect(0, 1)
+    PokeAccess::Party.announce_pc(scene, 0, nil)
+    screen.pbHoldMulti(0, 0)
+    scene.pbUpdateSelectionRect(0, 0)
+    PokeAccess::Party.announce_pc(scene, 0, nil)
+    screen.pbPlaceMulti(0, 0)
+    PokeAccess::Party.announce_pc(scene, 0, nil)
+    screen.room = true
+    screen.pbPlaceMulti(0, 0)
+    PokeAccess::Party.announce_pc(scene, 0, nil)
+    empty = t(:pc_empty) + t(:pc_pos, :row => 1, :col => 1)
+    held = "#{empty}, #{t(:if_pc_hand, :n => 2)}"
+    assert_equal [t(:if_pc_sel, :n => 1), empty, held, "There's not enough room!", empty],
+                 SpeakCapture.lines.map { |l| l.sub(/\A\. /, "") }
+  end
+
+  test "a group the game refuses to take leaves the rectangle's closing said" do
+    scene = pc_scene([true, true], nil, [true, true])
+    screen = PokemonStorageScreen.over(scene, [0, nil])
+    scene.pbUpdateSelectionRect(-1, 1)
+    screen.pbHoldMulti(-1, 0)
+    screen.multiSelectRange = nil
+    scene.pbUpdateSelectionRect(-1, 0)
+    assert_equal [t(:if_pc_sel, :n => 2), "That's your last Pokémon!", t(:if_pc_sel_off)], SpeakCapture.lines
   end
 
   test "a dimmed Pokemon's slot says it is unavailable, and an undimmed one is left as it was" do

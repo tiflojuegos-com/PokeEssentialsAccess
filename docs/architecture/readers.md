@@ -30,12 +30,15 @@ Message boxes go through `pbMessageDisplay`. The mod wraps the `Kernel.pbMessage
 defines and the top-level function of later versions, each where the game defines it (`core/dialogue/dialogue.rb`).
 `PokeAccess.say_dialogue` cleans each message of its control codes, queues it behind current speech and remembers it
 for Shift with the info key. It does not say again a copy of the same cleaned line within half a second, since one
-message can reach more than one wrapper.
+message can reach more than one wrapper. A battle scene's message is said as the scene's own method starts, through
+`PokeAccess.say_shown`, which runs that method. Some scenes write the text themselves and some hand it to
+`pbMessageDisplay`, La Base de Sky's after waiting a second for the message before; the same line met there while the
+method runs is not said again, however long it waited.
 
 A speaker's name box, opened by codes such as `\xn[...]` (`NAME_CODES` in `core/speech/text.rb`), becomes the name and
 a colon at the head of the line. With the `dialogue_pages` setting on ([Settings](../reference/settings.md)),
 `DialoguePages` (`core/dialogue/pages.rb`) says a long message page by page as the window pauses, each page cutting off
-the one before.
+the one before; the name leads the first page alone.
 
 Menu screens print some prompts on their own help window, outside `pbMessageDisplay`. Hooks on those scenes hand the
 prompt to `say_dialogue` through `say_screen_message` (`core/menus/screen_messages.rb`), and `UIHelperWrap` does the
@@ -62,12 +65,24 @@ update, in a before-hook on the method that runs the loop. Claimed later, the ge
 row is said twice.
 
 While the `auto_detect` setting is on (the default), a second hook reads a `SpriteWindow_Selectable` that is not a
-command window, from its option list in the same way.
+command window from its option list, each entry as its list holds it: it has no words for a row of marks, no state for a
+checkbox row and no witness for a row that changes under a still cursor.
 
 A screen drawn with sprites keeps its cursor as an index on the scene. `FocusReader.define`, or `focus_reader` in a
 profile, declares a reader for it. After each call of the hooked method it reads the index, or the index of a window
 in `@sprites`, and says the focused entry when it changes. Given the method that closes the screen (`:close`), each line
 also stays on the info key until then.
+
+## Text fields
+
+A keyboard field (`Window_TextEntry`) says each character typed or deleted and the one the caret moves to; the naming
+screen with a grid of letters (`PokemonEntryScene2`) says the square under its cursor (`core/menus/text_entry.rb`).
+`TextEntry.char_text` words a character: a space or a sign by its name, since a screen reader leaves a sign alone unsaid,
+and any other as itself.
+
+A field that masks its text is said as the asterisks it paints. The game's call that opens a password box runs inside
+`TextEntry.hiding`, which also keeps that text out of the painted strings and the session recording. A reader of another
+free-text call hands `TextEntry.free_text` what the field holds and its password flag.
 
 ## Change detection
 
@@ -103,8 +118,9 @@ menus open through it (`PokemonStorageScene#pbShowCommands`).
 
 Many screens draw text that no variable keeps, such as a summary page or a results table. `PokeAccess::PaintCapture`
 (`core/util/paint_capture.rb`) reads such a screen by what it draws. Wrappers on `drawTextEx`, `pbDrawTextPositions`
-and `drawFormattedTextEx` record each string before the game draws it, with its position and a symbol for the
-function that drew it ([PaintCapture](../reference/reading-apis.md#pokeaccesspaintcapture)).
+and `drawFormattedTextEx`, and on `BitmapSprite#draw_themed_text`, which v22's screens draw with, record each string
+before the game draws it, with its position and a symbol for the function that drew it
+([PaintCapture](../reference/reading-apis.md#pokeaccesspaintcapture)).
 
 A reader arms a capture with a tag before the game draws and takes the rows after it. One tag is armed at a time, and
 arming replaces a stale one. `PaintCapture.sample` captures what its block draws under a tag of its own and then
@@ -185,17 +201,20 @@ Two modifiers change what the key says (`Keys.info_key` in `core/input/input.rb`
   windows that belong to the row. A screen that published no row answers Ctrl+T as it answers T.
 - Shift with the info key says the last dialogue line again.
 
+With nothing to say, the key says so (`no_info`).
+
 A screen that published a ready line clears it when it closes (`Info.clear_text`, `clear_info_on` in a profile), and the
-other kinds stay. A line left behind would answer on the menu under the screen, never on the map, whose next frame takes
-the key back; `test/static/info_close_test.rb` asks every file that publishes one where it goes. The end of a battle
-clears a published move, foe or ready line.
+other kinds stay; one opened over a screen that will not publish again runs inside `Info.kept`, which gives the key
+back. A line left behind would answer on the menu under the screen, never on the map, whose next frame takes the key
+back; `test/static/info_close_test.rb` asks every file that publishes one where it goes. The end of a battle clears a
+published move, foe or ready line.
 
 While the mod listens on the map, each map frame publishes the map kind. Its line comes from the map owners, blocks
-registered with `Info.map_owner` and asked in order when the key is pressed. Core registers the puzzles and the
-minigames, and profiles add their own screens over the map. When no owner answers, the key describes the forced
-movement around the player, such as where each press leads on ice. On other ground it says the trainer line: name,
-money, badges, Pokédex and play time, in the order of `Config.trainer_parts`, which a profile changes with
-`trainer_part` and `trainer_order`.
+registered with `Info.map_owner` and asked in order when the key is pressed. Core registers the puzzles, the minigames
+and the free camera, and profiles add their own screens over the map. A room's rule said alone goes before the rest
+instead of in its place. When no owner answers, the key describes the forced movement around the player, such as where
+each press leads on ice. On other ground it says the trainer line: name, money, badges, Pokédex and play time, in the
+order of `Config.trainer_parts`, which a profile changes with `trainer_part` and `trainer_order`.
 
 ## Verbosity and readings
 

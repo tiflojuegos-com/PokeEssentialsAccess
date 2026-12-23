@@ -1,9 +1,13 @@
-# Load order for the Pokemon Uranium modules (no .rb), after core. Uranium is Essentials v16 with v17 back-ports, the
-# Elite Battle System and Black/White-style screens, on the RPG Maker XP player that the launcher converts to mkxp-z
-# (catalog "convert"); compat.rb is not a module: mkxp.json's preloadScript runs it before the game's scripts.
+# Load order for the Pokemon Uranium modules (no .rb), after core and the common it imports, rocks_common, for its rooms
+# of boulders. Uranium is Essentials v16 with v17 back-ports, the Elite Battle System and Black/White-style screens, on
+# the RPG Maker XP player that the launcher converts to mkxp-z (catalog "convert"); compat.rb is not a module: mkxp.json's
+# preloadScript runs it before the game's scripts.
 {
+  :imports => %w[rocks_common],
   :modules => %w[
     messages
+    constants
+    naming
     load
     new_game
     pause_menu
@@ -21,10 +25,16 @@
     summary
     trainer_card
     pokepod
+    region_map
+    autosave
+    pokeradar
+    pictures
     passability
     field_moves
+    puzzles/holes
     puzzles/burole_gym
     puzzles/vinoville_gym
+    puzzles/amatree_torches
     puzzles/amatree_gym
     puzzles/venesi_gym
     puzzles/snowbank_gym
@@ -44,6 +54,8 @@
     puzzles/urayne_wires
     puzzles/aotius_temple
     puzzles/mutios_temple
+    puzzles/ice_walk
+    puzzles/ice_errand
     puzzles/forgotten_span
     puzzles/lava_vent
     puzzles/once_per_visit
@@ -65,5 +77,5 @@
     puzzles/baykal_rainforest
     puzzles/lost_seas
   ],
-  :plugins => %w[ebs_scene ebs_ui hall_of_fame_bw_gen6 punch_bag]
+  :plugins => %w[ebs_scene ebs_ui hall_of_fame_bw_gen6 punch_bag speech_bubbles]
 }

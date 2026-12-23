@@ -23,7 +23,7 @@ module PokeAccess
       return nil unless surf_allowed?
       return nil if World::Terrain.water_on_map?(PokeAccess.clock + WATER_READ) == false
       tiles = SURF_AROUND.map { |dx, dy| [tx + dx, ty + dy] }
-      return nil if Routes::Regions.water.status(tiles)[0] == :no
+      return nil if Routes::Regions.water.status(tiles, Routes.pkey(tx, ty))[0] == :no
       foot = Routes::Regions.foot
       key = launch_key(tx, ty, foot) + [include_field]
       hit = @launches.assoc(key)
@@ -54,20 +54,22 @@ module PokeAccess
     end
 
     # The launch toward goal, searched with the walkers the regions lend through lent too
-    # (Routes::Regions.lendable_walkers), so that where they stand is no part of it: a tile is walked to when the
-    # regions on foot (afloat, the water and the ground it comes ashore on), walked whole, reach it, else when it is no
-    # water; afloat, only dry ground (World::Probe.dry?), so water a surfer moves on to by other means, as up a
-    # waterfall, is never a push-off.
+    # (Routes::Regions.lendable_walkers), so that where they stand is no part of it, from the ground walked to
+    # (walked_ground?).
     def self.launch(goal, foot, include_field = false)
       cost = Routes::CostModel.new((PokeAccess::Config.route_style rescue :shortest))
-      whole = foot.done?
       afloat = ($PokemonGlobal.surfing rescue false)
       PokeAccess::World::Probe.lend_through(Routes::Regions.lendable_walkers) do
-        Routes::Launch.toward(goal, cost, include_field && afloat) do |x, y|
-          next false if afloat && !PokeAccess::World::Probe.dry?(x, y)
-          whole ? foot.known([[x, y]])[0] == :yes : !Routes::Moves.surf_water?(x, y)
-        end
+        Routes::Launch.toward(goal, cost, include_field && afloat) { |x, y| walked_ground?(x, y, foot) }
       end
+    end
+
+    # Whether (x,y) is walked to before any push-off: when the regions on foot (afloat, the water and the ground it
+    # comes ashore on), walked whole, reach it, else when it is no water; afloat, only dry ground (World::Probe.dry?),
+    # so water a surfer moves on to by other means, as up a waterfall, is never a push-off.
+    def self.walked_ground?(x, y, foot = Routes::Regions.foot)
+      return false if ($PokemonGlobal.surfing rescue false) && !World::Probe.dry?(x, y)
+      foot.done? ? foot.known([[x, y]])[0] == :yes : !Routes::Moves.surf_water?(x, y)
     end
 
     # What a launch toward (tx,ty) depends on: the target, the player's tile and bridge level, the map, the vehicle
@@ -94,14 +96,14 @@ module PokeAccess
     # Drops the kept launches (new tiles, a reset).
     def self.forget_launches; @launches = []; end
 
-    # True unless the game keeps the player from surfing while someone walks along with them: by the check of its own
-    # pbSurf its profile declares (surf_company), else by can_ride_vehicle_with_follower? (from Essentials v20); true
-    # in a game with neither.
+    # True unless the game keeps the player from surfing while someone walks along with them, as its pbSurf does: while
+    # a dependent event follows (pbHasDependentEvents?, up to Essentials 19), but where its profile says otherwise
+    # (surf_company), else by can_ride_vehicle_with_follower? (from v20); true in a game with neither.
     def self.surf_with_company?
       kind, lets = @surf_company
       return true if kind == :anyone
       pl = $game_player
-      if kind == :dependents && pl.respond_to?(:pbHasDependentEvents?)
+      if pl.respond_to?(:pbHasDependentEvents?)
         return true unless pl.pbHasDependentEvents?
         return lets && lets.call ? true : false
       end
@@ -112,10 +114,11 @@ module PokeAccess
       true
     end
 
-    # Declares the check the game's own pbSurf makes for surfing with someone along, in place of
-    # can_ride_vehicle_with_follower?: :anyone, none; :dependents, a refusal while anyone walks along as a dependent
-    # event (its pbHasDependentEvents?), unless the block, when given, answers true.
-    def self.surf_company(kind, &lets); @surf_company = [kind, lets]; end
+    # Declares the check the game's own pbSurf makes for surfing with someone along where it is not its version's:
+    # :anyone, none; :dependents, the version's own, unless the block, when given, answers true.
+    def self.surf_company(kind, &lets)
+      @surf_company = [Declared.word("surf_company", kind, [:anyone, :dependents]), lets]
+    end
   end
 end
 

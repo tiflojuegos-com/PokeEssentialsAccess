@@ -75,6 +75,37 @@ class ProviderGen6Test < PokeAccessTest
     end
   end
 
+  test "names an item by its plain name where the item table keeps no plurals" do
+    assert_equal ["Repel", "Repel"], [LAYER.item_name_plural(25), LAYER.item_name(25)]
+  end
+
+  # PBStats as the oldest copies write it: a class of numbers, with no getName.
+  test "words a stat itself where PBStats holds the numbers alone, in the order those numbers have" do
+    with_consts(Object, :PBStats => Class.new) do
+      words = [:st_hp, :st_atk, :st_def, :st_speed, :st_spatk, :st_spdef, :st_accuracy, :st_evasion]
+      assert_equal words.map { |k| PokeAccess::I18n.t(k) }, (0..7).map { |s| LAYER.stat_name(s) }
+      assert_equal [nil, nil, nil], [LAYER.stat_name(8), LAYER.stat_name(-1), LAYER.stat_name(:ATTACK)]
+      battler = Object.new
+      battler.instance_variable_set(:@stages, [0, 2, 0, -1, 0, 0, 0, 0])
+      changes = "#{PokeAccess::I18n.t(:st_atk)} +2, #{PokeAccess::I18n.t(:st_speed)} -1"
+      assert_includes PokeAccess::Battle.stat_changes(battler), changes
+    end
+  end
+
+  test "names a pokemon's form from the species' list, or from the row v17 keeps for each form" do
+    pokemon = Struct.new(:species, :form)
+    rows = { 201 => "Anger,Bear", 26 => "", 730 => "Alolan Raichu", 386 => "Normal Forme", 731 => "Attack Forme" }
+    v17 = lambda { |species, form| { [26, 1] => 730, [386, 1] => 731 }.fetch([species, form], species) }
+    with_form_names(rows) do
+      assert_equal ["Anger", "Bear", nil], (0..2).map { |f| G6.form_name(pokemon.new(201, f)) }, "a list, as in v16"
+      assert_nil G6.form_name(pokemon.new(26, 1)), "no list and no rows of the forms"
+      GameFunctions.with(:pbGetFSpeciesFromForm => v17) do
+        got = [[26, 0], [26, 1], [26, 2], [386, 0], [386, 1], [201, 1]].map { |s, f| G6.form_name(pokemon.new(s, f)) }
+        assert_equal [nil, "Alolan Raichu", nil, "Normal Forme", "Attack Forme", "Bear"], got
+      end
+    end
+  end
+
   test "words a status by the mod's status table, where a game may put its own literal" do
     assert_equal [:st_sleep, :st_freeze], [LAYER.status_name(1), LAYER.status_name(5)], "the keys of the mod's words"
     assert_nil LAYER.status_name(9), "a status the table lacks"
@@ -190,6 +221,12 @@ class ProviderGen6Test < PokeAccessTest
       texts = Hash[TEXTS.map { |(table, id), text| [[MessageTypes.const_get(table), id], text] }]
       GameFunctions.with(:pbGetMessage => lambda { |type, id| texts.fetch([type, id], "") }) { yield }
     end
+  end
+
+  # Runs the block with pbGetMessage answering the FormNames table with rows, "" for any other row of it.
+  def with_form_names(rows)
+    names = lambda { |type, id| type == MessageTypes::FormNames ? rows.fetch(id, "") : "msg#{id}" }
+    GameFunctions.with(:pbGetMessage => names) { yield }
   end
 
   # Runs the block with pbOpenDexData opening dex.

@@ -9,8 +9,6 @@ module PokeAccess
     CLUE = 136
     ALICE = 43
     SMELLS = [46, 47, 50, 136, 137, 138]
-    COLOURS = { "Red" => :afe_smell_red, "Yellow" => :afe_smell_yellow, "Green" => :afe_smell_green,
-                "Black" => :afe_smell_black }
     ROUNDS = [:CLUEGLASSES, :TESTLUCY, :TESTANO]
 
     # The case's step with the glasses.
@@ -27,8 +25,7 @@ module PokeAccess
     def self.smell_label(ev)
       return nil unless sniffing?
       return :afe_smell_clue if ev.id == CLUE && PokeAccess::Puzzles.assist?
-      colour = ev.character_name.to_s =~ /_([A-Za-z]+)\z/ ? COLOURS[$1] : nil
-      colour || :afe_smell
+      PokeAccess::AshenScents.key(ev.character_name) || :afe_smell
     end
 
     # Whether Alice waits for the evidence: her third page has run and the scene it leads to has not.

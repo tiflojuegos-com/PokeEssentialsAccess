@@ -23,6 +23,16 @@ class TrainerCardPaintedTest < PokeAccessTest
     assert_equal [[ROWS, true]], SpeakCapture.log
   end
 
+  test "a value painted up to two pixels off its label is read on its line, and one three pixels off on its own" do
+    { 249 => "Inicio 3 may", 253 => "Inicio 3 may", 254 => "Inicio. 3 may" }.each do |y, said|
+      SpeakCapture.clear
+      PokeAccess::TrainerCard.read_face(Object.new, false) do
+        pbDrawTextPositions(nil, [["Inicio", 34, 251, 0], ["3 may", 302, y, 1]])
+      end
+      assert_equal [[said, false]], SpeakCapture.log, "at #{y}"
+    end
+  end
+
   test "a face that paints no words says the summary it falls back on" do
     PokeAccess::TrainerCard.read_face(Object.new, true, lambda { "Resumen" }) { :painted }
     assert_equal [["Resumen", false]], SpeakCapture.log

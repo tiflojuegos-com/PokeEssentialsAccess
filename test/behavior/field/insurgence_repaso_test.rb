@@ -6,7 +6,6 @@ class InsurgenceRepasoTest < PokeAccessTest
   KEYS = %w[ins_league_statue_moved ins_league_switch ins_league_switch_hint ins_league_door_open ins_samsara_statue
             ins_samsara_statue_hint ins_samsara_rift_hint ins_samsara_entrance ins_o2_rift ins_relic_note ins_relic_room
             ins_relic_portal ins_relic_cave ins_relic_items]
-  SWITCHES = [152, 591, 592, 629, 635]
 
   class << self
     attr_accessor :declared
@@ -14,27 +13,14 @@ class InsurgenceRepasoTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @at = [$game_player.x, $game_player.y]
     table = PokeAccess::I18n.table(PokeAccess::I18n.lang)
     KEYS.each { |k| table[k] ||= k }
     table["ins_relic_note_hint"] ||= "ins_relic_note_hint %{what}"
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |i| $game_switches[i] = false }
-    $game_variables[142] = 0
-    $game_player.x, $game_player.y = @at
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Puzzles::Auto.forget
-    PokeAccess::Caches.reset_all
     super
   end
 

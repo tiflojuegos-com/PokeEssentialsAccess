@@ -1,6 +1,6 @@
 # What Clara Dragon's games share (games/clara_common) over doubles with the shape of their scripts: the fishing
-# minigame's chime and bars, the arcane clock's gems and what the summary adds to its stock pages. In a process of its
-# own, since its overrides of the summary would reach every other test here.
+# minigame's chime and bars, the arcane clock's gems, what the summary adds to its stock pages and the page keys of the PC.
+# In a process of its own, since its overrides of the summary would reach every other test here.
 class ClaraCommonTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     $VERBOSE = nil
@@ -90,6 +90,20 @@ class ClaraCommonTest < ProfileProcessTest
 
       def redrawSelector; end
       def pbEndScene; end
+
+      # Its loop: a frame, the gem chosen in it and the selector redrawn, unless the gem closed the clock.
+      def pbUpdate(gems = [])
+        (gems + [nil]).each do |gem|
+          Input.update
+          gem.call if gem
+          return if @exit
+          redrawSelector
+        end
+        Input.update
+        redrawSelector
+      end
+
+      def exitMenu; @exit = true; end
     end
 
     def drawFormattedTextEx2(_bitmap, _x, _y, _width, _height, _text, _base = nil, _shadow = nil, _outline = true); end
@@ -112,6 +126,73 @@ class ClaraCommonTest < ProfileProcessTest
         :info_closed
       end
     end
+
+    # The PC as 0150_PScreen_Storage_ (Edas) and 0157_PScreen_Storage (Perseida) write it: a key a frame, the arrows painting
+    # the panel and the page keys turning the box without it; the box slides over some frames before it is the current one.
+    class PokemonStorageScene
+      attr_accessor :keys, :selection
+
+      def initialize(storage, screen)
+        @storage = storage
+        @screen = screen
+        @selection = 0
+        @keys = []
+      end
+
+      def pbSwitchBoxToLeft(_newbox); 3.times { PokeAccess::Frame.run_pollers }; end
+      def pbSwitchBoxToRight(_newbox); 3.times { PokeAccess::Frame.run_pollers }; end
+      def pbUpdateOverlay(_selection, _party = nil); nil; end
+
+      def pbSelectBoxInternal(_party)
+        selection = @selection
+        pbUpdateOverlay(selection)
+        while (key = next_key)
+          selection = key if key.is_a?(Integer)
+          turn_left if key == :left
+          turn_right if key == :right
+          pbUpdateOverlay(selection) unless key == :q || key == :w
+          turn_left if key == :q
+          turn_right if key == :w
+        end
+        @selection = selection
+      end
+
+      def pbSelectPartyInternal(party, _depositing)
+        selection = @selection
+        pbUpdateOverlay(selection, party)
+        while (key = next_key)
+          pbUpdateOverlay(selection = key, party) if key.is_a?(Integer)
+          turn_left if key == :q
+          turn_right if key == :w
+        end
+        @selection = selection
+      end
+
+      private
+
+      def next_key
+        PokeAccess::Frame.run_pollers
+        @keys.shift
+      end
+
+      def turn_left
+        nextbox = @storage.currentBox == 0 ? 2 : @storage.currentBox - 1
+        pbSwitchBoxToLeft(nextbox)
+        @storage.currentBox = nextbox
+      end
+
+      def turn_right
+        nextbox = @storage.currentBox == 2 ? 0 : @storage.currentBox + 1
+        pbSwitchBoxToRight(nextbox)
+        @storage.currentBox = nextbox
+      end
+    end
+
+    # The storage: storage[box] a box with its name, storage[box, index] a slot's Pokemon.
+    BoxStorage = Struct.new(:mons, :currentBox) do
+      def [](box, index = nil); index.nil? ? Struct.new(:name).new("Caja #{box + 1}") : mons[[box, index]]; end
+    end
+    BoxScreen = Struct.new(:pbHeldPokemon)
   RUBY
 
   PLAY = <<-'RUBY'
@@ -193,6 +274,16 @@ class ClaraCommonTest < ProfileProcessTest
       end
     end
 
+    def tell(text)
+      PokeAccess.speak(text, true)
+      Kernel.pbMessage(text)
+    end
+
+    # What the clock says as this gem is chosen on its loop's second frame, the first one said on the first.
+    def clock(items, gem)
+      said { ItemsM.new(items).pbUpdate([nil, gem]) }
+    end
+
     def clock_play
       items = [["Joya Verde", "Joya Verde", "openWind"], ["", "Joya Oscura", "openNoJoya"], ["Joya Azul", "Joya Azul", "openWater"]]
       menu = ItemsM.new(items)
@@ -207,6 +298,22 @@ class ClaraCommonTest < ProfileProcessTest
         said { menu.redrawSelector }
       end
       probe(:clock_no_items) { said { ItemsM.new(nil).redrawSelector } }
+      probe(:clock_message) { clock(items, lambda { tell("No puedes usar este poder aqui.") }) }
+      probe(:clock_talk) do
+        clock(items, lambda do
+          tell("No tienes suficiente mana.")
+          tell("Necesitas 100.")
+          pbWait(4)
+          tell("Tienes 20.")
+          PokeAccess.speak("Una ventana propia", true)
+          2.times { Input.update }
+          tell("Nada mas.")
+        end)
+      end
+      probe(:clock_closed) do
+        menu = ItemsM.new(items)
+        said { menu.pbUpdate([lambda { tell("El poder de la gema."); menu.exitMenu; Input.update }]) }
+      end
       probe(:clock_info) do
         open = ItemsM.new(items)
         open.redrawSelector
@@ -276,9 +383,31 @@ class ClaraCommonTest < ProfileProcessTest
       end
     end
 
+    # What the PC says, line by line, from this slot as these keys go by, over the box or a party column.
+    def pc_says(slot, keys, party = nil, held = nil)
+      mons = { [0, 1] => TestPoke.build(:name => "Bulby"), [1, 1] => TestPoke.build(:name => "Charry") }
+      scene = PokemonStorageScene.new(BoxStorage.new(mons, 0), BoxScreen.new(held))
+      scene.selection = slot
+      scene.keys = keys
+      said { party ? scene.pbSelectPartyInternal(party, false) : scene.pbSelectBoxInternal(nil) }.map { |text, _interrupt| text }
+    end
+
+    def pc_play
+      mate = TestPoke.build(:name => "Squirty")
+      probe(:pc_places) { [1, 2].map { |col| PokeAccess::I18n.t(:pc_pos, :row => 1, :col => col) } }
+      probe(:pc_page_keys) { pc_says(1, [:w, :w, :q]) }
+      probe(:pc_page_key_then_move) { pc_says(1, [:w, 0, 1]) }
+      probe(:pc_page_key_on_name) { pc_says(-1, [:w]) }
+      probe(:pc_arrows) { pc_says(-1, [:right, :left]) }
+      probe(:pc_page_key_on_buttons) { [pc_says(-2, [:w]), pc_says(-3, [:q])] }
+      probe(:pc_page_key_held) { pc_says(1, [:w], nil, mate) }
+      probe(:pc_party_page_keys) { pc_says(0, [:w, 6, :q], [mate]) }
+    end
+
     fish_play
     clock_play
     summary_play
+    pc_play
   RUBY
 
   profile "clara_common", WORLD, PLAY
@@ -351,8 +480,24 @@ class ClaraCommonTest < ProfileProcessTest
     assert_equal [], played(:clock_again)
   end
 
-  test "a missing gem is said as such, cutting in as the selector moves" do
-    assert_equal [[PokeAccess::Verbosity.list_entry(t(:clara_gem_empty, :name => "Joya Oscura"), 2, 3), true]], played(:clock_empty_gem)
+  test "a missing gem's slot is said empty with its place, not which gem goes there, cutting in as the selector moves" do
+    assert_equal [[PokeAccess::Verbosity.list_entry(t(:clara_gem_empty), 2, 3), true]], played(:clock_empty_gem)
+    refute_includes played(:clock_empty_gem)[0][0], "Oscura"
+  end
+
+  test "after a message the clock says its gem again, queued" do
+    gem = [PokeAccess::Verbosity.list_entry("Joya Verde", 1, 3), false]
+    assert_equal [gem, ["No puedes usar este poder aqui.", true], gem], played(:clock_message)
+  end
+
+  test "after several messages, a wait and a window of its own the clock says its gem once, at the end" do
+    gem = [PokeAccess::Verbosity.list_entry("Joya Verde", 1, 3), false]
+    said = ["No tienes suficiente mana.", "Necesitas 100.", "Tienes 20.", "Una ventana propia", "Nada mas."]
+    assert_equal [gem] + said.map { |line| [line, true] } + [gem], played(:clock_talk)
+  end
+
+  test "a gem that closes the clock leaves nothing to say again" do
+    assert_equal [["El poder de la gema.", true]], played(:clock_closed)
   end
 
   test "the clock keeps quiet with no entry under the selector or no entries at all" do
@@ -407,5 +552,43 @@ class ClaraCommonTest < ProfileProcessTest
 
   test "back from the information page the stats are said again, cutting in, as they are not on a mere redraw" do
     assert_equal [true, 1, true, []], played(:back_from_info)
+  end
+
+  test "a page key on a slot of the PC says the box it turns to and the slot there, once, as the box is the current one" do
+    assert_equal ["Caja 1. #{slot('Bulby')}", "Caja 2. #{slot('Charry')}", "Caja 3. #{empty(1)}", "Caja 2. #{slot('Charry')}"],
+                 played(:pc_page_keys)
+  end
+
+  test "after a page key the cursor moves on in the box it turned to" do
+    assert_equal ["Caja 1. #{slot('Bulby')}", "Caja 2. #{slot('Charry')}", empty(0), slot("Charry")], played(:pc_page_key_then_move)
+  end
+
+  test "on the box's name a page key and an arrow say the new name, once" do
+    assert_equal %w[1 2].map { |n| PokeAccess::Party.box_row("Caja #{n}") }, played(:pc_page_key_on_name)
+    assert_equal %w[1 2 1].map { |n| PokeAccess::Party.box_row("Caja #{n}") }, played(:pc_arrows)
+  end
+
+  test "on the party and close buttons a page key says the box before the button" do
+    assert_equal [[t(:pc_team), "Caja 2. #{t(:pc_team)}"], [t(:pc_close), "Caja 3. #{t(:pc_close)}"]], played(:pc_page_key_on_buttons)
+  end
+
+  test "with a Pokemon in hand a page key says the slot it would go to" do
+    assert_equal "Caja 2. " + t(:pc_swap, :name => "Charry", :held => "Squirty \xE2\x99\x82") + place(1), played(:pc_page_key_held).last
+  end
+
+  test "in the party column a page key says the box behind it before the member or the way back" do
+    member = slot("Squirty", 0)
+    assert_equal [member, "Caja 2. #{member}", t(:pc_back), "Caja 1. #{t(:pc_back)}"], played(:pc_party_page_keys)
+  end
+
+  private
+
+  # Where a slot of the first row says it is, and an empty one's line.
+  def place(index); played(:pc_places)[index]; end
+  def empty(index); t(:pc_empty) + place(index); end
+
+  # A Pokemon's line at a slot of the first row.
+  def slot(name, index = 1)
+    [t(:pc_slot, :name => "#{name} \xE2\x99\x82", :level => 25) + place(index), t(:pc_ability, :a => "Habilidad1"), t(:pc_no_item)].join(", ")
   end
 end

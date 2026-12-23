@@ -168,16 +168,17 @@ module PokeAccess
       list[(i + dir) % list.length]
     end
 
-    # Puts a scheme in use and saves the choice.
+    # Puts a scheme in use and saves the choice; returns the line that it could not be saved, nil once it was.
     def self.use(scheme)
       PokeAccess::Config.set(:verbosity, scheme)
-      (PokeAccess::Settings.write rescue nil)
+      PokeAccess::Settings.write ? nil : PokeAccess::I18n.t(:cfg_not_saved)
     end
 
     # The rotation key: the next scheme, said.
     def self.rotate_scheme(dir = 1)
-      use(next_scheme(dir))
-      PokeAccess.speak(PokeAccess::I18n.t(:vb_now, :name => name_of(active)), true, :system)
+      unsaved = use(next_scheme(dir))
+      now = PokeAccess::I18n.t(:vb_now, :name => name_of(active))
+      PokeAccess.speak([now, unsaved].compact.join(". "), true, :system)
     end
 
     # The spoken name of a scheme: a built-in level's, or the name the player gave it.

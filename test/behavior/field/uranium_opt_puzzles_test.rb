@@ -4,69 +4,23 @@ class UraniumOptPuzzlesTest < PokeAccessTest
   SWITCHES = [120, 139, 248, 249, 250]
   VARIABLES = [30, 31, 35, 117, 126]
 
-  test "Zeta's west boulders say their rule once, and the assist alone gives the push until the Arbokite is taken" do
-    lines = arrival(192)
-    assert_includes lines, t(:ura_po_zeta_west_rule)
-    refute_includes info_key, t(:ura_po_zeta_west_hint)
-    PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:ura_po_zeta_west_hint)
-    $game_self_switches[[192, 13, "A"]] = true
-    refute_includes info_key, t(:ura_po_zeta_west_hint)
+  test "Zeta's west and its yard say their rule on coming in" do
+    assert_includes arrival(192), t(:ura_po_zeta_west_rule)
+    assert_includes arrival(190), t(:ura_po_zeta_patio_rule)
   end
 
-  test "Zeta's yard says its rule and, with the assist alone, the pushes it needs until the way to the north door is open" do
-    with_yard_wall do
-      lines = arrival(190) { place(4, 24, 30, [TestCmd.new(101, ["boulder"])], "boulder") }
-      assert_includes lines, t(:ura_po_zeta_patio_rule)
-      refute_includes info_key, patio_hint
-      PokeAccess::Config.puzzle_assist = true
-      assert_includes info_key, patio_hint
-      place(4, 40, 31, [TestCmd.new(101, ["boulder"])], "boulder")
-      frame
-      refute_includes info_key, patio_hint
-    end
-  end
-
-  test "Zeta's yard hint lists the pushes of a sequence that moves the boulders from where they stand and opens the way" do
-    on_map(190)
-    PokeAccess::Config.puzzle_assist = true
-    squares = [[25, 17], [23, 22], [24, 22], [25, 22], [23, 20], [25, 20], [24, 19], [24, 18], [26, 19], [25, 18], [22, 19]]
-    PokeAccess::UraniumZetaPatio.pushes.each do |x, y, dir, times|
-      times.times do |n|
-        from = [x + n * (dir == 6 ? 1 : (dir == 4 ? -1 : 0)), y + n * (dir == 2 ? 1 : (dir == 8 ? -1 : 0))]
-        assert_includes squares, from
-        squares.delete(from)
-        dest = [from[0] + (dir == 6 ? 1 : (dir == 4 ? -1 : 0)), from[1] + (dir == 2 ? 1 : (dir == 8 ? -1 : 0))]
-        refute_includes squares, dest
-        squares << dest
-      end
-    end
-    key, vars = PokeAccess::UraniumZetaPatio.hint
-    assert_equal :ura_po_zeta_patio_hint, key
-    assert_equal 7, vars[:list].split("; ").length
-  end
-
-  test "Victory Road names its open holes, counts each bridge and gives the hint of the bridge still missing with the assist" do
-    lines = arrival(184)
-    assert_includes lines, t(:ura_po_vr_rule)
+  test "Victory Road names its open holes and counts each bridge, with the assist and without" do
+    assert_includes arrival(184), t(:ura_po_vr_rule)
     (34..39).each { |id| place(id, 20 + id, 50, [TestCmd.new(101, ["hole"])]) }
     frame
     assert_equal t(:ura_po_vr_hole), PokeAccess::Puzzles.piece_name($game_map.events[34])
-    assert_equal [t(:puzzle_progress, :label => t(:ura_po_vr_west), :n => 1, :of => 2)],
-                 frame { $game_self_switches[[184, 34, "A"]] = true }
+    filled = t(:puzzle_progress, :label => t(:ura_po_vr_west), :n => 1, :of => 2)
+    assert_equal [filled], frame { $game_self_switches[[184, 34, "A"]] = true }
     refute_equal t(:ura_po_vr_hole), PokeAccess::Puzzles.piece_name($game_map.events[34])
-    PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:ura_po_vr_hint_west)
-    $game_self_switches[[184, 35, "A"]] = true
-    frame
-    assert_includes info_key, t(:ura_po_vr_hint_center)
-    refute_includes info_key, t(:ura_po_vr_hint_west)
-    [38, 39].each { |id| $game_self_switches[[184, id, "A"]] = true }
-    frame
-    assert_includes info_key, t(:ura_po_vr_hint_northeast)
-    [36, 37].each { |id| $game_self_switches[[184, id, "A"]] = true }
-    frame
-    refute_includes info_key, t(:ura_po_vr_hint_northeast)
+    [false, true].each do |assist|
+      PokeAccess::Config.puzzle_assist = assist
+      assert_includes info_key, filled
+    end
   end
 
   test "Lanthanite Cave names its eight fixed ice blocks and says its rule once" do
@@ -87,6 +41,8 @@ class UraniumOptPuzzlesTest < PokeAccessTest
     refute_includes info_key.to_s, t(:ura_po_lab_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:ura_po_lab_hint)
+    $game_player.y = 88
+    refute_includes info_key.to_s, t(:ura_po_lab_hint)
   end
 
   test "Larkspur's cell names its pieces while captive and gives the next step of the escape with the assist alone" do
@@ -108,6 +64,9 @@ class UraniumOptPuzzlesTest < PokeAccessTest
     assert_includes info_key, t(:ura_po_cell_hint_console)
     $game_self_switches[[75, 20, "A"]] = true
     frame
+    assert_includes info_key, t(:ura_po_cell_hint_back, :name => PokeAccess::Data.species_name(:GARLIKID))
+    $game_self_switches[[75, 17, "A"]] = true
+    frame
     assert_includes info_key, t(:ura_po_cell_hint_stuff)
     $game_variables[117] = 3
     frame
@@ -118,12 +77,15 @@ class UraniumOptPuzzlesTest < PokeAccessTest
     refute_includes arrival(75) { $game_variables[117] = 0 }, t(:ura_po_cell_rule)
   end
 
-  test "Ripley's sentinels say their reach and why they send the player back to the start" do
+  test "Ripley's sentinels are named alike, their reach with the assist, and why they send the player back to the start" do
     assert_includes arrival(163), t(:ura_po_s51_rule)
     [[1, 18, 7], [2, 17, 18]].each { |id, x, y| place(id, x, y, [TestCmd.new(101, ["spotted"])], "PU-s51") }
     frame
-    assert_equal t(:ura_po_s51_3), PokeAccess::Puzzles.piece_name($game_map.events[1])
-    assert_equal t(:ura_po_s51_4), PokeAccess::Puzzles.piece_name($game_map.events[2])
+    names = lambda { [1, 2].map { |id| PokeAccess::Puzzles.piece_name($game_map.events[id]) } }
+    assert_equal [t(:ura_po_s51)] * 2, names.call
+    PokeAccess::Config.puzzle_assist = true
+    names.call.zip([:ura_po_s51_3, :ura_po_s51_4]) { |name, reach| assert name.start_with?(t(reach)), name }
+    PokeAccess::Config.puzzle_assist = false
     fire($game_map.events[1])
     assert_equal t(:ura_po_s51_sent), PokeAccess::Puzzles.sent_back_line([18, 8, 163], [9, 11])
     place(5, 18, 31, [TestCmd.new(101, ["spotted"])], "PU-s51")
@@ -131,23 +93,49 @@ class UraniumOptPuzzlesTest < PokeAccessTest
     assert_equal t(:ura_po_s51_sent_here), PokeAccess::Puzzles.sent_back_line([18, 30, 163], [18, 31])
   end
 
-  test "Ripley's sentinels add their patrol box with the assist alone and the hint says there is no way free of sight" do
+  test "Ripley's sentinels add their patrol box with the assist alone, those that walk, and the hint gives the way across" do
     arrival(163)
     place(2, 17, 18, [TestCmd.new(101, ["spotted"])], "PU-s51")
     frame
     refute_includes PokeAccess::Puzzles.piece_name($game_map.events[2]), t(:ura_po_s51_patrol, :x0 => 17, :y0 => 16, :x1 => 22, :y1 => 21)
-    refute_includes info_key, t(:ura_po_s51_hint)
+    refute_includes info_key, s51(:free, :column, 16, 19)
     PokeAccess::Config.puzzle_assist = true
     assert_includes PokeAccess::Puzzles.piece_name($game_map.events[2]), t(:ura_po_s51_patrol, :x0 => 17, :y0 => 16, :x1 => 22, :y1 => 21)
-    assert_includes info_key, t(:ura_po_s51_hint)
+    assert_includes info_key, s51(:free, :column, 16, 19)
     place(5, 22, 19, [TestCmd.new(101, ["spotted"])], "PU-s51")
     frame
     assert_equal t(:ura_po_s51_4), PokeAccess::Puzzles.piece_name($game_map.events[5]),
                  "set at (22, 19) after seeing the player, sentinel 5 no longer walks the box it started in"
   end
 
-  test "Dream Route 13 counts its three points and, with the assist alone, lists the one still missing" do
-    assert_includes arrival(111), t(:ura_po_dream_rule)
+  test "Ripley's hint is the next stretch alone, from where the player stands and by whether sentinel 5 walks its box" do
+    arrival(163)
+    place(5, 18, 31, [TestCmd.new(101, ["spotted"])], "PU-s51")
+    PokeAccess::Config.puzzle_assist = true
+    way = lambda { |x, y| $game_player.x, $game_player.y = x, y; info_key }
+    assert_includes way.call(16, 19), s51(:watched, :column, 16, 22)
+    assert_includes way.call(16, 22), s51(:ahead, :column, 16, 37)
+    assert_includes way.call(16, 37), s51(:free, :row, 21, 37)
+    assert_includes way.call(21, 37), s51(:run, :row, 35, 37)
+    assert_includes way.call(26, 37), s51(:watched, :row, 35, 37)
+    assert_includes way.call(35, 37), s51(:free, :row, 41, 37)
+    assert_includes way.call(41, 37), s51(:free, :column, 41, 40)
+    $game_map.events[5].x, $game_map.events[5].y = 22, 19
+    assert_includes way.call(18, 31), s51(:free, :row, 16, 32)
+    assert_includes way.call(16, 32), s51(:free, :column, 16, 37)
+    assert_includes way.call(16, 22), s51(:free, :column, 16, 30)
+    assert_includes way.call(16, 30), s51(:watched, :column, 16, 32)
+  end
+
+  # A stretch of Ripley's way as the hint says it.
+  def s51(how, line, x, y)
+    along = t("ura_po_s51_#{line}".to_sym, :n => line == :column ? x : y)
+    t("ura_po_s51_#{how}".to_sym, :line => along, :x => x, :y => y)
+  end
+
+  test "Dream Route 13 counts its three points, tells them and lists the one still missing with the assist alone" do
+    assert_empty arrival(111)
+    refute_includes info_key.to_s, t(:ura_po_dream_trackers)
     place(7, 25, 11, [TestCmd.new(0, [])])
     frame
     assert_equal [], listed.select { |r| r[2] == t(:ura_po_dream_tracker) }
@@ -156,35 +144,71 @@ class UraniumOptPuzzlesTest < PokeAccessTest
     assert_equal [t(:puzzle_progress, :label => t(:ura_po_dream_trackers), :n => 1, :of => 3)],
                  frame { $game_switches[250] = true }
     assert_empty listed.select { |r| r[2] == t(:ura_po_dream_tracker) }
+    assert_includes info_key, t(:ura_po_dream_hint)
+    $game_switches[248] = $game_switches[249] = true
+    assert_includes info_key, t(:ura_po_dream_hint_east)
+    $game_variables[30] = 12
+    refute_includes info_key.to_s, t(:ura_po_dream_trackers)
   end
 
   test "Abyssal Venesi says its rule and, with the assist alone, the spot of the good branch of the stage" do
     assert_includes arrival(71), t(:ura_po_abyss_rule)
     [[27, 18, 72], [24, 12, 73], [25, 23, 70], [28, 25, 75]].each { |id, x, y| place(id, x, y, [TestCmd.new(0, [])]) }
+    flower = place(38, 5, 73, [TestCmd.new(101, ["there"])], "forestchars")
+    assert_equal t(:zo_flower), PokeAccess::Puzzles.piece_name(flower)
+    flower.character_name = ""
+    assert_nil PokeAccess::Puzzles.piece_name(flower)
     $game_player.x = 18
     $game_player.y = 73
     $game_variables[30] = 0
     $game_variables[35] = 1
     frame
-    refute_includes info_key, t(:ura_po_abyss_hint, :x => 23, :y => 70)
+    refute_includes info_key, t(:ura_po_abyss_hint, :x => 23, :y => 71, :way => PokeAccess::Routes::Text.toward(8))
     assert_empty listed.select { |r| r[2] == t(:ura_po_abyss_way) }
     PokeAccess::Config.puzzle_assist = true
     frame
-    assert_includes info_key, t(:ura_po_abyss_hint, :x => 23, :y => 70)
-    assert_equal [[23, 70, t(:ura_po_abyss_way)]], listed.select { |r| r[2] == t(:ura_po_abyss_way) }
+    assert_includes info_key, t(:ura_po_abyss_hint, :x => 23, :y => 71, :way => PokeAccess::Routes::Text.toward(8))
+    assert_equal [[23, 71, t(:ura_po_abyss_way)]], listed.select { |r| r[2] == t(:ura_po_abyss_way) }
     $game_variables[35] = 4
     frame
-    assert_includes info_key, t(:ura_po_abyss_touch)
+    assert_includes info_key, t(:ura_po_abyss_touch, :x => 18, :y => 72)
     $game_variables[30] = 17
     frame
-    refute_includes info_key, t(:ura_po_abyss_touch)
+    refute_includes info_key, t(:ura_po_abyss_touch, :x => 18, :y => 72)
+  end
+
+  test "Abyssal Venesi says, with no help, where Antarki shows as a flower draws the good branch, whatever stands there else" do
+    arrival(71)
+    { [18, 72] => { 24 => [12, 73], 25 => [23, 70], 28 => [25, 75] }, [5, 73] => { 37 => [2, 72], 43 => [4, 77], 42 => [8, 73] },
+      [27, 48] => { 67 => [25, 51] }, [20, 26] => { 78 => [16, 25], 80 => [25, 27], 74 => [25, 31] },
+      [55, 74] => { 53 => [48, 73], 54 => [52, 69], 45 => [62, 69] },
+      [51, 48] => { 58 => [44, 48], 60 => [50, 47], 59 => [55, 47] } }.each do |flower, branches|
+      $game_player.x, $game_player.y = flower
+      branches.each do |id, (x, y)|
+        ev = place(id, x, y, [TestCmd.new(0, [])], id == 45 ? "PU-doorsdew" : "")
+        frame
+        off = PokeAccess::Puzzles.offset_phrase(x - flower[0], y - flower[1])
+        assert_equal [t(:ura_po_abyss_antarki, :x => x, :y => y, :place => off)], frame { ev.character_name = "antarki" }
+        assert_equal [], frame { ev.character_name = id == 45 ? "PU-doorsdew" : "" }
+      end
+    end
+    $game_player.x, $game_player.y = 44, 48
+    assert_equal [], frame { $game_map.events[58].character_name = "antarki" }, "on the branch already taken"
+  end
+
+  test "Dream Mountain says, with no help, before which cave Antarki shows" do
+    arrival(84) { $game_variables[30] = 19 }
+    { 126 => :ura_po_dm_cave_1, 127 => :ura_po_dm_cave_2, 128 => :ura_po_dm_cave_3 }.each do |id, cave|
+      ev = place(id, id - 72, 54, [TestCmd.new(0, [])])
+      frame
+      assert_equal [t(:ura_po_dm_antarki, :cave => t(cave))], frame { ev.character_name = "antarki" }
+      frame { ev.character_name = "" }
+    end
   end
 
   test "Dream Mountain gives, with the assist alone, the next step of the sleeping girl's mission" do
     assert_includes arrival(84) { $game_variables[30] = 16 }, t(:ura_po_dm_rule)
-    refute_includes info_key, t(:ura_po_dm_hint_slime)
     PokeAccess::Config.puzzle_assist = true
-    assert_includes info_key, t(:ura_po_dm_hint_slime)
     { 17 => :ura_po_dm_hint_bridge, 18 => :ura_po_dm_hint_figure }.each do |step, key|
       $game_variables[30] = step
       frame
@@ -195,16 +219,6 @@ class UraniumOptPuzzlesTest < PokeAccessTest
     frame
     assert_includes info_key, t(:ura_po_dm_hint_cave, :n => 3)
     $game_variables[30] = 20
-    place(49, 42, 36, [TestCmd.new(101, ["teeth"])], "teeth")
-    place(50, 49, 30, [TestCmd.new(101, ["teeth"])], "teeth")
-    frame
-    assert_includes info_key, t(:ura_po_dm_hint_teeth_near)
-    $game_self_switches[[84, 49, "A"]] = true
-    frame
-    assert_includes info_key, t(:ura_po_dm_hint_teeth_far)
-    place(50, 45, 33, [TestCmd.new(101, ["teeth"])], "teeth")
-    frame
-    assert_includes info_key, t(:ura_po_dm_hint_teeth_any)
     $game_self_switches[[84, 51, "A"]] = true
     frame
     assert_includes info_key, t(:ura_po_dm_hint_mimic)
@@ -255,7 +269,7 @@ class UraniumOptPuzzlesTest < PokeAccessTest
                  frame { $game_variables[129] = 1 }
     frame { $game_variables[129] = 4 }
     assert_equal [], frame { $game_variables[129] = 5 }, "the free game past the fourth round counts on, the mod does not"
-    refute_includes info_key.to_s, t(:puzzle_progress, :label => t(:ura_po_simon_rounds), :n => 5, :of => 4)
+    refute_includes info_key.to_s, t(:ura_po_simon_rounds)
     $game_variables[129] = 1
     frame
     game = Object.new
@@ -274,33 +288,12 @@ class UraniumOptPuzzlesTest < PokeAccessTest
 
   private
 
-  def with_yard_wall
-    class << $game_map
-      def passable?(x, y, dir)
-        nx = x + (dir == 6 ? 1 : (dir == 4 ? -1 : 0))
-        ny = y + (dir == 2 ? 1 : (dir == 8 ? -1 : 0))
-        !(ny == 30 && nx != 24)
-      end
-    end
-    yield
-  ensure
-    class << $game_map
-      remove_method :passable?
-    end
-  end
-
   def fire(ev)
     PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar(ev, :@list), ev.id)
   end
 
   def t(key, vars = {})
     PokeAccess::I18n.t(key, vars)
-  end
-
-  # The yard's hint as the profile builds it, with the pushes.
-  def patio_hint
-    key, vars = PokeAccess::UraniumZetaPatio.hint
-    t(key, vars)
   end
 
   def arrival(map)

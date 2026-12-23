@@ -3,8 +3,6 @@
 # profile over events shaped like the game's. Gamedata pass.
 class InfinitefusionOpt1PuzzlesGdTest < PokeAccessTest
   MAPS = [50, 437, 714, 198, 52, 808, 19, 652, 649, 650, 830, 828]
-  SWITCHES = [1058, 1120, 159, 297, 528, 592, 593, 615, 622, 623, 624, 625, 750, 751, 752, 753, 754, 755, 756, 757, 758, 976, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058]
-  VARS = [5, 129, 130, 206, 222, 233, 301, 302, 303, 304, 305, 306, 307, 308, 320]
 
   class << self
     attr_accessor :declared
@@ -12,21 +10,11 @@ class InfinitefusionOpt1PuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    VARS.each { |i| $game_variables[i] = 0 }
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -61,6 +49,31 @@ class InfinitefusionOpt1PuzzlesGdTest < PokeAccessTest
     $game_switches[593] = true
     frame
     assert_empty listed.select { |_x, _y, n| [t(:ifo_rhyhorn), t(:ifo_towel)].include?(n) }
+  end
+
+  test "The Rhyhorn is pushed to the towel a stretch at a time and waited for where nobody fits behind it" do
+    on_map(437)
+    put(42, 16, 32, :sprite => "111", :name => "StrengthBoulder", :list => [TestCmd.new(355, ["pbPushThisBoulder"]), TestCmd.new(0, [])])
+    PokeAccess::Config.puzzle_assist = true
+    $game_switches[592] = true
+    frame
+    rhyhorn = PokeAccess::IfRhyhorn
+    { [16, 32] => [15, 23, 15, 23], [14, 23] => [13, 23, 13, 23], [9, 23] => [17, 13, 17, 15], [17, 15] => [17, 18, 17, 18],
+      [20, 18] => [26, 16, 27, 16], [27, 16] => [37, 16, 37, 16],
+      [37, 15] => [39, 18, 41, 18], [40, 18] => [43, 25, 46, 27], [44, 26] => [31, 27, 34, 28], [33, 28] => [24, 27, 27, 28],
+      [26, 28] => [19, 29, 19, 29] }.each do |(x, y), box|
+      put(42, x, y)
+      assert_equal box, rhyhorn.box, "desde #{x},#{y}"
+    end
+    { [15, 23] => :toward_left, [13, 23] => :toward_up, [17, 18] => :toward_right, [37, 16] => :toward_up }.each do |(x, y), way|
+      put(42, 60, 35)
+      frame
+      put(42, x, y)
+      line = t(:ifo_rhyhorn_wait, :dir => t(way))
+      assert(frame.any? { |l| l.include?(line) }, "se dice al llegar a #{x},#{y}")
+      assert_includes info_key, line
+      assert_nil rhyhorn.plan(PokeAccess::Puzzles.category_targets.find { |tg| tg.name == t(:ifo_towel) })
+    end
   end
 
   test "Creepy House names its dolls and pianos and the assist says which entrance a doll waits for" do
@@ -151,7 +164,7 @@ class InfinitefusionOpt1PuzzlesGdTest < PokeAccessTest
     $game_switches[528] = true
     frame
     names = listed.map { |_x, _y, n| n }
-    assert_equal [2, 2], [names.count(t(:ifo_bt_switch)), names.count(t(:ifo_bt_bell))]
+    assert_equal [2, 2], [names.count(t(:ifo_bt_switch)), names.count(t(:ifo_bell))]
     assert_equal ["#{t(:ifo_bt_side)}: #{t(:ifo_bt_right)}"], frame { $game_switches[528] = false }
     assert_equal ["#{t(:ifo_bt_side)}: #{t(:ifo_bt_left)}"], frame { $game_switches[528] = true }
     PokeAccess::Config.puzzle_assist = true

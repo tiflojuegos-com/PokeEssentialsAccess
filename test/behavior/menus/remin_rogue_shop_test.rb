@@ -1,16 +1,8 @@
 # Reminiscencia's rogue mode (switch 152, games/reminiscencia/rogue_shop.rb): its shop says the row colours as words
 # (held, found before), an unidentified item's description stays unknown on the info key, and its bag hides the count
-# of every rogue item. The profile is evaluated once; its two overrides stand in for the core's only inside a test.
+# of every rogue item.
 class Window_PokemonMart; end unless defined?(Window_PokemonMart)
-
 class ReminRogueShopTest < PokeAccessTest
-  ROGUE_SHOP = File.join(Harness::ROOT, "games", "reminiscencia", "rogue_shop.rb")
-  OVERRIDDEN = [:mart_marks, :bag_hides_qty?].freeze
-  CORE = OVERRIDDEN.map { |m| PokeAccess::Menus.method(m) }.freeze
-  eval(Harness.source(ROGUE_SHOP), TOPLEVEL_BINDING, ROGUE_SHOP)
-  ROGUE = OVERRIDDEN.map { |m| PokeAccess::Menus.method(m) }.freeze
-  OVERRIDDEN.zip(CORE).each { |m, core| PokeAccess::Menus.define_singleton_method(m, core) }
-
   # The shop's adapter: each item's name and price, and its description ("???" for one not identified yet).
   class Adapter
     def getDisplayName(item); "Objeto#{item}"; end
@@ -123,12 +115,6 @@ class ReminRogueShopTest < PokeAccessTest
     PokeAccess::Data.define_singleton_method(:item_description, real)
   end
 
-  # Runs the block with the rogue shop's overrides of the shop marks and the bag's hidden counts in place of the
-  # core's, which are put back after.
-  def with_rogue_shop
-    OVERRIDDEN.zip(ROGUE).each { |m, own| PokeAccess::Menus.define_singleton_method(m, own) }
-    yield
-  ensure
-    OVERRIDDEN.zip(CORE).each { |m, core| PokeAccess::Menus.define_singleton_method(m, core) }
-  end
+  # Runs the block with the rogue shop's overrides of the shop marks and the bag's hidden counts.
+  def with_rogue_shop(&blk); with_files("games/reminiscencia/rogue_shop.rb", &blk); end
 end

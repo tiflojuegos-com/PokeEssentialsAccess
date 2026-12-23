@@ -95,7 +95,7 @@ module PokeAccess
 
     # Where mkxp-z keeps the F1 bindings of this game, or nil outside mkxp-z.
     def self.path
-      base = (System.data_directory rescue nil)
+      base = PokeAccess::Paths.native((System.data_directory rescue nil))
       base && !base.to_s.empty? ? File.join(base.to_s, "keybindings.mkxp1") : nil
     end
 

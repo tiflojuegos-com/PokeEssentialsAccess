@@ -1,9 +1,11 @@
-# Load order for the Pokemon Beyond DX 4.7 modules (no .rb), after core. It is Essentials v17.2 (gen-6) with the Elite
-# Battle System in its Next Generation style, on the RPG Maker XP player that the launcher converts to mkxp-z (catalog
-# "convert"); compat.rb is not a module: mkxp.json's preloadScript runs it before the game's scripts. :plugins names the
-# third-party plugin readers it loads from plugins/ (see plugins/manifest.rb); its BW Phenomena is an older release than
-# plugins/boons_phenomena.rb reads, and phenomena.rb reads it.
+# Load order for the Pokemon Beyond DX 4.7 modules (no .rb), after core and the common it imports, rocks_common, for its
+# rooms of boulders. It is Essentials v17.2 (gen-6) with the Elite Battle System in its Next Generation style, on the RPG
+# Maker XP player that the launcher converts to mkxp-z (catalog "convert"); compat.rb is not a module: mkxp.json's
+# preloadScript runs it before the game's scripts. :plugins names the third-party plugin readers it loads from plugins/
+# (see plugins/manifest.rb); its BW Phenomena is an older release than plugins/boons_phenomena.rb reads, and phenomena.rb
+# reads it.
 {
+  :imports => %w[rocks_common],
   :modules => %w[
     constants
     passability
@@ -16,7 +18,7 @@
     screens
     pictures
     naming
-    puzzles/push_plan
+    puzzles/rocks
     puzzles/alpha_centre_gym
     puzzles/naban_gym
     puzzles/starburg_gym

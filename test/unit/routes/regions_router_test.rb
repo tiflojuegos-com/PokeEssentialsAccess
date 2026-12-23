@@ -55,6 +55,53 @@ class RegionsRouterTest < PokeAccessTest
     assert_equal [], bad.first(5), "every answer is brute force's"
   end
 
+  test "costs what brute force's best route does once steered by the presses left, in each style" do
+    bad = []
+    checked = 0
+    with_steps(1, 1000) do
+      [3, 11, 29, 47, 53, 71].each do |seed|
+        one_way_grid(seed, true)
+        Regions.foot.status([[0, 0]])
+        STYLES.each do |style|
+          b, n = mismatches(style, seed)
+          bad.concat(b)
+          checked += n
+        end
+      end
+    end
+    assert_equal 3 * 6 * 87, checked, "every tile but the start, in each style"
+    assert_equal [], bad.first(5), "every answer is brute force's"
+  end
+
+  test "past the states it takes for the best way it hurries, with no press more in the shortest style" do
+    bad = []
+    with_steps(1, 4) do
+      [3, 11, 29, 47, 53, 71].each do |seed|
+        one_way_grid(seed, true)
+        Regions.foot.status([[0, 0]])
+        brute_best(:shortest, LEDGE).each do |(x, y), want|
+          r = searched(Routes::Goal.onto(x, y))
+          got = r && r.route && r.route.length
+          bad.push([seed, x, y, got, want[0]]) unless got == want[0]
+        end
+      end
+    end
+    assert_equal [], bad.first(5)
+  end
+
+  test "takes few states over a long way once steered by the presses left" do
+    comb = ["#" * 42, "#@" + "." * 39 + "#"]
+    12.times { |i| comb.push(i % 2 == 0 ? "#" + "." * 40 + "#" : "#" + "#" * 39 + ".#") }
+    hpa_fresh_grid(comb.push("#" * 42))
+    Regions.foot.status([[0, 0]])
+    blind = with_steps(100_000, 100_000) { searched(Routes::Goal.onto(1, 12)) }
+    steered = with_steps(5, 100_000) { searched(Routes::Goal.onto(1, 12)) }
+    hurried = with_steps(5, 10) { searched(Routes::Goal.onto(1, 12)) }
+    assert_equal [blind.route.length] * 2, [steered.route.length, hurried.route.length]
+    assert_operator steered.expanded, :<=, blind.expanded
+    assert_operator hurried.expanded, :<=, steered.route.length + 10
+  end
+
   test "answers an empty route to the tile the player stands on" do
     corridor
     Regions.foot.status([[0, 0]])
@@ -117,7 +164,21 @@ class RegionsRouterTest < PokeAccessTest
     $game_map.events[40] = walker
     World.next_frame
     assert_equal [:yes, 0], Regions.foot.status([[10, 1]]), "the regions reach past the walker"
-    assert_nil searched(Routes::Goal.onto(10, 1)), "but its route stops at it"
+    r = searched(Routes::Goal.onto(10, 1))
+    assert_equal [:exhausted, :regions], [r.status, r.algo], "but its route stops at it, and there is no other"
+    boulder = lambda { |*_a| [] }
+    swapping(Regions, :lendable_walkers, boulder) { assert_nil searched(Routes::Goal.onto(10, 1)), "stopped by anything else" }
+  end
+
+  test "goes round someone who stands in the way of its route" do
+    hpa_fresh_grid(["#########", "#@......#", "#.#####.#", "#.......#", "#########"])
+    walker = TestGameEvent.new(:id => 40, :x => 4, :y => 1, :pages => [TestPage.new(:move_type => 1, :sprite => "npc")])
+    walker.blocking = true
+    $game_map.events[40] = walker
+    World.next_frame
+    Regions.foot.status([[0, 0]])
+    r = searched(Routes::Goal.onto(7, 1))
+    assert_equal [:found, [2, 2, 6, 6, 6, 6, 6, 6, 8, 8]], [r.status, r.route.to_a]
   end
 
   test "routes the planner by default, in any route style" do
@@ -264,6 +325,21 @@ class RegionsRouterTest < PokeAccessTest
 
   private
 
+  # The block's value with the router steered by the presses left past guessed states and in a hurry past exact.
+  def with_steps(guessed, exact)
+    was = { :GUESSED => Regions::GUESSED, :EXACT => Regions::EXACT }
+    { :GUESSED => guessed, :EXACT => exact }.each do |name, n|
+      Regions.send(:remove_const, name)
+      Regions.const_set(name, n)
+    end
+    yield
+  ensure
+    was.each do |name, n|
+      Regions.send(:remove_const, name)
+      Regions.const_set(name, n)
+    end
+  end
+
   # The key of the state on (x, y) below any bridge.
   def state(x, y); PokeAccess::Pathfinder.skey(x, y, 0); end
 
@@ -291,6 +367,15 @@ class RegionsRouterTest < PokeAccessTest
   # The router's answer to goal with the moves of mode, priced in cost, with the search's own estimate.
   def searched(goal, mode = LEDGE, cost = Routes::CostModel.new(:shortest))
     PokeAccess::Pathfinder.searching { Regions.searched(goal, cost, mode, Routes::Search.bound_for(goal, mode)) }
+  end
+
+  # Runs the block with mod.name answering by body, the method put back afterwards.
+  def swapping(mod, name, body)
+    real = mod.method(name)
+    mod.define_singleton_method(name, &body)
+    yield
+  ensure
+    mod.define_singleton_method(name, real)
   end
 
   # The search's estimate toward goal on foot (Search.bound_for).

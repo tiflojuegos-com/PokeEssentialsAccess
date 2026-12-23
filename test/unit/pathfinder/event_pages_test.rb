@@ -8,7 +8,7 @@ class EventPagesTest < PokeAccessTest
 
   test "a plain carry walks its steps and nothing else" do
     want = EP::Outcome.new([-2, -1], [[-1, 0, 4], [-2, 0, 4], [-2, -1, 8]], nil, nil, false, false, false, false, false,
-                           false, false, false, false, false, nil, [], [[-2, -1, 8]], [], false, nil, {}, nil)
+                           false, false, false, false, false, nil, [], [[-2, -1, 8]], [], false, nil, {}, nil, false)
     assert_equal want, walk([World.move_player([2, 2, 4])], 2)
   end
 
@@ -118,6 +118,11 @@ class EventPagesTest < PokeAccessTest
       o = walk([TestCmd.new(209, [who, TestMoveRoute.new([TestMoveCmd.new(4)])])], 2)
       assert_equal [nil, false], [o.move, o.unknown], "a route on character #{who}"
     end
+  end
+
+  test "the route after follower_move_route is a follower's, the one after that the player's again" do
+    list = [World.move_player([2]), TestCmd.new(355, ["follower_move_route"]), World.move_player([2, 2]), World.move_player([1])]
+    assert_equal [-1, 1], walk(list, 4).move
   end
 
   test "each facing branch keeps its own move, the else answering the rest" do
@@ -376,6 +381,55 @@ class EventPagesTest < PokeAccessTest
     assert_equal 2, walk([on, TestCmd.new(355, ["pbSEPlay('Door')"])], 2).bridge
   end
 
+  test "answered yes, an item handed over is taken and a battle won, which else cannot be told" do
+    ["Kernel.pbItemBall(:POTION)", "pbReceiveItem(:POTION)", "pbWildBattle(:SNORLAX, 30)",
+     'pbTrainerBattle(:HIKER, "Alan", _I("Oh (no)!"))'].each do |script|
+      list = [TestCmd.new(111, [12, script]), TestCmd.new(123, ["A", 0], 1), World.end_]
+      yes = walk(list, 2, nil, true)
+      no = walk(list, 2)
+      assert_equal [false, ["A"], true], [yes.unknown, yes.sets, no.unknown], script
+      assert_equal !(script =~ /Battle/).nil?, yes.battle, script
+    end
+    prize = [TestCmd.new(111, [12, "pbReceiveItem(:BLUEFLUTE)"]), TestCmd.new(201, [0, 7, 3, 4], 1), World.end_]
+    assert_equal [true, [7, 3, 4]], [walk(prize, 2, nil, true).changes, walk(prize, 2, nil, true).transfer], "an item, then a transfer"
+  end
+
+  test "tells an event erased, and its own self switch turned on by script" do
+    assert_equal [true, true], [walk([TestCmd.new(116)], 2).erased, walk([TestCmd.new(355, ["pbEraseThisEvent"])], 2).erased]
+    own = EP.outcome(page([TestCmd.new(355, ['pbSetSelfSwitch(90, "B", true)'])]), 2)
+    other = EP.outcome(page([TestCmd.new(355, ['pbSetSelfSwitch(2, "B", true)'])]), 2)
+    assert_equal [["B"], []], [own.sets, other.sets]
+  end
+
+  test "a condition works out sums, differences and .abs of where the player and the event stand" do
+    here = "$game_map.events[@event_id]"
+    on_it = "(#{here}.y - $game_player.y).abs == 0 && (#{here}.x - $game_player.x).abs == 0"
+    near = "(#{here}.x - $game_player.x).abs + (#{here}.y-$game_player.y).abs <= 1"
+    { on_it => [true, false, false], near => [true, true, false], "$game_player.x -1 == 4" => [true, false, false],
+      "$game_player.y + 1 == 6" => [true, true, true], "$game_player.x == -1" => [false] * 3,
+      "-1 + 6 == $game_player.x" => [true, false, false] }.each do |cond, want|
+      list = [TestCmd.new(111, [12, cond]), World.move_player([1], 1), World.end_]
+      got = [[5, 5], [6, 5], [8, 5]].map { |at| walk(list, 2, at).move ? true : false }
+      assert_equal want, got, cond
+    end
+    ["(wait - 1).abs == 0", "true - 1 == 0", "nil.abs == 0", "$game_player.x - == 1"].each do |cond|
+      assert_equal true, walk([TestCmd.new(111, [12, cond]), World.end_], 2, [5, 5]).unknown, cond
+    end
+  end
+
+  test "an own self switch the page turns back to how it stands is no change, one it leaves otherwise is" do
+    was = $game_self_switches
+    $game_self_switches = {}
+    on = TestCmd.new(123, ["A", 0])
+    off = TestCmd.new(123, ["A", 1])
+    got = [[on, off], [off], [on], [off, on], [on, TestCmd.new(123, ["B", 1])]].map { |list| o = walk(list, 2); [o.changes, o.sets] }
+    assert_equal [[false, []], [false, []], [true, ["A"]], [true, ["A"]], [true, ["A"]]], got
+    $game_self_switches[[$game_map.map_id, 90, "A"]] = true
+    assert_equal [false, true], [walk([off, on], 2).changes, walk([on, off], 2).changes]
+  ensure
+    $game_self_switches = was
+  end
+
   test "a cutscene talks, and a battle is told as one" do
     {
       [TestCmd.new(101, ["¡Espera!"])] => [true, false], [TestCmd.new(301, [0, 1])] => [true, true],
@@ -603,6 +657,26 @@ class EventPagesTest < PokeAccessTest
     end
   end
 
+  test "a script condition on the player's gender reads theirs in either engine's spelling, unknown with none to read" do
+    assert_nil evaluate("$Trainer.gender==0"), "a player with no gender to tell"
+    assert_nil evaluate("$Trainer.isFemale?")
+    with_gender(1) do
+      assert_equal [false, true, true], [evaluate("$Trainer.gender==0"), evaluate("$Trainer.gender == 1"), evaluate("$player.gender==1")]
+      assert_equal [true, false, true, false], ["$Trainer.isFemale?", "$Trainer.isMale?", "$player.female?", "$player.male?"].map { |q| evaluate(q) }
+      assert_nil evaluate("$Trainer.genders==1"), "a longer name only starts like it"
+    end
+  end
+
+  test "a page that asks the player's gender for a sheet and then moves them is read to its end" do
+    sheet = lambda { |name| TestCmd.new(209, [-1, TestMoveRoute.new([TestMoveCmd.new(41, [name, 0, 6, 0]), TestMoveCmd.new(0)])], 1) }
+    slide = TestCmd.new(209, [-1, TestMoveRoute.new([TestMoveCmd.new(4), TestMoveCmd.new(4), TestMoveCmd.new(0)])])
+    list = [TestCmd.new(111, [12, "$Trainer.gender==0"]), sheet.call("boy_spin"), TestCmd.new(411), sheet.call("girl_spin"), TestCmd.new(412), slide,
+            TestCmd.new(210), TestCmd.new(0)]
+    [0, 1].each do |gender|
+      with_gender(gender) { assert_equal [false, [0, -2]], [(o = walk(list, 8)).unknown, o.move], "gender #{gender}" }
+    end
+  end
+
   test "with no bag the count of an item is not guessed" do
     with_bags(nil, nil) do
       assert_nil PokeAccess::Engine.bag_quantity(:POTION)
@@ -755,6 +829,15 @@ class EventPagesTest < PokeAccessTest
     $PokemonGlobal.singleton_class.send(:remove_method, :visitedMaps)
   end
 
+  # Runs the block with a player of the given gender.
+  def with_gender(n)
+    who = PokeAccess::Engine.player
+    who.define_singleton_method(:gender) { n }
+    yield
+  ensure
+    who.singleton_class.send(:remove_method, :gender)
+  end
+
   # Runs the block with $bag (the modern bag) and $PokemonBag (gen-6's) set.
   def with_bags(modern, old)
     had = [$bag, $PokemonBag]
@@ -774,19 +857,6 @@ class EventPagesTest < PokeAccessTest
     SC.instance_variable_set(:@extra, had)
   end
 
-  # Runs the block with Royal's staircase tests registered from its profile file, as the loader reads it; the
-  # profile list, the profile name and the registered calls are put back after.
-  def with_royal_stairs
-    game = PokeAccess::Game
-    profiles = game.profiles.dup
-    name = game.instance_variable_get(:@profile_name)
-    extra = (SC.instance_variable_get(:@extra) || []).dup
-    path = File.join(Harness::ROOT, "games", "royal_common", "stairs.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    yield
-  ensure
-    game.profiles.replace(profiles)
-    game.instance_variable_set(:@profile_name, name)
-    SC.instance_variable_set(:@extra, extra)
-  end
+  # Runs the block with Royal's staircase tests registered from its profile file.
+  def with_royal_stairs(&blk); with_files("games/royal_common/stairs.rb", &blk); end
 end

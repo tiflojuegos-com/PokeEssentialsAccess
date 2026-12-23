@@ -129,7 +129,7 @@ class SettingsApplyTest < PokeAccessTest
     apply_ini("audio3d_volume=250", "obsolete_setting=1", "bind_saltar=65", "key_next=88") do |ini|
       shape = File.read(ini).split("\n").map { |l| l.start_with?("#") ? "#" : l.split("=", 2)[0] }
       settings = PokeAccess::Config.settings.map { |s| s.key.to_s }
-      assert_equal ["#", "#"] + settings + ["#", "bind_saltar", "key_next"], shape
+      assert_equal ["#", "#", "#"] + settings + ["#", "bind_saltar", "key_next", "#"], shape
     end
   end
 
@@ -138,7 +138,7 @@ class SettingsApplyTest < PokeAccessTest
       written = File.read(ini)
       assert_equal ["audio3d_volume=100", "bind_saltar=65", "key_next=88"],
                    written.split("\n").grep(/\A(audio3d_volume|bind_saltar|key_next)=/)
-      assert_equal PokeAccess::Settings.render, written, "the whole file is the settings as they stand"
+      assert_equal standing(ini), written, "the whole file is the settings as they stand"
     end
   end
 
@@ -158,6 +158,139 @@ class SettingsApplyTest < PokeAccessTest
     assert_equal [wanted, { :saltar => 65, :l => 76 }, 88], [held, config.rebinds, config.keys[:next]]
   end
 
+  test "keeps what another copy of the game saved meanwhile in what the session has not touched, the binds too" do
+    apply_ini("audio3d_volume=40", "bind_a=65", "bind_b=66", "key_next=88") do |ini|
+      edit(ini, "audio3d_volume" => "70", "read_help" => "false", "bind_a" => nil, "bind_c" => "67", "key_next" => "90")
+      PokeAccess::Config.language = :en
+      PokeAccess::Config.rebinds[:b] = 68
+      assert_equal true, PokeAccess::Settings.write
+      assert_equal({ "language" => "en", "audio3d_volume" => "70", "read_help" => "false", "bind_a" => nil, "bind_b" => "68",
+                     "bind_c" => "67", "key_next" => "90" }, picked(ini, "language", "audio3d_volume", "read_help", "bind_a",
+                                                                    "bind_b", "bind_c", "key_next"))
+      assert_equal 40, PokeAccess::Config.audio3d_volume, "the session goes on with its own"
+    end
+  end
+
+  test "what the session set stays, whatever another copy of the game saves of it before or after" do
+    apply_ini("audio3d_volume=40", "bind_a=65", "bind_b=66") do |ini|
+      PokeAccess::Config.audio3d_volume = 60
+      PokeAccess::Config.rebinds.delete(:a)
+      edit(ini, "audio3d_volume" => "20", "bind_a" => "70")
+      PokeAccess::Settings.write
+      assert_equal({ "audio3d_volume" => "60", "bind_a" => nil }, picked(ini, "audio3d_volume", "bind_a"))
+      PokeAccess::Config.audio3d_volume = 40
+      edit(ini, "audio3d_volume" => "20")
+      PokeAccess::Settings.write
+      assert_equal({ "audio3d_volume" => "40", "bind_b" => "66" }, picked(ini, "audio3d_volume", "bind_b"), "put back too")
+    end
+  end
+
+  test "keeps the last word with two copies of the game open: a volume and a key set here, then there" do
+    with_ini { assert_equal ["audio3d_volume=80", "bind_x=70", "language=en"], TwoCopies.settings }
+  end
+
+  test "is not taken back by an editor that writes the ini it opened before the session's changes" do
+    apply_ini("audio3d_volume=40", "bind_a=65") do |ini|
+      opened = File.read(ini)
+      PokeAccess::Config.audio3d_volume = 60
+      PokeAccess::Config.rebinds[:b] = 66
+      PokeAccess::Settings.write
+      File.open(ini, "w") { |f| f.write(opened.sub("read_help=true", "read_help=false")) }
+      PokeAccess::Settings.write
+      assert_equal({ "audio3d_volume" => "60", "bind_a" => "65", "bind_b" => "66", "read_help" => "false" },
+                   picked(ini, "audio3d_volume", "bind_a", "bind_b", "read_help"))
+    end
+  end
+
+  test "takes no bind as deleted from an ini cut short" do
+    apply_ini("bind_a=65", "key_next=88") do |ini|
+      text = File.read(ini)
+      File.open(ini, "w") { |f| f.write(text[0, text.index("bind_a")]) }
+      PokeAccess::Settings.write
+      assert_equal({ "bind_a" => "65", "key_next" => "88" }, picked(ini, "bind_a", "key_next"))
+    end
+  end
+
+  test "keeps the scheme in use while the schemes' file cannot be read, and takes it once it can" do
+    schemes = PokeAccess::VerbositySchemes
+    begin
+      File.open(schemes::FILE, "w") { |f| f.write("Mio=party:brief\n") }
+      schemes.reload!
+      unreadable(schemes::FILE) do
+        apply_ini("verbosity=Mio") do |ini|
+          PokeAccess::Settings.write
+          assert_equal [:full, { "verbosity" => "Mio" }], [PokeAccess::Config.verbosity, picked(ini, "verbosity")]
+          PokeAccess::Config.verbosity = :brief
+          PokeAccess::Settings.write
+          assert_equal({ "verbosity" => "brief" }, picked(ini, "verbosity"), "the one put in use since")
+        end
+      end
+      schemes.reload!
+      apply_ini("verbosity=Mio") { assert_equal :Mio, PokeAccess::Config.verbosity }
+    ensure
+      File.delete(schemes::FILE) if File.exist?(schemes::FILE)
+      schemes.reload!
+    end
+  end
+
+  test "takes nothing the settings would not hold from what the ini changed meanwhile" do
+    apply_ini("guide_distance=5", "audio3d_volume=40") do |ini|
+      edit(ini, "guide_distance" => "abc", "audio3d_volume" => "250", "obsolete_setting" => "1", "bind_a" => "112",
+                "key_next" => "0", "key_bogus" => "99", "key_prev" => DEFAULT_KEYS[:prev].to_s)
+      PokeAccess::Settings.write
+      PokeAccess::Config.audio3d_volume = 100
+      assert_equal standing(ini), File.read(ini), "the volume held to its bounds, the rest left out"
+    end
+  end
+
+  test "a bind saved meanwhile on a key the session gave to another is left out" do
+    apply_ini("bind_a=65") do |ini|
+      edit(ini, "bind_c" => "88", "bind_x" => "89")
+      PokeAccess::Config.keys[:next] = 88
+      PokeAccess::Settings.write
+      assert_equal({ "key_next" => "88", "bind_c" => nil, "bind_x" => "89" }, picked(ini, "key_next", "bind_c", "bind_x"))
+    end
+  end
+
+  test "keeps a scheme made and put in use meanwhile, which the session has not read" do
+    schemes = PokeAccess::VerbositySchemes
+    begin
+      apply_ini("verbosity=brief") do |ini|
+        assert_equal [], schemes.names
+        File.open(schemes::FILE, "w") { |f| f.write("Rapido=party:brief\n") }
+        edit(ini, "verbosity" => "Rapido")
+        PokeAccess::Settings.write
+        assert_equal({ "verbosity" => "Rapido" }, picked(ini, "verbosity"))
+      end
+    ensure
+      File.delete(schemes::FILE) if File.exist?(schemes::FILE)
+      schemes.reload!
+    end
+  end
+
+  test "a reset puts back every setting but the language, or every bind, over what was saved meanwhile" do
+    menu = PokeAccess::ConfigMenu
+    apply_ini("bind_a=65") do |ini|
+      edit(ini, "language" => "en", "audio3d_volume" => "10", "bind_a" => "70", "bind_c" => "67")
+      2.times { menu.reset_defaults }
+      volume = PokeAccess::Config.setting(:audio3d_volume).default.to_s
+      assert_equal({ "language" => "en", "audio3d_volume" => volume, "bind_a" => "70", "bind_c" => "67" },
+                   picked(ini, "language", "audio3d_volume", "bind_a", "bind_c"))
+      2.times { menu.reset_all }
+      assert_equal({ "bind_a" => nil, "bind_c" => nil }, picked(ini, "bind_a", "bind_c"))
+    end
+  end
+
+  test "writes the settings as they stand over an ini emptied or gone meanwhile" do
+    apply_ini("audio3d_volume=40", "bind_a=65") do |ini|
+      [lambda { File.delete(ini) }, lambda { File.open(ini, "w") { |f| f.write("") } }].each do |harm|
+        harm.call
+        PokeAccess::Settings.write
+        assert_equal standing(ini), File.read(ini)
+      end
+    end
+  end
+
   test "does not rewrite an ini that already says what the settings hold" do
     with_ini do
       PokeAccess::Settings.apply
@@ -168,7 +301,7 @@ class SettingsApplyTest < PokeAccessTest
   test "creates the ini when there is none, with the settings as they stand" do
     with_ini do |ini|
       PokeAccess::Settings.apply
-      assert_equal PokeAccess::Settings.render, File.read(ini)
+      assert_equal standing(ini), File.read(ini)
     end
   end
 
@@ -194,6 +327,34 @@ class SettingsApplyTest < PokeAccessTest
   end
 
   private
+
+  # The ini's text for the settings as they stand, at the save it is on.
+  def standing(ini)
+    PokeAccess::Settings.render(PokeAccess::Settings.lines, File.read(ini)[/^# guardado: (\d+)$/, 1])
+  end
+
+  # Runs the block with KVFile unable to read path.
+  def unreadable(path)
+    kv = PokeAccess::KVFile
+    real = kv.method(:each)
+    kv.define_singleton_method(:each) { |file, *opts, &blk| file == path ? false : real.call(file, *opts, &blk) }
+    yield
+  ensure
+    kv.define_singleton_method(:each, real)
+  end
+
+  # Changes lines of the ini as another copy of the game would, {key => value}, nil taking the line off.
+  def edit(ini, changes)
+    kept = File.readlines(ini).reject { |line| changes.key?(line.split("=", 2)[0]) }
+    added = changes.reject { |_key, value| value.nil? }.map { |key, value| "#{key}=#{value}\n" }
+    File.open(ini, "w") { |f| f.write((kept + added).join) }
+  end
+
+  # What the ini holds of the keys named, {key => value}, nil for a line it lacks.
+  def picked(ini, *keys)
+    held = File.readlines(ini).map { |line| line.chomp.split("=", 2) }.to_h { |key, value| [key, value] }
+    keys.to_h { |key| [key, held[key]] }
+  end
 
   # Runs the block with Settings reading and writing a settings.ini of its own (holding text, or none for nil) at rel
   # in a scratch folder, yielding its path; FILE is put back afterwards.

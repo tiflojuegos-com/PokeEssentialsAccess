@@ -529,6 +529,29 @@ class PreloadTriggerTest < PokeAccessTest
                    "boots" => 1 }, got)
   end
 
+  # Essentials 19 on keeps the list in Settings and shows the picker from Main, its plugins loaded and $scene not set.
+  test "loads the toolkit on the first frame of a picker shown after the script list, which it leaves to the toolkit" do
+    got = run_preload(WIN32 + SCRIPT_THREAD + <<~'RUBY')
+      module Settings; LANGUAGES = [["English", "english.dat"], ["Français", "french.dat"]]; end
+      def pbChooseLanguage; yield; end
+      load ARGV[0]
+      def pbCallTitle; :title; end
+      frames(3)
+      pbChooseLanguage { frames(1) }
+      $report["loading"] = boots
+      ThreadLoader.finish
+      frames(3)
+      $report["before"] = boots
+      pbChooseLanguage do
+        frames(1)
+        $report["first"] = boots
+        frames(5)
+      end
+      $report["after"] = boots
+    RUBY
+    assert_equal({ "loading" => 0, "before" => 0, "first" => 1, "after" => 1 }, got)
+  end
+
   test "says nothing for a picker window it cannot single out" do
     got = run_preload(WIN32 + PICKER + <<~'RUBY')
       load ARGV[0]

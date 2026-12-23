@@ -1,15 +1,6 @@
 # Relict's fight menu draws a move's category icon from display_category alone (its branch that works Shell Side Arm
 # and Photon Geyser out against the foe is commented out), so its profile's line says that category, not the core's.
 class RelictFightCategoryGdTest < PokeAccessTest
-  # Relict's line, loaded once from its profile and kept apart (with_relict puts it in); the core's stays in place for
-  # the other tests of the process.
-  META = (class << PokeAccess::BattleScene; self; end)
-  CORE = META.instance_method(:fight_category)
-  PATH = File.join(Harness::ROOT, "games", "relict", "fight_category.rb")
-  eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  RELICT = META.instance_method(:fight_category)
-  META.send(:define_method, :fight_category, CORE)
-
   # Photon Geyser as the fight menu holds it: display_category answers drawn (raised when an exception), its stored
   # category is own, and worked out against the foe on a copy (pbOnStartUse) it comes out physical.
   Geyser = Struct.new(:drawn, :own) do
@@ -54,11 +45,6 @@ class RelictFightCategoryGdTest < PokeAccessTest
 
   private
 
-  # Runs the block with Relict's line in place of the core's, which is put back after.
-  def with_relict
-    META.send(:define_method, :fight_category, RELICT)
-    yield
-  ensure
-    META.send(:define_method, :fight_category, CORE)
-  end
+  # Runs the block with Relict's line in place of the core's.
+  def with_relict(&blk); with_files("games/relict/fight_category.rb", &blk); end
 end

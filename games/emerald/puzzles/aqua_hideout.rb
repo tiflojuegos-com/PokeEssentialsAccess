@@ -1,7 +1,8 @@
 # Team Aqua's hideout: warp panels within and between its two floors (maps 388 and 389), many of them leading back. WAYS
 # holds, per floor, the panel that starts the shortest way to Matt (map 389, event 15) from each tile ('*' where he is
 # walked to, '.' no tile), found by a search over both floors: following each tile's choice the distance only falls.
-# With the assist the one of the tile the player stands on is listed as the right way and every other leaves the lists.
+# With the assist the one of the tile the player stands on is listed as the right way and every other leaves the lists,
+# until Matt is beaten: from then on all are listed, for the way out.
 module PokeAccess
   module EmAquaHideout
     FIRST = 388
@@ -62,8 +63,9 @@ module PokeAccess
          ".................................."]]
     }
 
-    # The panel the assist points to from where the player stands.
+    # The panel the assist points to from where the player stands; nil once Matt is beaten.
     def self.right(map)
+      return nil if $game_switches[MATT]
       PokeAccess::EmPuzzles.grid_choice(WAYS[map], $game_player.x, $game_player.y)
     end
   end
@@ -74,7 +76,8 @@ PokeAccess::Game.define("emerald") do
   [aqua::FIRST, aqua::SECOND].each do |map|
     mechanic(:state, map) do
       auto
-      hide aqua::EXITS[map], :assist => true, :when => lambda { |ev| ev.id != aqua.right(map) }
+      hide aqua::EXITS[map], :assist => true,
+           :when => lambda { |ev| !$game_switches[aqua::MATT] && ev.id != aqua.right(map) }
       name aqua::EXITS[map], lambda { |ev| ev.id == aqua.right(map) ? :puzzle_right_way : nil }, :assist => true,
            :when => lambda { |ev| ev.id == aqua.right(map) }
       phase lambda { !$game_switches[aqua::MATT] }, :quiet => true, :hint => :em_aqua_hint

@@ -1,8 +1,107 @@
-# Lens of Truth tiles (events named with #EOT): a :lens category offered where the map holds one (one to get to, while
-# hiding), listed under :all too as the hidden area, and the hidden-area notice said once on arriving on one.
+# Lens of Truth tiles (events named with #EOT): with the puzzle assist, a :lens category offered where the map holds one
+# (one to get to, while hiding), listed under :all too as the hidden area, and the hidden-area notice said once on
+# arriving on one. Without it, only what the lens in use reaches is told, as it is all the screen shows; and an item
+# nobody sees drawn is told with the assist alone.
 class LensCategoryTest < PokeAccessTest
   Locator = PokeAccess::Locator
   Surfaces = PokeAccess::Surfaces
+  # A page that hands an item over.
+  ITEM = [TestCmd.new(355, ["pbItemBall(:POTION)"])]
+
+  def setup
+    super
+    PokeAccess::Config.puzzle_assist = true
+  end
+
+  test "without the assist a lens tile is in no list, nor named, nor told on arriving, until the lens in use reaches it" do
+    PokeAccess::Config.puzzle_assist = false
+    show = on_lens_tile("#EOT SHOW")
+    Surfaces.lens_tile
+    assert_equal [[], true, false], [SpeakCapture.lines, Locator.hidden?(show), Locator.active_categories.include?(:lens)]
+    refute_equal t(:loc_lens), Locator.target_name(show)
+    reaching do
+      assert_equal [false, true, t(:loc_lens)],
+                   [Locator.hidden?(show), Locator.active_categories.include?(:lens), Locator.target_name(show)]
+      Surfaces.reset_map_state
+      Surfaces.lens_tile
+      assert_equal [t(:lens_tile_here)], SpeakCapture.lines
+    end
+  end
+
+  test "what the lens in use shows on a sheet or as a way through is said by what it is, a piece of the map as the hidden area" do
+    warp = [TestCmd.new(201, [0, $game_map.map_id, 20, 8, 0, 0])]
+    someone = World.event(:name => "#EOT SHOW", :id => 5, :x => 10, :y => 8, :sprite => "hiker")
+    way = World.touch(:name => "#EOT SHOW", :id => 6, :x => 12, :y => 8, :list => warp)
+    floor = World.event(:name => "#EOT SHOW", :id => 7, :x => 14, :y => 8, :sprite => "")
+    floor.tile_id = 739
+    lifted = World.event(:name => "#EOT HIDE", :id => 8, :x => 16, :y => 8, :sprite => "hiker")
+    names = lambda { [someone, way, floor, lifted].map { |ev| Locator.target_name(ev) } }
+    assert_equal [t(:loc_lens)] * 4, names.call, "not shown yet, told by the assist"
+    reaching do
+      assert_equal ["hiker", Locator.passage_name(way), t(:loc_lens), t(:loc_lens)], names.call
+      def someone.opacity; 0; end
+      assert_equal t(:loc_lens), Locator.target_name(someone), "the lens has yet to draw it"
+    end
+  end
+
+  test "a spot of the lens is told while it holds something or will, with the lens in use only what is there now" do
+    find = TestPage.new(:sprite => "Cofre", :list => [TestCmd.new(101, ["Un meteorito."])])
+    taken = TestPage.new(:condition => { :self_switch_valid => true, :self_switch_ch => "A" })
+    bare = TestPage.new(:list => [TestCmd.new(108, ["por hacer"]), TestCmd.new(0)])
+    spots = [[[find, taken], 0], [[bare, find, taken], 0], [[find, taken], 1], [[bare, find, taken], 2], [[bare], 0], [[find], nil]]
+    spots = spots.map { |pages, live| lens_spot(pages, live) }
+    told = lambda { spots.map { |ev| [:lens, :all].map { |cat| Locator.in_category?(ev, cat) }.uniq } }
+    assert_equal [[true], [true], [false], [false], [false], [true]], told.call, "the assist"
+    spots.last.instance_variable_set(:@erased, true)
+    assert_equal [false], told.call.last, "erased"
+    PokeAccess::Config.puzzle_assist = false
+    reaching { assert_equal [[true], [false], [false], [false], [false], [false]], told.call, "the lens in use" }
+  end
+
+  test "without the assist a wall the lens would lift is unlisted, a door or someone it would lift is said as seen" do
+    PokeAccess::Config.puzzle_assist = false
+    wall = World.event(:name => "#EOT HIDE", :id => 5, :x => 10, :y => 8, :sprite => "Paredes")
+    door = World.touch(:name => "#EOT HIDE", :id => 6, :x => 12, :y => 8, :sprite => "Doors8",
+                       :list => [TestCmd.new(201, [0, 9, 1, 1])])
+    someone = World.event(:name => "#EOT HIDE", :id => 7, :x => 14, :y => 8, :sprite => "hiker")
+    assert_equal [true, false, false, true],
+                 [wall, door, someone].map { |ev| Locator.hidden?(ev) }.push(Locator.in_category?(door, :exits))
+    refute_match(/EOT/, Locator.target_name(door))
+  end
+
+  test "an item nobody sees drawn is listed with the assist alone, or once the player names it; a drawn one, always" do
+    buried = World.touch(:name => "HiddenItem", :id => 5, :x => 10, :y => 8, :trigger => 0, :list => ITEM)
+    drawn = World.touch(:name => "HiddenItem", :id => 6, :x => 11, :y => 8, :trigger => 0, :sprite => "Object ball", :list => ITEM)
+    assert_equal [[false, false], t(:loc_hidden_item)],
+                 [[buried, drawn].map { |ev| Locator.hidden?(ev) }, Locator.target_name(buried)]
+    PokeAccess::Config.puzzle_assist = false
+    assert_equal [true, false], [buried, drawn].map { |ev| Locator.hidden?(ev) }
+    refute_includes [t(:loc_hidden_item), "Hidden Item", "HiddenItem"], Locator.target_name(drawn)
+    PokeAccess::Tags.set($game_map.map_id, 5, "Poción del jardín")
+    assert_equal false, Locator.hidden?(buried)
+  ensure
+    PokeAccess::Tags.delete($game_map.map_id, 5)
+  end
+
+  test "an item on a glint that blinks stays listed through its blank frames, one on a sheet with nothing drawn does not" do
+    PokeAccess::Config.puzzle_assist = false
+    drawing("Blink" => [1], "Blank" => []) do
+      glint = World.touch(:name => "HiddenItem", :id => 5, :x => 10, :y => 8, :trigger => 0, :sprite => "Blink", :list => ITEM)
+      blank = World.touch(:name => "HiddenItem", :id => 6, :x => 11, :y => 8, :trigger => 0, :sprite => "Blank", :list => ITEM)
+      assert_equal [false, true], [Locator.hidden?(glint), Locator.hidden?(blank)]
+      refute_equal t(:loc_hidden_item), Locator.target_name(glint)
+    end
+  end
+
+  test "a bump against an unseen item sounds as the wall, and as something to use with the assist or once it is drawn" do
+    feedback = PokeAccess::Sound::Feedback
+    buried = World.touch(:name => "HiddenItem", :id => 5, :x => 10, :y => 8, :trigger => 0, :list => ITEM)
+    drawn = World.touch(:name => "HiddenItem", :id => 6, :x => 11, :y => 8, :trigger => 0, :sprite => "Object ball", :list => ITEM)
+    ahead = lambda { |ev| facing(ev) { feedback.interact_ahead? } }
+    assert_equal [true, true], [ahead.call(buried), ahead.call(drawn)]
+    PokeAccess::Config.puzzle_assist = false
+    assert_equal [false, true], [ahead.call(buried), ahead.call(drawn)]
+  end
 
   test "an event named with #EOT is a lens tile, whatever else its name says" do
     broken = Object.new
@@ -14,7 +113,8 @@ class LensCategoryTest < PokeAccessTest
   end
 
   test "a lens tile with no sprite falls in :lens and under :all alone, a person in :people and under :all" do
-    lens = World.event(:name => "Misterio#EOT_HIDE", :id => 5, :x => 10, :y => 8, :sprite => "")
+    lens = World.touch(:name => "Misterio#EOT_HIDE", :id => 5, :x => 10, :y => 8, :trigger => 0, :sprite => "",
+                       :list => [TestCmd.new(121, [5, 5, 0])])
     person = World.event(:name => "EV010", :id => 6, :x => 3, :y => 3)
     { [lens, :lens] => true, [lens, :all] => true, [lens, :people] => false, [lens, :objects] => false,
       [lens, :extras] => false, [lens, :signs] => false, [lens, :exits] => false,
@@ -175,6 +275,8 @@ class LensCategoryTest < PokeAccessTest
 
   private
 
+  def t(key); PokeAccess::I18n.t(key); end
+
   # A 32x12 map: an open room with the player at (1, 1), and a strip at x 29 and 30 walled off from it.
   def sealed_room
     rows = ["#" * 32, "#@" + "." * 26 + "#..#"]
@@ -183,11 +285,49 @@ class LensCategoryTest < PokeAccessTest
     hpa_fresh_grid(rows)
   end
 
-  # A lens tile under the player, nothing said or remembered yet.
-  def on_lens_tile
-    World.event(:name => "Misterio#EOT_HIDE", :id => 5, :x => $game_player.x, :y => $game_player.y)
+  # An event the lens shows, on one of its pages by its index, or with none live.
+  def lens_spot(pages, live)
+    ev = TestGameEvent.new(:name => "#EOT SHOW", :id => 5, :x => 10, :y => 8, :pages => pages, :active_page => pages[live || 0])
+    { :@active => nil, :@list => nil, :@character_name => "" }.each { |k, v| ev.instance_variable_set(k, v) } if live.nil?
+    ev
+  end
+
+  # A lens tile under the player, that a page hides something at, nothing said or remembered yet; its event.
+  def on_lens_tile(name = "Misterio#EOT_HIDE")
+    ev = World.touch(:name => name, :id => 5, :x => $game_player.x, :y => $game_player.y, :trigger => 0, :sprite => "",
+                     :list => [TestCmd.new(121, [5, 5, 0])])
     Surfaces.reset_map_state
     SpeakCapture.clear
+    ev
+  end
+
+  # Runs the block with the sheets drawing only in those columns ({ sheet => [pattern, ...] }), put back after.
+  def drawing(sheets)
+    real = Locator.method(:frame_drawn?)
+    Locator.define_singleton_method(:frame_drawn?) { |name, _dir, pattern| sheets.key?(name) ? sheets[name].include?(pattern) : true }
+    yield
+  ensure
+    Locator.define_singleton_method(:frame_drawn?, real)
+  end
+
+  # Runs the block with the player facing ev, put back after.
+  def facing(ev)
+    feedback = PokeAccess::Sound::Feedback
+    real = feedback.method(:facing)
+    feedback.define_singleton_method(:facing) { [ev, ev.x, ev.y] }
+    yield
+  ensure
+    feedback.define_singleton_method(:facing, real)
+  end
+
+  # Runs the block with the lens in use reaching every event, put back after.
+  def reaching
+    lens = PokeAccess::World::Lens
+    real = lens.method(:reaches?)
+    lens.define_singleton_method(:reaches?) { |_ev| true }
+    yield
+  ensure
+    lens.define_singleton_method(:reaches?, real)
   end
 
   # The targets the locator lists in category cat, rebuilt now, the category shown put back after.

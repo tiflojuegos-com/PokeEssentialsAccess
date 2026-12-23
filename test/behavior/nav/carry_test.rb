@@ -143,6 +143,42 @@ class CarryTest < PokeAccessTest
     assert_equal :none, Planner.carry(pika, [20, 20, 21, 21]).kind
   end
 
+  test "carries a piece across a hall whose tiles a search on foot gives up on, by the fewest pushes and turns" do
+    $game_map.load_grid(["#@" + "." * 38 + "#"].unshift("#" * 41).concat(Array.new(28) { "#" + "." * 39 + "#" }).push("#" * 41))
+    pika = pikachu(20, 6, 8)
+    PokeAccess::Config.puzzle_assist = true
+    pushes = 0
+    until [pika.x, pika.y] == [35, 25]
+      plan = Planner.carry(pika, [35, 25, 35, 25])
+      assert_equal :assisted, plan.kind, "on #{[pika.x, pika.y].inspect}"
+      assert (pushes += 1) <= 46, "more pushes than the way takes"
+      plan.route.each { |d| $game_player.x += PokeAccess::DIR_DELTA[d][0]; $game_player.y += PokeAccess::DIR_DELTA[d][1] }
+      dx = pika.x - $game_player.x
+      dy = pika.y - $game_player.y
+      assert_equal 1, dx.abs + dy.abs
+      pika.x += dx
+      pika.y += dy
+      World.next_frame
+    end
+    assert_equal 46, pushes
+  end
+
+  test "tells there is no way for a piece in a corner, whatever the room's size" do
+    $game_map.load_grid(["#" * 41, "#@" + "." * 38 + "#"].concat(Array.new(28) { "#" + "." * 39 + "#" }).push("#" * 41))
+    pika = pikachu(20, 1, 29)
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal :none, Planner.carry(pika, [35, 25, 35, 25]).kind
+  end
+
+  test "carries a piece past another that has to be moved first" do
+    $game_map.load_grid(["#########", "#.......#", "#@......#", "#########"])
+    pika = pikachu(20, 3, 2)
+    pikachu(21, 5, 2)
+    PokeAccess::Config.puzzle_assist = true
+    plan = Planner.carry(pika, [6, 2, 6, 2])
+    assert_equal [:assisted, 21], [plan.kind, plan.gate[:ev].id]
+  end
+
   test "makes no carry plan for a piece the player cannot push" do
     room_with_pikachu
     PokeAccess::Config.puzzle_assist = true

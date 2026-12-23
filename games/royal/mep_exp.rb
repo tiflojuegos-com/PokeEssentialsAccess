@@ -8,7 +8,7 @@ PokeAccess::Game.define("royal") do
     party = ($player.party rescue nil)
     next unless party && vals
     lines = party.zip(vals).map { |pk, v| PokeAccess::I18n.t(:mep_exp_gain, :name => pk.name, :n => v) if pk && v && v != 0 }.compact
-    PokeAccess.speak_clean(lines.join(". "), true) unless lines.empty?
+    PokeAccess.speak_clean(lines.join(". "), false) unless lines.empty?
   end
 
   after("Swdfm_Exp_Screen", :redraw_level) do |scr, _ret, args|

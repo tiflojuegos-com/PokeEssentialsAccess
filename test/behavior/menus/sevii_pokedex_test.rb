@@ -26,10 +26,9 @@ class SeviiDexStandIn < PokemonPokedexScene
 end
 
 class SeviiPokedexTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "pokedex.rb")
+  Harness.named(:PokemonPokedexScene => SeviiDexStandIn) { Harness.evaluate("games/sevii/pokedex.rb") }
+
   G6 = PokeAccess::PokedexInfoG6
-  PLAIN_SQUARES = PokeAccess::DexEntry.method(:lit_squares)
-  BOUND = {}
 
   # The town maps: Kanto (region 0), and Hoenn (region 3), 30 squares wide, Route 124 east of the 24th column and
   # Rustboro City on the square a row below at the left edge, where the page draws Route 124's point; Sootopolis City
@@ -119,7 +118,6 @@ class SeviiPokedexTest < PokeAccessTest
 
   # The nest page with the town maps and the given squares lit, as the game draws them.
   def nest(lit)
-    self.class.bind
     scene = PokemonNestMapScene.new
     scene.mapdata = TOWNS
     scene.lit = lit
@@ -128,7 +126,6 @@ class SeviiPokedexTest < PokeAccessTest
 
   # Opens Sevii's Pokedex list for a number of passes of its loop, answering what pbPokedex does.
   def open_list(passes)
-    self.class.bind
     SeviiDexStandIn.new(passes).pbPokedex
   end
 
@@ -152,20 +149,16 @@ class SeviiPokedexTest < PokeAccessTest
                     :down => names.call(down))
   end
 
-  # Runs the block with Sevii's nest squares in place, the game's data answering as given (nil: unreadable), and the
-  # game's pbFindEncounter; the core's reading is put back after.
+  # Runs the block with the game's data for the nest squares answering as given (nil: unreadable), and the game's
+  # pbFindEncounter.
   def with_sevii_squares(encounters = ENCOUNTERS)
-    self.class.bind
-    saved = [:encounters, :position, :size].map { |m| [m, G6.method(m)] }
-    G6.define_singleton_method(:encounters) { encounters || raise(IOError, "Data/encounters.dat") }
-    G6.define_singleton_method(:position) { |map| POSITIONS[map] }
-    G6.define_singleton_method(:size) { |map| SIZES[map] }
-    PokeAccess::DexEntry.define_singleton_method(:lit_squares, BOUND[:squares])
     find = { :pbFindEncounter => lambda { |enc, species| enc.any? { |slots| slots.any? { |s| s[0] == species } } } }
-    GameFunctions.with(find) { yield }
-  ensure
-    saved.each { |m, orig| G6.define_singleton_method(m, orig) } if saved
-    PokeAccess::DexEntry.define_singleton_method(:lit_squares, PLAIN_SQUARES)
+    Isolation.within do
+      G6.define_singleton_method(:encounters) { encounters || raise(IOError, "Data/encounters.dat") }
+      G6.define_singleton_method(:position) { |map| POSITIONS[map] }
+      G6.define_singleton_method(:size) { |map| SIZES[map] }
+      GameFunctions.with(find) { yield }
+    end
   end
 
   # Runs the block with the game's Input reading the given keys for each button (its buttonToKey, which FL's Set the
@@ -180,26 +173,5 @@ class SeviiPokedexTest < PokeAccessTest
   ensure
     (class << ::Input; self; end).send(:remove_method, :buttonToKey)
     ::Input.send(:remove_const, :F5) if made
-  end
-
-  # Evaluates pokedex.rb once, its list hook bound to the stand-in set for the moment under the game's name; the nest
-  # squares it overrides are kept for with_sevii_squares and the core's put back at once, the profile list as it was.
-  def self.bind
-    return if BOUND[:squares]
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    prior = Object.send(:remove_const, :PokemonPokedexScene)
-    Object.const_set(:PokemonPokedexScene, SeviiDexStandIn)
-    begin
-      eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-      BOUND[:squares] = PokeAccess::DexEntry.method(:lit_squares)
-    ensure
-      Object.send(:remove_const, :PokemonPokedexScene)
-      Object.const_set(:PokemonPokedexScene, prior)
-      PokeAccess::DexEntry.define_singleton_method(:lit_squares, PLAIN_SQUARES)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-      PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-    end
   end
 end

@@ -1,5 +1,6 @@
 # Opalo's gym of water (map 54): eleven jellyfish that carry the player across the water, to one side or the other by the way
-# they face when they touch one, and four wind plates (switches 179, 180, 201 and 202) that each open a gate of three rocks.
+# they face when they touch one, and four wind plates (switches 179, 180, 201 and 202) that each open a gate of three rocks:
+# 179 and 201 are at hand from the start, both open the way to 180, and 180 to 202, whose gate is the leader's.
 # The leader's medal (switch 167) ends it: no rule on arriving, nothing on the info key.
 module PokeAccess
   # Where each jellyfish of map 54 takes whoever touches it, by the way they face: the player's shift from the tile they

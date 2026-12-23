@@ -2,6 +2,8 @@
 # Room and crystal lock, Yureyu's monitors and the doors of Castle at Wit's End. Without the assist, what the screen
 # shows; with it, the way.
 class RebornPuzzlesCTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [1022, 1101, 1108, 1118, 1119, 1120, 1121, 1124, 1155, 1156, 1244, 2226]
   VARS = [104, 362, 441, 442, 443, 444, 445, 446, 447, 448, 475, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515]
 
@@ -9,22 +11,12 @@ class RebornPuzzlesCTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornVrTraps.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -223,15 +215,6 @@ class RebornPuzzlesCTest < PokeAccessTest
     PokeAccess::World::Mechanics.forget
     PokeAccess::RebornVrPlates.forget
     World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def spoken

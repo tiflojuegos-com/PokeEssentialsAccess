@@ -33,7 +33,7 @@ module PokeAccess
     def self.scan_surfaces(px, py)
       rt = PokeAccess::Routes
       terrain = PokeAccess::World::Terrain
-      reg = (PokeAccess::Config.target_order rescue :near) == :walk ? rt::Regions.foot : nil
+      reg = walk_regions
       w = ($game_map.width rescue 0); h = ($game_map.height rescue 0)
       seen = {}
       best = {}
@@ -66,9 +66,27 @@ module PokeAccess
     def self.surface_rank(x, y, px, py, reg, onto)
       d = (x - px).abs + (y - py).abs
       return [d] unless reg
-      g = PokeAccess::Routes::Planner.goal_for(x, y, onto)
-      w = reg.presses_to(g.tiles, g.entry)
+      w = surface_presses(x, y, reg, onto)
       w ? [0, w, d] : [1, d]
+    end
+
+    # The fewest presses to a surface's tile: a goal of its own only where an event stands, which may be acted on from
+    # elsewhere than beside it; any other tile's are read from the presses to every tile, as a map may have thousands.
+    def self.surface_presses(x, y, reg, onto)
+      rt = PokeAccess::Routes
+      unless PokeAccess::World::Events.at(x, y).empty?
+        g = rt::Planner.goal_for(x, y, onto)
+        return reg.presses_to(g.tiles, g.way_in)
+      end
+      by = reg.presses_by_tile
+      return nil unless by
+      least = by[rt.pkey(x, y)]
+      return least if onto
+      rt::DIRS.each do |dx, dy, _f|
+        w = by[rt.pkey(x + dx, y + dy)]
+        least = w if w && (least.nil? || w < least)
+      end
+      least
     end
 
     # The free camera's ground for (x, y) as dive_spots ranks it: :surf_dive on deep water over a dive map (unless the
@@ -269,10 +287,10 @@ module PokeAccess
       []
     end
 
-    # A map-edge exit aimed at its open border tile (edge_open?) the fewest presses away on foot, else past a field
-    # gate (edge_past_gate); when the regions cannot tell, at its own tile if open and not known out of reach, else at
-    # the nearest open one that can be got to or, its own being shut, of them all; else left as it is. Nil when no
-    # tile of the edge is open.
+    # A map-edge exit aimed at its open border tile (edge_open?) the fewest presses away on foot (the nearest to the
+    # free camera while it is open), else past a field gate (edge_past_gate); when the regions cannot tell, at its own
+    # tile if open and not known out of reach, else at the nearest open one that can be got to or, its own being shut,
+    # of them all; else left as it is. Nil when no tile of the edge is open.
     def self.aim_connection(t)
       all = (@conn_edges || {})[t.ref]
       return t if all.nil?
@@ -310,7 +328,8 @@ module PokeAccess
     end
 
     # The tile of a place exit's tiles a target stands on: the one with a neighbour the regions on foot reach in the
-    # fewest presses (Routes::Regions#presses_to), nearest the focus on a tie; the nearest of all while none is reached.
+    # fewest presses (Routes::Regions#presses_to), nearest the focus on a tie or with the free camera open; the nearest
+    # of all while none is reached.
     def self.place_aim(tiles)
       reg = PokeAccess::Routes::Regions.foot
       px, py = PokeAccess::Camera.focus
@@ -318,7 +337,7 @@ module PokeAccess
       tiles.each do |x, y|
         d = (x - px).abs + (y - py).abs
         w = reg.presses_to(PokeAccess::Routes::DIRS.map { |dx, dy, _f| [x + dx, y + dy] })
-        k = w ? [0, w, d] : [1, d]
+        k = w ? [0, PokeAccess::Camera.active? ? 0 : w, d] : [1, d]
         best = [k, x, y] if best.nil? || (k <=> best[0]) < 0
       end
       [best[1], best[2]]
@@ -339,14 +358,14 @@ module PokeAccess
       edge_with_fewest_presses(edges, PokeAccess::Routes::Regions.assisted, px, py)
     end
 
-    # The border tile the regions reach in the fewest presses, nearest the focus on a tie. Nil while the regions
-    # cannot tell, or when they reach none.
+    # The border tile the regions reach in the fewest presses, nearest the focus on a tie or with the free camera open.
+    # Nil while the regions cannot tell, or when they reach none.
     def self.edge_with_fewest_presses(edges, reg, px, py)
       best = nil
       edges.each do |x, y|
         d = reg.presses_to([[x, y]])
         next if d.nil?
-        k = [d, (x - px).abs + (y - py).abs]
+        k = [PokeAccess::Camera.active? ? 0 : d, (x - px).abs + (y - py).abs]
         best = [k, x, y] if best.nil? || (k <=> best[0]) < 0
       end
       best && best[1, 2]

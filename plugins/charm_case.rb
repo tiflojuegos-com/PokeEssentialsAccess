@@ -1,9 +1,17 @@
 # Charms Case (CharmCase_Scene, opened by the Charm Case item): a list of the charms with no text for their state but a
 # picture, which ends in the rows the plugin adds after them (Nature, Elemental, Wishing, Close Case). Each row with
 # whether it is on; the info key gets the item its description box shows, and the count the screen paints in its corner
-# is said as it opens and as it changes.
+# is said as it opens and as it changes. The Mining Charm softens each blow on the mining wall.
 module PokeAccess
   module CharmCase
+    # What a blow on the wall counts for with the Mining Charm active (Charm Effects, MiningGameScene#pbHit).
+    MINING_SHARE = 0.75
+
+    # The hits a blow puts on the mining wall, softened while the Mining Charm is active.
+    def self.blow_hits(hits)
+      ($player.activeCharm?(:MININGCHARM) rescue false) ? hits * MINING_SHARE : hits
+    end
+
     # The rows drawItem counts back from the end of the list, as [Nature Charm's place, Elemental Charms' place].
     def self.tail_places(wishing, elements, nature)
       return [4, 3] if wishing && elements && nature
@@ -86,6 +94,9 @@ module PokeAccess
   end
 end
 
+PokeAccess::Hooks.override(PokeAccess::Minigames, :blow_hits, :tag => "charm_case") do |_m, original, _args|
+  PokeAccess::CharmCase.blow_hits(original.call)
+end
 PokeAccess::Menus.def_extractor("Window_CharmCase") { |win, i| PokeAccess::CharmCase.entry(win, i) }
 PokeAccess::Hooks.read_on_open("CharmCase_Scene", :pbStartCharmScene, :optional => true) do |scene|
   PokeAccess::CharmCase.opening_count(scene)

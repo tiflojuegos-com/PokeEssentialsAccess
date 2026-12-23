@@ -16,10 +16,7 @@ class I18nParityTest < PokeAccessTest
   end
 
   test "finds the shipped language files in parity" do
-    tables = {}
-    I18n.available_languages.each { |code| tables[code] = I18n.table(code) }
-    assert_equal [], I18n.parity_of(tables), "compared without the rescue that would pass a crash off as parity"
-    assert_equal [], I18n.parity_issues, "no key written twice in a file either"
+    assert_equal [], LangParity.issues
   end
 
   test "the French file asks the player with tu throughout, never with the vous of Appuyez" do
@@ -28,7 +25,7 @@ class I18nParityTest < PokeAccessTest
 
   test "reports a key missing from a language, a key written twice and placeholders that differ" do
     issues = with_lang_files("en" => "__credits__=Team\ngreet=Hello %{name}\nbye=Bye\nbye=Bye again\n",
-                             "es" => "greet=Hola %{nombre}\n") { I18n.parity_issues }
+                             "es" => "greet=Hola %{nombre}\n") { LangParity.issues }
     assert_equal ["en:bye: duplicated", "es:bye: missing",
                   "greet: placeholders differ (en=[\"name\"] es=[\"nombre\"])"],
                  issues.sort, "a key starting with __ belongs to one language and is not missing from the other"
@@ -37,15 +34,15 @@ class I18nParityTest < PokeAccessTest
   test "reports plural forms a language's rule misses or does not have, and a key written both ways" do
     files = { "en" => "item.one=%{n} item\nitem.other=%{n} items\nseen=Seen\nseen.one=Seen once\n",
               "pl" => "item.one=%{n} rzecz\nitem.other=%{n} rzeczy\nseen=Widziane\n" }
-    issues = with_lang_files(files) { I18n.parity_issues }
+    issues = with_lang_files(files) { LangParity.issues }
     assert_equal ["en:seen: written both plain and by plural forms", "pl:item.few: plural form missing",
                   "pl:item.many: plural form missing", "pl:item.other: not a plural form of pl"], issues.sort
   end
 
   test "checks nothing until a second language sits beside one, even the lone file's own faults" do
     faulty = "seen=Seen\nseen.one=Seen once\nseen.other=Seen often\nbye=Bye\nbye=Bye again\n"
-    assert_equal [], with_lang_files("en" => faulty) { I18n.parity_issues }, "alone, it is checked against nothing"
-    paired = with_lang_files("en" => faulty, "es" => "seen=Visto\nbye=Hasta luego\n") { I18n.parity_issues }
+    assert_equal [], with_lang_files("en" => faulty) { LangParity.issues }, "alone, it is checked against nothing"
+    paired = with_lang_files("en" => faulty, "es" => "seen=Visto\nbye=Hasta luego\n") { LangParity.issues }
     assert_equal ["en:bye: duplicated", "en:seen: written both plain and by plural forms"], paired.sort,
                  "the same file beside a second language"
   end
@@ -53,7 +50,7 @@ class I18nParityTest < PokeAccessTest
   test "reports nothing for planted files in parity" do
     issues = with_lang_files("en" => "item.one=%{n} item\nitem.other=%{n} items\ngreet=Hi %{a} %{b}\n",
                              "pl" => "item.one=%{n} a\nitem.few=%{n} b\nitem.many=%{n} c\ngreet=Hej %{b} %{a}\n") do
-      I18n.parity_issues
+      LangParity.issues
     end
     assert_equal [], issues, "placeholders in another order and each language's own plural forms are parity"
   end

@@ -5,7 +5,8 @@
 # the rows' on its east side (events at x 75 to 77, first block nearest the grid) and the columns' below it (events at y 26
 # to 29), read here off the events' graphics and said in the info key, with the row and column the player stands on. A
 # button A press on a tile flags it, which the game does for the player. Each clue is named by its digit, and the free
-# camera says a grid tile's row and column, flagged or gone as it shows.
+# camera says a grid tile's row and column, flagged or gone as it shows. The way in (55, 122) is far from the grid: its rule
+# is said on coming near it, by a part of its own, and by the info key after the clues.
 module PokeAccess
   module UraniumMutios
     # The grid's box of tiles, as [x0, x1, y0, y1].
@@ -17,7 +18,7 @@ module PokeAccess
       $game_player.x.between?(x0 - 8, x1 + 8) && $game_player.y.between?(y0 - 8, y1 + 8)
     end
 
-    # Whether the player has come near the grid this session, which opens the rule's phase for good.
+    # Whether the player has come near the grid this session, which says the rule once.
     def self.approached?
       @approached = true if near?
       @approached ? true : false
@@ -31,6 +32,11 @@ module PokeAccess
     def self.rule
       keys = PokeAccess::KeyHints
       PokeAccess::I18n.t(:ura_pp_picross_rule, :act => keys.key(:c, "C"), :flag => keys.key(:a, "Z"))
+    end
+
+    # What is said on coming near the grid: what it is, its rule and where its clues are.
+    def self.welcome
+      PokeAccess.sentences([PokeAccess::I18n.t(:ura_pp_picross_title), rule, PokeAccess::I18n.t(:ura_pp_picross_where)])
     end
 
     def self.sheet; { 2 => [nil, 1, 2, 3], 4 => [4, 5, 6, 7], 6 => [8, 9, nil, nil] }; end
@@ -109,9 +115,9 @@ module PokeAccess
       nil
     end
 
-    # The info key's line: where the player stands on the grid, then the clues.
+    # The info key's line: what it is, where the player stands on the grid, then the clues.
     def self.info
-      PokeAccess.sentences([place] + clue_lines)
+      PokeAccess.sentences([PokeAccess::I18n.t(:ura_pp_picross_title), place].concat(clue_lines))
     end
 
     # Whether a tile still shows: the acolyte's hint takes the picture off six correct tiles, already counted, and leaves
@@ -134,12 +140,17 @@ PokeAccess::Game.define("uranium") do
     name(/\ACorrect\z/, :ura_pp_picross_cell, :assist => true, :when => lambda { |ev| PokeAccess::UraniumMutios.drawn?(ev) })
     name(/\Abingo\z/, lambda { |ev| mutios.clue_label(ev) }, :when => false)
     hide(/\AinCorrect\z/)
+    hide(/\ACorrect\z/, :when => lambda { |_ev| !PokeAccess::Puzzles.assist? })
     count :ura_pp_picross_done, :var => 42, :of => 52
-    phase lambda { PokeAccess::UraniumMutios.approached? && !PokeAccess::UraniumMutios.solved? },
-          :title => lambda { PokeAccess::UraniumMutios.rule }
-    active { PokeAccess::UraniumMutios.near? }
+    arrival_hint lambda { mutios.near? ? mutios.rule : nil }
+    active { mutios.near? && !mutios.solved? }
     info { PokeAccess::UraniumMutios.info }
     solved(nil) { PokeAccess::UraniumMutios.solved? }
+  end
+  mechanic(:state, 257, :part => :rule) do
+    auto
+    phase lambda { mutios.approached? && !mutios.solved? }, :title => lambda { mutios.welcome }
+    active { false }
   end
   camera_tile(:maps => [257], :tiles => lambda { |x, y| mutios.on_grid?(x, y) }) { |x, y| mutios.cell_lines(x, y) }
 end

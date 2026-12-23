@@ -26,10 +26,7 @@ class IfhFusionFamilyGdTest < PokeAccessTest
 
   # Evaluates the profile file once, as boot does, its hooks bound to the stand-ins above.
   def self.load_profile
-    profiles = PokeAccess::Game.profiles.dup
     eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-  ensure
-    PokeAccess::Game.profiles.replace(profiles)
   end
   load_profile
 

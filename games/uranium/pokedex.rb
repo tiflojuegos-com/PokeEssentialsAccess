@@ -32,13 +32,10 @@ module PokeAccess
       ret
     end
 
-    # Runs a form redraw and says what it paints: the species, then the form.
-    def self.form_shown
-      ret = nil
-      pairs = PokeAccess::PaintCapture.sample { ret = yield }
+    # Says what a form redraw painted: the species, then the form.
+    def self.form_shown(pairs)
       t = pairs.map { |p| PokeAccess.clean(p[0].to_s) }.reject { |s| s.empty? }.join(", ")
       PokeAccess.speak(t, true) unless t.empty?
-      ret
     end
 
     # An entry page's capture without its caption, each painted line whole (the number beside the name, a value
@@ -117,7 +114,7 @@ end
 PokeAccess::Game.define("uranium") do
   after("Window_DrawableCommandDex", :update) { |win, _r, _a| PokeAccess::UraniumDex.update(win) }
   around("PokedexFormScene", :pbStartScene) { |_s, nxt, _a| PokeAccess::UraniumDex.forms_opened { nxt.call } }
-  around("PokedexFormScene", :pbUpdate) { |_s, nxt, _a| PokeAccess::UraniumDex.form_shown { nxt.call } }
+  override("PokeAccess::DexEntry", :gen6_form_updated) { |_mod, _original, args| PokeAccess::UraniumDex.form_shown(args[1]) }
   override("PokeAccess::DexEntry", :gen6_info) do |_mod, original, args|
     args[1] = PokeAccess::UraniumDex.entry_pairs(args[1])
     original.call
@@ -141,8 +138,11 @@ PokeAccess::Game.define("uranium") do
   screen_reader("Window_CommandPokemonWhiteArrow") { |win, i| PokeAccess::UraniumDex.aux_row(win, i) }
   # The BW search above is the game's only one: the stock search's reading of each repaint stays quiet.
   override("PokeAccess::DexSearch", :list) { |_m, _o, _a| nil }
-  before("PokemonPokedexScene", :pbDexSearchCommands) do |scene, args|
+  around("PokemonPokedexScene", :pbDexSearchCommands) do |scene, nxt, args|
     PokeAccess::UraniumDex.aux_opened(scene, args[0], args[1], args[2])
+    r = nxt.call
+    PokeAccess::Cursor.reset(PokeAccess.sprite(scene, "searchlist"), :ura_dex_search)
+    r
   end
   around("PokemonPokedexScene", :pbDexSearch) do |scene, nxt, _a|
     PokeAccess::Cursor.reset(PokeAccess.sprite(scene, "searchlist"), :ura_dex_search)

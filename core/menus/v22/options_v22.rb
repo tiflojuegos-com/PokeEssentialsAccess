@@ -10,8 +10,7 @@ module PokeAccess
       if type == :control
         vals = PokeAccess.ivar(win, :@values)
         v = (vals.is_a?(Array) ? vals[i] : nil)
-        return nil unless v.is_a?(Array)
-        return v.map { |k| k ? (Input.input_name(k) rescue k.to_s) : "---" }.join(", ")
+        return v.is_a?(Array) ? control_text(v) : nil
       end
       return multiselect_text(win, i, params) if type == :multiselect
       if type == :number_type
@@ -31,6 +30,12 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # A control's key and gamepad button by the names the row paints, or its dashes where one is unset.
+    def self.control_text(pair)
+      types = [:keyboard, :gamepad]
+      pair.zip(types).map { |k, type| k ? (Input.key_name(k, type) rescue k.to_s) : "---" }.join(", ")
     end
 
     # Sky's multiselect option (a row of items, each ticked or not, browsed with left and right): the item under its
@@ -61,22 +66,34 @@ module PokeAccess
     end
 
     # Speaks the active page's tab once per page: the name its handler gives (the block answers it for a page, a proc
-    # or a string), with its place among the pages.
+    # or a string), with its place among the pages; kept for back_on_tabs.
     def self.announce_tab(vis, pages, active)
       return unless pages.is_a?(Array) && active
       PokeAccess::Cursor.announce(vis, :opt_tab, active, true) do
         nm = yield(active)
         nm = (nm.respond_to?(:call) ? nm.call : nm).to_s
         pos = pages.index(active)
-        if nm.empty?
-          nil
-        elsif pos
-          PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:opt_tab_name, :name => PokeAccess.clean(nm)), pos + 1,
-                                           pages.length)
-        else
-          PokeAccess.clean(nm)
-        end
+        line = if nm.empty?
+                 nil
+               elsif pos
+                 PokeAccess::Verbosity.list_entry(PokeAccess::I18n.t(:opt_tab_name, :name => PokeAccess.clean(nm)),
+                                                  pos + 1, pages.length)
+               else
+                 PokeAccess.clean(nm)
+               end
+        vis.instance_variable_set(:@access_opt_tab_line, line)
+        line
       end
+    end
+
+    # The cursor gone from an option back up to the tabs, which repaints none of them: the active one again, queued, and
+    # once though the screen tells its move twice.
+    # param old_index the row the cursor left
+    def self.back_on_tabs(vis, old_index)
+      return unless old_index.is_a?(Integer) && old_index >= 0 && vis.index < 0
+      return if PokeAccess.ivar(vis, :@access_v22_heard) == PokeAccess.last_spoken
+      PokeAccess.speak(PokeAccess.ivar(vis, :@access_opt_tab_line), false, :menu)
+      PokeAccess::V22.heard(vis)
     end
 
     # Speaks the focused option when its index or value changes.
@@ -138,9 +155,26 @@ elsif PokeAccess::Engine.has?("UI::OptionsVisuals")
   end
 end
 
-# The option's description in the speech box, stored for the info key on every selection change.
+# Back on the tabs, with the key or by moving up off the first option (World Frontier); a container, as the move puts the
+# option's description in the info key, below.
+PokeAccess::Hooks.after_hook("UI::OptionsVisuals", :refresh_on_index_changed, :optional => true,
+                                                                              :hook_container => true) do |vis, _r, args|
+  PokeAccess::OptionsV22.back_on_tabs(vis, args[0])
+end
+
+# A control waiting for its new key: the line its speech box asks with, then the row as the key left it.
+PokeAccess::Hooks.around_hook("UI::OptionsVisuals", :change_key_or_button, :optional => true) do |vis, nxt, _a|
+  PokeAccess.speak_clean(_INTL("Press a key or Esc to cancel."), true, :menu)
+  ret = nxt.call
+  list = PokeAccess.sprite(vis, :options_list)
+  PokeAccess::Cursor.reset(list, :opt_val) if list
+  ret
+end
+
+# The option's description in the speech box, stored for the info key on every selection change until the screen closes.
 PokeAccess::Hooks.after_hook("UI::OptionsVisuals", :refresh_selected_option, :optional => true) do |vis, _r, _a|
   box = (PokeAccess.ivar(vis, :@sprites) || {})[:speech_box]
   t = (box.text rescue nil)
   PokeAccess::Info.set_info(:text, (t.nil? || t.to_s.strip.empty?) ? nil : PokeAccess::KeyHints.localize(PokeAccess.clean(t.to_s), nil, true))
 end
+PokeAccess::Hooks.clear_info_on("UI::OptionsVisuals", :dispose)

@@ -3,14 +3,15 @@ module PokeAccess
     # A planned way to act on a target. kind: :walk (on foot), :assisted (on foot up to the first step past walking,
     # gate naming it, see route_gates), :surf (on foot to the shore, launch the way to push off), :company (a way by
     # water the game bars with someone along), :none (no way), :cut (the budget ran out first) or :far (beyond reach,
-    # unsearched). stats: { :algo (the search that answered on foot), :expanded (its states), :cuts (searches cut
-    # short), :unsettled (asking again goes on), :ms (to a tenth) }; crosses_sight: a walk kept through what the
-    # watchers see, for want of a way round them (Planner.sighted).
+    # with no way the regions know). stats: { :algo (the search that answered on foot), :expanded (its states), :cuts
+    # (searches cut short), :unsettled (asking again goes on), :ms (to a tenth) }; crosses_sight: a walk kept through
+    # what the watchers see, for want of a way round them (Planner.sighted).
     Plan = Struct.new(:kind, :route, :gate, :stats, :launch, :crosses_sight)
 
     # The route policies, in one place: on foot first (a one-sided doorway reached from a tile it is walked into from,
-    # no search beyond reach or where the regions rule it out), then assisted, a puzzle's control presses and a surf
-    # launch, the assisted and the surf first ruled out by their own regions. The last SIZE plans are kept (key_for).
+    # no search where the regions rule it out, nor beyond reach but for a way they know), then assisted, a puzzle's
+    # control presses, a surf launch and a way that surfs and takes an assisted step, each first ruled out by its own
+    # regions. The last SIZE plans are kept (key_for).
     module Planner
       # How many plans are kept.
       SIZE = 16
@@ -25,7 +26,7 @@ module PokeAccess
 
       # The way to act on (tx,ty), or to stand on it with onto (a spot to dive at), as a Plan of the caller's own.
       def self.plan(tx, ty, onto = false)
-        kept([:plan, tx, ty, onto]) { make(tx, ty, onto) }
+        kept([:plan, tx, ty, onto, beyond?(tx, ty) && routed?]) { make(tx, ty, onto) }
       end
 
       # The way on foot from (fx,fy) at bridge level lvl to act on (tx,ty), or to stand on it with onto, as a Plan
@@ -50,13 +51,14 @@ module PokeAccess
         end
       end
 
-      # The A* on foot from origin [x, y, level] toward goal as a Plan, searched again through the roaming walkers in the
-      # way when it ran out of ways and the regions tell the goal can be got to, as unfound does for the player.
+      # The A* on foot from origin [x, y, level] toward goal as a Plan, searched again through the walkers in the way
+      # (past_walkers) when it ran out of ways and the regions tell the goal can be got to, as unfound does for the player.
       def self.from_tile(goal, origin)
         mode = PokeAccess::Pathfinder.replay_mode
-        r = Search.fresh(goal, mode, origin)
-        walkers = r.status == :exhausted && reach(goal, true)[0] == :yes ? Regions.lendable_walkers : []
-        r = PokeAccess::World::Probe.lend_through(walkers) { Search.fresh(goal, mode, origin) } unless walkers.empty?
+        r = exited_by_carry(goal, Search.fresh(goal, mode, origin)) { Search.fresh(goal, mode, origin) }
+        if r.status == :exhausted && reach(goal, true)[0] == :yes
+          r = past_walkers(goal, Regions.lendable_walkers, origin) || r
+        end
         r.status == :found ? Plan.new(:walk, r.route) : Plan.new(r.status == :cut ? :cut : :none)
       end
 
@@ -88,32 +90,30 @@ module PokeAccess
         pf.searching do |limits|
           px = $game_player.x; py = $game_player.y
           goal = goal_for(tx, ty, onto)
-          dist = (px - tx).abs + (py - ty).abs
           if goal.hit?(px, py, nil, pf.bridge_level)
             SearchResult.new(:found, Pathfinder::Route.new, 0, nil)
-          elsif dist > pf.reach
+          elsif beyond?(tx, ty) && !routed?
             limits.cut!
             SearchResult.new(:cut, nil, 0, nil)
           elsif unreachable?(goal)
             SearchResult.new(:exhausted, nil, 0, :regions)
           else
             plain = !onto && !entered_from(tx, ty) && !answering_sides(tx, ty)
-            r = exited_by_carry(goal, plain, searched_off(goal, plain))
+            r = exited_by_carry(goal, searched_off(goal, plain)) { searched_off(goal, plain) }
             r.status == :found ? r : unfound(goal, r)
           end
         end
       end
 
       # A doorway off the map that no walk gets into, entered by a carry that hands the player to it (Moves.carried_out),
-      # as the door at the top of a diagonal stair: when the search (r) ran out of ways, searched again with the doorway's
-      # own tile as the goal's entry; else r. A doorway walked into keeps its routes as they were.
-      def self.exited_by_carry(goal, plain, r)
-        return r unless r.status == :exhausted && goal.entry.nil? && exit_doorway?(goal.tx, goal.ty)
-        goal.entry = Routes.pkey(goal.tx, goal.ty)
-        again = searched_off(goal, plain)
-        return again if again.status == :found
-        goal.entry = nil
-        r
+      # as the door at the top of a diagonal stair: when the search (r) ran out of ways, the block searches again with the
+      # doorway's own tile as the goal's entry (Goal#way_in), which it keeps; else r. A doorway walked into keeps its
+      # routes as they were.
+      def self.exited_by_carry(goal, r)
+        return r unless r.status == :exhausted && goal.entry.nil? && goal.way_in
+        goal.entry = goal.way_in
+        again = yield
+        again.status == :found ? again : r
       end
 
       # True for a touch event that takes the player off the map whichever way it is entered.
@@ -129,11 +129,48 @@ module PokeAccess
         s = reach(goal, true)
         return SearchResult.new(:exhausted, nil, r.expanded, r.algo) if s[0] == :no
         walkers = s[0] == :yes && r.status == :exhausted ? Regions.lendable_walkers : []
-        return r if walkers.empty?
-        past = PokeAccess::World::Probe.lend_through(walkers) { sighted(searched(goal, false), goal) }
-        return r unless past.status == :found
+        past = past_walkers(goal, walkers)
+        return r unless past
         past.expanded += r.expanded
         past
+      end
+
+      # The way toward goal through walkers, as a SearchResult; nil for none. One on that way whose round is shown to
+      # let the player by nowhere (barring) is a wall to it, and the way is looked for again without lending it.
+      # param origin the tile [x, y, level] it goes from (from_tile), the player's when nil
+      def self.past_walkers(goal, walkers, origin = nil)
+        mode = PokeAccess::Pathfinder.replay_mode
+        until walkers.empty?
+          past = PokeAccess::World::Probe.lend_through(walkers) do
+            origin ? Search.fresh(goal, mode, origin) : sighted(searched(goal, false), goal)
+          end
+          return nil unless past.status == :found
+          barred = barring(past.route, goal, walkers, origin)
+          return past if barred.empty?
+          walkers = walkers.reject { |ev| barred.include?(ev) }
+        end
+        nil
+      end
+
+      # Those of walkers that never leave route, walked from origin (the player's tile when nil) as the guide replays it, on
+      # a round known for sure (Sight.lap), and let the player by to goal at no place of it (Regions#passes_round?).
+      def self.barring(route, goal, walkers, origin)
+        tiles = nil
+        walkers.select do |ev|
+          places, back = Sight.lap(ev)
+          next false unless places
+          tiles ||= PokeAccess::World::Probe.lend_through(walkers) { crossed(route, origin) }
+          next false unless places.all? { |pl| pl.keys.any? { |t| tiles[t] } }
+          !Regions.foot.passes_round?(places, back, goal.tiles, goal.entry, origin)
+        end
+      end
+
+      # The tiles route crosses from origin [x, y, level], the player's when nil (pkey => true).
+      def self.crossed(route, origin = nil)
+        pf = PokeAccess::Pathfinder
+        x, y, lvl = origin || [$game_player.x, $game_player.y, pf.bridge_level]
+        pts = Moves.trace(x, y, lvl, route.to_a, pf.replay_mode, Moves.picks_of(route))
+        pts.inject({}) { |h, s| h[Routes.pkey(s.x, s.y)] = true; h }
       end
 
       # r, marked when its way crosses what the watchers see (Sight.seen) but the goal's own tiles; traced as it stands, so
@@ -172,11 +209,11 @@ module PokeAccess
       end
 
       # Whether the player can get to goal on foot, the one answer the list hides by and the routes give up by: the
-      # regions' status of its tiles and entry (Regions#status), walked on within the question's allowance with walk,
+      # regions' status of its tiles and way in (Regions#status), walked on within the question's allowance with walk,
       # else as walked so far (Regions#known); never :no with edge_relax on, whose border steps they do not take.
       def self.reach(goal, walk = true)
         reg = Regions.foot
-        s = walk ? reg.status(goal.tiles, goal.entry) : reg.known(goal.tiles, goal.entry)
+        s = walk ? reg.status(goal.tiles, goal.way_in) : reg.known(goal.tiles, goal.way_in)
         s[0] == :no && (PokeAccess::Config.edge_relax rescue false) ? Regions::UNKNOWN : s
       end
 
@@ -197,6 +234,7 @@ module PokeAccess
                  elsif r.status != :cut && (g = assisted(tx, ty, onto)) then Plan.new(:assisted, g[0], g[1])
                  elsif (c = through_controls(tx, ty, onto)) then Plan.new(:assisted, c[0], c[1])
                  elsif (s = by_water(tx, ty)) then s
+                 elsif (o = over(tx, ty, onto)) then o
                  else Plan.new(limits.cuts > told ? :cut : :none)
                  end
           made.crosses_sight = r.crosses_sight if made.kind == :walk
@@ -217,12 +255,26 @@ module PokeAccess
         Plan.new(:walk, onto ? route : through(route, tx, ty))
       end
 
+      # goal_for with the obstacles set aside, but for what stands on (tx,ty) to be used (Uses.sparing), its way in named
+      # (entered_goal).
+      def self.assisted_goal(tx, ty, onto)
+        Uses.sparing(tx, ty) { PokeAccess::Pathfinder.with_gates_open { entered_goal(tx, ty, onto) } }
+      end
+
+      # goal_for with a doorway only a stair or a forced step leads into entered by its own tile (Goal#way_in), as a way
+      # past an obstacle or a control may end there: no search on foot has told yet.
+      def self.entered_goal(tx, ty, onto)
+        goal = goal_for(tx, ty, onto)
+        goal.entry ||= goal.way_in unless onto
+        goal
+      end
+
       # The route to (tx,ty) up to its first assisted step, as [steps, gate]: a search with the obstacles set aside,
       # else Pushes; nil when nothing could assist, the assisted regions rule the goal out, or neither finds a way.
       def self.assisted(tx, ty, onto = false)
         pf = PokeAccess::Pathfinder
         return nil unless pf.assist_possible?
-        goal = pf.with_gates_open { goal_for(tx, ty, onto) }
+        goal = assisted_goal(tx, ty, onto)
         relax = (PokeAccess::Config.edge_relax rescue false)
         return nil if !relax && Regions.assisted.status(goal.tiles, goal.entry)[0] == :no
         full = pf.with_gates_open do
@@ -238,7 +290,7 @@ module PokeAccess
       # The gate of route full, at its press n, with the way past it when that way reaches the goal with nothing more to
       # clear or use and no tile of full changes the puzzle (kinds_past): :after, how many presses are left once the
       # gate is passed, the press through the doorway at door [x, y] among them where full ends on a tile it goes from
-      # (door_press), and :jumps and :slides, how many hop a ledge or slide, only when there are any.
+      # (door_press) and has not left by it, and :jumps and :slides, how many hop a ledge or slide, only when any.
       def self.past(gate, full, n, door = nil)
         pf = PokeAccess::Pathfinder
         start = [$game_player.x, $game_player.y, pf.bridge_level]
@@ -246,7 +298,8 @@ module PokeAccess
           pts = Moves.trace(start[0], start[1], start[2], full, pf.replay_mode)
           kinds = kinds_past(pts, full, n, start)
           e = pts[-1]
-          kinds && e && door && door_press(door[0], door[1], e.x, e.y, e.level) ? kinds.push(nil) : kinds
+          pressed = kinds && e && door && e.kind != :exit && door_press(door[0], door[1], e.x, e.y, e.level)
+          pressed ? kinds.push(nil) : kinds
         end
         return gate if left.nil? || left.empty?
         jumps = left.select { |k| k == :jump }.length
@@ -275,7 +328,7 @@ module PokeAccess
       # without the assist, or when no presses do.
       def self.through_controls(tx, ty, onto)
         return nil unless PokeAccess::Puzzles.assist?
-        Controls.route(goal_for(tx, ty, onto))
+        Controls.route(entered_goal(tx, ty, onto))
       rescue StandardError => e
         PokeAccess.log_once("route_controls", e)
         nil
@@ -334,7 +387,7 @@ module PokeAccess
         key = round_key(goal)
         return r if @unrounded[key] && @unrounded[key].equal?(Regions.foot)
         mode = PokeAccess::Pathfinder.moves_mode(true, (PokeAccess::Config.edge_relax rescue false))
-        unseen = aside { closed_search(goal, mode, Controls.keep_off.merge!(Sight.seen), !PokeAccess::Engine.gamedata?) }
+        unseen = aside { closed_search(goal, mode, Controls.keep_off.merge!(Sight.seen), !Moves.forced_steps?) }
         return unseen if unseen.status == :found
         return r if unseen.status == :cut
         @unrounded = {} if @unrounded.length >= SIZE
@@ -351,14 +404,14 @@ module PokeAccess
       end
 
       # True when route, walked from the player as the guide replays it, steps on a tile of seen but the goal's own:
-      # where each press ends, and before the GameData era the tiles a slide passes, as that engine checks trainers on
-      # each tile of an ice slide (from GameData on, once it stops). A carry runs under the interpreter, which checks no
-      # trainer, so the tiles it passes do not count.
+      # where each press ends, and the tiles a slide passes, but on an engine that checks trainers only once it stops
+      # (Moves.forced_steps?). A carry runs under the interpreter, which checks no trainer, so the tiles it passes do not
+      # count.
       def self.crosses?(route, seen, goal)
         pf = PokeAccess::Pathfinder
         own = {}
         goal.tiles.each { |x, y| own[Routes.pkey(x, y)] = true }
-        mid = !PokeAccess::Engine.gamedata?
+        mid = !Moves.forced_steps?
         px = $game_player.x
         py = $game_player.y
         Moves.trace(px, py, pf.bridge_level, route.to_a, pf.replay_mode, Moves.picks_of(route)).each do |s|
@@ -562,9 +615,22 @@ module PokeAccess
         relax && Moves.border_tile?(x, y) && ($game_map.passable?(x, y, 0) rescue false) ? true : false
       end
 
-      # True when (tx,ty) lies beyond reach of the player (route_reach), where nothing is searched.
+      # True when (tx,ty) lies beyond reach of the player (route_reach), where only a way the regions know is given
+      # (routed?).
       def self.beyond?(tx, ty)
         ($game_player.x - tx).abs + ($game_player.y - ty).abs > PokeAccess::Pathfinder.reach
+      end
+
+      # True once the regions on foot are all walked with their router chosen, which then finds a way however far with
+      # no question to the engine.
+      def self.routed?
+        PokeAccess::Pathfinder.path_algorithm == :regions && Regions.foot.done?
+      end
+
+      # True while the regions on foot are still being walked with their router chosen (Regions.working?), so that a
+      # target beyond reach may yet be given a way (routed?).
+      def self.working?
+        PokeAccess::Pathfinder.path_algorithm == :regions && Regions.working?
       end
 
       # What a plan depends on besides the tiles: the map, vehicle and events, the player's tile and bridge level, what
@@ -580,16 +646,15 @@ module PokeAccess
          Pushes.strength_used?, pf.surf_with_company?, Sight.stamp]
       end
 
-      # Keeps a plan, the oldest dropped past SIZE. Never a cut whose search on foot was left unsettled, as the next
-      # question goes on where the regions and the flood stopped, nor one under a time limit, which the clock decided,
-      # nor a trail's whose way round ran out of budget (:cut_short).
+      # Keeps a plan, the oldest dropped past SIZE. Never one whose search on foot was left unsettled, nor one with no way
+      # while the regions by water are walked halfway (Regions.halfway?), as the next question goes on where they and the flood
+      # stopped; nor a cut under a time limit, which the clock decided, nor a trail's whose way round ran out of budget
+      # (:cut_short).
       # What Limits#wider's clock cut is kept: asking again from that tile would hold the game as long for the same answer.
       def self.keep(key, made)
-        return if made.stats && made.stats[:cut_short]
-        if made.kind == :cut
-          return if made.stats && made.stats[:unsettled]
-          return if (PokeAccess::Config.route_limit rescue :effort) == :time
-        end
+        return if made.stats && (made.stats[:cut_short] || made.stats[:unsettled])
+        return if [:none, :cut].include?(made.kind) && Regions.halfway?
+        return if made.kind == :cut && (PokeAccess::Config.route_limit rescue :effort) == :time
         @plans.push([key, made, PokeAccess::World::Lens.frames_needed(made.route)])
         @plans.shift while @plans.length > SIZE
       end
@@ -597,6 +662,30 @@ module PokeAccess
       # A plan whose route the caller may change.
       def self.copy(made)
         Plan.new(made.kind, made.route && made.route.dup, made.gate, made.stats, made.launch, made.crosses_sight)
+      end
+
+      # The way to (tx,ty) that both surfs and takes an assisted step, as a cliff climbed on the far shore, up to
+      # whichever comes first (Launch.over), walked to as by_water walks to its shore: pushing off, or the step. Looked
+      # for once the regions by water, walked whole, rule the target out and an assisted step may lead on to it from
+      # where they get (Regions#leads_to?); nil for none.
+      def self.over(tx, ty, onto)
+        pf = PokeAccess::Pathfinder
+        return nil unless pf.surf_allowed? && pf.assist_possible?
+        goal = assisted_goal(tx, ty, onto)
+        return nil unless Regions.water.leads_to?(goal.tiles, goal.entry)
+        x, y, launch, gate = Launch.over(goal)
+        route = x && walk(x, y, true).route
+        return nil unless route
+        gate ? Plan.new(:assisted, route, gate) : pushing_off(route, launch)
+      rescue StandardError => e
+        PokeAccess.log_once("route_over", e)
+        nil
+      end
+
+      # The plan to push off toward d at the end of route, or, where the game bars surfing with whoever walks along, the
+      # plan that says so.
+      def self.pushing_off(route, d)
+        PokeAccess::Pathfinder.surf_with_company? ? Plan.new(:surf, route, nil, nil, d) : Plan.new(:company, nil, nil, nil, d)
       end
 
       # Follow the proven water route up to the first action the player must take. Climb a waterfall before
@@ -612,7 +701,7 @@ module PokeAccess
           step = Moves.waterfall_step(x, y, DIR_OF[d], pf.bridge_level)
           return step && Plan.new(:assisted, route, step.gate)
         end
-        pf.surf_with_company? ? Plan.new(:surf, route, nil, nil, d) : Plan.new(:company, nil, nil, nil, d)
+        pushing_off(route, d)
       rescue StandardError => e
         PokeAccess.log_once("route_surf", e)
         nil

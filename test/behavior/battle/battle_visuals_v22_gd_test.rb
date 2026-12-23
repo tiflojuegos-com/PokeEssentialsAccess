@@ -2,48 +2,50 @@
 # battle namespace resolves to, so its menus, the Mega button, the ability splash, the level-up gains and the
 # databox's marks are said as on Battle::Scene; its messages and prompts go through pbMessageDisplay, so each is said
 # once, by the dialogue reader, and the message hook only keeps the battle. The battle files are evaluated again over
-# the stand-in (battle_eras_stand_ins.rb) as this file loads.
+# the stand-in (battle_eras_stand_ins.rb).
 require File.expand_path("battle_eras_stand_ins", File.dirname(__FILE__))
 
 class BattleVisualsV22GdTest < PokeAccessTest
   T = PokeAccess::I18n
-  BOUND, MISSED, RESOLVED = BattleEras.bind(:Visuals, BattleEras::Visuals)
 
   test "resolves the battle namespace to Battle::Visuals and binds every hook it needs there, none reported missing" do
-    assert_equal "Battle::Visuals", RESOLVED
-    assert_equal [], MISSED
+    namespace, missed, bound = with_visuals { BattleEras.bound }
+    assert_equal ["Battle::Visuals", []], [namespace, missed]
     %w[Battle::Visuals#pbDisplayMessage Battle::Visuals#pbShowAbilitySplash Battle::Visuals#pbLevelUp
        Battle::Visuals#pbShowHelp Battle::Visuals#updateJudgment Battle::Visuals::MenuBase#index=
        Battle::Visuals::CommandMenu#set_index_and_commands Battle::Visuals::FightMenu#set_battler_and_index
        Battle::Visuals::FightMenu#mega_evolution_state= Battle::Visuals::TargetMenu#update_input
        Battle::Visuals::PokemonDataBox#refresh].each do |key|
-      assert BOUND.key?(key), "#{key} bound"
+      assert_includes bound, key, "#{key} bound"
     end
   end
 
   test "leaves the paused message, the prompt and the fight menu's opening to v22's own path" do
+    bound = with_visuals { BattleEras.bound }[2]
     %w[pbDisplayPausedMessage pbShowCommands pbFightMenu].each do |meth|
-      refute BOUND.key?("Battle::Visuals##{meth}"), "#{meth} not bound"
+      refute_includes bound, "Battle::Visuals##{meth}", "#{meth} not bound"
     end
   end
 
   test "a battle message is said once, by the dialogue reader, and the hook keeps the battle for the hp key" do
     battle = Object.new
-    seen = PokeAccess.dialogue_seen
-    with_visuals { BattleEras::Visuals.new(battle).pbDisplayMessage("¡Gyarados usó Placaje!") }
-    assert_equal 1, PokeAccess.dialogue_seen - seen, "lines the dialogue reader was handed"
+    with_visuals do
+      seen = PokeAccess.dialogue_seen
+      BattleEras::Visuals.new(battle).pbDisplayMessage("¡Gyarados usó Placaje!")
+      assert_equal 1, PokeAccess.dialogue_seen - seen, "lines the dialogue reader was handed"
+      assert_same battle, PokeAccess::Battle.battle
+    end
     assert_equal [["¡Gyarados usó Placaje!", false]], SpeakCapture.log
-    assert_same battle, PokeAccess::Battle.battle
   end
 
   test "a paused message and a prompt's question are each said once, by the dialogue reader" do
-    seen = PokeAccess.dialogue_seen
     with_visuals do
+      seen = PokeAccess.dialogue_seen
       scene = BattleEras::Visuals.new
       scene.pbDisplayPausedMessage("Pidgey subió al nivel 13.")
       scene.pbShowCommands("¿Quieres cambiar de Pokémon?", %w[Sí No], 0)
+      assert_equal 2, PokeAccess.dialogue_seen - seen, "lines the dialogue reader was handed"
     end
-    assert_equal 2, PokeAccess.dialogue_seen - seen, "lines the dialogue reader was handed"
     assert_equal [["Pidgey subió al nivel 13.", false], ["¿Quieres cambiar de Pokémon?", false]], SpeakCapture.log
   end
 
@@ -57,6 +59,43 @@ class BattleVisualsV22GdTest < PokeAccessTest
       menu.update_input
     end
     assert_equal [[T.t(:bt_cmd_fight), false], [T.t(:bt_cmd_pokemon), true]], SpeakCapture.log
+  end
+
+  test "the command menu, which asks nothing, names the one it takes orders for where the player's side fields several" do
+    said = [[2, 2], [1, 2]].map do |sizes|
+      SpeakCapture.clear
+      with_visuals { BattleEras::Visuals.new(BattleEras.field(sizes)).pbCommandMenuEx(2, [:fight, :bag]) }
+      SpeakCapture.log.dup
+    end
+    first = [T.t(:bt_cmd_fight), false]
+    assert_equal [[["Eevee", false], first], [first]], said
+  end
+
+  test "the info key gives the foe and the balls the command menu draws, the other side's against a trainer alone" do
+    well = Struct.new(:able?, :status).new(true, :NONE)
+    ill = Struct.new(:able?, :status).new(true, :BURN)
+    down = Struct.new(:able?, :status).new(false, :NONE)
+    given = [false, true].map do |wild|
+      battle = BattleEras.field([1, 1])
+      battle.wild = wild
+      battle.parties = [[well, ill, down], [well, nil]]
+      with_visuals do
+        BattleEras::Visuals.new(battle).pbCommandMenuEx(0, [:fight, :bag])
+        PokeAccess::Info.info_text
+      end
+    end
+    mine = PokeAccess::BattleLineup.side_line(0, [:ok, :status, :fainted])
+    foes = PokeAccess::BattleLineup.side_line(1, [:ok])
+    assert given[0].end_with?("#{mine}. #{foes}"), given[0]
+    assert given[1].end_with?(mine), given[1]
+  end
+
+  test "a spread move says every position it lights, each with its side" do
+    with_visuals do
+      BattleEras::Visuals.new(BattleEras.field([2, 2])).pbChooseTarget(0, [nil, "Onix", "Eevee", "Rattata"], 1, 1)
+    end
+    line = ["Onix, #{T.t(:bt_target_foe)}", "Eevee, #{T.t(:bt_target_ally)}", "Rattata, #{T.t(:bt_target_foe)}"]
+    assert_equal [[line.join(". "), true]], SpeakCapture.log
   end
 
   test "the fight menu reads the move under the cursor as it opens, queued, and the one it moves to" do
@@ -115,7 +154,7 @@ class BattleVisualsV22GdTest < PokeAccessTest
       menu.cursor = 0
       menu.update_input
     end
-    assert_equal [["Rattata", true], ["Pidgey", true]], SpeakCapture.log
+    assert_equal [["Rattata, #{T.t(:bt_target_foe)}", true], ["Pidgey, #{T.t(:bt_target_self)}", true]], SpeakCapture.log
   end
 
   test "the ability splash says the battler and its ability, queued, before the animation" do
@@ -124,12 +163,12 @@ class BattleVisualsV22GdTest < PokeAccessTest
     assert_equal [[T.t(:bt_ability, :name => "Gyarados", :ability => "Intimidación"), false]], SpeakCapture.log
   end
 
-  test "a level-up says the stats gained, queued, with the scene's own panels muted" do
+  test "a level-up says the stats gained, queued, their own panel muted, then the panel of totals" do
     mon = Poke.build(:totalhp => 100, :attack => 100, :defense => 100, :spatk => 100, :spdef => 100, :speed => 100)
     args = [mon, nil, 99, 98, 97, 96, 95, 94]
     ret = with_visuals { BattleEras::Visuals.new.pbLevelUp(*args) }
     assert_equal :leveled, ret
-    assert_equal [[PokeAccess::Battle.levelup_from_args(args, true), false]], SpeakCapture.log
+    assert_equal [[PokeAccess::Battle.levelup_from_args(args, true), false], ["Ataque 101", false]], SpeakCapture.log
   end
 
   test "a foe's databox says its marks as it enters, in the order the box draws them" do
@@ -166,11 +205,9 @@ class BattleVisualsV22GdTest < PokeAccessTest
 
   private
 
-  # Runs the block with the stand-in under Battle::Visuals and its hooks attached; answers the block's value.
-  def with_visuals
-    ret = nil
-    BattleEras.attached(:Visuals, BattleEras::Visuals, BOUND) { ret = yield }
-    ret
+  # The block's value with the stand-in under Battle::Visuals and its hooks attached.
+  def with_visuals(&blk)
+    BattleEras.attached(:Visuals, BattleEras::Visuals, &blk)
   end
 
   # A Gyarados with two moves, as the fight menu holds it.

@@ -1,7 +1,7 @@
 module PokeAccess
   # Rejuvenation's region map (Rejuv/RegionMap.rb reworks PokemonRegionMapScene, with no pbGetMapLocation): the cursor
   # is @selection over $cache.town_map's [x, y] squares (place, point of interest, fly spot); mode 1 is the fly map and
-  # mode 2, with a species, the Pokedex nest page, whose red squares are the nests.
+  # mode 2, with a species, the Pokedex nest page, whose red squares are the nests. A picture over it paints its keys.
   module RejuvMap
     # Whether the scene is this rework: a @selection cursor over the town map in $cache.
     def self.handles?(s)
@@ -116,8 +116,30 @@ module PokeAccess
       (region.empty? || !PokeAccess::Cursor.changed?(nil, :regionname, region)) ? "" : region
     end
 
-    # Says the square when the cursor lands on a new one or comes back into view, the region first where it changed,
-    # and marks the bar's place slot so the bar's own reader keeps quiet; silent while a build or a bar write runs.
+    # The keys the picture over the map paints, while key hints are said: L and R change the map on show, where the
+    # story lets them or on the nest page; on that page with its cursor hidden, the key that brings the cursor out and
+    # the one that lists its encounters, where it has any. nil when none of them does anything.
+    def self.keys_text(s)
+      return nil unless PokeAccess::Verbosity.hints?
+      hints = PokeAccess::KeyHints
+      if mode(s) == 2 && cursor(s).nil?
+        focus = PokeAccess::I18n.t(:rj_map_key_focus, :key => hints.key(:c, "C"))
+        return focus if Array(PokeAccess.ivar(s, :@encounters)).empty?
+        return "#{focus}. #{PokeAccess::I18n.t(:rj_map_key_rates, :key => hints.key(:x, 'A'))}"
+      end
+      return nil unless mode(s) == 2 || ($game_variables[:GDCStory].to_i rescue 0) > 1
+      PokeAccess::I18n.t(:rj_map_keys_change, :prev => hints.key(:l, "Q"), :next => hints.key(:r, "W"))
+    end
+
+    # The painted keys when they are not the ones last said on this map, else nil.
+    def self.keys_news(s)
+      keys = keys_text(s)
+      PokeAccess::Cursor.changed?(s, :rj_map_keys, keys) ? keys : nil
+    end
+
+    # Says the square when the cursor lands on a new one or comes back into view, the region first where it changed and
+    # after it the keys that came up with the cursor, and marks the bar's place slot so the bar's own reader keeps
+    # quiet; silent while a build or a bar write runs.
     def self.follow(s)
       return if PokeAccess::RegionMap.building? || !handles?(s)
       xy = cursor(s)
@@ -127,7 +149,7 @@ module PokeAccess
         return
       end
       return unless PokeAccess::Cursor.changed?(s, :rj_map, [xy, true])
-      line = PokeAccess.sentences([region_news(s), square_text(s, xy)])
+      line = PokeAccess.sentences([region_news(s), square_text(s, xy), keys_news(s)])
       PokeAccess::Cursor.changed?(nil, :regionmap, PokeAccess.clean(s.getMapName.to_s))
       PokeAccess.speak(line, true)
     rescue StandardError => e
@@ -146,15 +168,15 @@ module PokeAccess
     end
 
     # The opening line: the nest page's nest, else the region and the square the cursor starts on, both marked so
-    # the frame reader and the bar do not say them again.
+    # the frame reader and the bar do not say them again; then the keys painted over the map.
     def self.opening(s)
-      return nest_text(s) if mode(s) == 2
+      return PokeAccess.sentences([nest_text(s), keys_news(s)]) if mode(s) == 2
       region = region_news(s)
       xy = cursor(s)
-      return region if xy.nil?
+      return PokeAccess.sentences([region, keys_news(s)]) if xy.nil?
       PokeAccess::Cursor.store(s, :rj_map, [xy, true])
       PokeAccess::Cursor.changed?(nil, :regionmap, PokeAccess.clean(s.getMapName.to_s))
-      PokeAccess.sentences([region, square_text(s, xy)])
+      PokeAccess.sentences([region, square_text(s, xy), keys_news(s)])
     end
 
     # Runs the scene's build with the bottom bar unsaid (its first writes name the player's place, which the nest page

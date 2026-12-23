@@ -1,5 +1,4 @@
-# Pokemon Opalo v2.11 constants: its key hints and its Surf's rule on company. It names the profile, being the first
-# Game.define its modules run (the next, iv_stars, is shared with Pokemon Z under its own name).
+# Pokemon Opalo v2.11 constants: its key hints, the anthem keys of its card and its Surf's rule on company.
 PokeAccess::Game.define("opalo") do
   # Key hints for the letters Opalo's Input maps to one button each: R and Y are anthem keys, A is bound to two.
   key_hints "Z" => :a, "X" => :b, "C" => :c, "D" => :z
@@ -12,9 +11,10 @@ PokeAccess::Game.define("opalo") do
   # Its Kernel.pbSurf (189_Following.rb) refuses while anyone walks along as a dependent event, unless the following
   # Pokemon's switch is on.
   surf_company(:dependents) { $game_switches[Following_Activated_Switch] }
-end
 
-module PokeAccess
-  module Config
-  end
+  # The Safari Zone's battle button for the rock, a picture, says "Roca" where the menu is given "Piedra".
+  names(:command_names, "Piedra" => :bt_cmd_rock)
+
+  # Its type table holds the stock English names, where its icons draw the Spanish ones.
+  override("PokeAccess::DataG6", :type_name) { |_mod, original, _args| PokeAccess::LostieTypes.word(original.call) }
 end

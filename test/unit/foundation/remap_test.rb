@@ -771,7 +771,7 @@ class RemapTest < PokeAccessTest
     end
   end
 
-  test "Shift is the engine's where the mod's Shift is another key, the game reads its own keys or a field is typed in" do
+  test "Shift is the engine's where the mod's Shift is another key or a field is typed in" do
     { :moved => lambda { PokeAccess::Config.keys[:shift] = 0x14 },
       :typing => lambda { PokeAccess::Keys.instance_variable_set(:@typing_ttl, 99) } }.each do |name, change|
       on_shift_engine do
@@ -786,11 +786,31 @@ class RemapTest < PokeAccessTest
         end
       end
     end
-    with_scripted_input do
-      on_engine([2, 2, 0], [0, false, true], true) do
+  end
+
+  test "in a game that reads the keyboard in its scripts, the button its own table gives Shift waits for it too" do
+    keys = { Input::A => [0x5A, 0x10], Input::C => [0x43, 0x0D, 0x20], Input::X => [0x41] }
+    on_scripted_engine(lambda { |button| keys[button] }) do
+      reads = [[SHIFT_KEYS, true], [SHIFT_KEYS + [0x48], true], [SHIFT_KEYS, true], [[], false]].map do |held, engine|
+        engine_answers(engine)
+        key_frame(*held)
+        Input.trigger?(Input::A)
+      end
+      engine_answers(true)
+      key_frame(*SHIFT_KEYS)
+      late = Input.trigger?(Input::A)
+      engine_answers(false)
+      key_frame
+      assert_equal [[false] * 4, false, true], [reads, late, Input.trigger?(Input::A)]
+    end
+  end
+
+  test "such a game that gives no button Shift, tells no table or breaks asking for it reads its keys as ever" do
+    [lambda { |_button| [0x5A] }, lambda { |_button| raise "no such button" }, nil].each do |table|
+      on_scripted_engine(table) do
         engine_answers(true)
         key_frame(*SHIFT_KEYS)
-        assert_equal true, Input.trigger?(Input::A), "the game's own keys"
+        assert_equal true, Input.trigger?(Input::A)
       end
     end
   end
@@ -1481,6 +1501,14 @@ class RemapTest < PokeAccessTest
   # Runs the block on mkxp-z's input (mkxp.json config as on_engine takes it), with the keyboard scripted.
   def on_shift_engine(config = [0, false, false])
     with_scripted_input { on_engine([2, 2, 0], config) { yield } }
+  end
+
+  # Runs the block in a game that reads the keyboard itself, its Input.buttonToKey answering by table (none with nil).
+  def on_scripted_engine(table)
+    Input.define_singleton_method(:buttonToKey, &table) if table
+    with_scripted_input { on_engine([2, 2, 0], [0, false, true], true) { yield } }
+  ensure
+    Input.singleton_class.send(:remove_method, :buttonToKey) if table
   end
 
   # One frame with exactly these keys held: the picture the pulse takes, then the remapper's look at them.

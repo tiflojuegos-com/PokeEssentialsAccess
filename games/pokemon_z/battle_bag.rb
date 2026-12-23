@@ -36,7 +36,7 @@ module PokeAccess
     end
 
     # Speaks the pocket-selection screen entry (pocket, last item or back). The pocket labels are the
-    # game's own PocketText strings; the two buttons are icons, so their names are mod prose via i18n.
+    # game's own PocketText strings; the two buttons are icons, so their names are mod prose via i18n. Also the info key's.
     def self.announce_pockets(bag)
       idx = bag.instance_variable_get(:@index)
       return unless PokeAccess::Cursor.changed?(bag, :bb_key, "main#{idx}")
@@ -50,6 +50,7 @@ module PokeAccess
             when 5 then PokeAccess::I18n.t(:bb_back)
             else nil
             end
+      idx == 4 && lu.to_i > 0 ? PokeAccess::Info.set_info(:item, lu) : PokeAccess::Info.set_info(:text, txt)
       PokeAccess.speak(txt, true)
     end
 
@@ -63,7 +64,7 @@ module PokeAccess
       pocket = bag.instance_variable_get(:@pocket)
       entry = (back || pocket.nil?) ? nil : pocket[item]
       PokeAccess::Info.set_info(:item, entry[0]) if entry
-      line = back ? PokeAccess::I18n.t(:bb_back) : (entry ? "#{PBItems.getName(entry[0])}, #{entry[1]}" : nil)
+      line = back ? PokeAccess::Menus.close_row(:bb_back) : (entry ? "#{PBItems.getName(entry[0])}, #{entry[1]}" : nil)
       return if line.nil?
       PokeAccess.speak([header(bag, item), line].compact.join(". "), true)
     end

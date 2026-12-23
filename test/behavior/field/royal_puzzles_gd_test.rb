@@ -12,21 +12,11 @@ class RoyalPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [77, 78, 79, 80, 81, 82, 94, 111].each { |i| $game_variables[i] = 0 }
-    [116, 117, 118, 151, 152, 153, 154].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -135,6 +125,21 @@ class RoyalPuzzlesGdTest < PokeAccessTest
                   [34, 43, t(:royal_g3_button_purple, :n => 2)], [35, 44, belt_name(:purple, :red, :green)],
                   [36, 37, t(:royal_g3_button_red, :n => 1)], [36, 53, t(:royal_g3_button_blue, :n => 1)],
                   [36, 64, t(:royal_g3_button_red, :n => 4)], [39, 49, t(:royal_g3_button_green)]], listed.sort_by { |x, _y, _n| x }
+  end
+
+  test "a belt of Piston says the way its arrows point, as the map's tile draws them now" do
+    on_map(165)
+    belt(32, 31, 37)
+    belt(37, 30, 23)
+    tiles = { [31, 37, 1] => 385, [30, 23, 1] => 387 }
+    $game_map.define_singleton_method(:data) { Object.new.tap { |o| o.define_singleton_method(:[]) { |*at| tiles[at] } } }
+    frame
+    way = lambda { |name, d| t(:royal_g3_belt_way, :belt => name, :dir => PokeAccess::Routes::Text.toward(d)) }
+    assert_equal [way.call(t(:royal_g3_belt_plain), 2), way.call(belt_name(:purple, :red), 4)], listed.sort_by { |x, _y, _n| x }.map { |r| r[2] }
+    tiles[[31, 37, 1]] = 386
+    assert_includes listed.map { |r| r[2] }, way.call(belt_name(:purple, :red), 8)
+  ensure
+    $game_map.singleton_class.send(:remove_method, :data) if $game_map.singleton_methods(false).include?(:data)
   end
 
   test "Piston says which colour of belts a button reversed, and gives the order of the buttons with the assist alone" do

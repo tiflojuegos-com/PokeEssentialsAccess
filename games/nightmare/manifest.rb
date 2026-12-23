@@ -5,6 +5,7 @@
   :modules => %w[
     constants
     passability
+    naming
     pictures
     crossings
     puzzles/vendum_gym
@@ -16,7 +17,9 @@
     puzzles/victoria_gym
     puzzles/magearna_parts
     puzzles/ice_floors
+    puzzles/pineco_trees
+    puzzles/evil_base
   ],
-  :plugins => %w[advanced_pokedex bag_screen_party cable_car encounter_list_ui enhanced_ui_v1 essentials_deluxe quest_ui
-                 voltseon_pausemenu]
+  :plugins => %w[advanced_pokedex bag_screen_party cable_car encounter_list_ui enhanced_ui_v1 essentials_deluxe
+                 following_pokemon quest_ui voltseon_pausemenu]
 }

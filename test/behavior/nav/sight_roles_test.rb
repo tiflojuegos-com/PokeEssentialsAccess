@@ -39,11 +39,7 @@ class SightRolesTest < PokeAccessTest
     Loc.singleton_class.send(:remove_method, :frame_drawn_unspied?)
     Loc.instance_variable_set(:@frames_drawn, {})
     Loc.instance_variable_set(:@mapinfos, @mapinfos)
-    PokeAccess::Config.avoid_trainers = false
     Sight.clear
-    World.clear_events
-    $game_map.clear_grid
-    World.next_frame
     super
   end
 

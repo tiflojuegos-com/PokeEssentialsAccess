@@ -1,6 +1,7 @@
-# Relict's own screens (games/relict: arcy.rb, search.rb, load.rb) over stand-ins shaped as its scripts: the tower's
-# floor card and map mode, the starter's shiny, the plate handed over, the Arceus quiz's hearts and clue board, the
-# species search's opening and the load panel that paints titles alone.
+# Relict's own screens (games/relict: arcy.rb, pictures.rb, search.rb, load.rb) over stand-ins shaped as its scripts:
+# the tower's floor card and map mode, the starter's shiny, the plate handed over, the Arceus quiz's hearts and clue
+# board, the pictures and the scenes drawn around a message, the species search's opening and the load panel that paints
+# titles alone.
 class ShowStarterPokemon
   Help = Struct.new(:text)
 
@@ -15,15 +16,23 @@ end
 class GivePlateMessage
   # The inscriptions pick_plate_descriptions gives, by plate: a list as the game keeps them, or a bare line.
   INSCRIPTIONS = { :EARTHPLATE => ["\"The Original One breathed alone before the universe came.\""],
-                   :SKYPLATE => "\"It shaped the sky.\"", :BLANKPLATE => [] }
+                   :SKYPLATE => "\"Aquí nació el cielo.\"", :BLANKPLATE => [] }
 
   def initialize(plate = :ZAPPLATE, translate = true)
     @translate = translate
-    setup(plate)
+    @shown = setup(plate)
   end
 
   def pick_plate_descriptions(plate); INSCRIPTIONS[plate]; end
-  def setup(_plate); :shown; end
+
+  # The inscription in the Unown font, waited on, then what it reads; each page's text plain letters, accents taken.
+  def setup(plate)
+    text = "<ac>#{Array(pick_plate_descriptions(plate))[0].to_s.tr("áéíóú", "aeiou")}</ac>"
+    drawFormattedTextEx(nil, 0, 4, 200, text.downcase)
+    SpeakCapture.log.push(:key)
+    drawFormattedTextEx(nil, 0, 4, 200, text) if @translate
+    :shown
+  end
 end
 
 class ArcyContest
@@ -47,8 +56,14 @@ class ArcyContest
   end
 end
 
+# The floor card, its text in the game's own language.
 class NextFloor
-  def setup; :shown; end
+  def initialize(text); @text = text; end
+
+  def setup
+    drawFormattedTextEx(nil, 0, 160, 640, @text)
+    :shown
+  end
 end
 
 class PokemonEntryScene
@@ -61,7 +76,24 @@ end
 
 def rewriteDungeonLayoutAll; :rewritten; end
 
-%w[arcy search].each do |f|
+# The lake trio's entrance, images alone.
+class ElvesIntro
+  def initialize; @shown = setup; end
+  def setup; :shown; end
+end
+
+# The picture of a fall, the goodbye at the summit and the ground turning into the last battle's sky.
+def gameoverPic; :shown; end
+
+class ArcyBye
+  def dialogue; :said; end
+end
+
+class Spriteset_Map
+  def changeBackgroundArceus; :changed; end
+end
+
+%w[arcy pictures search].each do |f|
   path = File.join(Harness::ROOT, "games", "relict", "#{f}.rb")
   eval(Harness.source(path), TOPLEVEL_BINDING, path)
 end
@@ -71,16 +103,57 @@ class RelictArcyGdTest < PokeAccessTest
   BOARD = "It's 0.7 m tall. Its color is Red. It has the Water type."
   HELP = "Input thy words upon the keys. Press Enter to affirm, or Esc to forswear."
 
-  test "the floor card says the floor it shows, counted from one, as the game paints it" do
-    with_floor(5) do
-      assert_equal :shown, NextFloor.new.setup, "the card's own setup still runs"
-      assert_equal [["Torre Destino, piso 6", true]], SpeakCapture.log
+  test "the floor card says its lines as the game paints them, in the game's language" do
+    { "<ac>Torre Destino\n\nPiso 6</ac>" => "Torre Destino, Piso 6",
+      "<ac>Destiny Tower\n\nFloor 6</ac>" => "Destiny Tower, Floor 6" }.each do |painted, want|
+      SpeakCapture.clear
+      assert_equal :shown, NextFloor.new(painted).setup, "the card's own setup still runs"
+      assert_equal [[want, true]], SpeakCapture.log
     end
   end
 
-  test "the floor card says nothing while the tower keeps no floor" do
-    NextFloor.new.setup
+  test "a floor card painting nothing says nothing" do
+    NextFloor.new("<ac></ac>").setup
     assert_nothing_spoken
+  end
+
+  test "formatted text painted outside the cards is not said" do
+    NextFloor.new("<ac>Piso 6</ac>").setup
+    SpeakCapture.clear
+    drawFormattedTextEx(nil, 0, 0, 640, "Otra cosa")
+    assert_nothing_spoken
+  end
+
+  test "the pictures no message tells are said at every level, the ending's card in the letters it paints" do
+    want = ["FIN", PokeAccess::I18n.t(:rel_pic_tower), PokeAccess::I18n.t(:rel_pic_eclipse)]
+    said = vb_levels { spoken { %w[Fin Tawa Eclipse].each { |name| PokeAccess::PictureCues.on_picture(name, []) } } }
+    assert_equal [want.map { |line| [line, true] }] * 3, said
+  end
+
+  test "the story's illustrations are described ahead of their messages, only while descriptions are said" do
+    { "AusPan" => :rel_pic_bread, "AusBraid" => :rel_pic_braid, "AusQuemado" => :rel_pic_burnt }.each do |name, key|
+      said = vb_levels { spoken { PokeAccess::PictureCues.on_picture(name, []) } }
+      assert_equal [[], [], [[PokeAccess::I18n.t(key), false]]], said, name
+    end
+    assert_equal [], spoken { PokeAccess::PictureCues.on_picture("ShinyOverlay", []) }, "a light over the map"
+  end
+
+  test "a fall's picture is described on every floor but the summit, which draws none" do
+    { 6 => [[PokeAccess::I18n.t(:rel_pic_fallen), false]], 100 => [] }.each do |floor, want|
+      with_floor(floor) { assert_equal want, spoken { assert_equal :shown, gameoverPic }, "floor #{floor}" }
+    end
+  end
+
+  test "the last battle's ground and the goodbye after it are described, their own scenes going on" do
+    seal = spoken { assert_equal :changed, Spriteset_Map.allocate.changeBackgroundArceus }
+    farewell = spoken { assert_equal :said, ArcyBye.new.dialogue }
+    assert_equal [[[PokeAccess::I18n.t(:rel_pic_seal), false]], [[PokeAccess::I18n.t(:rel_pic_farewell), false]]],
+                 [seal, farewell]
+  end
+
+  test "the lake trio's entrance is described as it starts" do
+    assert_equal :shown, ElvesIntro.new.instance_variable_get(:@shown), "the scene's own images go on"
+    assert_equal [[PokeAccess::I18n.t(:rel_pic_trio), false]], SpeakCapture.log
   end
 
   test "the dungeon map's mode is said as it switches" do
@@ -120,30 +193,27 @@ class RelictArcyGdTest < PokeAccessTest
     assert_nothing_spoken "a plain one"
   end
 
-  test "an untranslated plate is said as an Unown inscription, never by its name" do
-    GivePlateMessage.new(:EARTHPLATE, false)
-    assert_equal [[PokeAccess::I18n.t(:rel_plate_unown), true]], SpeakCapture.log
+  test "an untranslated plate says what its Unown letters spell, as no page follows to tell it" do
+    plate = GivePlateMessage.new(:EARTHPLATE, false)
+    spelt = "\"The Original One breathed alone before the universe came.\""
+    assert_equal [[PokeAccess::I18n.t(:rel_plate_unown_text, :text => spelt), true], :key], SpeakCapture.log
+    assert_equal :shown, plate.instance_variable_get(:@shown), "the scene's own setup runs"
   end
 
-  test "a translated plate is said by its name and its inscription" do
-    name = PokeAccess::Data.item_name(:EARTHPLATE)
+  test "a translated plate says its Unown page and, a key later, what it reads" do
     GivePlateMessage.new(:EARTHPLATE)
-    assert_equal [["#{name}. \"The Original One breathed alone before the universe came.\"", true]], SpeakCapture.log
+    assert_equal [[unown, true], :key, ["\"The Original One breathed alone before the universe came.\"", true]],
+                 SpeakCapture.log
   end
 
-  test "a translated plate keeps what it has of its name and inscription" do
-    sky = PokeAccess::Data.item_name(:SKYPLATE)
-    blank = PokeAccess::Data.item_name(:BLANKPLATE)
+  test "a plate's reading keeps the accents its font cannot paint" do
     GivePlateMessage.new(:SKYPLATE)
-    GivePlateMessage.new(:BLANKPLATE)
-    [nil, ""].each { |name| with_item_names(name) { GivePlateMessage.new(:EARTHPLATE) } }
-    inscription = "\"The Original One breathed alone before the universe came.\""
-    assert_equal ["#{sky}. \"It shaped the sky.\"", blank, inscription, inscription], SpeakCapture.lines
+    assert_equal ["\"Aquí nació el cielo.\"", true], SpeakCapture.log.last
   end
 
-  test "a plate with neither name nor inscription says nothing" do
-    with_item_names(nil) { GivePlateMessage.new(:BLANKPLATE) }
-    assert_nothing_spoken
+  test "a plate with no reading says its Unown page alone" do
+    GivePlateMessage.new(:BLANKPLATE)
+    assert_equal [[unown, true], :key], SpeakCapture.log
   end
 
   test "the quiz says the five hearts a round starts with before its first question, queued" do
@@ -244,6 +314,8 @@ class RelictArcyGdTest < PokeAccessTest
 
   private
 
+  def unown; PokeAccess::I18n.t(:rel_plate_unown); end
+
   # The line the info key gives on the map, as a frame of the map publishes it.
   def map_info
     PokeAccess::Locator.refresh_info
@@ -258,12 +330,20 @@ class RelictArcyGdTest < PokeAccessTest
     PokeAccess::RelictArcy.close_board
   end
 
-  # Runs the block with the tower on floor n (counted from zero, as $PokemonGlobal.dungeonFloor keeps it).
-  def with_floor(n)
-    $PokemonGlobal.define_singleton_method(:dungeonFloor) { n }
+  # What the block says, as the speech log.
+  def spoken
+    SpeakCapture.clear
+    yield
+    SpeakCapture.log.dup
+  end
+
+  # Runs the block on a floor of the tower, the one before put back after.
+  def with_floor(number)
+    meta = (class << $PokemonGlobal; self; end)
+    meta.send(:define_method, :dungeonFloor) { number }
     yield
   ensure
-    $PokemonGlobal.singleton_class.send(:remove_method, :dungeonFloor)
+    meta.send(:remove_method, :dungeonFloor)
   end
 
   # Runs the block with the dungeon map in mode stage ($layoutStage), put back after.
@@ -273,15 +353,6 @@ class RelictArcyGdTest < PokeAccessTest
     yield
   ensure
     $layoutStage = was
-  end
-
-  # Runs the block with every item name answering name, the real lookup put back after.
-  def with_item_names(name)
-    real = PokeAccess::Data.method(:item_name)
-    PokeAccess::Data.define_singleton_method(:item_name) { |*_a| name }
-    yield
-  ensure
-    PokeAccess::Data.define_singleton_method(:item_name, real)
   end
 
   # Runs the block with Relict's load panel override in place, the core's summary put back after.

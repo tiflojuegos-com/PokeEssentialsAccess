@@ -1,5 +1,6 @@
 # Awakening's battle HUD: the impulse meters beside the databoxes, the fight menu's impulse button (F), the caption of
-# the move picker some impulses open, and route D's cursed-energy gem, which the command menu paints under switch 650.
+# the move picker some impulses open, and on the command menu the keys of its buttons and route D's cursed-energy gem,
+# painted under switch 650.
 module PokeAccess
   module AwakeningBattleHud
     IMPULSE_MAX = 5
@@ -89,6 +90,31 @@ module PokeAccess
       PokeAccess.swallowed(e)
       nil
     end
+
+    @told = {}
+
+    # Says, with hints on and once each, the keys drawn on the command menu's buttons: the battle's information and,
+    # against a single wild Pokemon, the ball picker while its button is up.
+    def self.menu_keys(scene)
+      return unless PokeAccess::Verbosity.hints?
+      rows = [PokeAccess::I18n.t(:awk_stats_key, :key => PokeAccess::KeyHints.key(:awk_info, "G"))]
+      rows.push(PokeAccess::KeyHints.localize(PokeAccess::I18n.t(:awk_ball_key))) if ball_button?(scene)
+      fresh = rows.reject { |t| @told[t] }
+      return if fresh.empty?
+      fresh.each { |t| @told[t] = true }
+      PokeAccess.speak(fresh.join(". "), false)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
+    # Whether the ball picker's button is drawn and would open it.
+    def self.ball_button?(scene)
+      battle = PokeAccess.ivar(scene, :@battle)
+      return false if battle.nil? || battle.opponent || battle.doublebattle
+      icon = PokeAccess.ivar(PokeAccess.sprite(scene, "commandwindow"), :@iconBall)
+      icon && (icon.bitmap rescue nil) ? true : false
+    end
   end
 end
 
@@ -103,7 +129,10 @@ PokeAccess::Game.define("awakening") do
   after("FightMenuDisplay", :impulseButton=, :optional => true) do |disp, _r, args|
     PokeAccess::AwakeningBattleHud.button(disp, args[0], PokeAccess::AwakeningBattleHud.battle_of(disp))
   end
-  before("PokeBattle_Scene", :pbCommandMenuEx, :optional => true) { |s, _a| PokeAccess::AwakeningBattleHud.gem(s) }
+  before("PokeBattle_Scene", :pbCommandMenuEx, :optional => true) do |s, _a|
+    PokeAccess::AwakeningBattleHud.gem(s)
+    PokeAccess::AwakeningBattleHud.menu_keys(s)
+  end
 
   # The caption of the move picker an impulse's third level opens (each move's own pbMessage: a text window over a
   # command list), queued before the list's first move.

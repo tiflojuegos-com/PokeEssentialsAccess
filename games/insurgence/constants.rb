@@ -12,6 +12,11 @@ PokeAccess::Game.define("insurgence") do
   # Its Conditional Branch reads a scripted switch as stored (020_Interpreter.rb command_111); its pages run it.
   raw_branch_switches
 
+  early_minigames
+
+  # Its trainer card counts 40 frames a second (113_PokemonTrainerCard.rb), whatever the speed-up makes of the rate.
+  override("PokeAccess::Util", :playtime_seconds) { |_mod, _original, _args| PokeAccess::Util.frame_seconds(40) }
+
   # M and T are the mod's coordinates and info keys; by default its Input moves Speed-Up (Input::I, 167_Turbo) to M and
   # the fourth registered item (Input::T, 021_Scene_Map) to T.
   remap_extra(:ins_speed, 0x4D, :ins_key_m, :button => :I, :control => "Speed-Up")

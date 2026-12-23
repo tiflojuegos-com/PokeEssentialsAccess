@@ -23,24 +23,14 @@ class AshenFrostPuzzlesEGdTest < PokeAccessTest
   def setup
     super
     keyed
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     @evidence = Object.const_defined?(:Evidence)
     Object.const_set(:Evidence, EvidenceStub) unless @evidence
   end
 
   def teardown
-    World.clear_events
-    VARS.each { |i| $game_variables[i] = 0 }
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     Object.send(:remove_const, :Evidence) unless @evidence
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -171,7 +161,7 @@ class AshenFrostPuzzlesEGdTest < PokeAccessTest
     assert_equal [key_line(:afe_candle_lit, :where => key_line(:afe_candle_c))], frame { candle.character_name = "Object_Candles" }
     assert_equal [], frame { candle.character_name = "" }
     assert_equal [key_line(:afe_spikes_sank)], frame { $game_self_switches[[666, 13, "A"]] = true }
-    refute_includes info_key.to_s, key_line(:afe_candles_rule)
+    assert_equal key_line(:afe_candles_rule), PokeAccess::Puzzles.info_line
     PokeAccess::Config.puzzle_assist = true
     frame
     first = [:afe_candle_bl, :afe_candle_tl, :afe_candle_c].map { |k| key_line(k) }.join(", ")
@@ -203,12 +193,13 @@ class AshenFrostPuzzlesEGdTest < PokeAccessTest
     refute_includes info_key.to_s, key_line(:afe_chess_pieces)
   end
 
-  test "the children's home names its vents by where they lead, and the assist counts the children and tells the way" do
+  test "the children's home names its vents by where they lead with the assist, which counts the children and tells the way" do
     on_map(587)
     silent(17, 9, 2)
     silent(12, 60, 2)
-    assert_equal [[9, 2, key_line(:afe_vent_bedroom)], [60, 2, key_line(:afe_vent_listen)]], listed
+    assert_equal [[9, 2, key_line(:afe_vent)], [60, 2, key_line(:afe_vent)]], listed, "nothing drawn tells where one leads"
     PokeAccess::Config.puzzle_assist = true
+    assert_equal [[9, 2, key_line(:afe_vent_bedroom)], [60, 2, key_line(:afe_vent_listen)]], listed
     assert_includes info_key, key_line(:afe_home_hint_door)
     $game_self_switches[[584, 7, "A"]] = true
     $game_variables[190] = 2

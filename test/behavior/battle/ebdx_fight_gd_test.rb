@@ -3,6 +3,7 @@
 # its button paints it, with the battle_move details; and the mechanic buttons, Mega Evolution and the ZUD patch's
 # (Golden Crown), are said as they come up and on each press.
 require File.expand_path("ebdx_stand_ins", File.dirname(__FILE__))
+EbdxStandIns.load_plugin
 
 class EbdxFightGdTest < PokeAccessTest
   T = PokeAccess::I18n
@@ -77,6 +78,14 @@ class EbdxFightGdTest < PokeAccessTest
     win.update
     assert_equal [[special(:bt_special_off), true], [line("Placaje", :cat_physical, 40, 100, 35, 35), false]],
                  SpeakCapture.log
+  end
+
+  test "the info key says the type and the category the button paints" do
+    base = battler
+    base.moves[0].define_singleton_method(:type) { :TYPE2 }
+    open_menu(base)
+    base.moves[0].define_singleton_method(:category) { 1 }
+    assert_includes PokeAccess::Info.info_text, "Placaje. #{T.t(:mv_type, :t => 'TypeTYPE1')}. #{T.t(:cat_physical)}. "
   end
 
   test "the Ultra Burst button is said available, then on and off, the move not read again" do

@@ -1,7 +1,8 @@
 # World Frontier's own shops (Tiendas WF), grids of icons with no list window: the Pokemon shop (PokemonShop_Scene,
 # pbPokemonShop at the Pokemon Center), which sells Pokemon for Battle Points, and its copy of the Battle Point shop
 # (BattlePointShop_Scene), whose grid of item icons replaces the stock list. Each says its focused cell as the panel
-# beside the grid paints it; the core reads the Battle Point shop's bag and points windows and its prompts.
+# beside the grid paints it, again after a purchase, which may take the item off the grid, or one turned down; the core
+# reads the Battle Point shop's bag and points windows and its prompts.
 module PokeAccess
   module WfShops
     # The Pokemon shop's focused cell: the name and price painted under the grid and its place in the list.
@@ -20,7 +21,6 @@ module PokeAccess
 
     # The Pokemon shop's header as painted: its title, the player's points and the order the grid follows.
     def self.pokemon_header(scene)
-      points = (_INTL("PB: {1}", $player.battle_points) rescue nil)
       PokeAccess.sentences([_INTL("TIENDA DE POKÉMON"), points, sort_text(scene)])
     end
 
@@ -45,8 +45,22 @@ module PokeAccess
       key = [PokeAccess.ivar(scene, :@cursor_index), (list.is_a?(Array) ? list[PokeAccess.ivar(scene, :@cursor_index)] : nil)]
       said = PokeAccess::Cursor.announce(scene, :wf_pshop, key, true, false) { text }
       return unless said && opening
+      PokeAccess::Cursor.store(scene, :wf_pshop_points, points)
       PokeAccess::WfHint.say(_INTL("[C]: Comprar   [D]: Buscar   [Z]: Orden   [{1}]: Salir",
                                    (KeybindingReader.key_name(:BACK) rescue "X")))
+    end
+
+    # The player's points as the header paints them, or nil.
+    def self.points
+      (_INTL("PB: {1}", $player.battle_points) rescue nil)
+    end
+
+    # Back on the grid from buying the focused Pokemon or from turning it down: the points when they changed, then that
+    # Pokemon again.
+    def self.bought(scene)
+      now = points
+      spent = PokeAccess::Cursor.changed?(scene, :wf_pshop_points, now)
+      PokeAccess.speak_clean(PokeAccess.sentences([spent ? now : nil, pokemon_line(scene)]), false)
     end
 
     # The search ended: what it looks for, as painted while one is active, and the Pokemon it leaves focused.
@@ -57,13 +71,20 @@ module PokeAccess
       pokemon(scene)
     end
 
-    # The Battle Point shop's focused cell, named and priced as the core says a shop row (the exit cell as a cancel
-    # row), with its place in the grid.
+    # The Battle Point shop's exit cell, handed to the info key too, which would keep the item before it.
+    def self.bp_exit
+      text = _INTL("Dejar de comprar.").sub(/\.\z/, "")
+      PokeAccess::Info.set_info(:text, text)
+      text
+    end
+
+    # The Battle Point shop's focused cell, named and priced as the core says a shop row (the exit cell as the panel
+    # describes it), with its place in the grid.
     def self.bp(scene)
       idx = PokeAccess.ivar(scene, :@grid_cursor_index)
       stock = PokeAccess.ivar(scene, :@stock)
       return unless idx.is_a?(Integer) && stock.is_a?(Array)
-      row = PokeAccess::Shops.row(scene, idx)
+      row = idx < stock.length ? PokeAccess::Shops.row(scene, idx) : bp_exit
       return if row.nil? || row.to_s.empty?
       text = PokeAccess::Verbosity.list_entry(row.to_s, idx + 1, stock.length + 1)
       PokeAccess::Cursor.announce(scene, :wf_bpshop, idx, true, false) { text }
@@ -87,5 +108,7 @@ PokeAccess::Game.define("worldfrontier") do
       end
     end
   end
+  after("PokemonShop_Scene", :pbBuyPokemon, :hook_container => true) { |scene, _r, _a| PokeAccess::WfShops.bought(scene) }
   after("BattlePointShop_Scene", :pbRefresh) { |scene, _r, _a| PokeAccess::WfShops.bp(scene) }
+  before("BattlePointShop_Scene", :pbChooseItem) { |scene, _a| PokeAccess::Cursor.again(scene, :wf_bpshop) }
 end

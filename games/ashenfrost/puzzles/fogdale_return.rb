@@ -80,9 +80,9 @@ PokeAccess::Game.define("ashenfrost") do
   mechanic(:state, fog::CAVE, :part => :mud) do
     auto
     active { fog.cave_live? }
-    name fog::MUD, :afi_mud_smell,
+    name fog::MUD, lambda { |ev| PokeAccess::Puzzles.assist? ? :afi_mud_smell : PokeAccess::AshenScents.key(ev.character_name) },
          :when => lambda { |ev| fog.sniffing? && !(PokeAccess::Puzzles.assist? && fog.on?(fog::CAVE, ev.id)) }
-    name fog::OTHER_SMELLS, :afb_smell, :when => lambda { |_ev| fog.sniffing? }
+    name fog::OTHER_SMELLS, lambda { |ev| PokeAccess::AshenScents.key(ev.character_name) }, :when => lambda { |_ev| fog.sniffing? }
     hide fog::MUD, :assist => true, :when => lambda { |ev| fog.on?(fog::CAVE, ev.id) }
     count :afi_mud_found, :value => lambda { fog.mud_found }, :of => fog::MUD.length, :assist => true
     phase lambda { PokeAccess::Puzzles.assist? && fog.cave_first == fog::IVAN }, :quiet => true,

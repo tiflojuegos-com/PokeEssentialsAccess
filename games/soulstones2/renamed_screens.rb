@@ -10,6 +10,10 @@ PokeAccess::Game.define("soulstones2") do
     PokeAccess::MoveList.detail(scene)
   end
 
+  before("MoveRemember_Scene", :pbChooseMove, :optional => true) do |scene, _a|
+    PokeAccess::MoveList.choosing(scene)
+  end
+
   # Both scenes' messages (pbConfirm and the rest), which core's message net binds only under vanilla names.
   PokeAccess::SCREEN_MSG_METHODS.each do |meth|
     ["MoveRemember_Scene", "Original_PokemonParty_Scene"].each do |cname|

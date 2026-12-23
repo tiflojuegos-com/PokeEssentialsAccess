@@ -27,6 +27,18 @@ class PuzzleVerbsTest < PokeAccessTest
     end
   end
 
+  test "a watched flag that asks for the assist is said, as it changes and on the info key, with it on alone" do
+    on_map do
+      mechanics.define(:state, MAP) { watch :var => VAR, :label => "Falls", :number => true, :assist => true }
+      frame
+      assert_equal [], frame { $game_variables[VAR] = 1 }
+      assert_equal "", PokeAccess::Puzzles.info_line.to_s
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal ["Falls: 2"], frame { $game_variables[VAR] = 2 }
+      assert_equal "Falls: 2", PokeAccess::Puzzles.info_line
+    end
+  end
+
   test "a count takes ids: a pattern has nothing to match while a profile loads" do
     assert_raises(ArgumentError) { mechanics.counter(:selfs => [/torch/, "A"]) }
     assert_raises(ArgumentError) { mechanics.counter(:switches => /torch/) }
@@ -525,6 +537,18 @@ class PuzzleVerbsTest < PokeAccessTest
     end
   end
 
+  test "a :say of a variable keeps quiet below its :from, and is said again at each value past it" do
+    on_map do
+      mechanics.define(:state, MAP) { watch :var => VAR, :from => 3, :say => lambda { "At #{$game_variables[VAR]}" } }
+      frame
+      assert_equal([], [1, 2].map { |n| frame { $game_variables[VAR] = n } }.flatten)
+      assert_equal ["At 3"], frame { $game_variables[VAR] = 3 }
+      assert_equal ["At 4"], frame { $game_variables[VAR] = 4 }
+      assert_equal [], frame { $game_variables[VAR] = 2 }
+      assert_equal ["At 5"], frame { $game_variables[VAR] = 5 }
+    end
+  end
+
   test "a spot may ask for the assist, a test, or to be stood on" do
     on_map do
       open = false
@@ -580,7 +604,176 @@ class PuzzleVerbsTest < PokeAccessTest
     end
   end
 
+  test "with a phase live, its title, how the puzzle stands and the phase's hint are said in that order" do
+    on_map do
+      { "Board: 3" => lambda { |b| b.info { "Board: 3" } },
+        "Lever: off" => lambda { |b| b.watch :switch => SWITCH, :label => "Lever", :on => "on", :off => "off" } }.each do |stands, how|
+        mechanics.define(:state, MAP) do
+          how.call(self)
+          phase lambda { true }, :title => "First room", :hint => "Left"
+        end
+        assert_equal "First room. #{stands}", PokeAccess::Puzzles.info_line
+        PokeAccess::Config.puzzle_assist = true
+        assert_equal "First room. #{stands}. Left", PokeAccess::Puzzles.info_line
+        PokeAccess::Config.puzzle_assist = false
+      end
+    end
+  end
+
+  test "a hint the info key has just said is not said again by the phase its answer opens, a later one the same is" do
+    on_map do
+      PokeAccess::Config.puzzle_assist = true
+      ready = false
+      push = 0
+      mechanics.define(:state, MAP) do
+        hint lambda { ready = true; "Push left" }
+        phase lambda { ready }, :hint => "Push left", :again => lambda { push }
+      end
+      assert_equal [], frame
+      PokeAccess::Locator.refresh_info
+      SpeakCapture.clear
+      PokeAccess::Keys.info_key
+      assert_equal ["Push left"], SpeakCapture.lines
+      assert_equal [], frame
+      assert_equal ["Push left"], frame { push += 1 }
+    end
+  end
+
+  test "with no phase live, how the puzzle stands is said until its win, and not at all with no win to wait for" do
+    on_map do
+      rest = lambda do |b|
+        b.watch :switch => SWITCH, :label => "Lever", :on => "on", :off => "off"
+        b.count "Levers", :switches => [SWITCH]
+        b.phase lambda { PokeAccess::Puzzles.assist? }, :hint => "Left"
+      end
+      mechanics.define(:state, MAP) { rest.call(self) }
+      assert_nil PokeAccess::Puzzles.info_line
+      mechanics.define(:state, MAP) do
+        rest.call(self)
+        solved { $game_switches[SWITCH + 1] }
+      end
+      assert_equal "Lever: off. #{t(:puzzle_progress, :label => 'Levers', :n => 0, :of => 1)}", PokeAccess::Puzzles.info_line
+      $game_switches[SWITCH + 1] = true
+      assert_nil PokeAccess::Puzzles.info_line
+    end
+  end
+
+  test "with no phase live, a count of its own is said once begun, until the win" do
+    on_map do
+      mechanics.define(:state, MAP) do
+        count "Statues", :switches => [SWITCH, SWITCH + 1]
+        phase lambda { PokeAccess::Puzzles.assist? }, :hint => "Left"
+        solved { $game_switches[SWITCH + 1] }
+      end
+      assert_nil PokeAccess::Puzzles.info_line, "nothing done yet"
+      $game_switches[SWITCH] = true
+      assert_equal t(:puzzle_progress, :label => "Statues", :n => 1, :of => 2), PokeAccess::Puzzles.info_line
+      $game_switches[SWITCH + 1] = true
+      assert_nil PokeAccess::Puzzles.info_line
+    end
+  end
+
+  test "an obstacle named for the assist alone is not told of beside the player without it" do
+    on_map do
+      drawn_event(50, 5, 5, :sprite => "rock")
+      step(5, 6)
+      mechanics.define(:state, MAP) do
+        obstacle(/rock/, :label => "Hologram")
+        name 50, "Hologram", :assist => true
+      end
+      frame
+      step(5, 8)
+      frame
+      assert_equal [], frame { step(5, 6) }
+      PokeAccess::Config.puzzle_assist = true
+      frame { step(5, 8) }
+      assert_equal ["Hologram, #{t(:side_up)}"], frame { step(5, 6) }
+    end
+  end
+
+  test "looking for the obstacles beside the player costs no more objects with a room full of them" do
+    on_map do
+      step(30, 30)
+      mechanics.define(:state, MAP) { obstacle(/rock/, :label => "Rock") }
+      cost = [1, 60].map do |walls|
+        walls.times { |i| drawn_event(50 + i, i % 20, i / 20, :sprite => "rock") }
+        mechanics.forget
+        PokeAccess::World::Events.sync(true)
+        inst = mechanics.instances.first
+        3.times { mechanics.near(inst, []) }
+        before = GC.stat(:total_allocated_objects)
+        mechanics.near(inst, [])
+        GC.stat(:total_allocated_objects) - before
+      end
+      assert_equal 60, mechanics.instances.first.pieces.length
+      assert_operator cost[1], :<=, cost[0] + 5
+    end
+  end
+
+  test "a control named for the assist alone goes by its flag's label without it" do
+    on_map do
+      control_event(50, 1, 1)
+      mechanics.define(:state, MAP) do
+        watch :switch => SWITCH, :label => "Plate", :on => "on", :off => "off"
+        controls
+        name 50, "Right plate", :assist => true
+      end
+      assert_equal [["Plate", 1]], listed_at
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal [["Right plate", 1]], listed_at
+    end
+  end
+
+  test "an obstacle that moves is told of by its label, and by the trap word with none" do
+    on_map do
+      drawn_event(50, 5, 5, :sprite => "wild")
+      { { :moving => true, :label => "Chaser" } => "Chaser", { :moving => true } => t(:obstacle_trap) }.each do |opts, word|
+        mechanics.define(:state, MAP) { obstacle(/wild/, opts) }
+        frame { step(5, 8) }
+        assert_equal ["#{word}, #{t(:side_up)}"], frame { step(5, 6) }
+      end
+    end
+  end
+
+  test "controls a grouped name joins are one target on the middle one, their other tiles listed by nothing else" do
+    on_map do
+      [[50, 1], [51, 2], [52, 3], [53, 6]].each { |id, x| control_event(id, x, 1) }
+      mechanics.define(:state, MAP) do
+        watch :switch => SWITCH, :label => "Pillar", :on => "on", :off => "off"
+        controls
+        name 50..53, "Pillar", :grouped => true
+      end
+      assert_equal [["Pillar", 2], ["Pillar", 6]], listed_at
+    end
+  end
+
+  test "a wall whose name fails its :when is not listed" do
+    on_map do
+      drawn_event(50, 5, 5, :sprite => "rock")
+      mechanics.define(:state, MAP) do
+        obstacle(/rock/, :label => "Rock")
+        name 50, "Rock", :when => lambda { |_ev| $game_switches[SWITCH] }
+      end
+      assert_equal [], listed_at
+      $game_switches[SWITCH] = true
+      assert_equal [["Rock", 5]], listed_at
+    end
+  end
+
   private
+
+  # An action-button event that turns SWITCH, on (x, y).
+  def control_event(id, x, y)
+    page = TestPage.new(:trigger => 0, :list => [TestCmd.new(121, [SWITCH, SWITCH, 0]), TestCmd.new(0, [])])
+    $game_map.events[id] = TestGameEvent.new(:id => id, :x => x, :y => y, :name => "EV#{id}", :pages => [page])
+  end
+
+  # The puzzles category as [name, x], by x.
+  def listed_at
+    loc = PokeAccess::Locator
+    named = PokeAccess::Puzzles.category_targets.map { |tg| [tg.is_a?(loc::SurfaceTarget) ? tg.name : loc.target_name(tg), tg.x] }
+    named.sort_by { |_n, x| x }
+  end
 
   def t(*args); PokeAccess::I18n.t(*args); end
 

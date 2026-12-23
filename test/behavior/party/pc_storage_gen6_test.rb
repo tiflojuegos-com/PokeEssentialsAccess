@@ -80,6 +80,18 @@ class PcStorageGen6Test < PokeAccessTest
     assert_equal ["Caja 2. " + slot_line("Char#{MALE}", 9, place(1, 4))], SpeakCapture.lines
   end
 
+  test "a box turned with the cursor on the party or close button is named before the button, and Ctrl+T says the button" do
+    { -2 => T.t(:pc_team), -3 => T.t(:pc_close) }.each do |control, label|
+      kept = storage(["Caja 1", "Caja 2"])
+      scene = pc(kept)
+      scene.pbUpdateOverlay(control)
+      kept.currentBox = 1
+      SpeakCapture.clear
+      scene.pbUpdateOverlay(control)
+      assert_equal [["Caja 2. #{label}"], label], [SpeakCapture.lines, PokeAccess::Info.row_text], "control #{control}"
+    end
+  end
+
   test "moving inside the box after a turn says the slot alone" do
     kept = storage(["Caja 1", "Caja 2"], [0, 3] => bulba, [1, 3] => char)
     scene = pc(kept)
@@ -119,12 +131,18 @@ class PcStorageGen6Test < PokeAccessTest
 
   test "each control says its own label" do
     scene = pc(storage(["Caja 1"]))
-    { -1 => [T.t(:pc_box, :name => "Caja 1"), T.t(:pc_box_hint)].join(". "), -2 => T.t(:pc_team),
-      -3 => T.t(:pc_close), -4 => T.t(:pc_prev), -5 => T.t(:pc_next) }.each do |selection, label|
+    { -1 => "Caja 1. #{T.t(:pc_box_hint)}", -2 => T.t(:pc_team), -3 => T.t(:pc_close) }.each do |selection, label|
       SpeakCapture.clear
       scene.pbUpdateOverlay(selection)
       assert_equal [label], SpeakCapture.lines, "control #{selection}"
     end
+  end
+
+  test "a box is said by its name, after the word for a box when the name does not have it" do
+    { "Caja 1" => "Caja 1", "BOX 12" => "BOX 12", "Boîte 3" => "Boîte 3", "Pudełko 4" => "Pudełko 4", " Caixa 2" => " Caixa 2",
+      "Donation Box 1" => "Donation Box 1", "Mailbox" => T.t(:pc_box, :name => "Mailbox"),
+      "Lluvia" => T.t(:pc_box, :name => "Lluvia"), "Boxeadores" => T.t(:pc_box, :name => "Boxeadores"),
+      "" => T.t(:pc_box, :name => "") }.each { |name, want| assert_equal want, Party.box_name(name), name.inspect }
   end
 
   test "holding on a control does not repeat it" do

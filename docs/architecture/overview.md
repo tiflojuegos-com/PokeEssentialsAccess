@@ -69,7 +69,7 @@ applies it.
   in `core/battle/v21/pokedex_info_v21.rb`. A reader passes on the sex sign drawn beside a name as drawn
   (`core/party/party_storage.rb`).
 - A reader does not break the game. A reader's hook body runs inside a rescue, so a failing reader goes quiet and the
-  game goes on. The hooks that decide whether the game's method runs log the error and raise it again
+  game goes on. When the failing hook is one that decides whether the game's method runs, the method runs all the same
   ([Hooks](hooks.md#failures)).
 - Accessibility with a screen reader comes before any other consideration.
 
@@ -95,7 +95,7 @@ The subsystems of `core/`:
 | Folder | Holds |
 |---|---|
 | `core/foundation/` | Services loaded first: settings, paths, i18n, engine detection, the profile DSL, the event bus |
-| `core/util/` | Text helpers, painted-text capture, the session recorder, the self-check and the silence watch |
+| `core/util/` | Text and file helpers, painted-text capture, the stand-ins for RPG Maker XP's memory that old scripts read (`rgss_memory.rb`), the session recorder, the self-check and the silence watch |
 | `core/data/` | Data providers: names and fields from ids, whatever the era |
 | `core/speech/` | The speech output, its categories, the message history and verbosity |
 | `core/input/` | Hooks, keyboard, focus, remapping, key hints, the two beats, player control, the diagnostic dump |

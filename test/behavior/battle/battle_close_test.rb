@@ -1,6 +1,7 @@
 # The battle closes as its pbStartBattle returns (battle_g6's hook on the battle classes), not when pbBattleAnimation
 # does: what that block runs after the fight (an evolution, the end-of-battle events) reads as out of battle, so the
-# HP key says the party, the info key lets go of the foe and the lines go to the dialogue history.
+# HP key says the party, the info key lets go of the foe and the lines go to the dialogue history. The battle scene of
+# the same file says its messages under both names they have.
 
 # A battle as far as its end goes: pbStartBattle runs the fight (the block it was made with) and answers its decision.
 module BattleCloseFight
@@ -13,9 +14,15 @@ end
 
 # The gen-6 battle, PokeBattle_Battle for the moment of the binding.
 class BattleCloseStock; include BattleCloseFight; end
-
 # The Safari Zone's battle, PokeBattle_SafariZone for the moment of the binding: not a PokeBattle_Battle.
 class BattleCloseSafari; include BattleCloseFight; end
+# v18's battle scene, PokeBattle_Scene for the moment of the binding: pbDisplay, which an item used in battle calls,
+# is an alias of pbDisplayMessage.
+class BattleCloseScene
+  def initialize(battle); @battle = battle; end
+  def pbDisplayMessage(msg, _brief = false); @shown = msg; end
+  alias pbDisplay pbDisplayMessage
+end
 
 # A screen with a hooked method of its own, for a fight that runs it inside pbStartBattle.
 class BattleCloseProbe
@@ -25,38 +32,15 @@ end
 PokeAccess::Hooks.before_hook("BattleCloseProbe", :ping) { |_p, _a| PokeAccess.speak("ping", false) }
 
 class BattleCloseTest < PokeAccessTest
-  class << self
-    private
+  Harness.named(:PokeBattle_Battle => BattleCloseStock, :PokeBattle_SafariZone => BattleCloseSafari,
+                :PokeBattle_Scene => BattleCloseScene) { Harness.evaluate("core/battle/gen6/battle_g6.rb") }
 
-    # Evaluates battle_g6 (as the harness reads it) with stand_ins under their game names for the moment: the hooks it
-    # binds to them stay, while what it added to everything else (hooks on classes bound before, function bodies, the
-    # missing list) is put back.
-    def bind_battle_g6(stand_ins)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      missing = hooks.missing.dup
-      made = stand_ins.reject { |n, _k| Object.const_defined?(n) }
-      made.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      path = File.join(Harness::ROOT, "core", "battle", "gen6", "battle_g6.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    ensure
-      $VERBOSE = verbose
-      (made || {}).each_key { |n| Object.send(:remove_const, n) }
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.missing.replace(missing)
-    end
+  test "what an item used in battle does, written through pbDisplay, is said as any other battle message" do
+    scene = BattleCloseScene.new(nil)
+    scene.pbDisplayMessage("You used a Poké Flute.")
+    scene.pbDisplay("Pikachu woke up.")
+    assert_equal [["You used a Poké Flute.", false], ["Pikachu woke up.", false]], SpeakCapture.log
   end
-
-  # The battle hooks bound to the stand-ins once, as this file loads.
-  bind_battle_g6(:PokeBattle_Battle => BattleCloseStock, :PokeBattle_SafariZone => BattleCloseSafari)
 
   test "inside pbStartBattle the battle runs and can be read" do
     seen = nil

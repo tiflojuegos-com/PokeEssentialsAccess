@@ -2,6 +2,8 @@
 # (maps 736 and 738), planned from the blocks' variables and where the player stands, and the Mirage Tower's twin pens,
 # the live plan's hint on every floor and the postgame tower's pens (map 880), two of them as pushes kept as data.
 class RebornRemateCTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [947, 953, 1429, 1760, 1761]
   VARS = [377, 422, 423, 424, 425, 426, 427, 428, 429, 430, 431, 646]
 
@@ -9,23 +11,11 @@ class RebornRemateCTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @dir = $game_player.direction
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_player.direction = @dir
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -39,13 +29,13 @@ class RebornRemateCTest < PokeAccessTest
     assert_includes info_key, "{rbrc_glass_block n=1}: {rbrc_glass_home}"
     PokeAccess::Config.puzzle_assist = true
     assert_includes listed, [14, 13, "{rbrc_glass_spot dir={dir_left} n=1}"]
-    assert_includes info_key, "{rbrc_glass_step dir={dir_left} face={dir_down} left=5 n=1 where=1 {dir_right}}"
+    assert_includes info_key, "{rbrc_glass_step dir={dir_left} face={toward_down} left=5 n=1 where=1 {dir_right}}"
     $game_variables[422] = 1
     World.next_frame
     assert_includes listed, [15, 14, "{rbrc_glass_spot dir={dir_left} n=2}"]
     assert_includes info_key, "{rbrc_glass_block n=1}: {rbrc_glass_left}"
     $game_player.x, $game_player.y = 15, 14
-    assert_includes info_key, "{rbrc_glass_step_here dir={dir_left} face={dir_up} left=4 n=2}"
+    assert_includes info_key, "{rbrc_glass_step_here dir={dir_left} face={toward_up} left=4 n=2}"
     $game_switches[1429] = true
     World.next_frame
     refute_includes info_key, "rbrc_glass_step"
@@ -102,11 +92,11 @@ class RebornRemateCTest < PokeAccessTest
     twin = place(150, 27, 87, "Receiver3", "text", "mirageblock")
     refute_includes info_key, "rbrc_mirage"
     PokeAccess::Config.puzzle_assist = true
-    assert_includes listed, [15, 87, "{rbrc_mirage_push dir={dir_left} what={rbf_mirage_control}}"]
-    assert_includes info_key, "{rbrc_mirage_step n=1 total=17 what={rbrc_mirage_push dir={dir_left} what={rbf_mirage_control}} where=1 {dir_left}, 1 {dir_up}}"
+    assert_includes listed, [15, 87, "{rbrc_mirage_push dir={toward_left} what={rbf_mirage_control}}"]
+    assert_includes info_key, "{rbrc_mirage_step n=1 total=17 what={rbrc_mirage_push dir={toward_left} what={rbf_mirage_control}} where=1 {dir_left}, 1 {dir_up}}"
     twin.x = 26
     World.next_frame
-    assert_includes listed, [14, 86, "{rbrc_mirage_push dir={dir_down} what={rbf_mirage_control}}"]
+    assert_includes listed, [14, 86, "{rbrc_mirage_push dir={toward_down} what={rbf_mirage_control}}"]
     twin.x = 20
     World.next_frame
     assert_includes info_key, "{rbrc_mirage_off}"
@@ -137,7 +127,7 @@ class RebornRemateCTest < PokeAccessTest
     circle = place(155, 62, 154, "CircleL")
     place(156, 71, 153, "CircleR")
     PokeAccess::Config.puzzle_assist = true
-    assert_includes listed, [62, 149, "{rbrc_mirage_push dir={dir_down} what={rbf_mirage_control}}"]
+    assert_includes listed, [62, 149, "{rbrc_mirage_push dir={toward_down} what={rbf_mirage_control}}"]
     assert_includes listed, [62, 154, "{rbf_mirage_light}"]
     assert_includes info_key, "total=6"
     circle.y = 153
@@ -186,20 +176,6 @@ class RebornRemateCTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbrc_kept_t)
     i18n.send(:remove_method, :rbrc_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, text = "text", sprite = "")

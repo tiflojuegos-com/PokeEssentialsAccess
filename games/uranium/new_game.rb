@@ -59,6 +59,15 @@ module PokeAccess
       PokeAccess.speak(PokeAccess::I18n.t(:gsel_boy), shown ? true : false)
     end
 
+    # The word for each picture, by @select.
+    PICTURES = [:gsel_boy, :ura_gsel_neutral, :gsel_girl]
+
+    # Says the lit picture again as a "No" to its confirmation gives the choice back.
+    def self.given_back(scene)
+      return if PokeAccess.ivar(scene, :@finished)
+      PokeAccess.speak(PokeAccess::I18n.t(PICTURES[PokeAccess.ivar(scene, :@select).to_i]), true)
+    end
+
     # The checklist's title, as its window paints it.
     def self.title(scene)
       box = PokeAccess.sprite(scene, "title")
@@ -75,10 +84,6 @@ PokeAccess::Game.define("uranium") do
   before("GenderSelectorScene", :selectBoy) { |s, _a| PokeAccess::UraniumNewGame.boy(s) }
   before("GenderSelectorScene", :selectNeutral) { |_s, _a| PokeAccess.speak(PokeAccess::I18n.t(:ura_gsel_neutral), true) }
   before("GenderSelectorScene", :selectGirl) { |_s, _a| PokeAccess.speak(PokeAccess::I18n.t(:gsel_girl), true) }
-  after("Window_TextEntry", :deleteAtCursor) do |_w, r, _a|
-    if r
-      PokeAccess::Keys.typing!
-      PokeAccess.speak(PokeAccess::I18n.t(:te_deleted), true)
-    end
-  end
+  after("GenderSelectorScene", :selection, :hook_container => true) { |s, _r, _a| PokeAccess::UraniumNewGame.given_back(s) }
+  around("Window_TextEntry", :deleteAtCursor) { |w, nxt, _a| PokeAccess::TextEntry.deleting(w) { nxt.call } }
 end

@@ -10,7 +10,7 @@ class AnnounceTargetTest < PokeAccessTest
   # A gen-6 battle over its battlers, double by its flag.
   FlagBattle = Struct.new(:battlers, :doublebattle)
 
-  # A v18+ battle, which tells a double by the size of the player's side; sizes by side.
+  # A v18+ battle, which tells how many battlers each side holds; sizes by side.
   SizedBattle = Struct.new(:battlers, :sizes) do
     def pbSideSize(side); sizes[side]; end
   end
@@ -64,12 +64,13 @@ class AnnounceTargetTest < PokeAccessTest
     assert_equal [["#{t(:bt_empty_slot)}, #{t(:bt_target_ally)}", true]], target_line(scene, 2)
   end
 
-  test "reads only in a double, by the gen-6 flag or by the player's side size" do
+  test "reads only where a side holds several, by the gen-6 flag or by either side's size" do
     foe = [["Rattata, #{t(:bt_target_foe)}", true]]
     { "the flag on" => [FlagBattle.new(full_field, true), foe],
       "the flag off" => [FlagBattle.new(full_field, false), []],
       "two on the player's side" => [SizedBattle.new(full_field, [2, 1]), foe],
-      "one on the player's side" => [SizedBattle.new(full_field, [1, 2]), []],
+      "one against two" => [SizedBattle.new(full_field, [1, 2]), foe],
+      "one on each side" => [SizedBattle.new(full_field, [1, 1]), []],
       "a side size that is no number" => [SizedBattle.new(full_field, [:two, :two]), []] }.each do |what, (battle, log)|
       assert_equal log, target_line(scene_of(battle), 1), "with #{what}"
     end

@@ -60,6 +60,7 @@ PokeAccess::Game.define("pokemon_z") do
     head = name ? "#{name}." : ""
     head += " #{PokeAccess::I18n.t(:pdx_type, :t => ty)}." unless ty.empty?
     body = PokeAccess::ZPokedex.page_text(scene) || "#{PokeAccess::I18n.t(:pdx_not_caught)}."
+    PokeAccess::Info.set_info(:text, "#{head} #{body}")
     PokeAccess.speak("#{head} #{body}", true)
     scene.instance_variable_set(:@access_started, true)
   end
@@ -68,7 +69,10 @@ PokeAccess::Game.define("pokemon_z") do
   after("AdvancedPokedexScene", :displayPage) do |scene, _r, _a|
     if scene.instance_variable_get(:@access_started)
       t = PokeAccess::ZPokedex.page_text(scene)
+      PokeAccess::Info.set_info(:text, t) if t
       PokeAccess.speak(t, true) if t
     end
   end
 end
+
+PokeAccess::Hooks.clear_info_on("AdvancedPokedexScene", :pbEndScene)

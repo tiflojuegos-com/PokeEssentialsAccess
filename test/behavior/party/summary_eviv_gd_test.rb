@@ -44,6 +44,17 @@ class SummaryEvivGdTest < PokeAccessTest
     end
   end
 
+  test "a nature that moves two stats ends the face, as the page tints their labels" do
+    nature = Struct.new(:stat_changes).new([[:ATTACK, 10], [:SPEED, -10]])
+    with_stats do
+      stats = scene(:page_skills, true)
+      stats.instance_variable_get(:@pokemon).define_singleton_method(:nature_for_stats) { nature }
+      line = PokeAccess::Summary.nature_effect_line(stats.instance_variable_get(:@pokemon))
+      refute_nil line
+      assert_equal face(line), SGD.page_text(stats, 3)
+    end
+  end
+
   test "a Pokemon whose values cannot be read leaves the face unsaid" do
     with_stats do
       pk = Poke.build(:name => "Chispa", :ev => nil, :iv => IV.dup)

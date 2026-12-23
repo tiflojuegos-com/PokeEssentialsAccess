@@ -29,7 +29,14 @@ module PokeAccess
       out
     end
 
-    # True for the one-starter variant, whose row pads two invisible placeholders (its @index is always 1).
+    # Says the closed Poke Balls the screen opens on, none chosen until an arrow picks one, and which arrow picks which.
+    def self.opened(scene)
+      t = PokeAccess::I18n
+      line, hint = single?(scene) ? [:if_ho_ball_one, :if_ho_ball_one_hint] : [:if_ho_balls_three, :if_ho_balls_three_hint]
+      PokeAccess.speak(PokeAccess::Verbosity.with_hint(t.t(line), t.t(hint)), false)
+    end
+
+    # True for the one-starter variant, whose row pads two invisible placeholders (its @index is 1 once chosen).
     def self.single?(scene)
       scene.class.to_s == "StartersSelectionSceneSingle"
     rescue StandardError => e
@@ -40,6 +47,8 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("infinitefusion_hoenn") do
+  # StartersSelectionSceneSingle's own calls super.
+  after("StartersSelectionScene", :initializeGraphics) { |s, _r, _a| PokeAccess::IF2Starters.opened(s) }
   # Also covers StartersSelectionSceneSingle, which inherits updateStarterSelectionGraphics.
   after("StartersSelectionScene", :updateStarterSelectionGraphics) { |s, _r, _a| PokeAccess::IF2Starters.focus(s) }
   # Inside the reader above: keeps the name and category lines the repaint draws, for it to read.

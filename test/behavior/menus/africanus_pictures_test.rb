@@ -109,6 +109,18 @@ class AfricanusPicturesTest < PokeAccessTest
                  SpeakCapture.log
   end
 
+  test "says what a wordless sequence shows as it opens, once, and the title the ending paints" do
+    %w[Arc1 Arc2 arc3 Esc1 Esc2 interferencia interferencia2 interferencia Fin2].each { |name| show(name) }
+    assert_equal [[t(:afr_visions), false], [t(:afr_exile), false], [t(:afr_static), false],
+                  ["Pokémon Africanvs", false]], SpeakCapture.log
+  end
+
+  test "a wordless sequence is described only while descriptions are said, and the static always told" do
+    PokeAccess::Config.verbosity = :brief
+    %w[Arc1 Esc1 interferencia].each { |name| show(name) }
+    assert_equal ["Interferencias en la pantalla"], SpeakCapture.lines
+  end
+
   test "says the seven places the Union's map marks, by the game's place tables, queued" do
     with_place_tables(PLACE_ANSWERS) { show("mapa con cultistas") }
     assert_equal [[t(:afr_cult_map, :places => "Slowpokes Quarry, Iol, Tarraco, Pisae, Carales, Etna, Utica"), false]],

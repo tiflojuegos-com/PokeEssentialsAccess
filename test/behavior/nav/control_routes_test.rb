@@ -44,6 +44,16 @@ class ControlRoutesTest < PokeAccessTest
     assert_equal [:assisted, [], :control, [1, 2], true], plan_shape(Planner.plan(6, 1))
   end
 
+  test "routes to the plate on the way to a doorway only an arrow past the rays leads into" do
+    gym_room
+    PokeAccess::Config.puzzle_assist = true
+    [5, 6].each { |x| World.touch(:id => 58 + x, :x => x, :y => 1, :list => [World.move_player([3])]) }
+    World.touch(:id => 65, :x => 7, :y => 1, :list => [TestCmd.new(201, [0, $game_map.map_id + 77, 1, 1])])
+    PokeAccess::Pathfinder.invalidate_cache(true)
+    plan = Planner.plan(7, 1)
+    assert_equal [:assisted, [1, 2]], [plan.kind, plan.gate && [plan.gate[:x], plan.gate[:y]]]
+  end
+
   test "says the plate as the one to step onto, below" do
     gym_room
     PokeAccess::Config.puzzle_assist = true
@@ -90,6 +100,43 @@ class ControlRoutesTest < PokeAccessTest
     with_self_switches([[43, "A"]]) do
       assert_equal [:assisted, [], :control, [1, 2], true], plan_shape(Planner.plan(6, 1))
     end
+  end
+
+  test "routes to a plate whose page sets the switch by a script of the game's own once the flag names it" do
+    { nil => :none, { 43 => false } => :none, { 43 => true } => :assisted }.each do |set_by, kind|
+      gym_room
+      $game_map.events[43].instance_variable_get(:@event).pages[0].list = [TestCmd.new(355, ["activar(29,\"A\",true)"])]
+      declare([watch(142, :gym3_red).merge(:set_by => set_by || {})])
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal kind, Planner.plan(6, 1).kind, "set by #{set_by.inspect}"
+    end
+  end
+
+  test "a lever whose page sets a count by a script leaves it at the value the flag names" do
+    seen = [nil, { 43 => 2 }, { 43 => 1 }].map do |set_by|
+      counting_room(0, 2)
+      $game_map.events.delete(41)
+      $game_map.events[43].instance_variable_get(:@event).pages[0].list = [TestCmd.new(355, ["activar_todas"])]
+      declare([{ :var => 150, :label => :gym3_red, :number => true }.merge(:set_by => set_by || {})])
+      PokeAccess::Config.puzzle_assist = true
+      way = press_route(7, 1)
+      way && way[1][:presses]
+    end
+    assert_equal [nil, [:gym3_red], nil], seen
+  ensure
+    $game_variables[150] = 0
+  end
+
+  test "a wall the mechanic hides still shuts the way and is not listed among the puzzles" do
+    gym_room
+    listed = lambda { PokeAccess::Puzzles.category_targets.map { |e| [e.x, e.y] } }
+    assert_includes listed.call, [4, 1]
+    Mech.declare($game_map.map_id, :kind => :state, :watch => [watch(142, :gym3_red)], :controls => true,
+                 :obstacles => [{ :match => /rayos/i, :kind => :wall }], :hides => [{ :events => Mech.picked(20) }])
+    Mech.forget
+    refute_includes listed.call, [4, 1]
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal :assisted, Planner.plan(6, 1).kind
   end
 
   test "routes to the plate whose page turns the switch off, past one whose page sets it the way it stands" do
@@ -177,12 +224,31 @@ class ControlRoutesTest < PokeAccessTest
     assert_equal [:assisted, [], :control, [1, 2], false], plan_shape(Planner.plan(6, 1))
   end
 
+  test "routes to a wall that goes out as it is pressed itself, up to it" do
+    lay
+    go_out = TestPage.new(:trigger => 0, :sprite => "rayosR", :list => [TestCmd.new(121, [142, 142, 0])])
+    gone = TestPage.new(:trigger => 0, :sprite => "", :condition => { :switch1_valid => true, :switch1_id => 142 })
+    wall = TestGameEvent.new(:id => 20, :x => 4, :y => 1, :pages => [go_out, gone])
+    wall.blocking = true
+    $game_map.events[20] = wall
+    declare
+    assert_equal :none, Planner.plan(6, 1).kind
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [:assisted, [6, 6], :control, [4, 1], false], plan_shape(Planner.plan(6, 1))
+  end
+
   test "routes to a lever that takes a rock away by script, and on ice with the rock a slide stops on standing" do
     PokeAccess::Config.puzzle_assist = true
     [false, true].each do |ice|
       rock_room(ice)
       assert_equal [:assisted, [], :control, [1, 2], false], plan_shape(Planner.plan(6, 2)), ice ? "on ice" : "on foot"
     end
+  end
+
+  test "routes to a lever whose page takes several rocks away, a script to each, when only all of them open the way" do
+    twin_rocks
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal [[], [1, 2]], way_shape(press_route(7, 1))
   end
 
   test "on ice, rays the lever raises stop the slide in front of them, though they stand down now" do
@@ -467,6 +533,27 @@ class ControlRoutesTest < PokeAccessTest
     lever.blocking = true
     $game_map.events[43] = lever
     [[10, 3], [11, 7]].each do |id, x|
+      gone = TestPage.new(:trigger => 0, :sprite => "", :condition => { :self_switch_valid => true, :self_switch_ch => "A" })
+      rock = TestGameEvent.new(:id => id, :x => x, :y => 1, :pages => [TestPage.new(:trigger => 0, :sprite => "rock"), gone])
+      rock.blocking = true
+      $game_map.events[id] = rock
+    end
+    Mech.declare($game_map.map_id, :kind => :state, :controls => true,
+                 :obstacles => [{ :events => Mech.picked([10, 11]), :kind => :wall }],
+                 :watch => [{ :self => [10, "A"], :quiet => true }, { :self => [11, "A"], :quiet => true }])
+    Mech.forget
+    PokeAccess::Pathfinder.invalidate_cache(true)
+  end
+
+  # The room with a lever below the start (event 43) whose one page turns on, by a script each, the self switch A of the
+  # two rocks across the corridor (events 10 and 11, at 3 and 5), which takes them away; both are watched.
+  def twin_rocks
+    lay
+    list = [10, 11].map { |id| TestCmd.new(355, ["pbSetSelfSwitch(#{id},\"A\",true)"]) }
+    lever = TestGameEvent.new(:id => 43, :x => 1, :y => 2, :pages => [TestPage.new(:trigger => 0, :sprite => "lever", :list => list)])
+    lever.blocking = true
+    $game_map.events[43] = lever
+    [[10, 3], [11, 5]].each do |id, x|
       gone = TestPage.new(:trigger => 0, :sprite => "", :condition => { :self_switch_valid => true, :self_switch_ch => "A" })
       rock = TestGameEvent.new(:id => id, :x => x, :y => 1, :pages => [TestPage.new(:trigger => 0, :sprite => "rock"), gone])
       rock.blocking = true

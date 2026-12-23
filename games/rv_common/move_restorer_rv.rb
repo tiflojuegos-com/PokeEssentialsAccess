@@ -1,6 +1,6 @@
 module PokeAccess
-  # The moveset restorer of the engine Reborn, Rejuvenation and Desolation share (MoveRestorerScene): each repaint by
-  # pbSetList says the focused set with its moves, the first after the question at the top, in place of its bare name.
+  # The moveset restorer Reborn and Desolation bring (MoveRestorerScene): each repaint by pbSetList says the focused set
+  # with its moves, the first after the question at the top, in place of its bare name.
   module MoveRestorerRV
     # The moves panel as a column of moves: left of the list, from y 80.
     PANEL = [0, 250, 80]
@@ -22,7 +22,17 @@ module PokeAccess
       PokeAccess.sentences(parts.compact)
     end
 
-    # Hooks the repaint, muting the list's own read, and the menu's question.
+    # The list's loop: entered with no repaint since it last ended (a Cancel or a No gave it back), it says the same
+    # set again, queued.
+    def self.choosing(scene)
+      row = PokeAccess.ivar(scene, :@access_restorer_row)
+      PokeAccess.speak(row, false) if row && !PokeAccess.ivar(scene, :@access_restorer_said)
+      yield
+    ensure
+      scene.instance_variable_set(:@access_restorer_said, false)
+    end
+
+    # Hooks the repaint, muting the list's own read, the list's loop and the menu's question.
     def self.bind
       PokeAccess::Hooks.around_hook("MoveRestorerScene", :pbSetList, :optional => true) do |scene, nxt, _a|
         r = nil
@@ -33,7 +43,12 @@ module PokeAccess
         scene.instance_variable_set(:@access_restorer_open, true)
         t = PokeAccess::MoveRestorerRV.text(scene, pairs, icons, opening)
         PokeAccess.speak(t, !opening) unless t.empty?
+        scene.instance_variable_set(:@access_restorer_row, opening ? PokeAccess::MoveRestorerRV.text(scene, pairs, icons, false) : t)
+        scene.instance_variable_set(:@access_restorer_said, true)
         r
+      end
+      PokeAccess::Hooks.around_hook("MoveRestorerScene", :pbChoose, :optional => true) do |scene, nxt, _a|
+        PokeAccess::MoveRestorerRV.choosing(scene) { nxt.call }
       end
       PokeAccess::Hooks.before_hook("MoveRestorerScene", :pbShowCommands, :optional => true) do |_scene, args|
         PokeAccess.say_screen_message(args)

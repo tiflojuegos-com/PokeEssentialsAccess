@@ -57,6 +57,15 @@ module PokeAccess
       nil
     end
 
+    # Back on the grid from the question that clears the word: the cell under the cursor again, queued.
+    def self.asked(scene)
+      t = cell_text(scene, PokeAccess.ivar(scene, :@selIdx))
+      PokeAccess.speak(t, false) if t
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
+    end
+
     # The keys of the three edits as each copy reads them: the GameData-era port (Consonancia) erases with Action and
     # clears with Special, the gen-6 original (Vitro) erases with Backspace and clears with A.
     def self.keys_hint
@@ -103,7 +112,10 @@ end
 PokeAccess::Hooks.around_hook("BlocUnownScene", :clearWord, :optional => true,
                               :hook_container => true) do |scene, nxt, _a|
   before = PokeAccess::BlocUnown.word
+  spoken = PokeAccess.spoken_seq
   r = nxt.call
+  asked = PokeAccess.spoken_seq != spoken
   PokeAccess::BlocUnown.edited(scene, before)
+  PokeAccess::BlocUnown.asked(scene) if asked
   r
 end

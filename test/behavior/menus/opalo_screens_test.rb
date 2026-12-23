@@ -5,11 +5,13 @@ class OpaloScreensTest < PokeAccessTest
   TRAINERS = { :POKEMONTRAINER_HombreMulato => 100, :POKEMONTRAINER_MujerMulata => 101,
                :POKEMONTRAINER_HombreArio => 102 }
   OPTIONS = ["Izquierda", "Medio", "Derecha"]
+  # The bag's handler, which answers 1.
+  HANDLERS = Module.new { def self.triggerUseFromBag(_item); 1; end }
   # What the title's splash and the new-game selector's mode screen paint.
   SPLASH = "Pokémon Ópalo by Eric Lostie. Pokémon Essentials: 2011-2014 Maruno, 2007-2010 Peter O. " \
            "Based on work by Flameguru. Title Screen by Luka S.J."
-  NORMAL_MODE = "Modo Normal. Juega a Pokemon de forma tradicional, sin reglas adicionales."
-  NUZLOCKE_MODE = "Modo Nuzlocke. Los Pokemon debilitados pueden morir permanentemente. " \
+  NORMAL_MODE = "Modo Normal. Juega a Pokémon de forma tradicional, sin reglas adicionales."
+  NUZLOCKE_MODE = "Modo Nuzlocke. Los Pokémon debilitados pueden morir permanentemente. " \
                   "Hay varios modos de dificultad."
 
   test "a clue note says its two digits, at once" do
@@ -23,10 +25,19 @@ class OpaloScreensTest < PokeAccessTest
   end
 
   test "the credits are said queued as they are shown, so two on screen together are both heard" do
+    credits = [["Arte: Mr. Almagrís, Rinkuu, Dewy, ChekaArt, Therusan", false],
+               ["Sprites: Don Flowers, Gamid, Scept", false], ["Fin", false]]
     with_profile("painted_pictures.rb") do
       ["cred1", "cred2", "fin"].each { |name| show(name) }
-      assert_equal [["Arte: Mr. Almagrís, Rinkuu, Dewy, ChekaArt, Therusan", false],
-                    ["Sprites: Don Flowers, Gamid, Scept", false], ["Fin", false]], SpeakCapture.log
+      assert_equal credits, SpeakCapture.log & credits, "among Pokemon Z's, whose credits have the same names"
+    end
+  end
+
+  test "the intro's titles are said as painted, queued, and the professor's drawing is described" do
+    with_profile("painted_pictures.rb") do
+      %w[pres1 pres2 noti1 7anos secreto].each { |name| show(name) }
+      assert_equal [["EricLostie", false], ["Presenta...", false], ["Breaking News", false],
+                    ["7 años después...", false], [t(:op_pic_secret), false]], SpeakCapture.log
     end
   end
 
@@ -401,7 +412,7 @@ class OpaloScreensTest < PokeAccessTest
       PokeAccess::PictureCues.reset_last
       picture("MenuNuzNormalDif1Claro", 0, 0)
       picture("MenuNuzPuntero", 0, 100)
-      assert_equal [["Maestro. Los Pokemon debilitados mueren permanentemente; si pierdes un combate pierdes el reto.",
+      assert_equal [["Maestro. Los Pokémon debilitados mueren permanentemente; si pierdes un combate pierdes el reto.",
                      true]], SpeakCapture.log
     end
   end
@@ -446,41 +457,12 @@ class OpaloScreensTest < PokeAccessTest
     PokeAccess::I18n.t(key, args)
   end
 
-  # Evaluates games/opalo/<file> whole, as the loader does, for the block, the spoken log cleared; then puts back the
-  # module functions it overrides ([module, name] pairs), the picture texts and sex numbering it sets, and drops the
-  # function-wrap bodies, overrides and picture observers it added.
-  def with_profile(file, singletons = [])
-    saved = singletons.map { |mod, name| [mod, name, mod.method(name)] }
-    bodies = {}
-    PokeAccess::Hooks.fn_bodies.each { |k, v| bodies[k] = v.length }
-    overrides = PokeAccess::Hooks.overrides.length
-    handlers = PokeAccess::PictureCues::HANDLERS.length
-    texts = PokeAccess::PictureCues::TEXTS.dup
-    numbers = PokeAccess::Config.gender_numbers
-    path = File.join(Harness::ROOT, "games", "opalo", file)
-    quiet { eval(Harness.source(path), TOPLEVEL_BINDING, path) }
-    SpeakCapture.clear
-    yield
-  ensure
-    (saved || []).each { |mod, name, fn| mod.define_singleton_method(name, fn) }
-    PokeAccess::Hooks.fn_bodies.each { |k, v| v.slice!((bodies[k] || 0)..-1) } if bodies
-    PokeAccess::Hooks.overrides.slice!(overrides..-1) if overrides
-    PokeAccess::PictureCues::HANDLERS.slice!(handlers..-1) if handlers
-    if texts
-      PokeAccess::PictureCues::TEXTS.clear
-      PokeAccess::PictureCues::TEXTS.merge!(texts)
+  # The block's value with games/opalo/<file> evaluated, the spoken log cleared.
+  def with_profile(file)
+    with_files("games/opalo/#{file}") do
+      SpeakCapture.clear
+      yield
     end
-    PokeAccess::Config.gender_numbers = numbers if numbers
-    PokeAccess::PictureCues.reset_last
-  end
-
-  # Runs the block with Ruby's warnings off, as a profile evaluated again redefines its constants.
-  def quiet
-    verbose = $VERBOSE
-    $VERBOSE = nil
-    yield
-  ensure
-    $VERBOSE = verbose
   end
 
   # Sets constants on a module for the block, removing the ones it added.
@@ -517,20 +499,16 @@ class OpaloScreensTest < PokeAccessTest
   # Runs the block with the look choice bound, the appearance in use set to id (-1 while a new game has none), and
   # the trainer types standing in for the game's metadata: appearance id n is trainer type 100 + n, a boy when even.
   def with_looks(id)
-    ap = PokeAccess::Appearance
-    saved = [:trainer_type, :gender_word].map { |m| [m, ap.method(m)] }
-    ap.define_singleton_method(:trainer_type) { |n| 100 + n.to_i }
-    ap.define_singleton_method(:gender_word) { |n| PokeAccess::I18n.t(n.to_i.even? ? :ap_boy : :ap_girl) }
     with_player_id(id) do
       with_consts(PBTrainers, TRAINERS) do
-        with_profile("looks.rb", [[ap, :announce], [PokeAccess::Menus, :focused_text]]) do
-          PokeAccess::OpaloLooks.reset
+        with_profile("looks.rb") do
+          ap = PokeAccess::Appearance
+          ap.define_singleton_method(:trainer_type) { |n| 100 + n.to_i }
+          ap.define_singleton_method(:gender_word) { |n| PokeAccess::I18n.t(n.to_i.even? ? :ap_boy : :ap_girl) }
           yield
         end
       end
     end
-  ensure
-    saved.each { |m, fn| ap.define_singleton_method(m, fn) } if saved
   end
 
   # Runs the block with the appearance in use set to id (-1 while a new game has put none on), the one before put
@@ -557,14 +535,11 @@ class OpaloScreensTest < PokeAccessTest
     end
   end
 
-  # Runs the block with the photographs bound to the bag's handler, ItemHandlers made when the stubs lack it (its
-  # handler answering 1) and taken away after, and the three photographs in the item table.
+  # Runs the block with the photographs bound to the bag's handler, HANDLERS standing in where the stubs have no
+  # ItemHandlers, and the three photographs in the item table.
   def with_photos
     made = !Object.const_defined?(:ItemHandlers)
-    if made
-      Object.const_set(:ItemHandlers, Module.new)
-      ItemHandlers.define_singleton_method(:triggerUseFromBag) { |_item| 1 }
-    end
+    Object.const_set(:ItemHandlers, HANDLERS) if made
     with_consts(PBItems, :Guardapelo => 568, :FOTOGATLING => 613, :FOTOGATLING2 => 614) do
       with_profile("photos.rb") { yield }
     end
@@ -601,16 +576,13 @@ class OpaloScreensTest < PokeAccessTest
     $game_map.events[id] = TestGameEvent.new(:id => id, :x => x, :y => y, :pages => pages, :active_page => active)
   end
 
-  # Runs the block on map id with Opalo's gym puzzles declared and every switch off; the map and the puzzle function
-  # the profile overrides put back after.
+  # Runs the block on map id with Opalo's gym puzzles declared and every switch off; the map put back after.
   def on_map(id)
     was = $game_map.map_id
-    with_profile("puzzles/machine_gym.rb", [[PokeAccess::Puzzles, :control_targets]]) do
-      with_profile("puzzles/psychic_gym.rb") do
-        $game_map.map_id = id
-        PokeAccess::Caches.reset_all
-        yield
-      end
+    with_files("games/opalo/puzzles/machine_gym.rb", "games/opalo/puzzles/psychic_gym.rb") do
+      $game_map.map_id = id
+      PokeAccess::Caches.reset_all
+      yield
     end
   ensure
     $game_map.map_id = was

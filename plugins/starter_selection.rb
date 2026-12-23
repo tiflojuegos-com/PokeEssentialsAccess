@@ -6,6 +6,7 @@ module PokeAccess
     # previous ball. Its types stay unsaid: the screen paints them at opacity 0 until pressBall.
     def self.moved(scene)
       sel = PokeAccess.ivar(scene, :@select)
+      back = PokeAccess::Cursor.again?(scene, :starter_sel)
       return unless PokeAccess::Cursor.changed?(scene, :starter_sel, sel)
       data = PokeAccess.ivar(scene, :@data)
       pkmn = data.is_a?(Hash) ? data["pkmn_#{sel}"] : nil
@@ -13,10 +14,22 @@ module PokeAccess
       return if name.nil? || name.to_s.empty?
       parts = [[name.to_s, :brief]]
       PokeAccess::Info.set_info(:pokemon, pkmn, PokeAccess::Verbosity.full_line(parts))
-      PokeAccess.speak_clean(PokeAccess::Verbosity.line(:pokemon_choice, parts), true)
+      PokeAccess.speak_clean(PokeAccess::Verbosity.line(:pokemon_choice, parts), !back)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Runs a frame of the choice (the block), whose question may be answered with a No: the picture under the cursor is
+    # due again then, and not once a starter is taken, which closes the screen.
+    def self.frame(scene)
+      before = PokeAccess.spoken_seq
+      result = yield
+      select = PokeAccess.sprite(scene, "select")
+      asked = PokeAccess.spoken_seq != before && select && !select.disposed?
+      PokeAccess::Cursor.again(scene, :starter_sel) if asked
+      moved(scene)
+      result
     end
 
     # The types pressBall fades in with the name, said from medium ahead of its question, which names the starter.
@@ -35,9 +48,9 @@ module PokeAccess
   end
 end
 
-# hook_container: gettinginput runs pressBall, whose confirm window and naming screen the guard would drop as nested.
-PokeAccess::Hooks.after_hook("PokemonStarterSelection", :gettinginput, :optional => true, :hook_container => true) do |scene, _result, _args|
-  PokeAccess::StarterSelection.moved(scene)
+# Around: gettinginput runs pressBall, whose confirm window and naming screen a guarded hook would drop as nested.
+PokeAccess::Hooks.around_hook("PokemonStarterSelection", :gettinginput, :optional => true) do |scene, nxt, _args|
+  PokeAccess::StarterSelection.frame(scene) { nxt.call }
 end
 
 PokeAccess::Hooks.before_hook("PokemonStarterSelection", :pressBall, :optional => true) do |scene, _args|

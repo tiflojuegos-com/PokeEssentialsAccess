@@ -14,12 +14,16 @@ class PluginsTest < PokeAccessTest
   HOOK_RE = /\b(after_hook|before_hook|around_hook|on_paint|read_on_open|override|after|before|around)\s*\(\s*"/
 
   # Plugins a game ships in a copy it edited, read by its own profile instead (the version rule): its :plugins list
-  # leaves them out on purpose, and they count as declared.
+  # leaves them out on purpose, and they count as declared; Desolation ships its online trade and never loads it, and
+  # Hero Legacy draws its roamers' icons on a stock map that Arcky's takes the place of.
   OWN_COPIES = { "perseida" => %w[alt_mystery_gift book_scene kyu_autosave simple_encounter_list],
                  "revival" => %w[modular_menu],
                  "soulstones2" => %w[type_match],
                  "pokemon_z" => %w[advanced_pokedex_v16 sky_animated_pokemon sky_trainer_sensor],
                  "rejuvenation" => %w[advanced_pokedex_v16],
+                 "reborn" => %w[online_trade],
+                 "desolation" => %w[online_trade],
+                 "herolegacy" => %w[fl_roaming_icon],
                  "edas" => %w[kyu_autosave],
                  "uranium" => %w[bw_gender_selector],
                  "royal" => %w[bw_gender_selector],
@@ -27,7 +31,10 @@ class PluginsTest < PokeAccessTest
                  "vitro" => %w[berry_pots bes_region_map encounter_pages kyu_autosave simple_encounter_list teleport_menu],
                  "anil" => %w[punch_bag_v12],
                  "xenoverse" => %w[alt_mystery_gift starter_selection],
+                 "infinitefusion" => %w[speech_bubbles],
+                 "infinitefusion_hoenn" => %w[speech_bubbles],
                  "ancientplatinum" => %w[roei_badge_case],
+                 "tectonic" => %w[pokedex_evolution_page],
                  "beyonddx" => %w[boons_phenomena] }
 
   # Two releases of one plugin, whose readers claim the same methods with other arities: their probes shut each other out,

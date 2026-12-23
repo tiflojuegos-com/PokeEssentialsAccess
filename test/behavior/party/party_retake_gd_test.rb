@@ -40,6 +40,32 @@ class PartyRetakeGdTest < PokeAccessTest
     end
   end
 
+  test "says a switch's origin as such, as it opens and each time the cursor is back on it, and no longer once it ends" do
+    chosen = "#{eevee_line}, #{PokeAccess::I18n.t(:swap_chosen)}"
+    scene = back_on_list(1)
+    scene.on_choose = lambda { [0, 1].each { |i| scene.move_cursor(i) } }
+    scene.pbChoosePokemon(true)
+    assert_equal [[chosen, false], [pika_line, true], [chosen, true]], SpeakCapture.log
+    assert_equal chosen, PokeAccess::Info.row_text
+    SpeakCapture.clear
+    scene.on_choose = nil
+    scene.pbChoosePokemon
+    assert_equal [[eevee_line, false]], SpeakCapture.log
+  end
+
+  test "says an egg a switch starts from as such" do
+    egg = Poke.build(:name => "Huevo")
+    egg.define_singleton_method(:egg?) { true }
+    assert_equal "#{PokeAccess::I18n.t(:pty_egg)}, #{PokeAccess::I18n.t(:swap_chosen)}", PokeAccess::UIV21.party_member(egg, nil, true)
+  end
+
+  test "keeps the button it says again for the info key" do
+    scene = back_on_list(BUTTON)
+    PokeAccess::Info.set_info(:text, "Datos", "Datos")
+    scene.pbChoosePokemon
+    assert_equal PokeAccess::I18n.t(:pc_cancel), PokeAccess::Info.row_text
+  end
+
   test "sets the member it says again for the info key" do
     scene = back_on_list(1)
     PokeAccess::Info.set_info(:text, "Datos", "Datos")

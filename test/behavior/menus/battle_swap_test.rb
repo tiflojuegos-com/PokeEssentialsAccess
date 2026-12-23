@@ -15,6 +15,15 @@ class BattleSwapTest < PokeAccessTest
     assert_equal [["#{ROWS[0]}, #{chosen}", false]], SpeakCapture.log
   end
 
+  test "a list built with the parent class, as in Reborn, gets the chosen mark and the help line too" do
+    scene = BattleSwapScene.new([RED + ROWS[0], ROWS[1]], [0])
+    scene.sprites["list"] = Window_AdvancedCommandPokemon.new([RED + ROWS[0], ROWS[1]])
+    scene.pbStartRentScene(nil)
+    SpeakCapture.clear
+    choose(scene)
+    assert_includes SpeakCapture.log, ["#{ROWS[0]}, #{chosen}. Choose the first Pokémon.", false]
+  end
+
   test "says a row not rented without the mark" do
     scene = BattleSwapScene.new([RED + ROWS[0], ROWS[1]], [0])
     choose(scene)
@@ -41,6 +50,15 @@ class BattleSwapTest < PokeAccessTest
     scene.pbUpdateChoices([], ROWS.dup)
     choose(scene)
     assert_equal [["SUMMARY", false], ["DESELECT", true], [ROWS[0], false]], SpeakCapture.log
+  end
+
+  test "says the row again, queued, back from a popup that changed nothing" do
+    scene = BattleSwapScene.new(ROWS.dup, [])
+    choose(scene)
+    popup("OTHERS")
+    SpeakCapture.clear
+    choose(scene)
+    assert_equal [[ROWS[0], false]], SpeakCapture.log
   end
 
   test "marks nothing where the scene keeps no choices" do

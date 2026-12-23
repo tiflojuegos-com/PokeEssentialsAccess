@@ -19,34 +19,35 @@ class KeishouPuzzlesGdTest < PokeAccessTest
 
       def pbVolcanoState; $keishou_volcano; end
     end
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [35, 39, 42, 66].each { |i| $game_variables[i] = 0 }
-    [76, 77].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     $keishou_volcano = nil
     [:pbInVolcano?, :pbVolcanoState].each { |m| Object.send(:remove_method, m) }
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
-  test "the five sockets of Suna Beach are named, with the gem each takes only with the assist" do
+  test "the five sockets of Suna Beach are named, with the gem each asks for only with the assist" do
     on_map(94)
     [[5, 41, 27], [6, 46, 31], [7, 44, 37], [8, 38, 37], [9, 36, 31]].each { |id, x, y| silent(id, x, y) }
     assert_equal [[36, 31, t(:ks_socket)], [38, 37, t(:ks_socket)], [41, 27, t(:ks_socket)], [44, 37, t(:ks_socket)],
                   [46, 31, t(:ks_socket)]], listed
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[36, 31, socket(:green)], [38, 37, socket(:yellow)], [41, 27, socket(:blue)], [44, 37, socket(:purple)],
-                  [46, 31, socket(:red)]], listed
+    assert_equal [[36, 31, asks(:GREENGEM)], [38, 37, asks(:YELLOWGEM)], [41, 27, asks(:BLUEGEM)], [44, 37, asks(:PURPLEGEM)],
+                  [46, 31, asks(:REDGEM)]], listed
+  end
+
+  test "a socket of Suna Beach says the gem drawn on it, whoever plays, and what it asks for besides with the assist" do
+    on_map(94)
+    [[5, 41, 27, 1874], [6, 46, 31, 1875], [7, 44, 37, 1876], [8, 38, 37, 1877], [9, 36, 31, 1879]].each do |id, x, y, tile|
+      silent(id, x, y, tile)
+    end
+    assert_equal [[36, 31, holds(:PURPLEGEM)], [38, 37, holds(:BLUEGEM)], [41, 27, holds(:REDGEM)], [44, 37, holds(:GREENGEM)],
+                  [46, 31, holds(:YELLOWGEM)]], listed
+    PokeAccess::Config.puzzle_assist = true
+    assert_includes listed, [41, 27, asks(:BLUEGEM, holds(:REDGEM))]
   end
 
   test "Suna Beach counts the sockets only with the assist, since the game shows nothing of a wrong gem, and says nothing more once the gate is open" do
@@ -193,6 +194,18 @@ class KeishouPuzzlesGdTest < PokeAccessTest
     assert_equal [[12, 20, t(:ks_plate_socket)], [16, 20, t(:ks_plate_socket)]], listed
   end
 
+  test "the Ancient Grave says which plate is drawn over a socket, and names the sword's socket until it is taken" do
+    on_map(190)
+    silent(16, 8, 12)
+    [[14, 12, 575], [15, 16, 574]].each { |id, x, tile| plate_over(id, x, 19, tile) }
+    assert_equal [[8, 12, t(:ks_sword_socket)], [12, 19, t(:ks_plate_socket_with, :plate => "ItemINTREPIDPLATE")],
+                  [16, 19, t(:ks_plate_socket_with, :plate => "ItemDAUNTLESSPLATE")]], listed
+    $game_self_switches[[190, 16, "A"]] = true
+    [14, 15].each { |id| $game_map.events[id].tile_id = 0 }
+    mechanics.forget
+    assert_equal [], listed
+  end
+
   test "the sealed door of the Coastal Cave says what opens it only with the assist, and each plate gives its Unown letters" do
     on_map(184)
     silent(9, 17, 7)
@@ -217,7 +230,7 @@ class KeishouPuzzlesGdTest < PokeAccessTest
     PokeAccess::Config.puzzle_assist = true
     assert_equal "#{t(:ks_volcano_steps, :n => 10)}. #{t(:ks_volcano_low)}. #{t(:ks_volcano_rule)}", info_key
     $keishou_volcano = nil
-    assert_nil PokeAccess::Puzzles.info_line
+    assert_equal t(:ks_volcano_rule), PokeAccess::Puzzles.info_line
   end
 
   test "a whole tile of Kazan's ice costs the routes more with the assist alone, and a cracked one nothing" do
@@ -290,13 +303,20 @@ class KeishouPuzzlesGdTest < PokeAccessTest
     mechanics.forget
   end
 
-  # An event on the map: no graphic, a page that says something, as the game's controls are.
-  def silent(id, x, y)
+  # An event on the map: no graphic but a tile where given one, a page that says something, as the game's controls are.
+  def silent(id, x, y, tile = 0)
     page = TestPage.new(:trigger => 0, :sprite => "", :list => [TestCmd.new(101, ["..."]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => "EV#{id}", :pages => [page])
+    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => "EV#{id}", :tile_id => tile, :pages => [page])
     $game_map.events[id] = ev
     World.next_frame
     ev
+  end
+
+  # A plate placed, as the map draws it over its socket: a tile on an event with no command.
+  def plate_over(id, x, y, tile)
+    page = TestPage.new(:trigger => 0, :list => [TestCmd.new(0, [])])
+    $game_map.events[id] = TestGameEvent.new(:id => id, :x => x, :y => y, :name => "EV#{id}", :tile_id => tile, :pages => [page])
+    World.next_frame
   end
 
   # A socket of the ruins as the map draws it: a tile on an event named StrengthBoulder whose page has no command.
@@ -317,8 +337,10 @@ class KeishouPuzzlesGdTest < PokeAccessTest
   # Rows of [x, y, name] in the order the list gives them.
   def sorted(rows); rows.sort_by { |x, y, _n| [x, y] }; end
 
-  # A gem socket as the assist names it, by colour.
-  def socket(colour); t(:ks_socket_gem, :gem => t("ks_gem_#{colour}".to_sym)); end
+  # A gem socket by the gem on it, and as the assist names it, by the one it asks for.
+  def holds(gem); t(:ks_socket_with, :gem => "Item#{gem}"); end
+
+  def asks(gem, socket = t(:ks_socket)); t(:ks_socket_asks, :socket => socket, :gem => "Item#{gem}"); end
 
   # The hint of the puzzle on the map, as the assist says it.
   def hint_text

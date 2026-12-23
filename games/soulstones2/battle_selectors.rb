@@ -1,8 +1,19 @@
 # The two battle carousels of Soulstones 2's edited Pokeball UI, an older release than the one
 # plugins/dbk_enhanced_ui.rb reads: the ball picker and the "Quick" party switch, sprite rows with no window,
-# plus the question their confirmations write (pbShowCommandsUpper).
+# plus the question their confirmations write (pbShowCommandsUpper) and the key the command box names over its buttons.
 module PokeAccess
   module SS2Selectors
+    # The key the command box names in place of its question ("Action: Quick Throw"), queued, once a battle and while key
+    # hints are said.
+    def self.prompt(texts)
+      battle = PokeAccess::Battle.battle
+      line = PokeAccess.clean((texts.is_a?(Array) ? texts[0] : nil).to_s)
+      return if battle.nil? || line.empty? || !PokeAccess::Verbosity.hints?
+      PokeAccess::Cursor.on_change(battle, :ss2_prompt, line) do
+        PokeAccess.speak(PokeAccess::KeyHints.localize(line), false, :menu)
+      end
+    end
+
     # The focused ball, "name, count", with the description when the details toggle shows it; the empty
     # entries at both ends of the row are the way back.
     def self.ball_text(items, index, show_desc)
@@ -16,6 +27,13 @@ module PokeAccess
     rescue StandardError => err
       PokeAccess.swallowed(err)
       nil
+    end
+
+    # The two key hints a carousel paints first, on opening and each time its panel is shown or hidden; nil otherwise.
+    def self.new_hints(scene, slot, shown, rows)
+      return nil unless PokeAccess::Verbosity.hints? && PokeAccess::Cursor.changed?(scene, slot, shown)
+      hints = rows[0, 2].map { |h| PokeAccess.clean(h.to_s) }.join(", ")
+      hints.empty? ? nil : hints
     end
 
     # The marks the extra panel draws around a move, one per foe, and what each says.
@@ -37,7 +55,7 @@ module PokeAccess
         parts.concat(bar_parts(pk))
         parts.concat(matchups(scene, rows[:dtex] || [])) if show
       end
-      parts.concat(pos[0, 2].map { |h| PokeAccess.clean(h.to_s) }) if PokeAccess::Verbosity.hints? && PokeAccess::Cursor.changed?(scene, :ss2_switch_hint, show)
+      parts.push(new_hints(scene, :ss2_switch_hint, show, pos))
       parts.reject { |p| p.to_s.empty? }.join(", ")
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -82,17 +100,27 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("soulstones2") do
-  # Each opening of the ball picker forgets its dedup, so the first entry is read again, queued.
+  # Each opening of the ball picker forgets its dedup, so the first entry is read again, queued, with its keys.
   before("Battle::Scene", :pbSelectBallInfo, :optional => true) do |scene, _a|
     PokeAccess::Cursor.reset(scene, :ss2_ball)
+    PokeAccess::Cursor.reset(scene, :ss2_ball_hint)
   end
 
-  # The details toggle repaints without moving the cursor, so the key carries it.
-  after("Battle::Scene", :pbUpdateBallSelection, :optional => true) do |scene, _r, args|
-    PokeAccess::Cursor.announce(scene, :ss2_ball, [args[1], args[2]], true, false) do
-      PokeAccess::SS2Selectors.ball_text(args[0], args[1], args[2])
+  # The details toggle repaints without moving the cursor, so the key carries it; the keys are only in the paint.
+  around("Battle::Scene", :pbUpdateBallSelection, :optional => true) do |scene, nxt, args|
+    PokeAccess::PaintCapture.arm(:ss2_ball)
+    begin
+      nxt.call
+    ensure
+      rows = PokeAccess::PaintCapture.take(:ss2_ball, :positions) || []
+      PokeAccess::Cursor.announce(scene, :ss2_ball, [args[1], args[2]], true, false) do
+        line = PokeAccess::SS2Selectors.ball_text(args[0], args[1], args[2])
+        line && PokeAccess.sentences([line, PokeAccess::SS2Selectors.new_hints(scene, :ss2_ball_hint, args[2], rows)])
+      end
     end
   end
+
+  after("Battle::Scene::CommandMenu", :setTexts, :optional => true) { |_menu, _r, args| PokeAccess::SS2Selectors.prompt(args[0]) }
 
   before("Battle::Scene", :pbSelectPartyInfo, :optional => true) do |scene, _a|
     PokeAccess::Cursor.reset(scene, :ss2_switch)

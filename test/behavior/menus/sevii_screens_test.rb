@@ -34,7 +34,9 @@ class SeviiRegionMapStandIn < PokemonRegionMapScene
 end
 
 class SeviiScreensTest < PokeAccessTest
-  PATH = File.join(Harness::ROOT, "games", "sevii", "screens.rb")
+  Harness.named(:Scene_Pokegear => SeviiPokegearStandIn, :PokemonRegionMapScene => SeviiRegionMapStandIn) do
+    Harness.evaluate("games/sevii/screens.rb")
+  end
 
   test "the Pokegear says its clock, without the seconds, as it opens, behind the focused option" do
     open_gear(["03:27:15 PM"])
@@ -47,7 +49,6 @@ class SeviiScreensTest < PokeAccessTest
   end
 
   test "the Day-Care Checker says each Pokemon as painted, left to right, then the egg, and keeps it on the info key" do
-    self.class.bind
     rows = [["Ditto Lv. 30   ", 496, 44, true], ["Pikachu Lv. 12  ♂", 32, 44, false]]
     assert_equal :started, DayCareCheckerScene.new(rows, true).startScene, "the scene keeps its own answer"
     parts = [PokeAccess.clean("Pikachu Lv. 12  ♂"), PokeAccess.clean("Ditto Lv. 30   "), t(:dcheck_egg)]
@@ -56,7 +57,6 @@ class SeviiScreensTest < PokeAccessTest
   end
 
   test "the Day-Care Checker takes its line off the info key as it closes" do
-    self.class.bind
     scene = DayCareCheckerScene.new([["Pikachu Lv. 12  ♂", 32, 44, false]])
     scene.startScene
     assert_equal :ended, scene.endScene
@@ -64,7 +64,6 @@ class SeviiScreensTest < PokeAccessTest
   end
 
   test "the region map says the back hint its background paints, with the key B is on, as its loop starts" do
-    self.class.bind
     assert_equal :closed, SeviiRegionMapStandIn.new.pbMapScene
     assert_equal [[t(:sv_map_back, :key => "X"), false]], SpeakCapture.log
   end
@@ -77,33 +76,9 @@ class SeviiScreensTest < PokeAccessTest
 
   # Opens Sevii's Pokegear as main does, then runs its update for each later clock in times.
   def open_gear(times)
-    self.class.bind
     gear = SeviiPokegearStandIn.new(["Map", "Storage"])
     gear.times = times.dup
     gear.build
     (times.length - 1).times { gear.update }
-  end
-
-  # Evaluates screens.rb once, its Pokegear and region map hooks bound to the stand-ins set for the moment under the
-  # game's names, the profile list put back as it was.
-  def self.bind
-    return if @bound
-    @bound = true
-    stand_in(:Scene_Pokegear => SeviiPokegearStandIn, :PokemonRegionMapScene => SeviiRegionMapStandIn) do
-      profiles = PokeAccess::Game.profiles.dup
-      eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
-      PokeAccess::Game.instance_variable_set(:@profiles, profiles)
-      PokeAccess::Game.instance_variable_set(:@profile_name, nil)
-    end
-  end
-
-  # Runs the block with each class under its game name in place of the one there, put back after.
-  def self.stand_in(swaps)
-    priors = swaps.keys.map { |n| [n, Object.send(:remove_const, n)] }
-    swaps.each { |n, k| Object.const_set(n, k) }
-    yield
-  ensure
-    swaps.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-    (priors || []).each { |n, k| Object.const_set(n, k) }
   end
 end

@@ -39,6 +39,8 @@ class XenoversePuzzlesTest < PokeAccessTest
     pillar = place(93, 26, 14, [TestCmd.new(101, ["..."])], "pilastribraille")
     trap = place(13, 27, 10, [door(144, 28, 7)], "", 1)
     assert_equal [t(:xv_tide_pillar)], names
+    refute PokeAccess::Puzzles.hidden_event?(place(75, 25, 16, [door(144, 25, 18)], "", 1)), "the stairs are no trap"
+    $game_map.events.delete(75)
     assert PokeAccess::Puzzles.hidden_event?(trap)
     PokeAccess::World::Mechanics.used(pillar)
     assert_equal [[t(:xv_tide_riddle_grass), false]], tick
@@ -46,7 +48,10 @@ class XenoversePuzzlesTest < PokeAccessTest
     refute PokeAccess::Puzzles.hidden_event?(trap)
     assert_equal [t(:xv_tide_pillar), t(:xv_tide_trap)].sort, names.sort
     on_map(144)
-    assert_equal t(:xv_tide_fell), PokeAccess::Puzzles.sent_back_line([27, 10, 143], [28, 7, 144], :map)
+    [[28, 7], [19, 14], [13, 30], [39, 25], [40, 35]].each do |x, y|
+      assert_equal t(:xv_tide_fell), PokeAccess::Puzzles.sent_back_line([27, 10, 143], [x, y, 144], :map)
+    end
+    assert_nil PokeAccess::Puzzles.sent_back_line([25, 16, 143], [25, 18, 144], :map), "the stairs"
     assert_nil PokeAccess::Puzzles.sent_back_line([40, 43, 147], [28, 7, 144], :map), "not from another map"
   end
 
@@ -138,6 +143,10 @@ class XenoversePuzzlesTest < PokeAccessTest
     refute_includes info_key, t(:xv_purgatory_safe_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:xv_purgatory_safe_hint)
+    $game_switches[288] = true
+    refute_includes info_key, t(:xv_purgatory_safe_hint)
+  ensure
+    $game_switches[288] = false
   end
 
   test "names the Quasar Express's heap of papers, as the switch it hides with the assist, until pressed" do
@@ -155,7 +164,7 @@ class XenoversePuzzlesTest < PokeAccessTest
     magnemite = place(1, 34, 56, [TestCmd.new(101, ["..."])], "magnemite", 2, "Trainer(3)")
     magnemite.direction = 4
     World.next_frame
-    assert_equal [t(:xv_lair_magnemite, :pokemon => species(:MAGNEMITE), :dir => t(:dir_left))], names
+    assert_equal [t(:xv_lair_magnemite, :pokemon => species(:MAGNEMITE), :dir => t(:toward_left))], names
     assert PokeAccess::XenoLair.seen?(31, 56)
     refute PokeAccess::XenoLair.seen?(30, 56), "past its reach"
     refute PokeAccess::XenoLair.seen?(35, 56), "behind it"
@@ -236,6 +245,10 @@ class XenoversePuzzlesTest < PokeAccessTest
 
   test "lists the guardian's watched tiles of Percorso 8 with the assist alone" do
     on_map(535)
+    [[14, 43, 20], [15, 39, 25], [31, 43, 30]].each do |id, x, y|
+      assert PokeAccess::Puzzles.hidden_event?(place(id, x, y, [TestCmd.new(201, [0, 18, 5, 5, 0, 0])], "", 2))
+      $game_map.events.delete(id)
+    end
     tile = place(22, 34, 8, [TestCmd.new(201, [0, 18, 5, 5, 0, 0])], "", 2)
     assert PokeAccess::Puzzles.hidden_event?(tile)
     assert_empty names
@@ -255,6 +268,76 @@ class XenoversePuzzlesTest < PokeAccessTest
   end
 
   private
+
+  test "names the hologram rocks as such, listed or beside the player, with the assist alone" do
+    { 266 => 13, 595 => 1, 596 => 1, 609 => 1 }.each do |map, id|
+      on_map(map)
+      stand(5, 5)
+      rock = place(id, 20, 16, [TestCmd.new(121, [1131, 1131, 0])], "rocciaologramma2")
+      assert_equal [], names, map
+      refute_equal t(:xv_hologram_rock), PokeAccess::Locator.target_name(rock), map
+      tick
+      stand(20, 17)
+      assert_equal [], tick, map
+      PokeAccess::Config.puzzle_assist = true
+      stand(5, 5)
+      tick
+      stand(20, 17)
+      assert_equal [["#{t(:xv_hologram_rock)}, #{t(:side_up)}", false]], tick, map
+      assert_equal [rock], PokeAccess::Puzzles.category_targets, map
+      assert_equal t(:xv_hologram_rock), PokeAccess::Locator.target_name(rock), map
+    end
+  end
+
+  test "names the wall switches of the bunker's platforms" do
+    on_map(596)
+    place(40, 5, 5, [TestCmd.new(121, [1093, 1093, 0])], "")
+    assert_equal [t(:xv_bunker_wall_switch)], names
+  end
+
+  test "lists each jump over the Turtonator with the way it goes, and the one that refuses by its Pokémon" do
+    on_map(125)
+    place(15, 26, 23, [jump([0, -2], [0, -2])], "", 0, "Salto")
+    place(20, 23, 27, [jump([-2, 0], [-2, 0], [-2, 0])], "", 0, "Salto")
+    place(17, 26, 25, [TestCmd.new(101, ["Questo Turtonator non ne vuole sapere..."])], "", 0, "Salto")
+    place(16, 26, 29, [TestCmd.new(108, ["inserire nella casella 2 switch postlega"])], "", 0, "Salto")
+    turtonator = species(:TURTONATOR)
+    spots = [:dir_up, :dir_left].map { |side| t(:xv_jump_spot, :pokemon => turtonator, :dir => t(side)) }
+    assert_equal spots.push(turtonator).sort, names.sort
+  end
+
+  test "keeps the Bergmite drawn as snow out of the lists, and names them with the assist" do
+    on_map(23)
+    snow = place(6, 5, 5, [TestCmd.new(101, ["..."])], "", 0)
+    assert PokeAccess::Puzzles.hidden_event?(snow)
+    assert_equal [], names
+    PokeAccess::Config.puzzle_assist = true
+    refute PokeAccess::Puzzles.hidden_event?(snow)
+    assert_equal [species(:BERGMITE)], names
+  end
+
+  test "spells the keypad's password with the assist alone, in the language the game plays in" do
+    on_map(194)
+    $game_system.timer_working = true
+    $game_system.timer = 125 * 40
+    $game_switches[906] = false
+    $game_switches[907] = true
+    refute_includes info_key.to_s, "ECRUTEAK CITY"
+    PokeAccess::Config.puzzle_assist = true
+    letters = "E, C, R, U, T, E, A, K, C, I, T, Y"
+    assert_includes info_key, t(:xv_purgatory_password, :word => "ECRUTEAK CITY", :letters => letters)
+    $game_self_switches[[194, 1, "A"]] = true
+    refute_includes info_key, "ECRUTEAK CITY"
+  ensure
+    $game_self_switches[[194, 1, "A"]] = false
+    $game_switches[907] = false
+  end
+
+  # A command that jumps the player by each of the steps in turn.
+  def jump(*steps)
+    list = steps.map { |step| TestCmd.new(14, step) }
+    TestCmd.new(209, [-1, Struct.new(:list).new(list)])
+  end
 
   # The spoken text of an i18n key.
   def t(key, vars = {})

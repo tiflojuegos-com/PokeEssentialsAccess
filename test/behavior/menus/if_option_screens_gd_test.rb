@@ -57,19 +57,15 @@ class IfOptionScreensGdTest < PokeAccessTest
     end
   end
 
-  # Evaluates the profile file once, as boot does, and answers its value_of: its hooks stay bound to the stand-ins
-  # above, while the core's value_of is put back for the other tests of the process (with_if_value_of puts it in).
+  # Evaluates the profile file, its hooks bound to the stand-ins above, and answers its value_of; the core's is put back,
+  # for the tests to set the two side by side (with_if_value_of).
   def self.load_profile
     core = OPTIONS.instance_method(:value_of)
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
     begin
       eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
       OPTIONS.instance_method(:value_of)
     ensure
       OPTIONS.send(:define_method, :value_of, core)
-      PokeAccess::Game.profiles.replace(profiles)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
     end
   end
   CORE_VALUE_OF = OPTIONS.instance_method(:value_of)

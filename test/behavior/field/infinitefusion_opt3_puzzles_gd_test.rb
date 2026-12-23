@@ -3,8 +3,6 @@
 # Porygon, the Saffron Nightclub's dance, the nest hats, the Ruby Chamber's stairs and Sky Pillar's cracked tiles, on the shipped profile over events shaped like the game's. Gamedata pass.
 class InfinitefusionOpt3PuzzlesGdTest < PokeAccessTest
   MAPS = [625, 559, 266, 824, 423, 114, 78, 445, 95, 491, 827, 444, 569, 634, 639, 683, 680, 684]
-  SWITCHES = [415, 451, 1020, 1021, 112, 938, 932, 893, 1030, 522, 572, 573]
-  VARIABLES = [54, 105, 104, 278, 284]
 
   class << self
     attr_accessor :declared
@@ -12,24 +10,14 @@ class InfinitefusionOpt3PuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
     Object.send(:define_method, :hasHat?) { |id| ($ifq_hats || []).include?(id) }
   end
 
   def teardown
-    World.clear_events
     $ifq_hats = nil
     Object.send(:remove_method, :hasHat?)
-    VARIABLES.each { |i| $game_variables[i] = 0 }
-    SWITCHES.each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -53,6 +41,8 @@ class InfinitefusionOpt3PuzzlesGdTest < PokeAccessTest
     assert_equal [t(:ifq_boulder), t(:ifq_boulder_guy)].sort, names.sort
     refute_includes info_key, t(:ifq_boulder_hint)
     PokeAccess::Config.puzzle_assist = true
+    refute_includes info_key.to_s, t(:ifq_boulder_hint), "its trainer is not there before the League"
+    $game_switches[12] = true
     assert_includes info_key, t(:ifq_boulder_hint)
     assert_includes listed.map { |_x, _y, n| n }, t(:ifq_boulder_push)
     $game_switches[451] = true

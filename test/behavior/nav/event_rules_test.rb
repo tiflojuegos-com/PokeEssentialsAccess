@@ -132,14 +132,7 @@ class EventRulesTest < PokeAccessTest
   private
 
   # Runs the block with the rules registered in it taken back after.
-  def with_event_rules
-    rules = Loc.instance_variable_get(:@rules)
-    kept = {}
-    rules.each { |k, v| kept[k] = v.dup }
-    yield
-  ensure
-    kept.each { |k, v| rules[k] = v }
-  end
+  def with_event_rules(&blk); Isolation.within(&blk); end
 
   # Runs the block, then drops what the player tagged on ev.
   def tagged(ev)

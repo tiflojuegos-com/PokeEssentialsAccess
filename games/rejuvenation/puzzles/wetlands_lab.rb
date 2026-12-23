@@ -38,13 +38,6 @@ module PokeAccess
 
     # While the lab is crossed: from Ren's escape to the room with Nastasia.
     def self.live?; step >= 26 && step < 28; end
-
-    # Whether the player stands in a box of tiles.
-    def self.in?(box)
-      x = $game_player.x
-      y = $game_player.y
-      x >= box[0] && x <= box[1] && y >= box[2] && y <= box[3]
-    end
   end
 end
 
@@ -57,8 +50,9 @@ PokeAccess::Game.define("rejuvenation") do
     name lab::CONSOLES, :rjf_wl_console
     on_use lab::FLIPPERS, lambda { |_ev| $game_player.direction == 8 ? :rjf_wl_arrows_flip : nil }
     lab::AREAS.each do |box, door, hint|
-      phase lambda { PokeAccess::Puzzles.assist? && lab.live? && lab.in?(box) }, :quiet => true, :hint => hint
-      spot :event => door, :label => :rjf_wl_way_out, :assist => true, :when => lambda { lab.live? && lab.in?(box) }
+      inside = at(*box)
+      phase lambda { PokeAccess::Puzzles.assist? && lab.live? && inside.call }, :quiet => true, :hint => hint
+      spot :event => door, :label => :rjf_wl_way_out, :assist => true, :when => lambda { lab.live? && inside.call }
     end
     active { lab.live? }
     solved(nil, :quiet => true) { lab.step >= 28 }

@@ -13,7 +13,6 @@ module PokeAccess
     EDGES = { 88 => [[20, 26], [24, 28]], 89 => [[14, 20], [18, 22]], 90 => [[14, 20], [18, 22]],
               91 => [[39, 47], [20, 24]], 92 => [[30, 36], [12, 16]], 93 => [[41, 49], [8, 13]],
               94 => [[41, 49], [8, 13]], 95 => [[15, 21], [4, 8]] }
-    DIRS = { 2 => :dir_down, 4 => :dir_left, 6 => :dir_right, 8 => :dir_up }
 
     # The fewest presses that take Paracaw id from (x, y) to an edge of its roof, and the ways each of them pushes it.
     def self.pushes(id, x, y)
@@ -28,7 +27,7 @@ module PokeAccess
       return nil unless PokeAccess::Puzzles.assist? && EDGES[ev.id]
       n, dirs = pushes(ev.id, ev.x, ev.y)
       t = PokeAccess::I18n
-      way = dirs.map { |d| t.t(DIRS[d]) }.inject { |a, b| t.t(:fx_slld_paracaw_or, :a => a, :b => b) }
+      way = dirs.map { |d| PokeAccess::Routes::Text.toward(d) }.inject { |a, b| t.t(:fx_slld_paracaw_or, :a => a, :b => b) }
       [:fx_slld_paracaw_push, { :n => n, :dirs => way }]
     end
 

@@ -1,10 +1,33 @@
 module PokeAccess
-  # Reminiscencia's own battle cues: the fight menu's effectiveness icon and the foe's type icons (rewriteType), and
-  # the floating text over a hit ("-12.5%", "¡Muy eficaz!"), in place of the effectiveness messages the game drops.
+  # Reminiscencia's own battle cues: the power and accuracy its fight buttons write (Hidden Power's with the type and
+  # power of its user), the fight menu's effectiveness icon and the foe's type icons (rewriteType), and the floating
+  # text over a hit ("-12.5%", "¡Muy eficaz!"), in place of the effectiveness messages the game drops.
   module ReminBattle
     # The word for each EffectivenessCheck picture, by its file name.
     EFFECT_ICONS = { "x0" => :mv_eff_none, "m4" => :mv_eff_barely, "m2" => :mv_eff_weak,
                      "x1" => :mv_eff_neutral, "x2" => :mv_eff_super, "x4" => :mv_eff_hyper }
+
+    # A fight line's parts with the power and accuracy the focused button writes, before the PP. Hidden Power's own, kept
+    # on the move for the info key, are the ones of the battler that uses it.
+    def self.with_figures(parts, move, battler)
+      hp = move.id == RemiSummary::HIDDEN_POWER ? RemiSummary.hidden_power(battler) : nil
+      move.instance_variable_set(:@access_hidden_power, hp) if hp
+      info = PokeAccess::MoveInfo
+      figures = [PokeAccess::I18n.t(:mv_power, :p => info.power_phrase(hp ? hp[1] : move.basedamage)),
+                 PokeAccess::I18n.t(:mv_acc, :a => info.accuracy_phrase(move.accuracy))]
+      parts.dup.insert(3, *figures.map { |text| [text, :full] })
+    end
+
+    # The type a fight button paints for a move: Hidden Power's worked out of the battler's IVs, or nil for any other.
+    def self.button_type(move, battler)
+      move.id == RemiSummary::HIDDEN_POWER ? (pbHiddenPower(battler.iv)[0] rescue nil) : nil
+    end
+
+    # The info key's line for a Hidden Power focused in battle, or nil for any other move.
+    def self.hidden_power_info(move, reading)
+      hp = move ? PokeAccess.ivar(move, :@access_hidden_power) : nil
+      hp ? PokeAccess::MoveInfo.leveled(reading, *RemiSummary.hidden_power_line(move, hp)) : nil
+    end
 
     # The foe rewriteType measures the move against: the given index, or in a double or SOS battle the one left
     # standing.
@@ -45,10 +68,11 @@ module PokeAccess
       ($PokemonSystem.porcentaje == 1 rescue false) ? true : false
     end
 
-    # A change of hit points as the percentage of the total the floating text paints, two decimals at most.
-    def self.percent_text(diff, total)
+    # Hit points as the percentage of the total the databox and the floating text over a hit paint, two decimals at most.
+    # param points a battler's hit points, or the change in them
+    def self.percent_text(points, total)
       return "0" if total.to_i <= 0
-      v = (diff.abs * 10000.0 / total.to_i).round / 100.0
+      v = (points.abs * 10000.0 / total.to_i).round / 100.0
       PokeAccess::I18n.number(v == v.to_i ? v.to_i : v)
     end
 
@@ -107,8 +131,17 @@ PokeAccess::Game.define("reminiscencia") do
   end
 end
 
-# The hit points line of this game, as its floating text paints it, in place of the core's.
+# This game's fight buttons, and its hit points line as the floating text paints it, in place of the core's.
 PokeAccess::Game.define("reminiscencia") do
+  override("PokeAccess::Battle", :fight_type) do |_mod, original, args|
+    PokeAccess::ReminBattle.button_type(args[0], args[1]) || original.call
+  end
+  override("PokeAccess::Battle", :fight_line) do |_mod, original, args|
+    PokeAccess::ReminBattle.with_figures(original.call, args[1], args[2])
+  end
+  override("PokeAccess::Info", :move_info) do |_mod, original, args|
+    PokeAccess::ReminBattle.hidden_power_info(args[0], args[1]) || original.call
+  end
   override("PokeAccess::Battle", :announce_hp_change) do |_mod, _original, args|
     PokeAccess::ReminBattle.hp_change(args[0], args[1])
   end

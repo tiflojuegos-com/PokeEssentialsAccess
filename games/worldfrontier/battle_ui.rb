@@ -1,7 +1,7 @@
 # World Frontier's battle screen ([WF] Battle UI and its patches): a databox with no level, a foe's hit points as a
 # rounded percentage, the mega and Dynamax icons drawn outlined from a bitmap of their own and the Tera one cut from
-# the type strip; the held item's splash (008_ItemSplash), a bar like the ability's with the item and its holder; and
-# the key buttons beside the battle menus.
+# the type strip; the held item's splash (008_ItemSplash), a bar like the ability's with the item and its holder; the
+# key buttons beside the battle menus; and what its edited battler panel keeps from a foe.
 module PokeAccess
   module WfBattleBox
     # A foe's hit points as its box writes them: rounded, never 0 while it stands nor 100 while it is hurt.
@@ -25,6 +25,21 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+  end
+
+  # What its edited battler panel paints of a foe: its Tera type only once it has terastallized, in any battle, and
+  # under Illusion the level of the Pokemon it passes for.
+  module WfBattlerPanel
+    # Whether the panel paints the battler's Tera type at all.
+    def self.tera_shown?(battler)
+      !(battler.opposes? rescue false) || (battler.tera? rescue false) ? true : false
+    end
+
+    # The level the panel paints, from the one the plugin's would: a raid boss's stays unknown.
+    def self.level(battler, painted)
+      return painted if painted == :unknown || !(battler.opposes? rescue false)
+      (battler.effects[PBEffects::Illusion].level rescue nil) || painted
     end
   end
 
@@ -131,30 +146,22 @@ module PokeAccess
   end
 end
 
-PokeAccess::Battle.icon_mark(/\Atera_types\z/i, :bt_m_tera)
-
 PokeAccess::Caches.register(:wf_item_splash) { PokeAccess::WfItemSplash.forget }
 
 PokeAccess::Game.define("worldfrontier") do
-  # The Battle Camera shows a battle's first message in its intro, then swallows the same call the battle makes for it
-  # a moment later (@ebs_suppress_next_paused, which lets a brief message through): that call shows nothing.
-  override("PokeAccess::BattleScene", :message_shown?) do |_mod, original, args|
-    PokeAccess.ivar(args[0], :@ebs_suppress_next_paused) && !args[1][1] ? false : original.call
-  end
   override("PokeAccess::Battle", :shown_level) { |_mod, _original, _args| nil }
-  override("PokeAccess::Battle", :shown_hp) do |_mod, original, args|
-    b = args[0]
-    if args[1]
-      PokeAccess::I18n.t(:bt_hp_pct, :n => PokeAccess::WfBattleBox.percent(b.hp, b.totalhp))
-    else
-      original.call
-    end
-  end
+  override("PokeAccess::Battle", :percent_of) { |_mod, _original, args| PokeAccess::WfBattleBox.percent(args[0], args[1]) }
   before("Battle::Scene::PokemonDataBox", :wf_draw_outlined_special_icon) do |_box, args|
     PokeAccess::PaintCapture.note_icons([[args[0], args[1], args[2]]])
   end
   override("PokeAccess::DBKMoveInfo", :effect_index) do |_mod, original, args|
     PokeAccess::WfBattleBox.move_icon(*args) || original.call
+  end
+  override("PokeAccess::DBKBattlerInfo", :tera_part) do |_mod, original, args|
+    PokeAccess::WfBattlerPanel.tera_shown?(args[0]) ? original.call : nil
+  end
+  override("PokeAccess::DBKBattlerInfo", :panel_level) do |_mod, original, args|
+    PokeAccess::WfBattlerPanel.level(args[0], original.call)
   end
   # The splash runs only with the ability splash on. Held once it is up, as showing it first hides one still up, which
   # says that one. A container: the slide-in is a loop of frames.

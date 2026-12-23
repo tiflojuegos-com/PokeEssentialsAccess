@@ -158,6 +158,22 @@ class BuscasalvajeGdTest < PokeAccessTest
     assert_equal [entry(WHOLE, 2, 3), true], SpeakCapture.log.last
   end
 
+  test "the stars that count the next encounter's perfect IVs are said as their number" do
+    potential = [["Pidgey"], ["Potencial (IVs): ", "★★★"]]
+    RadarScreen.new(RadarScene.new([0], potential)).pbStartScreen
+    stars = PokeAccess::I18n.t(:stars_count, :n => 3)
+    assert_equal [entry("Pidgey. Potencial (IVs): #{stars}", 1, 1), false], SpeakCapture.log.last
+  end
+
+  test "at brief verbosity a move onto another place that reads the same is said all the same" do
+    vb_levels do
+      SpeakCapture.clear
+      RadarScreen.new(RadarScene.new([0, 1], UNKNOWN), [lambda { |s| s.move(1, UNKNOWN) }]).pbStartScreen
+      assert_equal 3, SpeakCapture.log.length
+      assert_equal true, SpeakCapture.log.last[1]
+    end
+  end
+
   test "a new page is said, then its legend queued behind it, even when the legend reads as before" do
     steps = [lambda { |s| s.turn("Agua: Magikarp", UNKNOWN) }]
     RadarScreen.new(RadarScene.new([0], UNKNOWN), steps).pbStartScreen

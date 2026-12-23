@@ -1,7 +1,7 @@
 # Pokemon Z's puzzles from the review on the shipped profile: the hidden books of the old library (map 39), the dark maze
 # of the second gym (69), the type tiles of the first (20), the thresholds of the sixth (146), the Ditto of Le Chonk (116),
-# Regirock's stone (303) and the platform of Fort Leviatán (125). What a sighted player sees goes without the assist, the
-# way on with it.
+# Regirock's stone (303), the platform of Fort Leviatán (125), the inscription of the western catacombs (403) and the wall
+# of the Yantra library (410). What a sighted player sees goes without the assist, the way on with it.
 class PokemonZRepasoTest < PokeAccessTest
   TYPES = { :POISON => 3, :WATER => 11, :FLYING => 2, :BUG => 6, :ROCK => 5, :PSYCHIC => 14, :GHOST => 7,
             :DRAGON => 16, :FAIRY => 18 }
@@ -9,7 +9,7 @@ class PokemonZRepasoTest < PokeAccessTest
   test "the library's books are named and listed by their room only while the lens shows them, and said as pushed" do
     library
     assert_empty targets, "drawn only through the lens"
-    assert_equal t(:loc_lens), PokeAccess::Locator.target_name($game_map.events[55])
+    assert PokeAccess::Locator.hidden?($game_map.events[55])
     assert_nil PokeAccess::Puzzles.info_line
     with_lens do
       assert_empty targets, "the lens too far from every book"
@@ -158,15 +158,18 @@ class PokemonZRepasoTest < PokeAccessTest
     $game_variables[125] = 0
   end
 
-  test "Regirock's stone is named, and with the assist the info key in its room says to press it" do
+  test "Regirock's stone, one of twenty alike, is listed and told to be pressed to the assist alone" do
     on_map(303)
     place(48, 82, 16, [TestCmd.new(121, [564, 564, 0])])
     $game_switches[564] = false
     World.next_frame
-    assert_equal t(:z_regirock_stone), PokeAccess::Locator.target_name($game_map.events[48])
+    assert PokeAccess::Locator.hidden?($game_map.events[48])
     stand(80, 15)
     assert_nil PokeAccess::Puzzles.info_line
     assist_on
+    PokeAccess::Caches.reset_all
+    refute PokeAccess::Locator.hidden?($game_map.events[48])
+    assert_equal t(:z_regirock_stone), PokeAccess::Locator.target_name($game_map.events[48])
     assert_includes info_key, t(:z_regirock_hint)
     stand(20, 40)
     assert_nil PokeAccess::Puzzles.info_line, "elsewhere in the cave"
@@ -183,15 +186,37 @@ class PokemonZRepasoTest < PokeAccessTest
      [37, 7, 45]].each { |id, x, y| place(id, x, y, [], :name => "#EOT HIDE") }
     stand(6, 49)
     assert_empty targets, "a wall to the eye"
-    assert_equal [false] * 9, (29..37).map { |id| PokeAccess::Locator.hidden?($game_map.events[id]) }
+    left_out = lambda { (29..37).map { |id| PokeAccess::Locator.hidden?($game_map.events[id]) }.uniq }
+    assert_equal [true], left_out.call
     with_lens { assert_equal [spot(6, 46, :z_fort_platform)], targets }
     stand(6, 52)
     with_lens { assert_empty targets, "the false wall out of the lens's reach" }
     assist_on
+    assert_equal [false], left_out.call
     lens = t(:z_fort_platform_lens, :item => PokeAccess::World::Lens.item_name)
     assert_equal [PokeAccess::Locator::SurfaceTarget.new(6, 46, lens, :puzzle_cell, nil)], targets
     stand(6, 49)
     with_lens { assert_equal [spot(6, 46, :z_fort_platform)], targets }
+  end
+
+  test "the inscription of the western catacombs says its word in capitals, and with the assist what party it asks" do
+    on_map(403)
+    ev = place(2, 10, 4, [TestCmd.new(101, ["\"Hazte con lo ETERNO\""]), TestCmd.new(0, [])])
+    $game_switches[676] = false
+    assert_nil PokeAccess::Puzzles.info_line
+    assert_equal t(:z_eterno_capitals), reached(ev, 0)
+    assist_on
+    assert_includes info_key, t(:z_eterno_hint)
+    $game_switches[676] = true
+    assert_nil PokeAccess::Puzzles.info_line
+  end
+
+  test "the wall of the Yantra library says who tells the truth, with the assist alone" do
+    on_map(410)
+    ev = place(8, 41, 4, [TestCmd.new(101, ["¿Quién de los Tres Espíritus dice la verdad?"]), TestCmd.new(0, [])])
+    assert_empty used(ev)
+    assist_on
+    assert_equal [t(:puzzle_answer, :a => "Naranja dice la verdad")], used(ev)
   end
 
   private
@@ -224,6 +249,24 @@ class PokemonZRepasoTest < PokeAccessTest
   # The puzzle assist on.
   def assist_on
     PokeAccess::Config.puzzle_assist = true
+  end
+
+  # What is said as the player uses an event.
+  def used(ev)
+    SpeakCapture.clear
+    PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar(ev, :@list), ev.id)
+    PokeAccess::Puzzles.tick
+    SpeakCapture.lines
+  end
+
+  # What is said after the Show Text at list[i] of an event is read.
+  def reached(ev, i)
+    int = Object.new
+    { :@list => PokeAccess.ivar(ev, :@list), :@index => i, :@event_id => ev.id }.each { |k, v| int.instance_variable_set(k, v) }
+    PokeAccess.take_tail
+    PokeAccess::Puzzles::Reach.forget
+    PokeAccess::Puzzles::Reach.before_text(int)
+    PokeAccess.take_tail
   end
 
   # The player moved to (x, y), as a warp would.

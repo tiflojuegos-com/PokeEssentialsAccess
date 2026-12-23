@@ -24,7 +24,7 @@ screen reader.
 ## What it is
 
 A mod that makes **Pokémon Essentials** fangames running on **mkxp-z** accessible. It covers the gen-6 era
-(Essentials v16 and v17) through v22 and its forks, including the engine Reborn, Rejuvenation and Desolation run on.
+(Essentials v16 to v18) through v22 and its forks, including the engine Reborn, Rejuvenation and Desolation run on.
 
 It does not change the game's scripts. It loads through mkxp-z's `preloadScript`, so uninstalling it leaves the game
 as it was.
@@ -132,7 +132,8 @@ Under "Navigation and pathfinder options" you decide how the target list works:
 
 - The route counts on the standard mechanics, such as boulders pushed with Strength, in any game.
 - Puzzles of a game's own are prepared one game at a time. So far there is support in every game with a profile but
-  Pokémon Relict, Pokémon World Frontier, Pokémon Golden Crown and Pokémon Decades. Inside a puzzle, `T` says its state.
+  Pokémon World Frontier, Pokémon Golden Crown and Pokémon Decades; Pokémon Relict has none of its own. Inside a puzzle,
+  `T` says its state.
 - The "Puzzle assist" option, off by default, gives the hints and routes that solve them. In the tile puzzle
   minigame it also says the next move.
 
@@ -207,14 +208,14 @@ are in `commands.txt`, at the root of the zip.
 Each game has its profile in `games/`. The list the launcher uses to recognise games is
 [`games/catalog.json`](games/catalog.json).
 
-- **Gen-6 era** (Essentials v16 and v17): Pokémon Z, Pokémon Ópalo, Pokémon Reminiscencia, Pokémon Armonía, Pokémon
+- **Gen-6 era** (Essentials v16 to v18): Pokémon Z, Pokémon Ópalo, Pokémon Reminiscencia, Pokémon Armonía, Pokémon
   Realidea, Pokémon Africanus, Pokémon Awakening, Pokémon Soulstones, Pokémon HGSS: Sevii Islands, Pokémon Edas, Pokémon
   Perseida, Pokémon GS Vitro, Pokémon Iberia and Pokémon Xenoverse (through its `snGame_n.exe`), plus the ones
   converted on install: Pokémon Insurgence, Pokémon Uranium, Pokémon Solar Light & Lunar Dark, Pokémon Zeta and
   Omicron, Pokémon Beyond DX and Pokémon This Gym of Mine (a v18.1 development build, still on gen-6 data).
 - **Reborn's engine** (based on Essentials v16, running Ruby 3): Pokémon Reborn, Pokémon Rejuvenation and Pokémon
   Desolation.
-- **GameData era** (Essentials v18 onwards): Pokémon Añil, Pokémon Royal, Pokémon Relict, Pokémon Eternal Emerald,
+- **GameData era** (Essentials v19 onwards): Pokémon Añil, Pokémon Royal, Pokémon Relict, Pokémon Eternal Emerald,
   Pokémon Grueling Gold, Pokémon Infinite Fusion, Pokémon Infinite Fusion 2 Hoenn, Pokémon Fire Ash, Pokémon
   Soulstones 2, Pokémon Revival, Pokémon Dark Horizon, Pokémon World Frontier, Pokémon Golden Crown, Pokémon Keishou,
   Pokémon Ashen Frost, Pokémon Decades, Pokémon Hero Legacy, Pokémon SL & LD - Anime Chronicles, Pokémon Ancient
@@ -241,6 +242,7 @@ its key and the game's action moves to another:
 | Awakening | `Alt` + `T` | Save | `T`: details of what has focus |
 | Decades | `Alt` + `T` | Type chart, in battle | `T`: details of what has focus |
 | Decades | `Tab` | DexNav search, sure catch and skipping challenge battles; `Ctrl` no longer does | `Ctrl`: the mod's modifier |
+| Hero Legacy | `Tab` | Region map zoom; `Ctrl` no longer does | `Ctrl`: the mod's modifier |
 | Realidea | `Alt` + `M` | Clear the fog; in puzzles and minigames, reset, repeat the line or see the guide | `M`: coordinates |
 | Insurgence | `Alt` + `M` | Speed up the game | `M`: coordinates |
 | Insurgence | `Alt` + `T` | Registered item 4 | `T`: details of what has focus |
@@ -361,7 +363,7 @@ The menu runs on the arrows and the game's Confirm and Cancel. Left and Right ch
 
 | Combination | What it does |
 |-------------|--------------|
-| `Ctrl` + `Alt` + `F8` | Turns the mod on or off. Off also silences the sonar; turning it on rebuilds it and reconnects to the screen reader |
+| `Ctrl` + `Alt` + `F8` | Turns the whole mod on or off: speech, keys, navigation and sounds. When off nothing is read, menus, dialogue and battles included; turning it on rebuilds the sonar and reconnects to the screen reader |
 | `Ctrl` + `Alt` + `F9` | Writes a diagnostic to a file, useful when you find a screen, puzzle or map that is not accessible |
 | `Ctrl` + `Alt` + `F10` | A quick spoken diagnostic, useful when something goes quiet |
 | `F12` | Restarts the game: it closes and opens again, with the mod |

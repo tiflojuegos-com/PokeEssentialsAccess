@@ -69,13 +69,13 @@ module PokeAccess
     end
 
     # The running Essentials version as a Float, for diagnostics and fork (readers gate on has?). Without a
-    # constant: GameData is 19.0 or 18.0 by Battle::Scene, gen-6 16.0; an ESSENTIALSVERSION below 1 reads 17.0.
+    # constant: GameData is 20.0 or 19.0 by Battle::Scene, gen-6 16.0; an ESSENTIALSVERSION below 1 reads 17.0.
     def self.version
       return @version if defined?(@version) && @version
       ev = (defined?(Essentials) && (Essentials::VERSION rescue nil)) ||
            (defined?(ESSENTIALS_VERSION) && (ESSENTIALS_VERSION rescue nil))
       @version = if ev then ev.to_s[/\d+(\.\d+)?/].to_f
-                 elsif gamedata? then (PokeAccess.const_at("Battle::Scene") ? 19.0 : 18.0)
+                 elsif gamedata? then (PokeAccess.const_at("Battle::Scene") ? 20.0 : 19.0)
                  elsif defined?(ESSENTIALSVERSION) then (v = ESSENTIALSVERSION.to_s[/\d+(\.\d+)?/].to_f; v < 1 ? 17.0 : v)
                  else 16.0
                  end
@@ -91,7 +91,7 @@ module PokeAccess
     end
 
     # Named capabilities: symbol => a probe (a has? string or a lambda). Readers gate on these, never on a version
-    # number; :ui_rework is the v22 UI:: rework and :battle_scene the v19+ battle scene; :dbk (Deluxe Battle Kit) and
+    # number; :ui_rework is the v22 UI:: rework and :battle_scene the v20+ battle scene; :dbk (Deluxe Battle Kit) and
     # :mui (Modular UI Scenes) are third-party plugins listed for the diagnostic, not for gating.
     CAPABILITIES = {
       :gamedata  => lambda { gamedata? },

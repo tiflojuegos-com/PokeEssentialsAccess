@@ -127,6 +127,11 @@ PokeAccess::Game.define("reminiscencia") do
   # blocking loop, which an after-hook would only reach on the way out. Its row leaves the info key at pbEndScene.
   after("ScrollTree", :positionSelector) { |s, _r, _a| PokeAccess::ReminExtras.scroll_tree(s) }
   after("ScrollTree", :raiseStat) { |s, _r, _a| PokeAccess::ReminExtras.scroll_tree(s, true) }
+  # Back on the keys from a question or a refusal, the tree repaints nothing: the stat again.
+  around("ScrollTree", :makeloop, :optional => true) do |s, nxt, _a|
+    again = lambda { PokeAccess::ReminExtras.scroll_tree(s) if PokeAccess::Cursor.again(s, :rem_tree) }
+    PokeAccess::MenuReturn.over(again) { nxt.call }
+  end
   after("ScrollTree", :pbEndScene, :optional => true) { |_s, _r, _a| PokeAccess::Info.clear_text }
 
   [["AyudasUI", :chosenOption], ["OpenWorldMap", :drawInfo]].each do |cname, meth|

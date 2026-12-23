@@ -1,6 +1,6 @@
 # Anil's online play (plugins/cable_club.rb, with the countdown of games/anil/cableclub.rb), gamedata pass: the lines
 # the Cable Club scene writes straight onto its message box, the waiting dots, the team preview read once as its card
-# is drawn, and the countdown under the card with the key hint Anil's copy adds.
+# is drawn, the countdown under the card with the key hint Anil's copy adds, and the box its list of allowed Pokemon ticks.
 
 # The team preview card: its two teams painted at once, and the countdown a timer sprite shows, refreshed each frame.
 class AnilTeamPreviewStub
@@ -23,10 +23,7 @@ end
 begin
   scenes = { :TeamPreview_Scene => AnilTeamPreviewStub, :CableClub_Scene => AnilCableClubStub }
   scenes.each { |name, stub| Object.const_set(name, stub) }
-  [%w[plugins cable_club.rb], %w[games anil cableclub.rb]].each do |parts|
-    path = File.join(Harness::ROOT, *parts)
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-  end
+  %w[plugins/cable_club.rb games/anil/cableclub.rb].each { |rel| Harness.evaluate(rel) }
 ensure
   scenes.each_key { |name| Object.send(:remove_const, name) if Object.const_defined?(name) }
 end
@@ -35,6 +32,7 @@ class AnilTeamPreviewGdTest < PokeAccessTest
   # A party member as the card reads it.
   Mon = Struct.new(:name, :gender, :item, :mail)
   HINT = "(pulsa X para salir ya)"
+  ALLOWED = "Elige qué tipos de Pokémon permites."
 
   test "reads both teams as the card is drawn, in one line, queued" do
     preview("Rojo", "Azul", [Mon.new("Pikachu", 0), Mon.new("Magnemite", 2)], [Mon.new("Eevee", 1)])
@@ -106,6 +104,27 @@ class AnilTeamPreviewGdTest < PokeAccessTest
     assert_equal [0, [["¿Qué quieres hacer?", false]]], [choice, SpeakCapture.log]
   end
 
+  test "says the box just ticked ahead of the question its list opens again under" do
+    club = AnilCableClubStub.new
+    ask(club, %w[Mayores Menores Singulares], [])
+    SpeakCapture.clear
+    ask(club, %w[Mayores Menores Singulares], ["Singulares"])
+    ask(club, %w[Mayores Menores Singulares], [])
+    on, off = [:val_on, :val_off].map { |key| "Singulares, #{PokeAccess::I18n.t(key)}" }
+    assert_equal [[on, true], [ALLOWED, false], [off, true], [ALLOWED, false]], SpeakCapture.log
+  end
+
+  test "leaves the first box, which the list opens on, to the list, and a list asked for the first time again untold" do
+    club = AnilCableClubStub.new
+    ask(club, %w[Mayores Menores], [])
+    ask(club, %w[Mayores Menores], ["Mayores"])
+    ask(club, %w[Mayores Menores], %w[Mayores Menores])
+    SpeakCapture.clear
+    club.pbShowCommands("¿Quieres que haya Legendarios?", ["Sí", "Elegir", "No"])
+    ask(club, %w[Mayores Menores], [])
+    assert_equal ["¿Quieres que haya Legendarios?", ALLOWED], SpeakCapture.lines
+  end
+
   test "says each message the scene displays, cleaned and queued" do
     ret = AnilCableClubStub.new.pbDisplay("\\c[1]Conectando con el servidor.")
     assert_equal [:displayed, [["Conectando con el servidor.", false]]], [ret, SpeakCapture.log]
@@ -133,6 +152,12 @@ class AnilTeamPreviewGdTest < PokeAccessTest
   end
 
   private
+
+  # Asks the list of allowed Pokemon as its loop does: each kind with its box, ticked or not, and the row that ends it.
+  def ask(club, kinds, on)
+    rows = kinds.map { |kind| "#{on.include?(kind) ? "[X]" : "[  ]"} #{kind}" }
+    club.pbShowCommands(ALLOWED, rows.push("Confirmar los seleccionados"), -1)
+  end
 
   # Draws a preview card for the two trainers and their parties, answering the card's return.
   def preview(left, right, left_party, right_party)

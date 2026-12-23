@@ -1,15 +1,14 @@
 module PokeAccess
   # Spoken strings by key: t(:key) reads lang/<code>.txt, falling back to the reference language, then the key
   # name. %{name} placeholders interpolate; plural forms ("key.one=", "key.other=", plus "key.few=" and
-  # "key.many=" where the language has them) are picked by vars[:n].
+  # "key.many=" where the language has them) are picked by vars[:n]. %{move_<symbol>} is a move's name as the game
+  # spells it (Data.move_called), whatever the language.
   module I18n
     REFERENCE = :en
 
     # Each language's plural rule (CLDR); one not listed uses the singular for 1 only.
     PLURAL_RULES = { "fr" => :zero_one, "pt" => :zero_one, "pl" => :polish }
 
-    # A lang/ key written as one of its plural forms: the key and the form.
-    PLURAL_KEY = /\A(.+)\.(one|few|many|other)\z/
     @cache = {}
     @langs = nil
     @auto = nil
@@ -57,8 +56,14 @@ module PokeAccess
     # Translates a key for the active language, interpolating vars (a %{name} => value hash).
     def self.t(key, vars = nil)
       k = key.to_s
-      s = entry(lang, k, vars) || entry(REFERENCE, k, vars) || k
+      s = moves_named(entry(lang, k, vars) || entry(REFERENCE, k, vars) || k)
       vars ? interpolate(s, vars) : s
+    end
+
+    # A text with the moves it names (%{move_rocksmash}) spelled as the game does.
+    def self.moves_named(s)
+      return s unless s.index("%{move_")
+      s.gsub(/%\{move_([a-z0-9]+)\}/) { PokeAccess::Data.move_called($1.upcase.to_sym) }
     end
 
     # A key's text in one language: its plain entry, or the plural form its file writes for vars[:n].
@@ -77,12 +82,6 @@ module PokeAccess
       return (i == 1 ? "one" : "other") unless rule == :polish
       return "one" if i == 1
       (2..4).include?(i % 10) && !(12..14).include?(i % 100) ? "few" : "many"
-    end
-
-    # The forms a language writes for a key that changes with its count. Polish has no form for a decimal, so a
-    # Polish key written by forms only ever takes whole numbers.
-    def self.plural_forms(code)
-      PLURAL_RULES[code.to_s] == :polish ? %w[one few many] : %w[one other]
     end
 
     # A number as the active language writes it: a fraction with the separator its decimal_sep entry names.
@@ -132,82 +131,9 @@ module PokeAccess
       [AUTO].concat(available_languages)
     end
 
-    # Language consistency issues as "code:key: reason" strings, [] when in sync: a key missing from a language,
-    # duplicated in a file, with differing %{var}s, or with wrong plural forms. "__" keys are ignored.
-    def self.parity_issues
-      langs = available_languages.dup
-      return [] if langs.length < 2
-      tables = {}
-      langs.each { |c| tables[c] = table(c) }
-      out = parity_of(tables)
-      langs.each { |c| duplicate_keys(c).each { |k| out.push("#{c}:#{k}: duplicated") } }
-      out
-    rescue StandardError => e
-      PokeAccess.swallowed(e)
-      []
-    end
-
-    # The parity issues between language tables ({code => {key => text}}), duplicates aside (the tables fold them).
-    def self.parity_of(tables)
-      langs = tables.keys
-      keyed = {}
-      langs.each { |c| keyed[c] = by_key(tables[c]) }
-      all = keyed.values.map { |h| h.keys }.flatten.reject { |k| k.to_s[0, 2] == "__" }.uniq
-      out = []
-      all.each do |k|
-        present = langs.select { |c| keyed[c].key?(k) }
-        langs.reject { |c| present.include?(c) }.each { |c| out.push("#{c}:#{k}: missing") }
-        present.each { |c| out.concat(form_issues(c, k, keyed[c][k])) }
-        vars = present.map { |c| keyed[c][k].values.map { |s| placeholders(s) } }
-        next if vars.flatten(1).uniq.length <= 1
-        out.push("#{k}: placeholders differ (#{present.map { |c| "#{c}=#{placeholders(keyed[c][k].values.join(' ')).inspect}" }.join(' ')})")
-      end
-      out
-    end
-
-    # A language table grouped by key: {key => {form => text}}, where a plain entry's form is nil.
-    def self.by_key(tbl)
-      out = {}
-      tbl.each do |k, v|
-        m = PLURAL_KEY.match(k)
-        (out[m ? m[1] : k] ||= {})[m ? m[2] : nil] = v
-      end
-      out
-    end
-
-    # What is wrong with how one language writes a key's forms: written both plain and by forms, or by forms
-    # that are not exactly the ones its plural rule asks for.
-    def self.form_issues(code, k, forms)
-      return [] if forms.keys == [nil]
-      return ["#{code}:#{k}: written both plain and by plural forms"] if forms.key?(nil)
-      need = plural_forms(code)
-      out = []
-      need.each { |f| out.push("#{code}:#{k}.#{f}: plural form missing") unless forms.key?(f) }
-      forms.keys.each { |f| out.push("#{code}:#{k}.#{f}: not a plural form of #{code}") unless need.include?(f) }
-      out
-    end
-
-    # The %{var} placeholder names in a string, sorted (so two strings with the same vars in any order match).
-    def self.placeholders(s)
-      s.to_s.scan(/%\{(\w+)\}/).flatten.sort.uniq
-    end
-
     # The on-disk path of a language file, or nil.
     def self.table_path(code)
       ["#{PokeAccess::Paths::LANG}/#{code}.txt", "lang/#{code}.txt"].find { |p| File.exist?(p) }
-    end
-
-    # Keys that appear more than once in a language file (the table hash hides them; the later value wins).
-    def self.duplicate_keys(code)
-      seen = {}; dupes = {}
-      PokeAccess::KVFile.each(table_path(code).to_s, :strip_value => false) do |k, _v|
-        dupes[k] = true if seen[k]
-        seen[k] = true
-      end
-      dupes.keys
-    rescue StandardError => e
-      (PokeAccess.log_once("i18n_dupes_#{code}", e) rescue nil)
-      []
     end
 
     # Parses a lang/<code>.txt into a key => value hash. Values keep their leading spaces (part of the

@@ -26,9 +26,23 @@ flag the screen reader would receive.
 
 Text taken from the game carries the codes of its message system: `\PN` for the player's name, `\V[n]` for a game
 variable, `\C[n]` for a colour, name-box codes such as `\xn[...]`, markup tags and character entities.
-`PokeAccess.clean` (`core/speech/text.rb`) makes such text speakable. It substitutes the player's name, the money and
-the variables, puts a name box's speaker before the line as `name: `, reads `<br>` as a space, decodes the entities
-and removes every other code. `PokeAccess.speak_clean` cleans and speaks in one call.
+`PokeAccess.clean` (`core/speech/text.rb`) makes such text speakable. It substitutes the player's name, the money, the
+variables and the letter that a word takes by the player's gender (`\@`), puts a name box's speaker before the line as
+`name: `, reads `<br>` as a space, decodes the entities and removes the other codes. `PokeAccess.speak_clean` cleans and
+speaks in one call.
+
+A code is often written against the word that follows it, as in `\mgNo puedes`, so a bare code can be told from the word
+only by name: `PokeAccess::BARE_CODES` lists them. One missing from the list takes a short word with it, or is said with
+a long one. `test/static/message_code_census.txt` holds every code the surveyed games read, and
+`message_code_census_test.rb` cleans each one before a word
+([Static checks](../reference/static-checks.md#spoken-text)). A code only one game words, such as Tectonic's `\pfp`, is
+worked out in its profile, which overrides `clean` or `dialogue_text`.
+
+A markup tag is told from other words in angle brackets by name too: `PokeAccess::FORMAT_TAG` lists the ones the games'
+text drawing takes out (`FORMATREGEXP` in their scripts). What it lacks is painted as it stands, as `<Follow! I lead.>`
+in Uranium, so it is said. `test/static/format_tag_census.txt` holds every tag a surveyed game takes out, and
+`format_tag_census_test.rb` holds the list to it. A mark that one text alone carries, such as `<title>` in Infinite
+Fusion's credits, is taken out by the reader of that text.
 
 A name box that shows only question marks, as a hidden speaker's does, is said as the word for an unknown speaker
 (`msg_speaker_unknown`), since screen readers drop question marks. A [profile](../reference/glossary.md) whose game
@@ -78,8 +92,9 @@ the game produces by itself is queued:
   [Interrupting and queueing](readers.md#interrupting-and-queueing)).
 
 `PokeAccess.stop_speech` silences the screen reader without saying anything new; the credits reader calls it when the
-roll ends or is skipped (`core/menus/credits.rb`). Pausing and resuming speech work only on some backends. The
-[reading APIs reference](../reference/reading-apis.md#screen-reader-bridge) lists these calls and their return values.
+roll ends or is skipped (`core/menus/credits.rb`). The
+[reading APIs reference](../reference/reading-apis.md#screen-reader-bridge) lists the bridge's calls and their return
+values.
 
 ## The screen reader bridge
 

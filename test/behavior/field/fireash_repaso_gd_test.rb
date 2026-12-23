@@ -1,5 +1,5 @@
-# What the review of Fire Ash added (games/fireash): Twist Mountain's cave mouths, Galar's rune rock and Striaton's leaders, on
-# the shipped profile over events shaped like the game's. Gamedata pass.
+# What the review of Fire Ash added (games/fireash): Twist Mountain's cave mouths and Galar's rune rock, on the shipped
+# profile over events shaped like the game's. Gamedata pass.
 class FireashRepasoGdTest < PokeAccessTest
   MAPS = [397, 721, 722, 723, 724]
   ROOMS = ["##############",
@@ -14,21 +14,12 @@ class FireashRepasoGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @global = $PokemonGlobal
   end
 
   def teardown
-    World.clear_events
     $PokemonGlobal = @global
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::Config.verbosity = :full
     PokeAccess::FireAshTwist.forget
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -94,16 +85,6 @@ class FireashRepasoGdTest < PokeAccessTest
     assert PokeAccess::Routes::Controls.keep_off[PokeAccess::Routes.pkey(21, 17)], "a walk keeps off the rune rock"
   end
 
-  test "Striaton's leaders are named as their lines call them, not all three Cilan" do
-    keeping_locator_rules do
-      path = File.join(Harness::ROOT, "games", "fireash", "striaton_leaders.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      on_map(663)
-      [[1, 17], [10, 14], [11, 20]].each { |id, x| put(id, x, 7, :name => "Cilan", :sprite => "trchar120") }
-      assert_equal ["Cilan", t(:fa_chili), t(:fa_cress)], [1, 10, 11].map { |id| PokeAccess::Locator.target_name(@events[id]) }
-    end
-  end
-
   private
 
   # The spoken text of an i18n key.
@@ -112,7 +93,7 @@ class FireashRepasoGdTest < PokeAccessTest
   # The mechanics registry.
   def mechanics; PokeAccess::World::Mechanics; end
 
-  # Declares the profile's puzzles on their maps, loading its files once per process.
+  # Declares the profile's puzzles on their maps, loading its files once.
   def declare_puzzles
     self.class.declared ||= begin
       Harness.load_puzzles("fireash")

@@ -1,8 +1,8 @@
 # Sootopolis Gym (map 581): three floors of cracked ice. The first step on a tile cracks it (its self switch A) and adds
-# to the floor's variable (141, 142, 143); a second step breaks it and drops the player to the basement (map 582) on the
-# same tile. Once every tile of a floor is cracked (7, 19 and 38), stairs up to the next floor appear. Arriving starts
-# every floor over. ORDERS holds every order that cracks a whole floor from its
-# way in to its stairs, found by a search over the floor; the assist follows the one the player is taking.
+# to the floor's variable (141, 142, 143); a second step breaks it and drops the player to the basement (map 582), to a
+# spot of that floor's from which the way up is always open. Once every tile of a floor is cracked (7, 19 and 38),
+# stairs up to the next floor appear. Arriving starts every floor over. ORDERS holds every order that cracks a whole
+# floor from its way in to its stairs, found by a search over the floor; the assist follows the one the player is taking.
 module PokeAccess
   module EmSootopolis
     MAP = 581

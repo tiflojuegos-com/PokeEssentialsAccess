@@ -6,17 +6,7 @@ class PokemonStorageScene
   def pbSetCursorMode(value); @cursormode = value; end
 end
 
-# Hooks bind at load to the methods that exist then: the profile's file is evaluated once over the method above, and
-# its profile name taken back out.
-ifh_modes_path = File.join(Harness::ROOT, "games", "infinitefusion_common", "cursor_modes.rb")
-ifh_modes_profiles = PokeAccess::Game.profiles.dup
-ifh_modes_name = PokeAccess::Game.instance_variable_get(:@profile_name)
-begin
-  eval(Harness.source(ifh_modes_path), TOPLEVEL_BINDING, ifh_modes_path)
-ensure
-  PokeAccess::Game.profiles.replace(ifh_modes_profiles)
-  PokeAccess::Game.instance_variable_set(:@profile_name, ifh_modes_name)
-end
+Harness.evaluate("games/infinitefusion_common/cursor_modes.rb")
 
 class IfhCursorModesGdTest < PokeAccessTest
   T = PokeAccess::I18n

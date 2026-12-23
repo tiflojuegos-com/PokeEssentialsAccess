@@ -17,6 +17,13 @@ class RvPassabilityTest < PokeAccessTest
     end
   end
 
+  test "Surf asks the shore as the player in the games whose own check does, for nobody in Desolation" do
+    with_tile_world(['#####', '#@i~#', '#####'], SideWorld) do
+      surfs = lambda { Probe.surfs_from?(2, 1, 6) }
+      assert_equal [false, true], [surfs.call, with_function(:pbIsFacingTileSurfPassable, &surfs)]
+    end
+  end
+
   test "the probe's answers follow Blindstep both ways" do
     corridor
     blind = lambda { |x, y, d| !LAVA.include?(ahead(x, y, d)) || $game_switches[:Blindstep] }

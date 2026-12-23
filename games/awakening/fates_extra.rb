@@ -5,9 +5,31 @@ module PokeAccess
     @cards_class = nil
 
     # Holds the FatesCartas class while its main runs (the screen keeps its state on the class), so the frame
-    # poll is a nil check the rest of the time.
-    def self.watch_cards(klass); @cards_class = klass; end
-    def self.unwatch_cards; @cards_class = nil; end
+    # poll is a nil check the rest of the time; its background's words are captured for the opening.
+    def self.watch_cards(klass)
+      @cards_class = klass
+      PokeAccess::PaintCapture.arm(:awk_cards)
+    end
+
+    def self.unwatch_cards
+      @cards_class = nil
+      PokeAccess::PaintCapture.take(:awk_cards)
+    end
+
+    # The background's rows: the title and, after it, the four keys along the bottom.
+    BACKGROUND_ROWS = 5
+
+    # Says the list as it opens: its title, that it is empty or the first card, then the keys while hints are said.
+    def self.cards_open(panels)
+      rows = PokeAccess::PaintCapture.take(:awk_cards, :formatted)
+      return unless rows
+      title, *keys = rows[0, BACKGROUND_ROWS]
+      PokeAccess.speak_clean(title.to_s, true)
+      PokeAccess.speak(PokeAccess::I18n.t(:list_empty), false) if panels.empty?
+      yield
+      return if panels.empty? || !PokeAccess::Verbosity.hints?
+      PokeAccess.speak(PokeAccess::KeyHints.localize(PokeAccess.clean(keys.join(". "))), false)
+    end
 
     # The focused card as its panel paints it, keyed by @posi (not @master_index) and by @paneles' identity, which the
     # game rebuilds on every open; the arrow that left and right move leads nowhere and is left unsaid.
@@ -16,12 +38,19 @@ module PokeAccess
       idx = PokeAccess::AwakeningFatesExtra.mod_ivar(:@posi)
       panels = PokeAccess::AwakeningFatesExtra.mod_ivar(:@paneles)
       return unless idx.is_a?(Integer) && panels.is_a?(Hash)
-      panel = panels[idx.to_s]
-      return unless panel
-      PokeAccess::Cursor.announce(nil, :awk_cards, [idx, panels.__id__], true) { card_line((panel.pj rescue nil)) }
+      opening = PokeAccess::PaintCapture.armed?(:awk_cards)
+      return cards_open(panels) { card(panels, idx, false) } if opening
+      card(panels, idx, true)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Announces the card at a place of the list once.
+    def self.card(panels, idx, interrupt)
+      panel = panels[idx.to_s]
+      return unless panel
+      PokeAccess::Cursor.announce(nil, :awk_cards, [idx, panels.__id__], interrupt) { card_line((panel.pj rescue nil)) }
     end
 
     # A card's panel as painted: the name, the stars lit of ten, how many of them are dates done, and the date

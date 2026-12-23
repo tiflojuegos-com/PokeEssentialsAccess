@@ -1,14 +1,15 @@
 # The level-up line from pbLevelUp's old stats: v16-17 pass hp, atk, def, speed, spatk, spdef after the Pokemon and
 # battler, both Infinite Fusion (v18 hybrids) hp, atk, def, spatk, spdef, speed; same arity, so the era is passed in.
-# The gen-6 battle hooks are evaluated again over a PokeBattle_Scene made here, as this file loads.
+# The gen-6 battle hooks are evaluated again over a PokeBattle_Scene made here.
 class LevelupStatOrderTest < PokeAccessTest
   T = PokeAccess::I18n
 
-  # Gen 6's battle scene as far as its level-up goes: pbLevelUp shows the stat panels, which the modal panel reader
-  # would read.
+  # Gen 6's battle scene as far as its level-up goes: pbLevelUp shows the gains' panel and then the totals', which the
+  # modal panel reader would read.
   Scene = Class.new do
     def pbLevelUp(_pokemon, _battler, *_old)
-      PokeAccess::ModalPanel.say("Ataque 100 > 101")
+      PokeAccess::ModalPanel.say("Ataque +1")
+      PokeAccess::ModalPanel.say("Ataque 101")
       :leveled
     end
   end
@@ -41,10 +42,10 @@ class LevelupStatOrderTest < PokeAccessTest
     assert_nil PokeAccess::Battle.levelup_text(nil, 1, 1, 1, 1, 1, 1), "no Pokemon"
   end
 
-  test "says a gen-6 battle's level-up in the v16-17 order, queued, with the scene's own panels muted" do
+  test "says a gen-6 battle's level-up in the v16-17 order, queued, the gains' own panel muted, then the totals" do
     with_scene { |scene| scene.pbLevelUp(*call_args(99, 98, 97, 96, 95, 94)) }
     line = gains([:st_hp, 1], [:st_atk, 2], [:st_def, 3], [:st_spatk, 5], [:st_spdef, 6], [:st_speed, 4])
-    assert_equal [[line, false]], SpeakCapture.log
+    assert_equal [[line, false], ["Ataque 101", false]], SpeakCapture.log
   end
 
   test "keeps what the scene's level-up answers" do
@@ -69,75 +70,8 @@ class LevelupStatOrderTest < PokeAccessTest
     pairs.map { |key, n| T.t(:lvl_stat, :stat => T.t(key), :n => n) }.join(", ")
   end
 
-  # Yields a new scene with the gen-6 battle hooks bound to it attached.
+  # Yields a new scene with the gen-6 battle hooks bound to it.
   def with_scene
-    attached(BOUND) { yield Scene.new }
+    with_files("core/battle/gen6/battle_g6.rb", :named => { :PokeBattle_Scene => Scene }) { yield Scene.new }
   end
-
-  # Runs the block with the hook chains bound to the stand-ins at load attached, then takes them away, putting back
-  # whatever chains held those keys before. The stand-ins hold the game's names only while bind evaluates the hooks.
-  def attached(bound)
-    chains = PokeAccess::Hooks.instance_variable_get(:@chains)
-    held = bound.keys.select { |k| chains.key?(k) }.map { |k| [k, chains[k]] }
-    chains.update(bound)
-    yield
-  ensure
-    bound.each_key { |k| chains.delete(k) }
-    (held || []).each { |k, v| chains[k] = v }
-  end
-
-  class << self
-    private
-
-    # Evaluates the mod files at rels, read as the harness reads them, over the stand-ins set for the moment under
-    # their game names (top-level name => class), and answers the hook chains bound to them, to attach per test; all
-    # else the evaluation changed (the names, other chains, function bodies, overrides, the missing list, the battle
-    # marks and singletons) is put back as it was.
-    def bind(stand_ins, rels)
-      hooks = PokeAccess::Hooks
-      chains = hooks.instance_variable_get(:@chains)
-      chains_was = {}
-      chains.each { |k, v| chains_was[k] = v.dup }
-      bodies_was = {}
-      hooks.fn_bodies.each { |k, v| bodies_was[k] = v.dup }
-      overrides = hooks.overrides.length
-      missing = hooks.missing.dup
-      marks = PokeAccess::Battle::ICON_MARKS.dup
-      singletons = [:shown_sex, :shown_level].map { |n| [n, PokeAccess::Battle.method(n)] }
-      ours = lambda { |key| stand_ins.keys.any? { |n| key.start_with?("#{n}#", "#{n}::") } }
-      chains.delete_if { |k, _v| ours.call(k) }
-      priors = stand_ins.keys.map { |n| [n, Object.const_defined?(n) ? Object.send(:remove_const, n) : nil] }
-      stand_ins.each { |n, k| Object.const_set(n, k) }
-      verbose = $VERBOSE
-      $VERBOSE = nil
-      rels.each do |rel|
-        path = File.join(Harness::ROOT, rel)
-        eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      end
-      chains.select { |k, _v| ours.call(k) }
-    ensure
-      $VERBOSE = verbose
-      stand_ins.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-      (priors || []).each { |n, k| Object.const_set(n, k) if k }
-      (chains.keys - chains_was.keys).each do |key|
-        cname, meth = key.split("#", 2)
-        k = PokeAccess.const_at(cname)
-        orig = "#{meth}__pa_orig_#{cname.gsub(/[^a-zA-Z0-9]/, '_')}"
-        unwrap = !ours.call(key) && k.is_a?(Module) && (k.method_defined?(orig) || k.private_method_defined?(orig))
-        k.send(:alias_method, meth, orig) if unwrap
-        chains.delete(key)
-      end
-      chains_was.each { |k, v| chains[k] = v }
-      bodies = hooks.fn_bodies
-      bodies.keys.each { |k| bodies_was.key?(k) ? bodies[k].replace(bodies_was[k]) : bodies.delete(k) }
-      hooks.overrides.slice!(overrides..-1)
-      hooks.missing.replace(missing)
-      PokeAccess::Battle::ICON_MARKS.replace(marks)
-      singletons.each { |n, m| PokeAccess::Battle.define_singleton_method(n, m) }
-    end
-  end
-
-  # The gen-6 battle hooks' chains on Scene, bound once as this file loads: evaluating a file again starts its coverage
-  # afresh, so binding before any test lets every test's reading count.
-  BOUND = bind({ :PokeBattle_Scene => Scene }, ["core/battle/gen6/battle_g6.rb"])
 end

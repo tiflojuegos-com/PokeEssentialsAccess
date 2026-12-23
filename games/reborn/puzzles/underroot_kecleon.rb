@@ -21,6 +21,11 @@ module PokeAccess
       $game_switches[RESTORED] && $game_variables[QUEST].to_i < 10
     end
 
+    # True while that Kecleon can be told of: to the assist, or once the player has run into it.
+    def self.told?
+      blocked? && (PokeAccess::Puzzles.assist? || $game_variables[QUEST].to_i >= 1)
+    end
+
     # True while an unseen Kecleon of the cave shuts its tile: after the first use of the corridor's, before its battle.
     def self.wall?(ev)
       $game_variables[QUEST].to_i.between?(1, 9) && !$game_self_switches[[MAP, ev.id, "A"]]
@@ -38,7 +43,7 @@ PokeAccess::Game.define("reborn") do
   mechanic(:state, kec::MAP, :part => :kecleon) do
     auto
     name kec::BLOCKER, lambda { |_ev| PokeAccess::Puzzles.assist? ? :rbj_ur_unseen_kecleon : :rbj_ur_unseen },
-         :when => lambda { |_ev| kec.blocked? }
+         :when => lambda { |_ev| kec.told? }
     name kec::WALLS, :rbj_ur_kecleon_wall, :assist => true, :when => lambda { |ev| kec.wall?(ev) }
     name kec::BY_LEVER, :rbj_ur_kecleon_fight, :assist => true, :when => lambda { |ev| kec.fightable?(ev) }
     name kec::TREECKO, :rbj_ur_treecko, :when => lambda { |_ev| kec.waiting? }

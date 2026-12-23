@@ -15,18 +15,18 @@ module PokeAccess
 
     # The spoken diagnostic line (see spoken_diag_poll).
     def self.spoken_diag
-      parts = []
-      parts.push("scene #{dv { $scene ? $scene.class.to_s.split('::').last : 'nil' }}")
+      parts = [PokeAccess::I18n.t(:diag_say_scene, :scene => dv { $scene ? $scene.class.to_s.split('::').last : 'nil' })]
       if $game_map && $game_player
-        parts.push("map #{dv { PokeAccess::Locator.map_name($game_map.map_id) }} #{dv { $game_player.x }},#{dv { $game_player.y }}")
+        parts.push(PokeAccess::I18n.t(:diag_say_map, :map => dv { PokeAccess::Locator.map_name($game_map.map_id) },
+                                                     :x => dv { $game_player.x }, :y => dv { $game_player.y }))
       end
       last = (PokeAccess.last_spoken rescue nil)
-      parts.push("last #{last}") if last && !last.to_s.empty?
+      parts.push(PokeAccess::I18n.t(:diag_say_last, :line => last)) if last && !last.to_s.empty?
       miss = (PokeAccess::Hooks.missing.length rescue 0)
-      parts.push("#{miss} hooks missing") if miss > 0
-      parts.join(". ")
+      parts.push(PokeAccess::I18n.t(:diag_say_missing, :n => miss)) if miss > 0
+      PokeAccess.sentences(parts)
     rescue StandardError => e
-      "diag err #{e.class}"
+      PokeAccess::I18n.t(:diag_error, :err => e.class.to_s)
     end
 
     # Yields a value for a diagnostics line, returning "ERR(class)" if it raises.
@@ -66,6 +66,7 @@ module PokeAccess
     # Registers a profile's diagnostic section, whose block pushes lines onto the output array; it joins the full
     # dump and a debug-menu group.
     def self.register_diag_section(name, group = :scene, &body)
+      Declared.word("diag_section #{name} in", group, DIAG_SECTIONS.keys)
       name = name.to_sym
       (@extra_diags ||= {})[name] = body
       DIAG_ALL.push(name) unless DIAG_ALL.include?(name)
@@ -163,6 +164,7 @@ module PokeAccess
       o.push("focus: GFW=#{dv { GFW.call }} GAW=#{dv { GAW.call }} pid=#{dv { GCPID.call }}")
       o.push("scene=#{dv { $scene.class }} in_menu=#{dv { $game_temp.in_menu }} msg=#{dv { $game_temp.message_window_showing }} interp=#{dv { $game_system.map_interpreter.running? }} surfing=#{dv { $PokemonGlobal.surfing }}")
       o.push("hooks: missing=#{cut(dv { PokeAccess::Hooks.missing.inspect }, 200)} fn_absent=#{cut(dv { PokeAccess::Hooks.fn_absent.inspect }, 200)} overrides=#{cut(dv { PokeAccess::Hooks.overrides.inspect }, 200)} unbound=#{cut(dv { PokeAccess::Hooks.unbound.inspect }, 200)}")
+      o.push("declared: unknown=#{cut(dv { Declared.unknown.inspect }, 300)}")
       o.push("guard_suppressed=#{cut(dv { PokeAccess::Hooks.suppressed.inspect }, 300)}")
       o.push("info_windows: declaradas=#{dv { PokeAccess::InfoWindow.watches.length }} sin_ventana=#{cut(dv { PokeAccess::InfoWindow.silent.inspect }, 200)} sin_entrada=#{cut(dv { PokeAccess::InfoWindow.unentered.inspect }, 200)}")
       o.push("dialogue: defines=#{dv { dialogue_forms.inspect }} wrapped=#{dv { PokeAccess.dialogue_wraps.inspect }} seen=#{dv { PokeAccess.dialogue_seen }} last=#{cut(dv { PokeAccess.last_dialogue.inspect }, 90)}")
@@ -344,9 +346,13 @@ module PokeAccess
       (pub + prv).map { |m| m.to_s }.sort
     end
 
+    # What an instance variable that holds a password is named like: its value never goes into a report.
+    SECRET_IVAR_RE = /pass(w|code|phrase|\z)|pwd/i
+
     # One object's instance-variable names, each with a short, safe preview of its value.
     def self.ivar_preview(obj)
       (obj.instance_variables rescue []).sort.map do |iv|
+        next "#{iv}=(hidden)" if iv.to_s =~ SECRET_IVAR_RE
         v = dv { obj.instance_variable_get(iv) }
         s = case v
             when Numeric, Symbol, true, false, nil then v.inspect

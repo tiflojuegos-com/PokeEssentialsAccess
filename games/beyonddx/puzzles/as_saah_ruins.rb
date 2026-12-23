@@ -4,6 +4,6 @@
 PokeAccess::Game.define("beyonddx") do
   mechanic(:state, 149) do
     auto
-    name [3, 4], :bdx_mew_panel, :when => lambda { |_ev| !$game_switches[68] }
+    name [3, 4], :bdx_puzzle_panel, :when => lambda { |_ev| !$game_switches[68] }
   end
 end

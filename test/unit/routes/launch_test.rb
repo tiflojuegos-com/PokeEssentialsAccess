@@ -11,6 +11,14 @@ class LaunchTest < PokeAccessTest
             "#@..~~..#",
             "#########"].freeze
 
+  test "the shore under a bridge is found too for a way that ends up on one" do
+    with_tile_world(["##########", "#@.B~....#", "##########"], BridgedWorld) do
+      World.touch(:id => 71, :x => 6, :y => 1, :list => [TestCmd.new(355, ["pbBridgeOn"])])
+      PokeAccess::Pathfinder.invalidate_cache(true)
+      assert_equal [2, 1, 6], Pathfinder.surf_plan(8, 1)
+    end
+  end
+
   test "the shore for a target only water reaches lies on a way as short as brute force's, the regions walked or not" do
     [false, true].each do |walked|
       rows = water_targets(walked).select { |r| r[4] }

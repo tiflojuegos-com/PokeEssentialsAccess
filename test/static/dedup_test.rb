@@ -11,39 +11,41 @@ class DedupTest < PokeAccessTest
   # Instance-held slots whose holder is born and dies with its screen, or whose key self-invalidates.
   SELF_SCOPED = %w[
     afr_archer afr_tables afr_kick afr_race_count afr_race_lap afr_race_half afr_race_bend afr_race_place afr_race_hp
-    afr_race_turbo album_state arcky_species auto_focus pach awk_ball awk_binfo awk_comp awk_evs
-    awk_glos awk_hist_section awk_lore awk_talisman bdx_page cc_dots charcreate dex_page
+    afr_race_turbo afr_race_lane album_state arcky_species auto_focus bag_search pach awk_ball awk_binfo awk_comp awk_evs
+    awk_lore awk_talisman bdx_page cc_dots charcreate charcustom_side dex_form
+    dex_page
     clara_clock edas_continue gacha gacha_banner hatch hof hof_pk hof_record load_info ready_side if2_challenge if2_door
     if2_starter if_fusion
-    list_entry ls_autosub mgift_card mono_type move_idx opt_tab pchm_ring place_idx place_row pm
-    rea_baya rea_mankey rea_postre_col rea_ppt rea_timon rea_timon_dir ready_last rem_build
-    rem_tree ribbon_idx rse_starter sb_place slot_spin slot_wager starter_sel sum_key sumkey support tl
-    vp_msg wardrobe_row opt_val tp_cell tp_hint pnav_hearts bb_key mbs_sel ck_target mm_help mm_sel mg_score
+    list_entry ls_autosub mgift_card mono_type move_idx opt_tab pchm_ring place_idx place_row place_tab pm
+    rea_baya rea_continue rea_mankey rea_mankey_repeat rea_panel rea_ppt rea_timon rea_timon_dir ready_last
+    rem_build rem_build_row rem_tree ribbon_idx rse_starter sb_place slot_spin slot_wager starter_sel sum_key sumkey support tl
+    vp_msg wardrobe_row opt_val tp_cell tp_hint pnav_hearts bb_key mbs_sel ck_target pl_round mm_help mm_keys mm_sel pl_target
     triad_score hof_welcome dex_header voltseon_entry modular_selection mine_wall pc_mode ss2_boxpick ss2_boxset
     ss2_boxpin su_block arcky_mode arcky_preview ss2_tutor showcase ev_alloc
     book_page hofbw6_slide party_help enc_cursor cc_timer pbk_cond ss2_adv_overlay ss2_adv_hearts ss2_adv_keys
-    ss2_adv_floor hof_text ev_value adv_dex bdx_header zud_raid_row gacha_counts rem_limits
-    zlair_here zlair_list_open zlair_party zlair_prize zlair_rental_state zlair_row zlair_speed zlair_tutor
-    zlair_tutor_title charm_count
+    ss2_adv_floor ss2_adv_tutor randomizer_asked hof_text ev_value adv_dex bdx_header zud_raid_row gacha_counts rem_limits rem_turns
+    zlair_here zlair_list_open zlair_party zlair_prize zlair_prize_keys zlair_rental_state zlair_row zlair_speed
+    zlair_tutor zlair_tutor_title charm_count
     ura_bag_list ura_dex rj_achievement rj_luckswap rv_tw_frame deso_quest_page ss2_hof_view if_hof_page zball_hint
-    if_hat if_hat_pos rem_pokocho ura_bmart_berries ura_ctrl ura_opt_help ura_dex_search
+    if_hat if_hat_pos rem_pokocho rem_pokocho_fire rem_pokocho_way ura_bmart_berries ura_ctrl ura_opt_help ura_dex_search
     ura_pod_info move_list_title relearn_pokemon charcreate_name rea_baile_demo rea_baile_turn rea_baile_grade rea_ppt_start
     rea_ppt_timeout rea_morse_keys rea_morse_guide rea_timon_keys rea_timon_chart rea_pesca_foe hofbw6_keys hofbw6_card
     rea_credits hofbw6_record if2_ct_applause sv_ct_applause sv_ct_order if2_quiz_streak if2_nav_zone if2_qm_popup if2_radar_weather
-    chall_applause chall_order
+    chall_applause chall_order ss2_prompt
     sb_mart_desc fl_roulette_coins fl_roulette_bridge_coins fl_roulette_bridge_bet radar_legend radar_page cons_evr_focus
     cons_evr_mode
-    rj_dex_head rj_map rv_tutor unown_cell pgwatch_info wall_clock_open sv_clock
+    rj_dex_head rj_map rj_map_keys rv_tutor unown_cell pgwatch_info wall_clock_open sv_clock
     sv_credits sv_credits_end sv_drawer sv_pool new_dexnav ap_dexnav screen_title
-    wf_album_card wf_album_gen wf_bpshop wf_editor_open wf_history_open wf_island wf_pshop_sort wf_rent
-    wf_rent_help wf_starter wf_stat wf_stats wf_swap_help wf_turn wf_turn_top ekans_sitrus perseida_book perseida_mana perseida_type perseida_craft_bar
+    wf_album_card wf_album_gen wf_bpshop wf_editor_open wf_history_open wf_island wf_pshop_points wf_pshop_sort wf_rent
+    wf_rent_help wf_starter wf_stat wf_stats wf_swap_help wf_turn wf_turn_top ekans_sitrus perseida_book perseida_mana perseida_type
     vitro_controls vitro_encounters vitro_language
     vitro_ct_order vitro_ct_applause vitro_bb_button vitro_bb_slots vitro_bb_cell vitro_radio_tune vitro_radio_station
     vitro_radio_line vitro_radio_info vitro_walker_text vitro_walker_option vitro_trade_panel vitro_ev
     ashen_case_tabs rc_step bdx_multi_chosen result_details result_panel tamas_dexnav tamas_dexnav_grid
-    zo_trade zo_diploma
+    zo_diploma
     tec_learner tec_learner_tab tec_mdx tec_mdx_entry tec_mdx_head tec_page_head tec_style_evs tec_style_name
     tec_style_row tec_pocket tec_waypoint tec_turns
+    if_layer action_hint sell_money online_wait rj_rift_page decades_encounters menu2_entry perseida_gear
   ].freeze
   # The tree and its findings, read once per run: neither changes during one.
   SCANS = {}

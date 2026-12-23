@@ -1,6 +1,8 @@
 # What a map with no puzzle declared tells by itself (Puzzles::Auto): what a control the player uses opens or closes, at the
 # :map_changes reading's level; its silent controls, in the puzzles category; and with the assist, the answer an entry compares.
 class PuzzleAutoTest < PokeAccessTest
+  include TypedEntries
+
   MAP = 701
   SWITCH = 3200
 
@@ -379,10 +381,10 @@ class PuzzleAutoTest < PokeAccessTest
     on_map(:medium) do
       PokeAccess::Config.puzzle_assist = true
       answers = PokeAccess::Puzzles::Answers
-      before = [TestCmd.new(355, ["$game_variables[5] = pbChooseNumber(nil, params)"]), TestCmd.new(355, ["pbPokemonMart([:POTION])"]),
+      before = [TestCmd.new(355, ["$game_variables[5] = pbChooseNumber(nil, params)"]), TestCmd.new(106, [4]), TestCmd.new(355, ["pbPokemonMart([:POTION])"]),
                 TestCmd.new(111, [1, 5, 0, 77, 0]), TestCmd.new(0, [])]
       running(true, before) do
-        $game_system.map_interpreter.instance_variable_set(:@index, 1)
+        $game_system.map_interpreter.instance_variable_set(:@index, 2)
         assert_equal false, answers.scripted_entry?($game_system.map_interpreter), "the script before it opened the entry"
       end
       other = [TestCmd.new(355, ["$game_variables[5] = pbEnterText('Code',0,4)"]), TestCmd.new(111, [12, "$game_player.direction == 8"]), TestCmd.new(0, [])]
@@ -402,6 +404,12 @@ class PuzzleAutoTest < PokeAccessTest
       running(true, last) do
         $game_system.map_interpreter.instance_variable_set(:@index, 1)
         assert_equal "31", answers.expected, "pbTextEntry keeps it in its last argument"
+      end
+      split = ["pbTextEntry(", "'Combination',", "0,", "4,", "27)"]
+      split = split.each_with_index.map { |line, i| TestCmd.new(i == 0 ? 355 : 655, [line]) }
+      running(true, split.push(TestCmd.new(111, [12, '$game_variables[27]=="Raph"']), TestCmd.new(0, []))) do
+        $game_system.map_interpreter.instance_variable_set(:@index, 4)
+        assert_equal "Raph", answers.expected, "and with an argument a line"
       end
     end
   end
@@ -606,6 +614,30 @@ class PuzzleAutoTest < PokeAccessTest
     end
   end
 
+  test "right_choice takes the option that adds to a variable the others take from" do
+    on_map(:medium) do
+      PokeAccess::Config.puzzle_assist = true
+      event_at(5, 5, 20)
+      points = lambda { |op, by| TestCmd.new(122, [103, 103, op, 0, by], 1) }
+      list = [TestCmd.new(101, ["Which?\\ch[1,-1,Zero,One,Two]"])]
+      [points.call(2, 1), points.call(1, 1), points.call(0, 1)].each_with_index do |cmd, place|
+        list.push(TestCmd.new(111, [1, 1, 0, place, 0]), cmd, TestCmd.new(0, [], 1), TestCmd.new(412, []))
+      end
+      list.push(TestCmd.new(0, []))
+      assert_equal "One", option_for({ :takes => { :var => 103, :adds => true } }, list)
+      assert_nil option_for({ :takes => { :var => 103 } }, list), "every option writes it"
+      assert_nil option_for({ :takes => { :var => 104, :adds => true } }, list)
+    end
+  end
+
+  test "the options of a message's menu are cut as the game cuts them: one in quotes keeps its commas and loses the quotes" do
+    answers = PokeAccess::Puzzles::Answers
+    menu = lambda { |text| answers.text_menu([TestCmd.new(101, [text]), TestCmd.new(0, [])], 0) }
+    assert_equal [3, ["No, thanks!", "Which ones?", "All"]], menu.call('So?\\ch[3,0,"No, thanks!",Which ones?, All ]')
+    assert_equal [2, ["Hey", "He said \"no\"", ""]], menu.call('So?\\ch[2,0,"Hey" ,"He said \\"no\\"",]').then { |v, o| [v, o + [""]] }
+    assert_equal [1, ["", "Two \"words\""]], menu.call('So?\\ch[1,0,,Two "words"]')
+  end
+
   test "a message with no menu in its words says nothing of one" do
     on_map(:medium) do
       PokeAccess::Config.puzzle_assist = true
@@ -673,6 +705,57 @@ class PuzzleAutoTest < PokeAccessTest
         SpeakCapture.clear
         PokeAccess::Puzzles::Answers.say_scripted
         assert_equal [t(:puzzle_answer, :a => 77)], SpeakCapture.lines
+      end
+    end
+  end
+
+  test "with the assist, a text entry screen a script keeps in a global is answered by the one text it is compared with" do
+    on_map(:medium) do
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal ["Respuesta: GREGORIAN"], heard(entry_screen("$Pass").concat(compared("$Pass", "GREGORIAN")))
+      assert_equal [], heard(entry_screen("$Topic").concat(compared("$Topic", "VIVIAN", "SAKI"))), "a talk by topics"
+      two = %w[ONE TWO].map { |w| entry_screen("$Pass").concat(compared("$Pass", w)) }.flatten
+      assert_equal ["Respuesta: ONE", "Respuesta: TWO"], heard(two), "each entry up to the next"
+      PokeAccess::Config.puzzle_assist = false
+      assert_equal [], heard(entry_screen("$Pass").concat(compared("$Pass", "GREGORIAN")))
+    end
+  end
+
+  test "the script commands in a row run as one, so what changes the letters behind an entry leaves its answer said" do
+    on_map(:medium) do
+      PokeAccess::Config.puzzle_assist = true
+      list = [TestCmd.new(355, ["pbTextEntry('Password',0,13,28)"]), TestCmd.new(355, ["pbGet(28).upcase!"]),
+              TestCmd.new(111, [12, '$game_variables[28]=="SORRY"'])]
+      assert_equal ["Respuesta: SORRY"], heard(list)
+    end
+  end
+
+  test "several passwords kept in one variable are answered each with its own" do
+    ask = TestCmd.new(355, ["pbTextEntry('Password',0,12,28)"])
+    list = %w[BEAUTY IDOL SHADOW].map { |w| [ask, TestCmd.new(111, [12, "$game_variables[28]==\"#{w}\""])] }.flatten
+    on_map(:medium) do
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal ["Respuesta: BEAUTY", "Respuesta: IDOL", "Respuesta: SHADOW"], heard(list)
+    end
+  end
+
+  test "an entry that opens again after a message says its answer again, and only once while the game's functions call each other" do
+    list = [TestCmd.new(355, ["pbTextEntry('Password',0,12,28)"]), TestCmd.new(111, [12, '$game_variables[28]=="SOUL"']),
+            TestCmd.new(101, ["Wrong."], 1), TestCmd.new(0, [])]
+    on_map(:medium) do
+      PokeAccess::Config.puzzle_assist = true
+      running(true, list) do
+        int = $game_system.map_interpreter
+        opens = lambda do
+          int.instance_variable_set(:@index, 0)
+          2.times { PokeAccess::Puzzles::Answers.say_scripted }
+        end
+        SpeakCapture.clear
+        opens.call
+        int.instance_variable_set(:@index, 2)
+        2.times { PokeAccess::Puzzles::Answers.before_text(int) }
+        opens.call
+        assert_equal ["Respuesta: SOUL", "Respuesta: SOUL"], SpeakCapture.lines
       end
     end
   end

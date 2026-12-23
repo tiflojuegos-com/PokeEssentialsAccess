@@ -38,19 +38,6 @@ module PokeAccess
       [[details, pos], lambda { details ? sheet(scene, b, own) : grid(scene, b, pos, total, own) }]
     end
 
-    # The screen closed: says the focused option of the menu under it, whose cursor did not move, and the info key goes
-    # back to the foe over the commands.
-    def self.closed(scene)
-      fight = PokeAccess.sprite(scene, "fightwindow")
-      if fight && fight.visible
-        PokeAccess::Cursor.reset(fight, :fight_move)
-        return PokeAccess::Battle.read_fight_move(fight, false)
-      end
-      menu = PokeAccess.sprite(scene, "commandwindow")
-      PokeAccess::Info.set_info(:battle_foe, nil)
-      PokeAccess::Battle.read_command(menu, menu.index, false)
-    end
-
     # The name the screen paints for a battler.
     def self.name_of(b)
       PokeAccess.clean((b.name rescue "").to_s)
@@ -183,7 +170,7 @@ PokeAccess::SceneWatcher.reader("BattleInfoScene", :main, :bes_battle_info, :opt
 end
 
 PokeAccess::Hooks.after_hook("PokeBattle_Scene", :pbShowBattleInfo, :optional => true, :hook_container => true) do |scene, _r, _a|
-  PokeAccess::BesBattleInfo.closed(scene)
+  PokeAccess::Battle.back_to_menu(scene)
 end
 
 PokeAccess::Verbosity.define_reading(:bes_battler, :vb_bes_battler, :vbh_bes_battler, :game)

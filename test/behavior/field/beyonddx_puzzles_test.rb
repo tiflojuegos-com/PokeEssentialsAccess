@@ -71,7 +71,13 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     fire(pad)
     assert_equal t(:loc_teleport_back), PokeAccess::Puzzles.sent_back_line([2, 12, 266], [6, 24, 266])
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[6, 13], [6, 21], [8, 17]], right_way
+    stand(6, 25)
+    assert_equal [[6, 21]], right_way, "one arrow at a time, by where the player stands"
+    stand(6, 18)
+    assert_equal [[8, 17]], right_way
+    stand(4, 13)
+    assert_empty right_way, "Jengo is walked to"
+    stand(6, 25)
     $game_switches[6] = true
     assert_empty right_way
   end
@@ -89,13 +95,12 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_empty right_way
     PokeAccess::Config.puzzle_assist = true
     assert_equal t(:bdx_gym_button_trap), PokeAccess::Locator.target_name(trap)
-    { [26, 28] => [6, 62], [20, 4] => [5, 63], [17, 14] => [15, 64], [17, 25] => [16, 65], [5, 25] => [21, 66],
-      [5, 12] => [22, 67] }.each do |(x, y), (switch, door)|
-      stand(x, y)
-      assert_equal [switches[switch]], right_way, "standing at #{x},#{y}"
+    [[6, 62], [5, 63], [15, 64], [16, 65], [21, 66], [22, 67]].each do |switch, door|
+      assert_equal [switches[switch]], right_way, "from the entrance too, the doors before open"
       $game_switches[door] = true
-      assert_empty right_way, "door switch #{door} on"
     end
+    assert_empty right_way, "every door open"
+    refute_includes info_key, t(:puzzle_right_way_hint)
   end
 
   test "Lei keeps its loops out of every list, says why the surfer is back, and tells the right lane with the assist" do
@@ -106,8 +111,10 @@ class BeyonddxPuzzlesTest < PokeAccessTest
       refute_includes exits, [ev.x, ev.y]
       refute_includes listed.map { |x, y, _n| [x, y] }, [ev.x, ev.y]
     end
-    fire(loops[0])
-    assert_equal t(:bdx_lei_back), PokeAccess::Puzzles.sent_back_line([8, 48, 270], [8, 49, 270])
+    assert_equal [t(:bdx_lei_endless)], tick { fire(loops[0]) }, "a tile back is no teleport to tell"
+    assert_equal [], tick { fire(loops[0]) }, "nor said at each tile while the arrow is held"
+    fire(loops[2])
+    assert_equal t(:bdx_lei_back), PokeAccess::Puzzles.sent_back_line([12, 28, 270], [12, 49, 270])
     stand(11, 50)
     refute_includes info_key, t(:bdx_lei_right)
     PokeAccess::Config.puzzle_assist = true
@@ -118,7 +125,7 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     refute_includes info_key, t(:bdx_lei_left)
   end
 
-  test "Al-'Aqrab lists its floor switches and counts them, and with the assist gives its plan push by push" do
+  test "Al-'Aqrab lists its floor switches and counts them" do
     on_map(330)
     { 5 => [9, 7], 2 => [10, 6], 4 => [11, 7], 3 => [10, 8] }.each do |id, (x, y)|
       place(id, x, y, push_page, :sprite => "Object boulder")
@@ -127,16 +134,6 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_equal [progress(:bdx_switches_down, 1, 3)], tick { $game_switches[149] = true }
     assert_equal [[0, 14], [17, 2]], named(t(:bdx_floor_switch)), "a pressed switch is no longer listed"
     $game_switches[149] = false
-    assert_empty named(t(:bdx_push_spot, :dir => t(:face_east)))
-    PokeAccess::Config.puzzle_assist = true
-    of = PokeAccess::BdxAlAqrabGym::PLAN.length
-    assert_equal [[9, 8]], named(t(:bdx_push_spot, :dir => t(:face_east))), "the boulder at the door goes first"
-    assert_includes info_key, t(:bdx_push_next, :n => 1, :of => of, :dir => t(:face_east))
-    move($game_map.events[3], 11, 8)
-    assert_equal [[10, 7]], named(t(:bdx_push_spot, :dir => t(:face_west)))
-    assert_includes info_key, t(:bdx_push_next, :n => 2, :of => of, :dir => t(:face_west))
-    move($game_map.events[5], 9, 9)
-    assert_includes info_key, t(:bdx_push_off_plan)
     assert_empty listed.select { |_x, _y, n| n.to_s.start_with?(t(:bdx_push_spot, :dir => "")) }
   end
 
@@ -174,49 +171,38 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_equal [], tick { $game_switches[112] = true }
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[7, 2], [11, 7]], named(t(:bdx_kalau_tile)), "the tile already seen is no longer listed"
+    assert_includes info_key, t(:bdx_may_hint, :list => "14, 17; 11, 7; 7, 2")
     assert_equal [progress(:bdx_kalau_seen, 2, 4)], tick { $game_switches[113] = true }
+    $game_switches[114] = $game_switches[115] = true
+    assert_includes info_key, t(:bdx_may_call)
     PokeAccess::Config.puzzle_assist = false
     assert_equal [t(:bdx_kalau_here)], tick { $game_switches[117] = true }
   end
 
-  test "Victory Road lists its two floor switches, and with the assist the next push of the boulder still to place" do
+  test "Victory Road lists its two floor switches, and with the assist the hole to fall through once its boulder has" do
     on_map(204)
     place(1, 37, 9, push_page, :sprite => "Object boulder")
     place(2, 17, 12, push_page, :sprite => "Object boulder")
     assert_equal [[2, 17], [39, 2]], named(t(:bdx_floor_switch))
-    west = t(:bdx_push_spot, :dir => t(:face_west))
-    assert_empty named(west)
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [[38, 9]], named(west), "the first boulder"
-    $game_switches[69] = true
-    assert_includes info_key, t(:bdx_road_above), "the first in place, the one above still to drop"
-    $game_switches[69] = false
-    $game_switches[57] = true
-    assert_equal [[38, 9]], named(west), "the dropped boulder is not reached from here"
-    stand(19, 12)
-    assert_equal [[18, 12]], named(west), "the dropped boulder, where the fall lands"
-    stand(38, 13)
-    $game_switches[69] = true
-    assert_empty named(west)
-    assert_includes info_key, t(:bdx_road_fall)
+    $game_switches[57] = $game_switches[69] = true
     $game_switches[70] = true
     assert_empty named(t(:bdx_floor_switch))
-    refute_includes info_key, t(:bdx_road_fall)
-    refute_includes info_key, t(:bdx_road_above)
+    refute PokeAccess::Puzzles.active?, "the info key is free once both are in place"
     on_map(507, true)
     place(1, 18, 12, push_page, :sprite => "Object boulder")
-    assert_equal [[18, 13]], named(t(:bdx_push_spot, :dir => t(:face_north))), "the boulder of the floor above"
+    $game_switches[57] = false
     assert_empty named(t(:bdx_hole))
     $game_switches[57] = true
-    assert_empty named(t(:bdx_push_spot, :dir => t(:face_north)))
     assert_equal [[8, 12]], named(t(:bdx_hole)), "then the fall after it"
-    assert_includes info_key, t(:bdx_road_fall)
+    assert_includes info_key, t(:bdx_road_hole)
   end
 
   test "Resort Saturni names its ghosts, and with the assist tells where the next waits and lists it" do
     on_map(344)
     ghost = place(3, 10, 6, [say("..."), TestCmd.new(0, [])], :sprite => "trchar018", :name => "Ghost")
     assert_equal t(:bdx_saturni_gentleman), PokeAccess::Locator.target_name(ghost), "drawn as a person"
+    assert_empty listed, "nor told apart from one by the puzzles category"
     refute_includes info_key, t(:bdx_saturni_basement)
     PokeAccess::Config.puzzle_assist = true
     assert_equal t(:bdx_ghost), PokeAccess::Locator.target_name(ghost)
@@ -252,6 +238,9 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     $game_switches[173] = false
     stand(4, 14)
     assert_equal [[stairs.x, stairs.y]], right_way
+    $game_switches[175] = true
+    assert_empty right_way, "the base raided"
+    refute PokeAccess::Puzzles.active?
   end
 
   test "Lak's secret switch stays out of the lists without the assist and is named with it" do
@@ -262,6 +251,26 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_empty listed
     PokeAccess::Config.puzzle_assist = true
     assert_equal [[28, 21, t(:bdx_secret_switch)]], listed
+  end
+
+  test "Lak's room of two caves tells with the assist the one that goes further in, until Terrakion is caught" do
+    on_map(18, true)
+    { 1 => 21, 2 => 11, 5 => 21 }.each do |place, x|
+      $game_variables[81] = place
+      assert_includes info_key, t(:bdx_lak_cave, :x => x, :y => 8)
+    end
+    $game_self_switches[[19, 1, "B"]] = true
+    refute PokeAccess::Puzzles.active?
+  end
+
+  test "Dian's code panels, drawn on the wall by the map's tiles, are listed until their door opens" do
+    { 513 => [16, 16, 1, 271], 514 => [10, 22, 9, 270], 515 => [5, 17, 5, 266] }.each do |map, (id, x, y, open)|
+      on_map(map)
+      place(id, x, y, [TestCmd.new(103, [1, 4]), TestCmd.new(0, [])], :name => "Code")
+      assert_equal [[x, y, t(:bdx_code_panel)]], listed, "without the assist, as they are seen"
+      $game_switches[open] = true
+      assert_empty listed
+    end
   end
 
   test "Lak's room with the open wall lists it as a way on, and not before" do
@@ -290,6 +299,9 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_equal [[3, 21]], right_way
     reset = tick { $game_switches[134] = $game_switches[135] = false }
     assert_equal [PokeAccess.sentences([t(:bdx_corners_reset), progress(:bdx_corners, 0, 4)])], reset
+    assert_includes info_key, t(:bdx_corners_hint)
+    stand(17, 3)
+    assert_includes info_key, t(:bdx_corners_again), "wiped on the first corner, it has to be stepped on again"
     $game_switches[133] = true
     assert_empty right_way
   end
@@ -310,31 +322,40 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_includes info_key, t(:bdx_primordial_day)
     on_map(207)
     rock = place(24, 49, 9, [say("..."), TestCmd.new(0, [])], :name => "Switch")
-    refute_equal t(:bdx_rock_switch), PokeAccess::Locator.target_name(rock)
+    assert_equal t(:bdx_rock), PokeAccess::Locator.target_name(rock), "drawn as a rock, whatever the editor calls it"
     PokeAccess::Config.puzzle_assist = true
     assert_equal t(:bdx_rock_switch), PokeAccess::Locator.target_name(rock)
     assert_equal({ :switch => 71, :to => true }, PokeAccess::BdxEternalTombs.takes(24))
+    assert_includes info_key, t(:bdx_tombs_hint, :list => "49, 9; 55, 9")
     $game_switches[71] = true
     assert_nil PokeAccess::BdxEternalTombs.takes(24), "nothing right once it is on"
+    assert_includes info_key, t(:bdx_tombs_hint, :list => "55, 9")
     on_map(307)
     place(1, 15, 12, [TestCmd.new(0, [])])
+    refute_includes info_key.to_s, t(:bdx_deoxys), "a rock is all there is to see until it runs off"
     assert_equal ["#{t(:bdx_deoxys)}: #{t(:bdx_deoxys_away)}"], tick { $game_variables[73] = 1 }
     assert_equal ["#{t(:bdx_deoxys)}: #{t(:bdx_deoxys_rock)}"], tick { $game_variables[73] = 0 }
+    $game_variables[74] = 50
+    assert_includes info_key, t(:bdx_deoxys_rock), "seen once, and back in the middle"
+    $game_variables[74] = 0
     PokeAccess::Config.puzzle_assist = true
-    $game_variables[73] = 2
-    assert_includes info_key, t(:bdx_deoxys_hint, :n => 7)
+    deoxys_followed
     on_map(265, true)
-    { 8 => [34, 10], 9 => [35, 10], 10 => [35, 9] }.each do |id, (x, y)|
-      place(id, x, y, push_page, :sprite => "Object boulder")
-    end
-    assert_equal [[34, 11]], named(t(:bdx_push_spot, :dir => t(:face_north))), "Mkubwa's first push"
+    assert_equal [[43, 26]], named(t(:bdx_floor_switch))
+    $game_switches[97] = true
+    assert_empty listed, "nothing more to push once the blocks are gone"
     on_map(467)
     ice = place(8, 15, 14, [TestCmd.new(355, ["pbCrack"]), TestCmd.new(0, [])], :trigger => 1)
     assert_equal t(:bdx_ice_cracked), PokeAccess::Locator.target_name(ice)
     $game_self_switches[[467, 8, "A"]] = true
     assert_equal t(:bdx_ice_breaking), PokeAccess::Locator.target_name(ice)
     on_map(469)
-    assert_equal t(:bdx_ice_fell), PokeAccess::Puzzles.sent_back_line([15, 14, 467], [11, 19, 469], :map)
+    [[11, 19], [14, 14], [15, 14], [15, 13], [14, 13], [14, 6], [20, 3], [21, 10]].each do |x, y|
+      assert_equal t(:bdx_ice_fell), PokeAccess::Puzzles.sent_back_line([15, 14, 467], [x, y, 469], :map)
+    end
+    [[14, 23], [19, 17], [16, 5]].each do |x, y|
+      assert_nil PokeAccess::Puzzles.sent_back_line([16, 24, 467], [x, y, 469], :map), "a ladder is no fall"
+    end
   end
 
   test "Lamdalt's secret switches stay out of the lists without the assist; Lak's tunnels, the Mew panels and Dian's poster" do
@@ -347,7 +368,7 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     assert_equal t(:bdx_secret_switch), PokeAccess::Locator.target_name(switch)
     on_map(149)
     panel = place(3, 13, 2, [say("..."), TestCmd.new(0, [])])
-    assert_equal t(:bdx_mew_panel), PokeAccess::Locator.target_name(panel)
+    assert_equal t(:bdx_puzzle_panel), PokeAccess::Locator.target_name(panel)
     on_map(515)
     place(8, 17, 1, [TestCmd.new(0, [])])
     int = Object.new
@@ -391,6 +412,29 @@ class BeyonddxPuzzlesTest < PokeAccessTest
     yield if block_given?
     World.next_frame
     @arrival = tick
+  end
+
+  # Speaks to Deoxys as the hints say, each count the shortest walk to the tile they name, and then loses a count.
+  def deoxys_followed
+    walked = 0
+    $PokemonGlobal.define_singleton_method(:stepcount) { walked }
+    stand(15, 13)
+    assert_equal [[15, 13]], named(t(:bdx_deoxys_stand))
+    { 1 => [3, [11, 13]], 2 => [7, [19, 14]], 3 => [8, [15, 8]] }.each do |phase, (steps, deoxys)|
+      $game_variables[73] = phase
+      $game_variables[74] = walked
+      x, y = named(t(:bdx_deoxys_stand))[0]
+      assert_includes info_key, t(:bdx_deoxys_hint, :n => steps, :x => x, :y => y)
+      assert_equal steps, ($game_player.x - x).abs + ($game_player.y - y).abs, "the walk of phase #{phase}"
+      assert_equal 1, (deoxys[0] - x).abs + (deoxys[1] - y).abs, "beside Deoxys"
+      stand(x, y)
+      walked += steps
+    end
+    walked += 1
+    assert_includes info_key, t(:bdx_deoxys_lost)
+    assert_empty named(t(:bdx_deoxys_stand))
+  ensure
+    $PokemonGlobal.singleton_class.send(:remove_method, :stepcount)
   end
 
   def stand(x, y)

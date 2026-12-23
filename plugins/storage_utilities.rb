@@ -1,6 +1,6 @@
 module PokeAccess
-  # Storage System Utilities (Swdfm; anil, royal, soulstones 2): the PC's multi-select rectangle and the block it
-  # lifts, whose Pokemon counts are said when they change.
+  # Storage System Utilities (Swdfm): the PC's multi-select rectangle and the block it lifts, whose Pokemon counts are
+  # said when they change, and a block that does not fit where it is put down, which the screen only leaves in the hand.
   module StorageUtilities
     # How many Pokemon the rectangle takes in, or nil when none is being drawn.
     def self.selected(scene)
@@ -41,7 +41,12 @@ module PokeAccess
       @pending = line if PokeAccess::Cursor.changed?(scene, :su_block, line)
     end
 
-    # From the frame poller: the count held by poll, queued behind the slot line.
+    # A block that does not fit where it was put down, held as the count is: the slot is said again first.
+    def self.no_room
+      @pending = PokeAccess::I18n.t(:su_no_room)
+    end
+
+    # From the frame poller: the line held by the others, queued behind the slot line.
     def self.flush
       line = @pending
       @pending = nil
@@ -52,5 +57,8 @@ end
 
 PokeAccess::Hooks.after_hook("PokemonStorageScene", :pbSetArrow, :optional => true) do |scene, _r, _a|
   PokeAccess::StorageUtilities.poll(scene)
+end
+PokeAccess::Hooks.after_hook("StorageGrabber", :place_with_positions, :optional => true) do |_grabber, fits, _a|
+  PokeAccess::StorageUtilities.no_room unless fits
 end
 PokeAccess::Frame.each_pulse { PokeAccess::StorageUtilities.flush }

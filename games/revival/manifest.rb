@@ -9,21 +9,28 @@
     field_moves
     character_obstacles
     phase_menu
+    battle_commands
+    battle_panel
     character_select
     pause_menu
     world_map
     splashes
-    namebox
     cards
     centers
     counters
+    naming
+    scenes
+    puzzles/avalon_steps
     puzzles/avalon_castle
     puzzles/ranger_base
     puzzles/tunia_hack
+    puzzles/tauros_circuit
     puzzles/sun_palace
     puzzles/black_rose_dungeon
+    puzzles/elder_library
   ],
   :plugins => %w[bag_screen_party bag_search_entry better_summary dbk_battle dbk_enhanced_ui encounter_list_ui
-                 enhanced_pokemon_ui fl_pokegear_watch hatcher item_find modular_title pokegear_themes quest_ui
-                 slide_banners storage_utilities tip_cards sky_base sky_trainer_sensor speed_up]
+                 enhanced_pokemon_ui fl_pokegear_watch following_pokemon hatcher item_find modular_title
+                 pokegear_themes quest_ui slide_banners storage_utilities tip_cards sky_base sky_trainer_sensor
+                 speed_up]
 }

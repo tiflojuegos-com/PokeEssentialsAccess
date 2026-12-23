@@ -20,11 +20,16 @@ explained in [Guide and sound](../architecture/guide-and-sound.md).
 
 | Keys | Effect |
 |---|---|
-| Ctrl+Alt+F8 | Turns the mod on or off and says so |
+| Ctrl+Alt+F8 | Turns the whole mod on or off, its speech, keys, navigation and sounds, and says so |
 | Ctrl+Alt+F9 | Writes the diagnostic dump and says whether the file was written |
 | Ctrl+Alt+F10 | Says the scene, the map and position, the last line and how many hooks are missing |
 
 [Diagnostics](../architecture/diagnostics.md#the-diagnostic-dump) describes the dump and the spoken status.
+
+Turned off, the mod answers none of its keys, its bindings give way to the game's own keys, and the map frame's readers,
+the guides and the positional sound stop. Nothing is read either, by voice, on the braille display or into the history:
+menus, dialogue and battles pass in silence, and only the three gestures above still answer. Turning it on again retries a
+bridge to the screen reader that failed to start.
 
 The gestures are fixed: the remap screen does not list them, and no entry can take F8, F9 or F10. They are polled
 before any other check, so they answer while the mod is off. While Ctrl and Alt are both held, the engine's
@@ -97,8 +102,9 @@ What a key says goes to the message history: the locator's keys, the free camera
 ## Region map
 
 While the region map is open, the locator's keys move its cursor to the nearest fly point in a direction
-(`TownMap::DIRS`, `TownMap.jump`). With no fly point that way, the mod says so. A profile can turn the jumps off
-(`TownMap.jump_enabled`), as Royal's does.
+(`TownMap::DIRS`, `TownMap.jump`). With no fly point that way, the mod says so. They do nothing while a message is up over
+the map, such as the one that asks whether to fly there. A profile can turn the jumps off (`TownMap.jump_enabled`), as
+Royal's does.
 
 | Action | Default | Moves the cursor |
 |---|---|---|
@@ -148,10 +154,10 @@ the map goes on. After the camera closes, the hold lasts until Enter, Escape and
 A key held for a mod's gesture can be one a game button also answers. Two of them wait to be let go:
 
 - The game's Shift. mkxp-z puts `Input::A` on the left Shift by default (`Remap::MKXP_DEFAULT_KEYS`), or the button
-  its F1 window put there. While the mod's `:shift` is a Shift key and no binding moved that button, the game reads
+  its F1 window put there; a game that reads the keyboard in its scripts says in `Input.buttonToKey` which button has it. While the mod's `:shift` is a Shift key and no binding moved that button, the game reads
   its trigger and its repeat on the frame Shift is let go, once, and only if no other key went with it: Ctrl, Alt, a
   mod key, a game button, an arrow, the configuration menu or a text field (`Remap.shift_late?`, `Remap.shift_chord?`).
-  Its `press?` stays the engine's. A game that reads the keyboard itself is left as it is.
+  Its `press?` stays the engine's.
 - The game's Alt. Alt always opens a combination of the mod's: the Ctrl+Alt gestures on any screen, and Alt plus a
   key where an action answers one. So while `:alt` itself is not bound, the game reads its Alt trigger and repeat for
   one frame as it is let go, and only if no such action and no Ctrl went with it (`Remap.alt_late?`,
@@ -318,7 +324,7 @@ A key can also be `"Alt"`, for what a game reads on Shift, the mod's modifier (S
 action the game also has on another key (Desolation's M, Uranium's O): it answers nothing, and the remap screen says it
 is unassigned. A key alone takes an action off the mod's modifiers when the game also has it on that key: Ashen Frost's
 text skip stays on F7 and its speed on Q (`games/ashenfrost/constants.rb`). `"Tab"` is the key to hold in place of Ctrl:
-Decades ships what it reads on Ctrl there (`games/decades/constants.rb`). The README's table lists what each game
-ships, and `test/static/key_defaults_test.rb` keeps the list.
+Decades and Hero Legacy ship what they read on Ctrl there (`games/decades/constants.rb`). The README's table lists what
+each game ships, and `test/static/key_defaults_test.rb` keeps the list.
 
 The methods are described in the [profile DSL reference](profile-dsl.md).

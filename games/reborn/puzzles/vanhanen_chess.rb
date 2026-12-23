@@ -75,7 +75,7 @@ module PokeAccess
       id, goal, how = PLAN[map][k]
       vars = { :from => square(*at(id)), :to => square(*goal) }
       if how.is_a?(Array)
-        return [:rba_vc_hint_diagonal, vars.dup.merge!(:face => PokeAccess::I18n.t(DIR_WORDS[how[0]]),
+        return [:rba_vc_hint_diagonal, vars.dup.merge!(:face => PokeAccess::Routes::Text.toward(how[0]),
                                                        :key => PokeAccess::I18n.t(DIR_WORDS[how[1]]))]
       end
       return [:rba_vc_hint_pawn, vars] if how == :pawn

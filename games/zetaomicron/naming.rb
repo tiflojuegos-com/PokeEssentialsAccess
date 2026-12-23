@@ -16,6 +16,7 @@ module PokeAccess
       "trchar076" => [:zo_zeus, %w[odin]],
       "bawse" => [:zo_maxie, %w[maxie ev001]],
       "600_REAL" => [:loc_person, ["\\"]],
+      "trchar026" => [nil, %w[snubbull]],
       "trchar004" => [:zo_jake, ["rival", "jake", "exit north"]],
       "trchar148" => [:zo_apollo, %w[thor]],
       "trchar149" => [:zo_artemis, %w[thor loki]],
@@ -44,14 +45,14 @@ module PokeAccess
     # An editor's name that only says what the event does for the mapper ("Warp NPC", "Duel NPC"): who stands there is
     # said by the sheet (sheet_person).
     ROLE_NOTE = /\A(?:warp|duel|time-dependent|choices|text[\s_]formatting)[\s_]+npc\z/i
-    # Numbered NPC sheets a sighted player tells by what they wear: the police uniform of NPC 01.
-    SHEET_PEOPLE = { "NPC 01" => :zo_guard }
     # An editor's note after a name on where its event stands or what it is for the mapper.
     POSITION_NOTE = /\A(.+?)[\s_-]+(?:left|right|top|bottom|middle|outside|important|npc)\z/i
     # Editor shorthand that names no one: single letters (N, the character, aside), rows of grunts, abbreviations and
     # jokes.
     LABELS = /\A(?:[a-mo-z]|le|hi|move|talker|introduce|yoloswag|other[\s_]swaggie|baser[\s_]*\d*|misc[\s_-](?:guy|grunt)|
                gruntup|intro[\s_]event|main|[cm]grunt|grunt-shedinja|\d+r?o?w|rocketrow\d*|poke[\s_]*\d*|asgard[\s_]agent(?:[\s_]important)?)\z/ix
+    # A Shadow Pokemon's sheet, the species after its mark: "shadowlugia".
+    SHADOW_SHEET = /\Ashadow([a-z]+)\z/i
     # The Poke Ball sheet, and a name for one that says which ball it is ("Grass ball", a starter's).
     BALL_SHEET = "Object ball"
     BALL_NAME = /\A\S+ ball\z/i
@@ -70,7 +71,7 @@ module PokeAccess
       note = POSITION_NOTE.match(own) || COPY_NUMBER.match(own)
       key = note ? note[1] : own
       unless sheet.empty?
-        species = locator.sprite_species(sheet)
+        species = locator.sprite_species(sheet) || (sheet =~ SHADOW_SHEET && locator.sprite_species_named($1.upcase))
         return species if species
         fought = battle_name(ev)
         return fought if fought
@@ -87,11 +88,11 @@ module PokeAccess
       nil
     end
 
-    # Who a sheet shows: the class a trainer sheet fights as, the look of a numbered NPC sheet (SHEET_PEOPLE), else a
+    # Who a sheet shows: the class a trainer sheet fights as, what a townsperson's sheet draws (stock_crowd), else a
     # person.
     def self.sheet_person(sheet)
-      known = SHEET_PEOPLE[sheet]
-      PokeAccess::Locator.sprite_trainer_class(sheet) || PokeAccess::I18n.t(known || :loc_person)
+      loc = PokeAccess::Locator
+      loc.sprite_trainer_class(sheet) || loc.declared_words(sheet) || PokeAccess::I18n.t(:loc_person)
     end
 
     # The PLACES entry of an event on the map shown, or nil.
@@ -146,6 +147,8 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("zetaomicron") do
+  stock_crowd
+  sheet_names("NPC 01" => :zo_guard)
   override("PokeAccess::Locator", :placeholder_name?) do |_mod, original, args|
     args[0].to_s.strip =~ PokeAccess::ZetaomicronNaming::LABELS ? true : original.call
   end
@@ -154,6 +157,9 @@ PokeAccess::Game.define("zetaomicron") do
     type ? locator.trainer_class_name(type) : original.call
   end
   event_name { |ev| PokeAccess::ZetaomicronNaming.event_name(ev) }
+  # The nurse's sheet on one the mapper did not name, outside the Pokemon Centres.
+  unnamed = lambda { |ev| PokeAccess::Locator.placeholder_name?(PokeAccess::Locator.own_name(ev)) }
+  name_event(:loc_healing_attendant, :sprite => "NPC 16", :when => unnamed)
   event_category(:objects) { |ev| %w[e4wall elevatorwall].include?(ev.character_name.to_s) }
   event_category(:people) { |ev| PokeAccess::ZetaomicronNaming.place(ev) == :own }
 end

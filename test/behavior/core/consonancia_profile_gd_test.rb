@@ -1,8 +1,8 @@
 # The Pokemon Consonancia profile loaded whole, over doubles with the shape of its scripts: the speaker's name its
 # NameBox shows beside each message, the difficulty choice whose pictures paint each mode's description and the
-# credit pictures and the video before the title, the EV/IV Redirector, the locator's names for its events and the
-# obstacles its companions clear. In a process of its own, since its message speaker would lead every other test's
-# dialogue.
+# credit pictures and the video before the title, the EV/IV Redirector, the town map's regions, the keys its box storage
+# paints, the locator's names for its events, the obstacles its companions clear and the table of its roulette. In a
+# process of its own, since its message speaker would lead every other test's dialogue.
 class ConsonanciaProfileGdTest < ProfileProcessTest
   WORLD = <<-'RUBY'
     $VERBOSE = nil
@@ -46,6 +46,13 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
       def update_mode_sprites; @sprites = { @modes[@mode_index] => :picture }; end
       def move(step); @mode_index = (@mode_index + step) % 2; update_mode_sprites; end
       def dispose_sprites; @sprites.clear; end
+      # The press that chooses, its question answered; a Yes closes the screen.
+      def update_main_selection(yes = nil)
+        return if yes.nil?
+        PokeAccess.note_dialogue_seen
+        PokeAccess.speak("¿Seleccionar #{@modes[@mode_index]}?", false)
+        @menu_terminated = true if yes
+      end
     end
 
     # The title's scene, @screen its title once built, and the stock intro's list of credit pictures, which the
@@ -101,6 +108,54 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
       end
       def pbEndScene; nil; end
     end
+
+    # The town map (0301_UI_RegionMap.rb) with Switch Map's switch and legend, over two regions of a few places each ([x, y,
+    # name, detail, map its healing spot leads to]); the player is in the first, at (3, 4). The head is drawn after the
+    # square is asked for on opening, before it on a switch.
+    class MapBottomSprite
+      attr_writer :mapname, :maplocation, :mapdetails
+    end
+    class PokemonRegionMap_Scene
+      Region = Struct.new(:name, :point)
+      REGIONS = [Region.new("Passio Oeste", [[3, 4, "Pueblo Brote", "Casa de Erika", 1], [5, 4, "Ruta 1", "", 2]]),
+                 Region.new("Passio Este", [[3, 4, "Isla Rubí", "Un faro", 3], [9, 4, "Isla Zafiro", "", 4]])]
+      attr_accessor :alone
+      def pbStartScene(_as_editor = false, _fly_map = false)
+        @map = REGIONS[0]
+        @map_x, @map_y = 3, 4
+        @sprites = { "mapbottom" => MapBottomSprite.new }
+        show_bar
+        @sprites["player"] = :head
+        draw_switch_legend unless @alone
+      end
+      def show_bar
+        @sprites["mapbottom"].mapname = @map.name
+        @sprites["mapbottom"].maplocation = pbGetMapLocation(@map_x, @map_y)
+      end
+      def place(x, y); @map.point.find { |p| p[0] == x && p[1] == y }; end
+      def pbGetMapLocation(x, y); (place(x, y) || [])[2].to_s; end
+      def pbGetMapDetails(x, y); (place(x, y) || [])[3].to_s; end
+      def pbGetHealingSpot(x, y); place(x, y) && [place(x, y)[4], 8, 8]; end
+      def draw_switch_legend
+        pbDrawTextPositions(nil, [["Z: Cambiar Mapa", 340, 7, 0, nil, nil]])
+      end
+      def __switch_to_next_region
+        @map = REGIONS[(REGIONS.index(@map) + 1) % 2]
+        @sprites.delete("player")
+        @sprites["player"] = :head if @map == REGIONS[0]
+        show_bar
+      end
+      def pbEndScene; end
+    end
+    def $PokemonGlobal.visitedMaps; { 1 => true, 2 => true, 3 => true, 4 => true }; end
+
+    # The box storage's overlay ([MUI] Enhanced Pokemon UI/[004] Storage UI.rb): the two buttons and the row of keys.
+    class PokemonStorageScene
+      def pbUpdateOverlay(_selection, _party = nil)
+        pbDrawTextPositions(nil, [["Equipo: 1", 274, 350, :center, nil, nil], ["Salir", 450, 350, :center, nil, nil]])
+        pbDrawTextPositions(nil, [["W: Buscar |  Z: Ordenar (Pulsar en el nombre de la caja)", 198, 6, :left, nil, nil]])
+      end
+    end
   RUBY
 
   PLAY = <<-'RUBY'
@@ -123,7 +178,18 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
       [kept, PokeAccess::Info.info_text]
     end
 
+    probe(:bag_and_back) { [:bt_cmd_bag, :pc_cancel].map { |key| PokeAccess::BattleScene.command_word(key) } }
+    probe(:detail_types) do
+      pk = TestPoke.build(:name => "Tester")
+      def pk.types; [:FIRE]; end
+      [PokeAccess::Data.pokemon_types(pk).length, PokeAccess::Summary.detail_types(pk)]
+    end
     probe(:profile_name) { PokeAccess::Game.profile_name }
+    probe(:plain) { PokeAccess::World::Probe.plain? }
+    probe(:roulette) do
+      species = [:WYNAUT, :AZURILL, :SKITTY, :MAKUHITA].map { |id| PokeAccess::Data.species_name(id) }
+      [species, PokeAccess::FLRouletteBridge.cell(3, 2), PokeAccess::FLRouletteBridge.cell(1, 4)]
+    end
     probe(:talk) { said { cons_talk } }
     probe(:disposed_window) do
       said do
@@ -134,6 +200,14 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
     end
     probe(:modes) { said { cons_modes } }
     probe(:modes_info) { cons_modes }
+    probe(:modes_asked) do
+      scene = Scene_DifficultyMode.new
+      [nil, false, true].map { |yes| said { scene.update_main_selection(yes) } }
+    end
+    probe(:ev_icons) do
+      pk = TestPoke.build(:name => "Pikachu", :shiny => true, :status => :POISON, :hp => 5)
+      [PokeAccess::ConsonanciaEvRedirector.icons(pk), PokeAccess::ConsonanciaEvRedirector.icons(nil)]
+    end
     probe(:ev_redirector) do
       scene = EVReorganizeScene.new
       said do
@@ -150,6 +224,72 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
         scene.mode = :IV
         scene.drawScreen
       end
+    end
+    # The town map opened, then what the block does on it, each step's lines apart.
+    def cons_map(alone = false)
+      scene = PokemonRegionMap_Scene.new
+      scene.alone = alone
+      out = [said { scene.pbStartScene; PokeAccess::Frame.run_pollers }]
+      out.concat(yield(scene)) if block_given?
+      out
+    ensure
+      scene.pbEndScene
+    end
+
+    def cons_switch(scene)
+      said { scene.__switch_to_next_region; PokeAccess::Frame.run_pollers }
+    end
+
+    probe(:map_switch) { cons_map { |scene| [cons_switch(scene), cons_switch(scene)] } }
+    probe(:map_info) { cons_map { |scene| [cons_switch(scene), PokeAccess::Info.info_text] }.last }
+    probe(:map_jump) do
+      cons_map do |scene|
+        jump = lambda { PokeAccess::TownMap.jump(scene, :right); PokeAccess::TownMap.cursor(scene) }
+        first = jump.call
+        cons_switch(scene)
+        [first, jump.call]
+      end.last(2)
+    end
+    probe(:map_alone) { cons_map(true) }
+    probe(:map_keys) do
+      PokeAccess::Config.rebinds = { :a => 0x4B }
+      moved = cons_map.last.last
+      PokeAccess::Config.verbosity = :brief
+      [moved, cons_map.last.last]
+    ensure
+      PokeAccess::Config.verbosity = :full
+      PokeAccess::Config.rebinds = {}
+    end
+    probe(:pc_box) do
+      box = Struct.new(:name).new("Caja 1")
+      storage = Object.new
+      storage.define_singleton_method(:currentBox) { 0 }
+      storage.define_singleton_method(:[]) { |_box, slot = nil| slot ? nil : box }
+      rows = lambda do
+        scene = PokemonStorageScene.new(storage)
+        [-1, -2].map { |at| said { scene.pbUpdateOverlay(at) } }
+      end
+      PokeAccess::Config.rebinds = { :r => 0x4B }
+      moved = rows.call
+      PokeAccess::Config.verbosity = :brief
+      [moved, rows.call]
+    ensure
+      PokeAccess::Config.verbosity = :full
+      PokeAccess::Config.rebinds = {}
+    end
+    probe(:pc_search) do
+      found = TestPoke.build(:name => "Pikachu")
+      storage = Object.new
+      storage.define_singleton_method(:currentBox) { 0 }
+      storage.define_singleton_method(:maxPokemon) { |_box| 1 }
+      storage.define_singleton_method(:[]) { |_box, slot = nil| slot ? found : Struct.new(:name).new("Caja 1") }
+      icon = Struct.new(:opacity).new(255)
+      box = Object.new
+      box.define_singleton_method(:getPokemon) { |_slot| icon }
+      scene = PokemonStorageScene.new(storage)
+      scene.instance_variable_set(:@sprites, { "box" => box })
+      scene.on_search_frame = lambda { PokeAccess::Frame.run_pollers }
+      said { scene.pbSearch(0) }
     end
     probe(:ev_return) { EVReorganizeScene.new.drawScreen }
     probe(:ev_panel_brief) do
@@ -285,6 +425,24 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
 
   profile "consonancia", WORLD, PLAY, "gamedata"
 
+  test "the battle's bag and the way back to the first order are said by the words their picture paints" do
+    assert_equal [t(:rem_menu_bag), t(:bb_back)], played(:bag_and_back)
+  end
+
+  test "an event's end keeps the passability answers, which read nothing else it changes" do
+    assert_equal true, played(:plain)
+  end
+
+  test "the summary's move cursor says no types of the Pokemon's own, which its page leaves out" do
+    assert_equal [1, []], played(:detail_types)
+  end
+
+  test "its roulette's cells go by the Pokemon and the colours of the plugin's own table" do
+    species, azurill, makuhita = played(:roulette)
+    colour = lambda { |key| PokeAccess::I18n.t(key) }
+    assert_equal ["#{species[1]}, #{colour.call(:flr_purple)}", "#{species[3]}, #{colour.call(:flr_yellow)}"], [azurill, makuhita]
+  end
+
   test "the Tera Type [DBK] Terastallization paints on the summary's first page is said there, and not in the PC" do
     mark = PokeAccess::I18n.t(:ss2_adv_tera, :t => PokeAccess::Data.type_name(:FIRE))
     icons, pc = played(:tera)
@@ -312,6 +470,21 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
     assert_equal [[normal, false], [radical, true], [normal, true]], played(:modes)
   end
 
+  test "a mode whose question is answered No is said again, queued, and one chosen or a frame that asks nothing is not" do
+    idle, refused, chosen = played(:modes_asked)
+    normal = mode("Modo Normal", "Ideal para aquellos que juegan por primera vez.", 1)
+    asked = "¿Seleccionar Modo Normal?"
+    assert_equal [[], asked, [normal, false]], [idle, refused[0][0], refused[1]]
+    assert_equal [asked], chosen.map(&:first)
+  end
+
+  test "the redirector's panel says the icons it draws of the Pokemon" do
+    icons, none = played(:ev_icons)
+    assert_nil none
+    assert_includes icons, t(:pk_shiny)
+    assert_operator icons.split(", ").length, :>=, 2
+  end
+
   test "the info key holds the lit mode until the choice closes the screen" do
     kept, after = played(:modes_info)
     assert_equal mode("Modo Normal", "Ideal para aquellos que juegan por primera vez.", 1), kept
@@ -324,6 +497,39 @@ class ConsonanciaProfileGdTest < ProfileProcessTest
                   ["LA BASE DE SKY. Creada por Skyflyer y DPertierra. mkxp-z. Roza. Based on mkxp by Ancurio et al.",
                    false]], first
     assert_equal [[], []], [again, titled]
+  end
+
+  test "the town map switched to another region says the square under the cursor there, then the region" do
+    opened, away, back = played(:map_switch)
+    assert_equal [["Passio Oeste", false], ["Pueblo Brote, Casa de Erika", false], [t(:rmap_you), false],
+                  ["Z: Cambiar Mapa", false]], opened
+    assert_equal [["Isla Rubí, Un faro", true], ["Passio Este", false]], away
+    assert_equal [["Pueblo Brote, Casa de Erika, #{t(:rmap_you)}", true], ["Passio Oeste", false]], back
+  end
+
+  test "the info key holds the description of the square of the region switched to" do
+    assert_equal "Un faro", played(:map_info)
+  end
+
+  test "the town map's jump goes to the places of the region on show" do
+    assert_equal [[5, 4], [9, 4]], played(:map_jump)
+  end
+
+  test "the key that switches regions is said last on opening, as the player has it, where the map paints it and hints are said" do
+    assert_equal [["K: Cambiar Mapa", false], [t(:rmap_you), false]], played(:map_keys)
+    refute played(:map_alone).flatten(1).any? { |line, _cut| line.include?("Cambiar Mapa") }
+  end
+
+  test "the box row says the keys the PC paints over the boxes, as the player has them, and no other row nor without hints" do
+    moved, brief = played(:pc_box)
+    assert_equal [[["Caja 1. #{t(:pc_box_hint)}. K: Buscar. Z: Ordenar (Pulsar en el nombre de la caja)", true]],
+                  [["Equipo: 1", true]]], moved
+    assert_equal [[["Caja 1", true]], [["Equipo: 1", true]]], brief
+  end
+
+  test "the PC's search says the box it jumped to and where the matches sit" do
+    hit = "Pikachu#{t(:pc_pos, :row => 1, :col => 1)}"
+    assert_equal [["Caja 1. #{t(:pc_search_hits, :list => hit)}", false]], played(:pc_search)
   end
 
   test "the redirector says the lit row as painted when it or its figures change, led by the column edited" do

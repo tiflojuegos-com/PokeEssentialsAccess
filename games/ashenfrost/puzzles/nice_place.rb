@@ -1,6 +1,7 @@
 # Suspiciously Nice Place (map 773, Case Twenty): variable 347 counts the basement's finds, the present box behind
-# boulders (EV14, pbPushThisBoulder, no field move asked) and Truffles' scene (EV15, 44,34). At 2 Ramira's call (EV16)
-# goes to Map557 and sets 3; the owner (EV12) is asked about the place (self switch A) and the box (B), setting 4.
+# boulders (EV14, pbPushThisBoulder, no field move asked; the door EV4 puts them back) and Truffles' scene (EV15,
+# 44,34). At 2 Ramira's call (EV16) goes to Map557 and sets 3; the owner (EV12) is asked about the place (self switch
+# A) and the box (B), setting 4.
 module PokeAccess
   module AshenNicePlace
     MAP = 773
@@ -9,6 +10,9 @@ module PokeAccess
     TRUFFLES = 15
     TRUFFLES_AT = [44, 34]
     OWNER = 12
+    # The basement's first row, and the last column of its west half, whose door the east one does not share.
+    BASEMENT = 29
+    WEST = 35
 
     # The finds variable's value.
     def self.finds
@@ -20,11 +24,20 @@ module PokeAccess
       $game_self_switches[[MAP, id, "A"]] ? true : false
     end
 
-    # The assist's line: what the basement still holds, then the owner's two questions.
+    # The find of the half of the basement the player is in, or nil upstairs.
+    def self.at_hand
+      return nil if $game_player.y < BASEMENT
+      $game_player.x <= WEST ? BOX : TRUFFLES
+    end
+
+    # The assist's line: how to get to the find at hand, else what is left of them and by which door, then the owner's two
+    # questions.
     def self.hint
       v = finds
       return nil if v >= 4
       return :afd_nice_owner if v >= 3
+      here = at_hand
+      return here == BOX ? :afd_nice_box : :afd_nice_truffles if here && !found?(here)
       left = []
       left.push(PokeAccess::I18n.t(:afd_nice_item_box)) unless found?(BOX)
       left.push(PokeAccess::I18n.t(:afd_nice_item_truffles)) unless found?(TRUFFLES)

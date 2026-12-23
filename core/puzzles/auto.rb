@@ -38,6 +38,7 @@ module PokeAccess
         trig = ev && PokeAccess.ivar(ev, :@trigger)
         return unless trig && trig <= 2
         @last_used = id
+        PokeAccess::Locator.event_fired
         PokeAccess::World::Mechanics.used(ev)
         return unless on_here?
         PokeAccess::World::Events.sync(true)
@@ -305,12 +306,15 @@ module PokeAccess
       TEXT_RE = /==\s*["']([^"']+)["']/
       NUMBER_RE = /==\s*(\d+)\b/
       # What a running script opens an entry with.
-      ENTRY_RE = /ChooseNumber|pbEnterText|pbTextEntry|FreeText/
-      # Where a script keeps what is entered: the variable it assigns or pbTextEntry's last argument.
-      ENTRY_VAR_RE = /\$game_variables\[\s*(\d+)\s*\]\s*=[^=]|\bpbSet\(\s*(\d+)\s*,|pbTextEntry\(.*,\s*(\d+)\s*\)/
+      ENTRY_RE = /ChooseNumber|pbEnterText|pbTextEntry|FreeText|\$[A-Za-z]\w*\s*=\s*\w+\.pbStartScreen\(/
+      # The global a script keeps in it what the text entry screen it opens itself answers ("$Password =
+      # sscreen.pbStartScreen(...)").
+      ENTRY_GLOBAL_RE = /(\$[A-Za-z]\w*)\s*=\s*\w+\.pbStartScreen\(/
+      # Where a script keeps what is entered: the variable it assigns or pbTextEntry's last argument, on whichever line.
+      ENTRY_VAR_RE = /\$game_variables\[\s*(\d+)\s*\]\s*=[^=]|\bpbSet\(\s*(\d+)\s*,|pbTextEntry\([\s\S]*?,\s*(\d+)\s*\)/
       # The variable a script keeps the entry itself in, on the line that opens it: assigned it, or pbTextEntry's last
       # argument.
-      ENTRY_ASSIGN_RE = /\$game_variables\[\s*(\d+)\s*\]\s*=[^=][^\n;]*(?:ChooseNumber|pbEnterText|FreeText)|\bpbSet\(\s*(\d+)\s*,[^\n;]*(?:ChooseNumber|pbEnterText|FreeText)|pbTextEntry\([^\n;]*,\s*(\d+)\s*\)/
+      ENTRY_ASSIGN_RE = /\$game_variables\[\s*(\d+)\s*\]\s*=[^=][^\n;]*(?:ChooseNumber|pbEnterText|FreeText)|\bpbSet\(\s*(\d+)\s*,[^\n;]*(?:ChooseNumber|pbEnterText|FreeText)|pbTextEntry\([\s\S]*?,\s*(\d+)\s*\)/
       # What the game skips over looking for what comes after a Show Text: its further lines, comments and labels.
       SKIPPED = [401, 108, 408, 118]
 
@@ -318,9 +322,10 @@ module PokeAccess
       def self.forget; @said = nil; end
 
       # A Show Text about to run: the game opens a menu or a number entry right after it in the same message, so what they
-      # ask goes after the text.
+      # ask goes after the text. An entry a script opened is over by then, and if it comes back it is a new question.
       def self.before_text(int)
         return unless PokeAccess::Puzzles.assist?
+        forget if @said && [355, 655].include?(@said[2])
         list = PokeAccess.ivar(int, :@list)
         i = PokeAccess.ivar(int, :@index)
         return unless list.is_a?(Array) && i.is_a?(Integer)
@@ -340,8 +345,22 @@ module PokeAccess
       # The menu a Show Text holds in its words (\ch[variable,cancel,options...]) as [variable, options], or nil.
       def self.text_menu(list, i)
         return nil unless message_text(list, i) =~ /\\ch\[([^\]]*)\]/
-        parts = $1.split(",")
+        parts = fields($1)
         [parts[0].to_i, parts.drop(2).map { |o| o.gsub(/\s+/, " ").strip }]
+      end
+
+      # The fields of a list written with commas, as the game cuts them (csvfield!): one in quotes keeps its commas and loses
+      # the quotes, and the backslash before a character of it.
+      def self.fields(text)
+        out = []
+        rest = text
+        until rest.empty?
+          quoted = rest.match(/\A\s*"((?:\\.|[^"\\])*)"\s*(?:,|\z)/m)
+          cut = quoted || rest.match(/\A([^,]*),?/m)
+          out.push(quoted ? cut[1].gsub(/\\(.)/m) { $1 } : cut[1])
+          rest = cut.post_match
+        end
+        out
       end
 
       # Says what the menu or entry at an interpreter's command i asks for, queued and once for it, as one function of the
@@ -350,9 +369,9 @@ module PokeAccess
         return unless int && PokeAccess::Puzzles.assist?
         i ||= PokeAccess.ivar(int, :@index)
         list = PokeAccess.ivar(int, :@list)
-        at = [list.object_id, i]
+        at = [list.object_id, i, (list[i].code rescue 0)]
         return if at == @said
-        a = [101, 102].include?((list[i].code rescue 0)) ? right_option(int, list, i) : expected(int, i)
+        a = [101, 102].include?((list[i].code rescue 0)) ? right_option(int, list, i) : (expected(int, i) || declared(int, list, i))
         @said = at
         return unless a
         line = PokeAccess::I18n.t(:puzzle_answer, :a => a)
@@ -531,18 +550,28 @@ module PokeAccess
         takes ? does?(cmds, takes) : false
       end
 
-      # True when a branch's commands write a flag ({:var => id}, {:switch => id} or {:self => letter}), set a variable to a
-      # value (stores?), take the player away or into a fight (:transfer, :battle), or give an item (:item).
+      # True when a branch's commands write a flag ({:var => id}, {:switch => id} or {:self => letter}, another event's by a
+      # script with :event and :to), set a variable to a value (stores?) or add to it (adds?), take the player away or into a
+      # fight (:transfer, :battle), give an item (:item), or jump to a label ({:jumps => its name}).
       def self.does?(cmds, what)
         return cmds.any? { |c| c.code == 201 } if what == :transfer
         return cmds.any? { |c| c.code == 126 || PokeAccess::Routes::Effects.script_of(c) =~ PokeAccess::Locator::ITEM_GIFT_RE } if what == :item
         if what == :battle
           return cmds.any? { |c| c.code == 301 || PokeAccess::Routes::Effects.script_of(c) =~ PokeAccess::EventPages::BATTLE_SCRIPT }
         end
+        return cmds.any? { |c| c.code == 119 && c.parameters[0] == what[:jumps] } if what[:jumps]
+        return turns_self?(cmds, what) if what[:event]
         return cmds.any? { |c| c.code == 123 && c.parameters[0] == what[:self] } if what[:self]
         return stores?(cmds, what) if what[:compared_by] || what[:value]
+        return adds?(cmds, what[:var]) if what[:adds]
         return turns?(cmds, what[:switch], what[:to]) if what[:switch] && what.key?(:to)
         Auto.writes_of(cmds).include?(what[:var] ? [:var, what[:var]] : [:switch, what[:switch]])
+      end
+
+      # True when a branch's script turns another event's self switch ({:self => letter, :event => id}) on (:to true) or off.
+      def self.turns_self?(cmds, what)
+        flag = { :self => [what[:event], what[:self]] }
+        cmds.any? { |c| PokeAccess::World::Mechanics.self_write(c, flag) == (what[:to] ? true : false) }
       end
 
       # True when a branch turns switch id on (on true) or off (on false) with a Control Switches command.
@@ -563,6 +592,14 @@ module PokeAccess
         cmds.any? do |c|
           pr = c.parameters
           c.code == 122 && pr[0] <= var && pr[1] >= var && pr[2] == 0 && pr[3] == 0 && pr[4] == value
+        end
+      end
+
+      # True when a branch adds a positive constant to a variable.
+      def self.adds?(cmds, var)
+        cmds.any? do |c|
+          pr = c.parameters
+          c.code == 122 && pr[0] <= var && pr[1] >= var && pr[2] == 1 && pr[3] == 0 && pr[4].to_i > 0
         end
       end
 
@@ -587,27 +624,32 @@ module PokeAccess
         !(script_running(list, i) =~ ENTRY_RE).nil?
       end
 
-      # The lines of the script at an interpreter's command i, the last of them as it runs; "" for any other command. From
-      # Essentials 19 script commands in a row run as one.
+      # The script an interpreter runs at its command i; "" for any other command. Every era runs the script commands in a row
+      # as one, its index left on the last of them.
       def self.script_running(list, i)
         return "" unless [355, 655].include?((list[i].code rescue 0))
-        joined = PokeAccess::Engine.gamedata?
-        j = i
-        j -= 1 while j > 0 && ((list[j].code rescue 0) == 655 || (joined && [355, 655].include?((list[j - 1].code rescue 0))))
-        (j..i).map { |k| list[k].parameters[0].to_s }.join("\n")
+        (script_start(list, i)..i).map { |k| list[k].parameters[0].to_s }.join("\n")
+      end
+
+      # Where the script whose last command is list[i] starts.
+      def self.script_start(list, i)
+        i -= 1 while i > 0 && [355, 655].include?((list[i - 1].code rescue 0))
+        i
       end
 
       # The variable an entry at command i writes: a number input's, or where its script keeps it, the variable assigned the
-      # entry itself before any other the script sets; nil when it does not tell.
+      # entry itself before any other the script sets, or the name of the global it is kept in; nil when it does not tell.
       def self.entry_var(list, i)
         return list[i].parameters[0] if (list[i].code rescue 0) == 103
         script = script_running(list, i)
+        return $1 if script =~ ENTRY_GLOBAL_RE
         m = script.match(ENTRY_ASSIGN_RE) || script.match(ENTRY_VAR_RE)
         m ? m.captures.compact.first.to_i : nil
       end
 
-      # The one fixed value the commands after an entry, up to the next one, compare its own variable with, a 0 only
-      # with no other; nil with none, several (a menu of numbers) or an entry that gives no variable.
+      # The one fixed value the commands after an entry, up to the next one of its own variable, compare that with, a 0 only
+      # with no other; nil with none, several (a menu of numbers) or an entry that gives no variable. A text kept in a
+      # global is looked for to the end of the page: one compared with several is a talk by topics, with no right answer.
       def self.expected(int = running, i = nil)
         list = int && PokeAccess.ivar(int, :@list)
         i ||= int && PokeAccess.ivar(int, :@index)
@@ -615,14 +657,31 @@ module PokeAccess
         var = entry_var(list, i)
         return nil unless var
         found = []
-        ((i + 1)..[i + LOOK, list.length - 1].min).each do |j|
-          break if [102, 103].include?((list[j].code rescue 0))
+        last = var.is_a?(String) ? list.length - 1 : [i + LOOK, list.length - 1].min
+        ((i + 1)..last).each do |j|
+          break if [102, 103].include?((list[j].code rescue 0)) || (opens_entry?(list, j) && entry_var(list, j) == var)
           v = constant_of(list, j, var)
           found.push(v) if v
         end
         found = found.uniq
         found.delete(0) if found.length > 1
         found.length == 1 ? found[0] : nil
+      end
+
+      # The answer the map's declarations give the entry at command i (entry_answer), or nil.
+      def self.declared(int, list, i)
+        ev = ($game_map.events[PokeAccess.ivar(int, :@event_id)] rescue nil)
+        e = ev ? PokeAccess::World::Mechanics.entries_for(:typed, ev)[0] : nil
+        return nil unless e
+        place = e[:texts].length == 1 ? 0 : (0...script_start(list, i)).select { |j| opens_entry?(list, j) }.length
+        text = e[:texts][place]
+        text.respond_to?(:call) ? text.call : text
+      end
+
+      # True for the last command of a script that opens an entry.
+      def self.opens_entry?(list, j)
+        return false if [355, 655].include?((list[j + 1].code rescue 0))
+        script_running(list, j) =~ ENTRY_RE ? true : false
       end
 
       # The interpreter running now, the innermost of the map's.
@@ -648,6 +707,7 @@ module PokeAccess
         else
           return nil unless pr[0] == 12
           src = pr[1].to_s
+          return src =~ /#{Regexp.escape(var)}\s*==/ && src =~ TEXT_RE ? $1 : nil if var.is_a?(String)
           return nil unless src =~ /(?:game_variables\[\s*|pbGet\(\s*)#{var}\s*[\]\)]/
           return $1 if src =~ TEXT_RE
           return nil unless src =~ NUMBER_RE
@@ -689,3 +749,4 @@ end
 %w[pbMessageFreeText pbMessageChooseNumber].each do |f|
   PokeAccess::Hooks.wrap_kernel(f, "puzzle_answer_#{f}", :before) { |_args, _r| PokeAccess::Puzzles::Answers.say_scripted(true) }
 end
+PokeAccess::Hooks.before_hook("PokemonEntry", :pbStartScreen, :optional => true) { |_s, _a| PokeAccess::Puzzles::Answers.say_scripted }

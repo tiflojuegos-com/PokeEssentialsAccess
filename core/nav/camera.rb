@@ -296,7 +296,7 @@ module PokeAccess
       @bump = [key, now]
       nx, ny = ahead(@x, @y, d)
       ev = PokeAccess::Control.event_at(nx, ny)
-      usable = ev && (PokeAccess::Locator.interactable?(ev) rescue false)
+      usable = ev && (PokeAccess::Locator.usable_in_sight?(ev) rescue false)
       PokeAccess::Sound.cue(usable ? :interact : :wall, :dir => d, :at => [@x, @y])
       say(line) if fresh
     end

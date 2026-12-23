@@ -321,12 +321,27 @@ module PokeAccess
 
     # The keys each standard button answers by outside the mod, {action => [virtual keys]}: mkxp-z's F1 bindings, else
     # its own defaults (mkxp_buttons), with the game's own over the buttons it binds in Ruby (v22,
-    # NativeKeys.game_table); none in a game that reads the keyboard itself.
+    # NativeKeys.game_table); in a game that reads the keyboard itself, its own (scripted_buttons).
     def self.native_buttons
-      return {} unless PokeAccess::NativeKeys.native_input?
+      return scripted_buttons unless PokeAccess::NativeKeys.native_input?
       keys = PokeAccess::NativeKeys.table
       keys = mkxp_buttons if keys.empty?
       keys.dup.merge!(PokeAccess::NativeKeys.game_table)
+    end
+
+    # The keys of each standard button in a game that reads the keyboard in its scripts, as its Input.buttonToKey gives
+    # them, a controls screen of its own included; none where it does not tell.
+    def self.scripted_buttons
+      return {} unless ::Input.respond_to?(:buttonToKey)
+      keys = {}
+      MKXP_DEFAULT_KEYS.each_key do |sym|
+        vks = btn_int_map[sym] && ::Input.buttonToKey(btn_int_map[sym])
+        keys[sym] = vks.select { |vk| vk.is_a?(Integer) } if vks.is_a?(Array)
+      end
+      keys
+    rescue StandardError => e
+      PokeAccess.log_once("scripted_buttons", e)
+      {}
     end
 
     # mkxp-z's own keys of each standard button with no F1 bindings: MKXP_DEFAULT_KEYS, the only modifier A's left

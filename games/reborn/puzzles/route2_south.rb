@@ -1,6 +1,7 @@
 # Route 2, south half (map 360): four Crustles wait in nests. Sleep Powder from a green tree (switch 464) puts the one
 # out of its nest to sleep (self switch B) and the action button pushes it, some pushes tumbling it several tiles; into
 # a hole it fills it. Switch 410 on is the lower level: a route ends on the level its next push is made from.
+# The north half (map 358) has three more, off the story's way: their trees, nests, holes and state are told, no pushes.
 module PokeAccess
   module RebornRoute2
     MAP = 360
@@ -10,9 +11,17 @@ module PokeAccess
     UNSTABLE = [64, 76, 77, 79, 142, 143, 156, 162, 167, 168]
     HOLES = { 98 => 469, 74 => 470, 73 => 471, 82 => 472 }
     CRUSTLES = [2, 123, 137, 198]
+    NORTH = 358
+    NORTH_SLEEP_TREES = [354, 355, 356, 357]
+    NORTH_RAGE_TREES = [331, 332, 333, 334]
+    NORTH_NESTS = [253, 277, 302]
+    NORTH_CRUSTLES = [252, 276, 301]
+    NORTH_FILLED = [240, 245, 298]
+    NORTH_UNSTABLE = [307, 308, 309, 310, 417, 418]
+    # The north's holes, the tile a Crustle falls from and the switch it sets.
+    NORTH_HOLES = { [24, 12] => 467, [39, 12] => 468, [49, 31] => 465 }
     DIRS = { 2 => :dir_s, 4 => :dir_o, 6 => :dir_e, 8 => :dir_n }
     DROPS = { 198 => { [40, 88] => 2, [39, 95] => 2 }, 137 => { [44, 87] => 4 }, 123 => { [27, 84] => 2, [25, 88] => 3 } }
-    LOWER = 410
     # [crustle, its hole's switch, tile it comes out to, where to take the powder from, legs [x, y, way, pushes, on the
     # lower level or not, nil for either]]
     PLANS = [
@@ -58,7 +67,7 @@ module PokeAccess
     end
 
     def self.asleep?(id)
-      $game_self_switches[[MAP, id, "B"]] ? true : false
+      $game_self_switches[[$game_map.map_id, id, "B"]] ? true : false
     end
 
     def self.push_line(key, s)
@@ -124,12 +133,26 @@ PokeAccess::Game.define("reborn") do
     r2::HOLES.each { |id, sw| spot :event => id, :label => :rbb_r2_hole, :when => lambda { !$game_switches[sw] } }
     name r2::UNSTABLE, :rbb_r2_unstable_rock, :assist => true
     avoid r2::UNSTABLE, :assist => true
-    count :rbb_r2_holes, :switches => [469, 470, 471, 472]
+    count :rbb_r2_holes, :switches => [469, 470, 471, 472], :reset => ""
     arrival_hint :rbb_r2_rule
     r2::PLANS.each do |plan|
       phase lambda { r2.current.equal?(plan) }, :hint => lambda { r2.step_for(plan) }
     end
     on_use r2::CRUSTLES, lambda { |ev| r2.then_line(ev) }, :assist => true
     solved(nil, :quiet => true) { [469, 470, 471, 472].all? { |s| $game_switches[s] } }
+  end
+  mechanic(:state, r2::NORTH, :part => :crustles) do
+    auto
+    name r2::NORTH_SLEEP_TREES, :rbb_r2_sleep_tree, :grouped => true
+    name r2::NORTH_RAGE_TREES, :rbb_r2_rage_tree, :grouped => true
+    name r2::NORTH_NESTS, :rbb_r2_nest
+    name r2::NORTH_CRUSTLES, lambda { |ev| r2.asleep?(ev.id) ? :rbb_r2_crustle_asleep : :rbb_r2_crustle_awake }
+    name r2::NORTH_FILLED, :rbb_r2_hole_filled
+    name r2::NORTH_UNSTABLE, :rbb_r2_unstable_rock, :assist => true
+    avoid r2::NORTH_UNSTABLE, :assist => true
+    r2::NORTH_HOLES.each { |at, sw| spot :at => at, :label => :rbb_r2_hole, :when => lambda { !$game_switches[sw] } }
+    count :rbb_r2_holes, :switches => r2::NORTH_HOLES.values.sort, :reset => ""
+    arrival_hint :rbb_r2_rule
+    solved(nil, :quiet => true) { r2::NORTH_HOLES.values.all? { |sw| $game_switches[sw] } }
   end
 end

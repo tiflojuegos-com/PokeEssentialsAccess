@@ -15,13 +15,6 @@ module PokeAccess
               138 => 2, 139 => 8, 140 => 8, 191 => 2 }
     SPIKES = [204, 205, 206]
 
-    # Whether the player is in the islands' room.
-    def self.here?
-      x = $game_player.x
-      y = $game_player.y
-      x >= ROOM[0] && x <= ROOM[1] && y >= ROOM[2] && y <= ROOM[3]
-    end
-
     # A trampoline's place, [x, y], as the map has it now.
     def self.at(id)
       ev = $game_map.events[id]
@@ -105,11 +98,7 @@ module PokeAccess
               :door => :rjrb_xs_spot_door }
 
     # Whether the player is in room 5, its door not yet open.
-    def self.live?
-      x = $game_player.x
-      y = $game_player.y
-      !$game_switches[DOOR] && x >= ROOM[0] && x <= ROOM[1] && y >= ROOM[2] && y <= ROOM[3]
-    end
+    def self.live?; !$game_switches[DOOR] && PokeAccess::World::Mechanics.at(*ROOM).call; end
 
     # Whether a grunt is beaten: his self switch A.
     def self.beaten?(id); $game_self_switches[[MAP, id, "A"]] ? true : false; end
@@ -270,7 +259,7 @@ PokeAccess::Game.define("rejuvenation") do
     name xp::JUMPS.keys, lambda { |ev| [:rjf_xp_jump, { :dir => PokeAccess::Puzzles.face_name(xp::JUMPS[ev.id]) }] }
     name xp::SPIKES, :rjrv2_xp_spikes, :grouped => true
     hint lambda { xp.hint }
-    active { xp.here? }
+    active(&at(*xp::ROOM))
   end
   sp = PokeAccess::RejuvXenpurgisSpinner
   mechanic(:state, sp::MAP, :part => :spinner) do

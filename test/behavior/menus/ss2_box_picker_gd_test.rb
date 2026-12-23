@@ -50,25 +50,7 @@ class Ss2BoxPickerGdTest < PokeAccessTest
   # The search the picker leaves on $PokemonStorage: by type, species, item held or shininess.
   Storage = Struct.new(:sortType, :sortSpecies, :sortItems, :sortShiny)
 
-  # Soulstones 2's pc_details and pc_line, which add the tint its search leaves: the profile file is evaluated once,
-  # binding the picker's hook to the class above, and the stock readers, the overrides listing and the profile name are
-  # put back at once; with_storage puts these two in place for a test.
-  TINT_READERS = begin
-    party = PokeAccess::Party
-    stock = [party.method(:pc_details), party.method(:pc_line)]
-    overrides = PokeAccess::Hooks.overrides.length
-    profiles = PokeAccess::Game.profiles.dup
-    begin
-      path = File.join(Harness::ROOT, "games", "soulstones2", "box_picker.rb")
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      [party.method(:pc_details), party.method(:pc_line)]
-    ensure
-      party.define_singleton_method(:pc_details, stock[0])
-      party.define_singleton_method(:pc_line, stock[1])
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-      PokeAccess::Game.profiles.replace(profiles)
-    end
-  end
+  Harness.evaluate("games/soulstones2/box_picker.rb")
 
   test "says the focused box's name, what it holds and its set, interrupting, without the set buttons" do
     assert_equal :drawn, PokemonBox_Scene.new.pbUpdateOverlay, "the screen paints as it would"
@@ -328,20 +310,12 @@ class Ss2BoxPickerGdTest < PokeAccessTest
     mon
   end
 
-  # The block's value with $PokemonStorage holding the given search and Soulstones 2's PC readers in place of the ones
-  # there, all put back after.
+  # The block's value with $PokemonStorage holding the given search, put back after.
   def with_storage(storage)
-    party = PokeAccess::Party
-    held = [$PokemonStorage, party.method(:pc_details), party.method(:pc_line)]
+    held = $PokemonStorage
     $PokemonStorage = storage
-    party.define_singleton_method(:pc_details, TINT_READERS[0])
-    party.define_singleton_method(:pc_line, TINT_READERS[1])
     yield
   ensure
-    if held
-      $PokemonStorage = held[0]
-      party.define_singleton_method(:pc_details, held[1])
-      party.define_singleton_method(:pc_line, held[2])
-    end
+    $PokemonStorage = held
   end
 end

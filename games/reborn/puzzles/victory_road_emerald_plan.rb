@@ -249,7 +249,7 @@ module PokeAccess
     end
 
     # Whether a walker going this many rows down (up, when negative) from row y before stepping aside gets there ahead
-    # of the arrow, with REACT_FRAMES to spare: the arrow falls a row every 2 frames, a walker 8.
+    # of the arrow, with REACT_FRAMES to spare: the arrow falls a row every 2 frames, a walker takes 8.
     def self.in_time?(y, rows)
       2 * (y - [y - 22, 22].max - 1 + rows) - 8 * rows.abs >= REACT_FRAMES
     end

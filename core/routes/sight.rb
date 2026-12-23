@@ -42,6 +42,9 @@ module PokeAccess
       DIAGONALS = { 5 => [-1, 1], 6 => [1, 1], 7 => [-1, -1], 8 => [1, -1] }
       LOOSE_MOVES = [9, 10, 11]
       LOOSE_TURNS = [23, 24, 25, 26]
+      # The commands a round told for sure may hold (lap): the steps, turns and waits, the speeds, the animations, the
+      # fixed facing, the drawing order, the opacity and the sounds; no switch, no going through, no graphic, no script.
+      SURE_MOVES = [0].concat((1..8).to_a).concat((12..22).to_a).concat((29..36).to_a).concat([39, 40, 42, 43, 44])
       RIGHT = { 2 => 4, 4 => 8, 6 => 2, 8 => 6 }
       LEFT = { 2 => 6, 4 => 2, 6 => 8, 8 => 4 }
       NONE = {}.freeze
@@ -278,6 +281,27 @@ module PokeAccess
              PokeAccess.ivar(ev, :@direction_fix) ? true : false)
       end
 
+      # The round a walker ev keeps to whatever the player does, as [places, back]: the tiles it covers at each place in
+      # turn (pkey => true), and the index of the one it goes to after the last. nil in doubt: one that does not walk by
+      # its own page's route, whose route ends, may skip a step or holds any command but a plain step, a turn, a wait
+      # and the like (SURE_MOVES), or whose page a touch runs (a wild Pokemon fought that goes away).
+      def self.lap(ev)
+        page = PokeAccess.ivar(ev, :@page)
+        return nil if [1, 2].include?(PokeAccess.ivar(ev, :@trigger).to_i) || forced_route(ev)
+        return nil unless (PokeAccess.ivar(ev, :@move_type) || (page.move_type rescue 0)).to_i == 3
+        route = (page.move_route rescue nil)
+        list = (route.list rescue nil)
+        return nil unless list.is_a?(Array) && list.any? { |c| PokeAccess::World::Events.step?(c) }
+        return nil unless (route.repeat rescue false) && !(route.skippable rescue true)
+        return nil unless list.all? { |c| SURE_MOVES.include?((c.code rescue 0)) }
+        from = PokeAccess.ivar(ev, :@move_route_index).to_i
+        fixed = PokeAccess.ivar(ev, :@direction_fix) ? true : false
+        poses, back = stations(list, true, from, [ev.x, ev.y, ev.direction.to_i], fixed)
+        return nil unless back
+        own = PokeAccess::World::Events.tiles_of(ev).map { |x, y| [x - ev.x, y - ev.y] }
+        [poses.map { |x, y, _d| own.inject({}) { |h, (dx, dy)| h[Routes.pkey(x + dx, y + dy)] = true; h } }, back]
+      end
+
       # The four ways at (x,y).
       def self.around(x, y); FACES.map { |f| [x, y, f] }; end
 
@@ -303,6 +327,12 @@ module PokeAccess
       # whatever stands in the way. Where it moves at random or by the player, where it may roam from there (roam) and
       # no further; where it turns so, the four ways there.
       def self.walk(list, repeat, i, pose, fix)
+        stations(list, repeat, i, pose, fix)[0].uniq
+      end
+
+      # Those poses in turn, as walk has them, with the index of the one the route comes back to after the last; nil in
+      # its place for a route that ends, roams or never comes back.
+      def self.stations(list, repeat, i, pose, fix)
         x, y, d = pose
         out = [[x, y, d]]
         been = {}
@@ -310,8 +340,8 @@ module PokeAccess
         (n * 2).times do
           i = 0 if i >= n
           state = [i, x, y, d]
-          break if been[state]
-          been[state] = true
+          return [out, been[state]] if been[state]
+          been[state] = out.length - 1
           c = list[i]
           code = (c.code rescue 0).to_i
           i += 1
@@ -339,7 +369,7 @@ module PokeAccess
           elsif code >= 16 && code <= 22
             d = turned(code, d) unless fix
           elsif LOOSE_MOVES.include?(code)
-            return (out + roam(x, y)).uniq
+            return [out.concat(roam(x, y)), nil]
           elsif LOOSE_TURNS.include?(code)
             out.concat(around(x, y))
           elsif code == 35 || code == 36
@@ -347,7 +377,7 @@ module PokeAccess
           end
           out.push([x, y, d])
         end
-        out.uniq
+        [out, nil]
       end
 
       # The way an event facing d faces after a diagonal step m ([dx, dy]), as RPG Maker turns it: the step's side when

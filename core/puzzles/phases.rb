@@ -30,13 +30,14 @@ module PokeAccess
       !@track_seq.nil? && @track_seq == PokeAccess.spoken_seq && PokeAccess.last_spoken == text
     end
 
-    # True while a phase is live and the puzzle is unsolved, and once solved when the win is the info key's to say
-    # (:solved_quiet).
+    # True while a phase is live, or with none live, until solved, while the puzzle has a hint of its own with the assist or,
+    # having a win to wait for, tells how it stands; and once solved when the win is the info key's to say (:solved_quiet).
     def self.phases_active?(spec)
       if PokeAccess::World::Mechanics.truth(spec[:solved])
         return (spec[:solved_msg] && spec[:solved_quiet]) ? true : false
       end
-      !PokeAccess::World::Mechanics::State.current_phase(spec).nil?
+      return true if !PokeAccess::World::Mechanics::State.current_phase(spec).nil? || (spec[:hint] && assist?)
+      !idle_phrases(spec).empty?
     end
 
     # A phase's title as it opens, and its hint with assist.
@@ -52,10 +53,43 @@ module PokeAccess
 
     # A phase's title if titled, and its hint with assist, queued.
     def self.speak_phase(s, titled)
-      parts = titled ? [label_of(s[:title])] : []
-      parts.push(label_of(s[:hint])) if assist? && s[:hint]
-      t = parts.reject { |x| x.to_s.empty? }.join(". ")
+      t = PokeAccess.sentences(phase_parts(s, titled))
       PokeAccess.speak(t, false) unless t.empty?
+    end
+
+    # What speak_phase says, as the texts it is made of.
+    def self.phase_parts(s, titled)
+      parts = titled ? [label_of(s[:title])] : []
+      parts.push(phase_hint(s)) if assist? && s[:hint]
+      parts.map { |part| part.to_s }
+    end
+
+    # Takes off what is due to be said the phases the info key's line already tells: its answer may end the search a phase
+    # waited for, which opens then with the same hint.
+    def self.settle_asked(line)
+      mech = PokeAccess::World::Mechanics
+      mech.update
+      mech.unqueue do |_spec, c|
+        next false unless [:phase, :entered].include?(c[0])
+        parts = phase_parts(c[1], c[0] == :phase || c[1][:entry_title])
+        !parts.empty? && parts.all? { |part| line.include?(part) }
+      end
+    end
+
+    # A phase's hint; where the player stands on the way in or teleport it sends them to, which runs only when stepped on,
+    # to step off it and on again.
+    def self.phase_hint(s)
+      on_right_way?(s[:hidden]) ? PokeAccess::I18n.t(:puzzle_right_way_again) : label_of(s[:hint])
+    end
+
+    # Whether the player stands on a touch transfer among the events a phase lists as the right way.
+    def self.on_right_way?(hidden)
+      return false unless hidden && hidden[:label] == :puzzle_right_way
+      (hidden[:events] || []).any? do |id|
+        ev = $game_map.events[id]
+        ev && ev.x == $game_player.x && ev.y == $game_player.y &&
+          [1, 2].include?(PokeAccess.ivar_i(ev, :@trigger)) && PokeAccess::Locator.transfer_event?(ev)
+      end
     end
 
     # Whether a counter is said now: an :assist one needs assist, a :hide_zero one a value above zero.
@@ -119,16 +153,19 @@ module PokeAccess
       parts.join(", ")
     end
 
-    # The readout: the phase's title, its counter, the mechanic's counts, its numbers and their sum, the tracked event and,
-    # with assist, the hint; the win once solved.
+    # The readout: the phase's title, how the puzzle stands (standing_phrases), the phase's counter, the mechanic's counts, the
+    # phase's numbers and their sum, the tracked event and, with assist, the phase's hint or else the puzzle's, said alone while
+    # no phase is live; the win once solved.
     def self.phases_line(spec)
       state = PokeAccess::World::Mechanics::State
       if PokeAccess::World::Mechanics.truth(spec[:solved])
         return spec[:solved_msg] ? label_of(spec[:solved_msg]) : nil
       end
       s = state.current_phase(spec)
-      return nil unless s
+      hint = due_hint(spec)
+      return hint unless s
       parts = [label_of(s[:title])]
+      parts.concat(standing_phrases(spec))
       pv = state.progress(s)
       parts.push(progress_phrase(s[:progress], pv)) if pv && progress_audible?(s[:progress], pv)
       parts.concat(count_phrases(spec))
@@ -139,8 +176,17 @@ module PokeAccess
       end
       pos = state.track(s)
       parts.push(track_phrase(s[:track], pos)) if pos
-      parts.push(label_of(s[:hint])) if assist? && s[:hint]
-      parts.reject { |x| x.to_s.empty? }.join(". ")
+      PokeAccess.sentences(parts.push(hint))
+    end
+
+    # How a puzzle with phases stands and its counts while none is live, until its win; nothing without a win to wait for,
+    # nor with counts alone and none begun.
+    def self.idle_phrases(spec)
+      mech = PokeAccess::World::Mechanics
+      return [] if spec[:solved].nil? || mech.truth(spec[:solved]) || mech::State.current_phase(spec)
+      stands = standing_phrases(spec)
+      begun = (spec[:counts] || []).any? { |c| mech::State.count_of(c).to_i > 0 }
+      stands.empty? && !begun ? stands : stands.concat(count_phrases(spec))
     end
 
     # The locator targets for the current phase: its spots, each number's tile, the hidden spots still to find, the

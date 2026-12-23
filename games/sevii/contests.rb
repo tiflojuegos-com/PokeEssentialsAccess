@@ -1,6 +1,6 @@
 # Sevii's edited copy of the Pokemon Contests Script (PokeContestScene, adapted to v17): the move menu's data, the
-# round, the running order, the hearts, the applause, the crowd's votes, the oblivious mark and the results, which the
-# stage shows only as pictures, icons and bars.
+# round, the running order, the hearts, the stars, the applause, the crowd's votes, the oblivious mark and the results,
+# which the stage shows only as pictures, icons and bars.
 module PokeAccess
   module SeviiContests
     ROUNDS = 5
@@ -167,12 +167,14 @@ module PokeAccess
     end
 
     # Runs the crowd's vote for a presented contestant (the block), no hearts unless the crowd shows some, and says
-    # how many it showed.
+    # how many it showed, and whether the picture over it is a shiny's.
     def self.vote(poke)
       @votes = 0
       r = yield
       begin
-        PokeAccess.speak(PokeAccess::I18n.t(:if2_ct_crowd, :name => name_of(poke), :n => @votes), false)
+        name = name_of(poke)
+        name = "#{name}, #{PokeAccess::Party.shiny_word(poke)}" if PokeAccess::Party.shiny?(poke)
+        PokeAccess.speak(PokeAccess::I18n.t(:if2_ct_crowd, :name => name, :n => @votes), false)
       rescue StandardError => e
         PokeAccess.swallowed(e)
       end
@@ -182,6 +184,30 @@ module PokeAccess
     # The hearts the crowd shows the contestant being voted (character_show_heart's count).
     def self.vote_count(n)
       @votes = n if n.is_a?(Integer)
+    end
+
+    # The most stars a row's picture shows.
+    MAX_STARS = 6
+
+    # Says the stars a picture is left with as change_star_f redraws it, one picture a step and a step more than the
+    # change it is given; nothing when they stay as they were. The picture keeps the row it was first put on, whichever
+    # row a later change is for.
+    # param args change_star_f's: the stars before, the sprite, the change, whether it takes them away, the row
+    def self.stars(scene, args)
+      steps = args[2].to_i + 1
+      after = args[3] ? [args[0].to_i - steps, 0].max : [args[0].to_i + steps, MAX_STARS].min
+      drawn = PokeAccess.ivar(scene, :@access_ct_stars) || {}
+      picture = PokeAccess.sprite(scene, args[1])
+      kept = drawn[args[1]]
+      row, before = kept && kept[0].equal?(picture) ? kept[1, 2] : [args[4].to_i, 0]
+      drawn[args[1]] = [picture, row, after]
+      scene.instance_variable_set(:@access_ct_stars, drawn)
+      pkmn = (PokeAccess.ivar(scene, :@pokeorder) || [])[row]
+      return if after == before || pkmn.nil?
+      PokeAccess.speak(PokeAccess::I18n.t(:sv_ct_stars, :name => name_of(pkmn), :n => after), false)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
     # Which places in the running order show the oblivious mark, top to bottom.
@@ -245,7 +271,7 @@ module PokeAccess
 end
 
 # The move menu (its opening each round and each move of its cursor) and the side panel's repaint, the heart meters,
-# the crowd's turn, the presentation's votes, the oblivious marks and the results' labels on their strip.
+# the crowd's turn, the presentation's votes, the stars, the oblivious marks and the results' labels on their strip.
 PokeAccess::Game.define("sevii") do
   after("PokeContestScene", :choose_move) { |s, _r, _a| PokeAccess::SeviiContests.opening(s) }
   after("PokeContestScene", :set_name_move) { |s, _r, _a| PokeAccess::SeviiContests.choice(s) }
@@ -259,6 +285,7 @@ PokeAccess::Game.define("sevii") do
   around("PokeContestScene", :pbCrowd) { |s, nxt, _a| PokeAccess::SeviiContests.crowd(s) { nxt.call } }
   around("PokeContestScene", :show_heart_vote) { |_s, nxt, a| PokeAccess::SeviiContests.vote(a[0]) { nxt.call } }
   before("PokeContestScene", :character_show_heart) { |_s, a| PokeAccess::SeviiContests.vote_count(a[0]) }
+  after("PokeContestScene", :change_star_f) { |s, _r, a| PokeAccess::SeviiContests.stars(s, a) }
   around("PokeContestScene", :pbObliviousGraphic) do |s, nxt, _a|
     before = PokeAccess::SeviiContests.marks(s)
     r = nxt.call

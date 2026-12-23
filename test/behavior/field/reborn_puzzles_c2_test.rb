@@ -2,29 +2,21 @@
 # rooms (crystals, Decidueye's arrow, the Amethyst orb), Labradorra's chest and the Glass Workstation's floor. Without the
 # assist, what the screen shows; with it, the way.
 class RebornPuzzlesC2Test < PokeAccessTest
-  SWITCHES = [1098, 1158, 1160, 1218, 2226]
-  VARS = [501, 503, 520, 521]
+  include PuzzleMapHelpers
+
+  SWITCHES = [1098, 1102, 1158, 1160, 1218, 2226]
+  VARS = [501, 503, 520, 521, 613]
 
   def setup
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornVrGemRooms.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -47,10 +39,71 @@ class RebornPuzzlesC2Test < PokeAccessTest
     ruby.x = 19
     assert_equal "{rbc2_logic_placed name={rbc2_logic_block gem={rbc2_gem_ruby} quality=SIZE: value=Medium}}",
                  PokeAccess::Puzzles.piece_name(ruby)
-    assert_equal 1, PokeAccess::RebornVrLogic.placed
-    refute PokeAccess::RebornVrLogic.all_placed?
+    goal = PokeAccess::RebornVrLogic::BOARDS.find { |b| b[0] == 789 }[3]
+    assert_equal 1, PokeAccess::RebornVrLogic.placed(goal)
     amethyst.x = 20
-    assert_equal 2, PokeAccess::RebornVrLogic.placed
+    assert_equal 2, PokeAccess::RebornVrLogic.placed(goal)
+  end
+
+  test "Bennett's logic board tells its goals and its count, only while his quest waits on it" do
+    on_map(785, 27, 76)
+    ["HARDNESS:", "5", "6", "7", "8"].each_with_index { |w, k| place(117 + k, 34 + k, 73, "EV#{117 + k}", "\"#{w}\"") }
+    ruby = place(88, 34, 75, "2Tuner R-2")
+    $game_switches[1102] = true
+    PokeAccess::Config.puzzle_assist = true
+    refute_includes info_key, "rbc2_logic_hint", "nobody works it yet"
+    $game_variables[613] = 4
+    World.next_frame
+    assert_includes info_key, "{rbc2_logic_hint}"
+    name = "{rbc2_logic_block gem={rbc2_gem_ruby} quality=HARDNESS: value={rbc2_logic_none}}"
+    assert_equal "{rbc2_logic_push_right count=3 name=#{name} value=7}", PokeAccess::Puzzles.piece_name(ruby)
+    $game_variables[613] = 5
+    World.next_frame
+    refute_includes info_key, "rbc2_logic_hint"
+  end
+
+  test "the right choice of Bennett's board sets his quest on, and only once every block is in place" do
+    on_map(785, 26, 75)
+    map, gate, checker, goal = PokeAccess::RebornVrLogic::BOARDS.last
+    assert_equal 785, map
+    goal.each { |id, x| place(id, x, 90 + id, "Tuner") }
+    menu = [TestCmd.new(102, [["See Clues", "Check Solution"], 0], 0), TestCmd.new(402, [0, "See Clues"], 0),
+            TestCmd.new(101, ["That's all."], 1), TestCmd.new(402, [1, "Check Solution"], 0),
+            TestCmd.new(122, [613, 613, 0, 0, 5], 1), TestCmd.new(404, [], 0), TestCmd.new(0, [], 0)]
+    place(checker, 25, 75, "Bennett")
+    int = $game_system.map_interpreter
+    int.instance_variable_set(:@event_id, checker)
+    chosen = lambda { PokeAccess::Puzzles::Answers.right_option(int, menu, 0) }
+    $game_variables[613] = 4
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal({ :var => 613, :value => 5 }, PokeAccess::RebornVrLogic.solving(gate, goal))
+    World.next_frame
+    assert_equal "Check Solution", chosen.call
+    $game_map.events[87].x += 1
+    assert_nil PokeAccess::RebornVrLogic.solving(gate, goal)
+    assert_nil chosen.call
+  end
+
+  test "a cart whose page turns its own self switch on is followed down that branch, off the map" do
+    on_map(784, 95, 62)
+    ride = TestPage.new(:trigger => 4, :sprite => "minecart1", :condition => { :self_switch_valid => true, :self_switch_ch => "A" },
+                        :list => [
+                          TestCmd.new(355, ["hookBeforeMineCart"]),
+                          TestCmd.new(123, ["B", 1]),
+                          TestCmd.new(209, [-1, moves(12)]),
+                          TestCmd.new(209, [-1, moves(4, 4)]),
+                          TestCmd.new(123, ["B", 0]),
+                          TestCmd.new(111, [2, "B", 0], 0),
+                          TestCmd.new(201, [0, 786, 121, 43, 0, 0], 1),
+                          TestCmd.new(412, [], 0),
+                          TestCmd.new(0, [])
+                        ])
+    use = TestPage.new(:trigger => 0, :sprite => "minecart1", :list => [TestCmd.new(123, ["A", 0]), TestCmd.new(0, [])])
+    cart = TestGameEvent.new(:id => 132, :x => 95, :y => 61, :name => "Cart4", :pages => [use, ride], :active_page => use)
+    $game_map.events[132] = cart
+    World.next_frame
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal "{rbc2_cart_away name={rbc2_cart}}", PokeAccess::Puzzles.piece_name(cart)
   end
 
   test "A minecart is named by its load, and the assist says where it would go with the levers as they stand" do
@@ -133,6 +186,46 @@ class RebornPuzzlesC2Test < PokeAccessTest
     refute(listed.any? { |t| t[2] == "{rbc2_amethyst_crystal}" })
   end
 
+  test "with the assist, the orb is waited for where its own steps take it over the crystal, from any side" do
+    rooms = PokeAccess::RebornVrGemRooms
+    on_map(806, 30, 30)
+    gardevoir = place(35, 20, 27, "Gardevoir Event", "", "pkmn_gardevoir")
+    orb = place(37, 0, 1, "GameShadow-below", "", "shadow4")
+    $game_variables[520] = 3
+    World.next_frame
+    refute(listed.any? { |t| t[2] == "{rbn_orb_stand}" })
+    PokeAccess::Config.puzzle_assist = true
+    World.next_frame
+    assert_includes listed, [36, 33, "{rbn_orb_stand}"], "from Gardevoir's side while the orb has yet to set out"
+    assert_includes info_key, "{rbc2_amethyst_hint x=36 y=33}"
+    gardevoir.x = 60
+    assert_equal [34, 33], rooms.orb_stand
+    [-9, -4, -1, 0, 1, 5].each do |dx|
+      [-7, -3, -1, 0, 2, 8].each do |dy|
+        next if dx.abs + dy.abs < 2
+        orb.x = 35 + dx
+        orb.y = 33 + dy
+        assert_includes orb_path([35 + dx, 32 + dy], rooms.orb_stand), [35, 32], "from #{dx}, #{dy}"
+      end
+    end
+    $game_variables[520] = 8
+    assert_nil rooms.orb_hint
+  end
+
+  # The tiles the orb goes over to reach the player at a tile, by the Controller's rule: down or up while that distance is
+  # the longer one, else sideways.
+  def orb_path(from, to)
+    x, y = from
+    out = [from]
+    until [x, y] == to
+      h = to[0] - x
+      v = to[1] - y
+      v.abs > h.abs ? y += v <=> 0 : x += h <=> 0
+      out.push([x, y])
+    end
+    out
+  end
+
   test "Labradorra's foes are named by species, and the assist says which is nearest the chest" do
     on_map(779, 26, 50)
     blaziken = place(78, 25, 70, "5-Blaziken", "text", "pkmn_blaziken")
@@ -141,7 +234,7 @@ class RebornPuzzlesC2Test < PokeAccessTest
     assert_equal "{rbc2_labradorra_knight}", PokeAccess::Puzzles.piece_name(knight)
     refute_includes info_key, "rbc2_labradorra_nearest"
     PokeAccess::Config.puzzle_assist = true
-    line = "{rbc2_labradorra_nearest count=5 name={rbc2_labradorra_knight} where=4 {dir_right}, 5 {dir_up}}"
+    line = "{rbc2_labradorra_nearest n=5 name={rbc2_labradorra_knight} where=4 {dir_right}, 5 {dir_up}}"
     assert_includes info_key, line
     $game_switches[1098] = true
     refute_includes info_key, "rbc2_labradorra_nearest"
@@ -173,20 +266,6 @@ class RebornPuzzlesC2Test < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbc2_kept_t)
     i18n.send(:remove_method, :rbc2_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, text = "text", sprite = "")

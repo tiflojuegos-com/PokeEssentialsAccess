@@ -1,9 +1,8 @@
 # Dark Horizon's Pokedex (games/darkhorizon/pokedex.rb): a list row says caught by the Shadow Pokemon the dex counts,
-# as the BW list paints its ball, and the entry's page 4, which the game draws with no page id, is the MUI Data Page.
+# as the BW list paints its ball, and the entry's page 4, which the game draws with no page id, is the MUI Data Page, whose
+# data it paints for a species seen, caught or not.
 class DarkhorizonPokedexGdTest < PokeAccessTest
   INFO = PokeAccess::PokedexInfoV21
-  MENUS = PokeAccess::Menus.singleton_class
-  PDX = INFO.singleton_class
 
   # The player as Dark Horizon keeps it: the species seen, the ones caught as Shadow Pokemon, and owned? apart.
   class Player
@@ -18,31 +17,14 @@ class DarkhorizonPokedexGdTest < PokeAccessTest
     def owned_shadow_pokemon?(species); @shadow.include?(species); end
   end
 
+  # A species' data as the Data Page reads it.
+  SpeciesData = Struct.new(:species, :name, :types, :base_stats)
+
   # A player of another game, with no Shadow Pokemon count to ask.
   PlainPlayer = Struct.new(:seen, :owned) do
     def seen?(species); seen.include?(species); end
     def owned?(species); owned.include?(species); end
   end
-
-  # Evaluates the profile file once, as boot does, and answers the two methods it puts on the shared readers; core's
-  # are put back, with the lists of profiles and overrides, so the other tests of the process keep them.
-  def self.load_profile
-    row = MENUS.instance_method(:dex_list_row)
-    page = PDX.instance_method(:page_id)
-    profiles = PokeAccess::Game.profiles.dup
-    overrides = PokeAccess::Hooks.overrides.length
-    path = File.join(Harness::ROOT, "games", "darkhorizon", "pokedex.rb")
-    begin
-      eval(Harness.source(path), TOPLEVEL_BINDING, path)
-      [MENUS.instance_method(:dex_list_row), PDX.instance_method(:page_id)]
-    ensure
-      MENUS.send(:define_method, :dex_list_row, row)
-      PDX.send(:define_method, :page_id, page)
-      PokeAccess::Game.profiles.replace(profiles)
-      PokeAccess::Hooks.overrides.slice!(overrides..-1)
-    end
-  end
-  DH_ROW, DH_PAGE_ID = load_profile
 
   test "a row says caught where the list paints the ball, for a Shadow Pokemon caught, not for one owned? names" do
     player = Player.new([:BULBASAUR, :MAREEP, :ZUBAT], [:MAREEP], [:BULBASAUR])
@@ -71,7 +53,27 @@ class DarkhorizonPokedexGdTest < PokeAccessTest
     assert_equal [:page_data, :page_info, :page_forms, :page_info], got
   end
 
+  test "the Data Page of a species seen says its types and stats, as the page paints them, and an unseen one's as unknown" do
+    zubat = SpeciesData.new(:ZUBAT, "Zubat", [:POISON, :FLYING], { :HP => 40, :ATTACK => 45, :DEFENSE => 35,
+                                                                   :SPECIAL_ATTACK => 30, :SPECIAL_DEFENSE => 40, :SPEED => 55 })
+    seen, unseen = [[:ZUBAT], []].map { |list| data_page(zubat, Player.new(list, [], [])) }
+    assert_equal "Zubat. #{t(:pdx_type, :t => "TypePOISON TypeFLYING")}. " \
+                 "#{t(:pdx_stats, :hp => 40, :atk => 45, :def => 35, :spa => 30, :spd => 40, :spe => 55)}", seen
+    assert_equal "Zubat. #{t(:pdx_unknown_value)}", unseen
+  end
+
   private
+
+  # What the entry says on its page 4, on data's species, for player.
+  def data_page(data, player)
+    scene = Object.new
+    scene.instance_variable_set(:@species, data.species)
+    species = GameData::Species
+    species.define_singleton_method(:get_species_form) { |_species, _form| data }
+    with_profile { with_player(player) { INFO.page_text(scene, 4) } }
+  ensure
+    species.singleton_class.send(:remove_method, :get_species_form)
+  end
 
   # A list row as the dex list keeps it in v21: species, name, number and the shift flag.
   def entry(species, name, number, shift = false)
@@ -85,17 +87,8 @@ class DarkhorizonPokedexGdTest < PokeAccessTest
     with_profile { with_player(player) { PokeAccess::Menus.focused_text(win) } }
   end
 
-  # Runs the block with the profile's two methods in place of core's, put back after.
-  def with_profile
-    row = MENUS.instance_method(:dex_list_row)
-    page = PDX.instance_method(:page_id)
-    MENUS.send(:define_method, :dex_list_row, DH_ROW)
-    PDX.send(:define_method, :page_id, DH_PAGE_ID)
-    yield
-  ensure
-    MENUS.send(:define_method, :dex_list_row, row)
-    PDX.send(:define_method, :page_id, page)
-  end
+  # Runs the block with the profile's list row and page.
+  def with_profile(&blk); with_files("games/darkhorizon/pokedex.rb", &blk); end
 
   # Runs the block with player as the game's player, put back after.
   def with_player(player)

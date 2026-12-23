@@ -1,7 +1,7 @@
 module PokeAccess
   # Character selection: speaks the appearance pbChangePlayer previews (number and gender) and a portrait's gender.
   module Appearance
-    # True where appearance ids start at 1: GameData::PlayerMetadata exists (v21+). Gen-6 and both Infinite Fusions
+    # True where appearance ids start at 1: GameData::PlayerMetadata exists (v20 on). Gen-6 and both Infinite Fusions
     # are 0-based; the class decides, not a version number.
     def self.one_based?
       defined?(GameData) && GameData.const_defined?(:PlayerMetadata)
@@ -10,11 +10,15 @@ module PokeAccess
       false
     end
 
-    # The appearance in use: the player's character_ID (v19+) or $PokemonGlobal.playerID (gen-6); nil if unreadable.
+    # The appearance in use: the player's character_ID (v19+) or $PokemonGlobal.playerID (gen-6), which v19 keeps as a
+    # deprecated alias; nil if unreadable.
     def self.current_id
-      id = (PokeAccess::Engine.player.character_ID rescue nil)
-      id = ($PokemonGlobal.playerID rescue nil) if id.nil?
-      id
+      player = PokeAccess::Engine.player
+      id = player.character_ID if player.respond_to?(:character_ID)
+      id.nil? && $PokemonGlobal.respond_to?(:playerID) ? $PokemonGlobal.playerID : id
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
     # Remembers the appearance in use before pbChangePlayer runs.
@@ -50,7 +54,7 @@ module PokeAccess
       end
     end
 
-    # The trainer type of an appearance id: GameData::PlayerMetadata on v21+, the MetadataPlayerA block on gen-6.
+    # The trainer type of an appearance id: GameData::PlayerMetadata from v20 on, the MetadataPlayerA block on gen-6.
     def self.trainer_type(id)
       return (GameData::PlayerMetadata.get(id).trainer_type rescue nil) if one_based?
       return nil unless defined?(pbGetMetadata) && defined?(MetadataPlayerA)
@@ -79,11 +83,11 @@ module PokeAccess
     # (e.g. "pantallaGenero1"/"...2"); 0 is the neutral screen. Overridable via Config.gender_numbers.
     GENDER_NUMBERS = { 1 => :ap_boy, 2 => :ap_girl }
 
-    # True while choosing a character at new game: neither $Trainer (gen-6) nor $player (modern) exists yet, or
-    # playerID is negative.
+    # True while choosing a character at new game: neither $Trainer (gen-6) nor $player (modern) exists yet, or the
+    # appearance in use is negative on an engine whose save has a playerID (up to v19).
     def self.selecting?
       return true if ($Trainer rescue nil).nil? && ($player rescue nil).nil?
-      ($PokemonGlobal.playerID rescue 0).to_i < 0
+      $PokemonGlobal.respond_to?(:playerID) && current_id.to_i < 0
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false

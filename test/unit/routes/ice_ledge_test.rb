@@ -1,5 +1,6 @@
 # Ice and ledges chain as the engine plays them: a hop that lands on ice slides on, and a slide that reaches a ledge
-# hops it, landing two tiles on (and sliding again on ice), or stops before it when the hop cannot land.
+# hops it, landing two tiles on (and sliding again on ice), or stops before it when the hop cannot land. An event that
+# walks the player onto ice leaves them where the slide ends.
 
 class IceLedgeTest < PokeAccessTest
   ICE = 12
@@ -29,7 +30,35 @@ class IceLedgeTest < PokeAccessTest
     end
   end
 
+  test "slides on from the ice an event walks the player onto" do
+    pushed(2 => 3) { assert_equal [6, 1, :carry], step_right(1) }
+  end
+
+  test "is carried on by the event where the slide an event started stops" do
+    pushed({ 2 => 3, 5 => 3 }, [3, 4]) { assert_equal [6, 1, :carry], step_right(1) }
+  end
+
+  test "stays where an event walks the player off the ice" do
+    pushed({ 2 => 3 }, [4, 5]) { assert_equal [3, 1, :carry], step_right(1) }
+  end
+
   private
+
+  # A row with ice on 3 to 5, or on the tiles given, and touch events that push the player one tile: { x => move code }.
+  def pushed(events, ice = [3, 4, 5])
+    row = "#......#"
+    wall = "#" * row.length
+    $game_map.load_grid([wall, row, wall])
+    ice.each { |x| $game_map.set_terrain(x, 1, ICE) }
+    events.each_with_index do |(x, code), i|
+      World.touch(:id => 90 + i, :x => x, :y => 1, :list => [World.move_player([code, 0])]).through = true
+    end
+    PokeAccess::Pathfinder.invalidate_cache(true)
+    yield
+  ensure
+    World.clear_events
+    $game_map.clear_grid
+  end
 
   def on_row(row, opts)
     wall = "#" * row.length

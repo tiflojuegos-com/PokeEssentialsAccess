@@ -7,22 +7,38 @@ module PokeAccess
     YES_REST = 226
     NO_REST = 266
 
-    # Keeps the question the screen paints over the list as it opens.
-    def self.started(rows)
-      @question = PokeAccess.clean(rows.first.to_s)
+    # Holds the reading while the screen builds itself, which already paints the first move's data.
+    def self.opening
+      @opening = true
+    end
+
+    # Keeps the question the screen paints over the list as it opens and, at the full level, the Pokemon's level and hit
+    # points painted under it.
+    def self.started(scene, rows)
+      @opening = nil
+      pk = PokeAccess::Verbosity.keep?(:learn_move, :full) ? PokeAccess.ivar(scene, :@pokemon) : nil
+      glance = pk && PokeAccess::I18n.t(:pk_glance, :name => pk.name, :level => pk.level, :hp => pk.hp, :tot => pk.totalhp)
+      @question = PokeAccess.sentences([PokeAccess.clean(rows.first.to_s), glance])
+    end
+
+    # Says the money or the points painted beside the price a move is offered at, queued ahead of the question.
+    def self.funds(rows)
+      name, sum = rows.map { |row| PokeAccess.clean(row[0].to_s) }
+      PokeAccess.speak(PokeAccess::I18n.t(:xenoverse_named, :name => name, :text => sum), false) if sum
     end
 
     # Says the move drawMoveInfo just painted, with its place in the list, the first time after the question.
     def self.painted(scene, index)
+      return if @opening
       moves = PokeAccess.ivar(scene, :@pastmoves)
       return unless moves.is_a?(Array) && index.is_a?(Integer) && moves[index]
       id = moves[index]
-      line = PokeAccess::MoveInfo.by_id_via_data(id, :learn_move).to_s
+      line = PokeAccess::MoveInfo.by_id_via_data(id, :learn_move, false).to_s
       name = (PokeAccess::Data.move_name(id) rescue nil).to_s
       if !name.empty? && line[0, name.length] == name
         line = PokeAccess::Verbosity.list_entry(name, index + 1, moves.length) + line[name.length..-1]
       end
-      PokeAccess::Info.set_info(:text, PokeAccess::MoveInfo.by_id_via_data(id))
+      PokeAccess::Info.set_info(:text, PokeAccess::MoveInfo.by_id_via_data(id, nil, false))
       first = !@question.to_s.empty?
       text = first ? PokeAccess.sentences([@question, line]) : line
       @question = nil
@@ -62,8 +78,10 @@ module PokeAccess
 end
 
 PokeAccess::Game.define("xenoverse") do
-  on_paint("MoveRelearnerScene", :pbStartScene) do |_scene, rows, _a|
-    PokeAccess::XenoverseMoveLearner.started(rows.map { |r| r[0] })
+  before("MoveRelearnerScene", :pbStartScene) { |_scene, _a| PokeAccess::XenoverseMoveLearner.opening }
+  on_paint("MoveRelearnerScene", :drawMoney) { |_scene, rows, _a| PokeAccess::XenoverseMoveLearner.funds(rows) }
+  on_paint("MoveRelearnerScene", :pbStartScene) do |scene, rows, _a|
+    PokeAccess::XenoverseMoveLearner.started(scene, rows.map { |r| r[0] })
   end
   after("MoveRelearnerScene", :drawMoveInfo) { |scene, _r, args| PokeAccess::XenoverseMoveLearner.painted(scene, args[0]) }
   around("MoveRelearnerScene", :pbConfirm) do |_scene, call_next, _args|

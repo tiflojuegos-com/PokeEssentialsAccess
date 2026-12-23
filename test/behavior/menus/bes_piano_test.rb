@@ -49,7 +49,6 @@ class BesPianoTest < PokeAccessTest
 
   def teardown
     @added.each { |k| PokeAccess::I18n.table(:es).delete(k) }
-    PokeAccess::Keys.instance_variable_set(:@typing_ttl, 0)
     super
   end
 

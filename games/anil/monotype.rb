@@ -33,6 +33,12 @@ module PokeAccess
       nil
     end
 
+    # Says the focused type again, queued, back from a question that chose none.
+    def self.again(scene)
+      t = text(scene)
+      PokeAccess.speak(t, false, :menu) unless t.nil?
+    end
+
     # Says the title the block paints (the list's create_overlay_title) as the list opens; returns the block's value.
     def self.title
       ret = nil
@@ -47,6 +53,9 @@ end
 PokeAccess::Game.define("anil") do
   after("MonotypeMenu::MonotypeMenu_Scene", :pbRedrawList) do |scene, _r, _a|
     PokeAccess::AnilMonotype.read(scene)
+  end
+  after("MonotypeMenu::MonotypeMenu_Scene", :confirm_selection, :optional => true, :hook_container => true) do |scene, chosen, _a|
+    PokeAccess::AnilMonotype.again(scene) if chosen.nil?
   end
   around("MonotypeMenu::MonotypeMenu_Scene", :create_overlay_title, :optional => true) do |_scene, nxt, _a|
     PokeAccess::AnilMonotype.title { nxt.call }

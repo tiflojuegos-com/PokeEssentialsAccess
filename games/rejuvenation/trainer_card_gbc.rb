@@ -44,8 +44,8 @@ module PokeAccess
 
     # The sign painted beside a Pokemon's number, for a male or female one.
     def self.sign(pk)
-      i = { :M => 0, :F => 1 }[(pk.gender rescue nil)]
-      i ? " #{PokeAccess::Party::SIGNS[i]}" : ""
+      sign = PokeAccess::Party.sign((pk.gender rescue nil))
+      sign ? " #{sign}" : ""
     end
 
     # The summary's header, over every page: the nickname with its sign and level, the species and the dex number.

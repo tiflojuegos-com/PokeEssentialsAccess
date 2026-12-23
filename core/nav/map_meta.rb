@@ -5,6 +5,7 @@ module PokeAccess
   module MapMeta
     # The gen-6 metadata fields, by their index in the pbGetMetadata row.
     OUTDOOR = 1
+    SHOW_AREA = 2
     BICYCLE_ALWAYS = 4
     HEALING_SPOT = 5
     DIVE_MAP = 8
@@ -32,6 +33,12 @@ module PokeAccess
     def self.outdoor?(mid)
       v = field(mid, :outdoor_map, "MetadataOutdoor", OUTDOOR)
       v == :none ? nil : (v ? true : false)
+    end
+
+    # True for a map whose name the game paints on a sign as the player arrives.
+    def self.signed?(mid)
+      v = field(mid, :announce_location, "MetadataShowArea", SHOW_AREA)
+      v == :none ? false : (v ? true : false)
     end
 
     # True on a map the player cannot get off the bike on (Cycling Road): the engine then refuses both

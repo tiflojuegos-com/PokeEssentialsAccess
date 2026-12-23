@@ -2,9 +2,9 @@
 # history, recorder) and specs assert the exact text the synthesizer would get. An uncleaned text also lands in
 # raw_offenders, which fail the run; clear() keeps them, clear_all empties them once per engine pass.
 module SpeakCapture
-  # Every family clean() removes (core/speech/text.rb): backslash codes, markup tags, the bare pipe and control
-  # bytes other than \t \n \r, which speak itself collapses.
-  RAW_CODE = /\\[A-Za-z.!|^<>~\\]|<\/?[A-Za-z][^>]*>|\||[\x00-\x08\x0b\x0c\x0e-\x1f]/
+  # What clean() removes (core/speech/text.rb) besides its format tags (FORMAT_TAG): backslash codes, the bare pipe and
+  # control bytes other than \t \n \r, which speak itself collapses.
+  RAW_CODE = /\\[A-Za-z.!|^<>~\\]|\||[\x00-\x08\x0b\x0c\x0e-\x1f]/
 
   @log = []
   @raw_offenders = []
@@ -14,9 +14,10 @@ module SpeakCapture
   def self.install
     log = @log
     raw = @raw_offenders
+    unclean = Regexp.union(RAW_CODE, PokeAccess::FORMAT_TAG)
     real_speak = PokeAccess.method(:speak)
     PokeAccess.define_singleton_method(:speak) do |text, interrupt = true, category = nil|
-      raw.push([(defined?(PokeAccessTest) ? PokeAccessTest.current : nil), text.to_s]) if text.to_s =~ RAW_CODE
+      raw.push([(defined?(PokeAccessTest) ? PokeAccessTest.current : nil), text.to_s]) if text.to_s =~ unclean
       real_speak.call(text, interrupt, category)
     end
     PokeAccess.define_singleton_method(:voice_out) do |text, interrupt|

@@ -19,7 +19,7 @@ end
 # CREDIT_HOENN, and main picks one by Settings::KANTO.
 class IFHoennCreditsStub
   CREDIT_KANTO = "Fusion Kanto\n"
-  CREDIT_HOENN = "<title>Fusion Hoenn\nAna<s>Luis\n"
+  CREDIT_HOENN = "Fusion Hoenn\nAna<s>Luis\n"
 end
 
 # The reader's hooks were registered with the mod, before the scene above existed: the file's hook section, after its

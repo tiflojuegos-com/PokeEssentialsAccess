@@ -52,16 +52,10 @@ class RoyalIntroGdTest < PokeAccessTest
   DIFFICULTIES = { :selectOpc1 => [:rsel_normal, :rsel_normal_desc],
                    :selectOpc2 => [:rsel_challenge, :rsel_challenge_desc] }
 
-  # Royal's profile names its controls picture's transcription; the key before the test is put back after.
+  # Royal's profile names its controls picture's transcription.
   def setup
     super
-    @controls_key = PokeAccess::RoyalControls.key
     PokeAccess::RoyalControls.key = :royal_controls
-  end
-
-  def teardown
-    PokeAccess::RoyalControls.key = @controls_key
-    super
   end
 
   test "says nothing for the controls picture where no profile named its transcription" do

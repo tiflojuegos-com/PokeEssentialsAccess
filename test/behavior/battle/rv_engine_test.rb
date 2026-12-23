@@ -13,6 +13,12 @@ class PokemonStorageScreen
     @scene.instance_variable_set(:@aMultiSelectedMons, list.include?(selected) ? list - [selected] : list + [selected])
     nil
   end
+
+  # Select All: a grab of each slot of the box, which marks them, or unmarks those marked.
+  def selectAll
+    marked = @scene.instance_variable_get(:@aMultiSelectedMons) || []
+    (marked.empty? ? [[2, 4], [2, 5], [2, 9]] : marked).each { |slot| pbHold(slot, true) }
+  end
 end
 
 PokeAccess::StorageRV.bind
@@ -113,10 +119,11 @@ class RvEngineTest < PokeAccessTest
     assert_equal t(:sm_empty_slot), PokeAccess::Summary.move_slot_name(pk, 1), "the empty slot"
   end
 
-  test "lists each real move of the summary once, by name, pp and type" do
+  test "lists each real move of the summary once, by name, pp and type, with the move itself" do
     rows = []
-    PokeAccess::Summary.each_real_move(Struct.new(:moves).new([PartyMove.new(:TACKLE), nil])) { |*row| rows.push(row) }
-    assert_equal [[PBMoves.getName(:TACKLE), 10, nil, PBTypes.getName(:NORMAL)]], rows
+    tackle = PartyMove.new(:TACKLE)
+    PokeAccess::Summary.each_real_move(Struct.new(:moves).new([tackle, nil])) { |*row| rows.push(row) }
+    assert_equal [[PBMoves.getName(:TACKLE), 10, nil, PBTypes.getName(:NORMAL), tackle]], rows
   end
 
   test "says each change of pbHPChanged's list of pairs, the foe's as the share of its bar" do
@@ -226,6 +233,20 @@ class RvEngineTest < PokeAccessTest
   test "the PC says a slot unmarked as the grab unmarks it" do
     screen = pc_screen
     screen.pbHold([2, 5], true)
+    SpeakCapture.clear
+    screen.pbHold([2, 5], true)
+    assert_equal [[t(:rv_pc_unmarked), true]], SpeakCapture.log
+  end
+
+  test "Select All says once how many slots it marked, and then how many it unmarked" do
+    screen = pc_screen
+    2.times { screen.selectAll }
+    assert_equal [[t(:rv_pc_all_marked, :n => 3), true], [t(:rv_pc_all_unmarked, :n => 3), true]], SpeakCapture.log
+  end
+
+  test "a grab after Select All says its own slot again" do
+    screen = pc_screen
+    screen.selectAll
     SpeakCapture.clear
     screen.pbHold([2, 5], true)
     assert_equal [[t(:rv_pc_unmarked), true]], SpeakCapture.log

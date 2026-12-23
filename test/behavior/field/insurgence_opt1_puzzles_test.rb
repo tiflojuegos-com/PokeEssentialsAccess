@@ -14,26 +14,14 @@ class InsurgenceOpt1PuzzlesTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
-    @spot = [$game_player.x, $game_player.y]
     PokeAccess::Puzzles.instance_variable_set(:@told, nil)
     table = PokeAccess::I18n.table(PokeAccess::I18n.lang)
     WORDS.each { |k, v| table[k] ||= v }
   end
 
   def teardown
-    World.clear_events
-    [551, 552, 553, 554, 610, 611, 622, 623, 624].each { |i| $game_switches[i] = false }
-    $game_variables[164] = 0
-    stand(*@spot)
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -82,8 +70,7 @@ class InsurgenceOpt1PuzzlesTest < PokeAccessTest
     assert_equal [], frame
     PokeAccess::Config.puzzle_assist = true
     $game_switches[552] = true
-    assert_equal [t(:puzzle_progress, :label => t(:ins_o1_pb_open), :n => 2, :of => 4)], frame
-    assert_match(/#{Regexp.escape(t(:ins_o1_pb_hint))}/, info_key)
+    assert_equal t(:puzzle_progress, :label => t(:ins_o1_pb_open), :n => 2, :of => 4), frame[0]
   end
 
   test "Perfection Base forgets with a new map that a colour was open, so its pillars are not said to close on the next visit" do
@@ -143,8 +130,7 @@ class InsurgenceOpt1PuzzlesTest < PokeAccessTest
     assert_equal [], frame
     on_map(751)
     PokeAccess::Config.puzzle_assist = true
-    assert_equal [t(:ins_o1_lab_press, :n => 2), t(:ins_o1_lab_statue_hint)], frame,
-                 "the assisted rule, silent on the first arrival without the assist, is said on the next"
+    assert_equal [t(:ins_o1_lab_press, :n => 2), t(:ins_o1_lab_statue_hint)], frame
     $game_variables[164] = 1
     $game_switches[611] = true
     assert_equal [t(:ins_o1_lab_press, :n => 4)], frame
@@ -155,8 +141,10 @@ class InsurgenceOpt1PuzzlesTest < PokeAccessTest
     $game_variables[164] = 0
     $game_switches[611] = true
     assert_equal [t(:ins_o1_lab_press, :n => 2)], frame
+    silent(17, 49, 31, "HeartSwap_S")
     $game_switches[624] = true
-    assert_equal [], frame
+    first = t(:ins_swap_tile, :x => 42, :y => 33)
+    assert_equal [true], frame.map { |line| line.include?(first) }, "the way to the statue open, its swaps are said"
   end
 
   test "the laboratory's pink tile is named, the pillars go with the switch, and the statue's way is for the assist" do

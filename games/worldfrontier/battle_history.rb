@@ -6,7 +6,10 @@ module PokeAccess
   module WfBattleHistory
     # A saved team, from its [species, gender, form, shiny] rows, as its icons show it.
     def self.team_line(label, rows)
-      names = (rows || []).map { |r| PokeAccess::WfSpecies.name(r[0], r[2]) }
+      names = (rows || []).map do |r|
+        name = PokeAccess::WfSpecies.name(r[0], r[2])
+        r[3] ? "#{name} #{PokeAccess::I18n.t(:pk_shiny)}" : name
+      end
       names.empty? ? nil : "#{label}: #{names.join(', ')}"
     end
 
@@ -32,7 +35,14 @@ module PokeAccess
         line = record ? row(record, idx, battles.length) : BattleHistoryConfig.text_no_battles
         opening ? PokeAccess.sentences([BattleHistoryConfig::TITLE_TEXT, line]) : line
       end
-      PokeAccess::WfHint.say(BattleHistoryConfig.text_sort_hint) if said && opening && record
+      return unless said && opening && record
+      PokeAccess::WfHint.say(BattleHistoryConfig.text_sort_hint)
+      PokeAccess::Cursor.said(scene, :wf_history)
+    end
+
+    # The list taking the keys, after a menu that left it as it was: the focused battle again.
+    def self.again(scene)
+      refresh(scene) if PokeAccess::Cursor.again(scene, :wf_history)
     end
   end
 
@@ -119,8 +129,11 @@ PokeAccess::Verbosity.define_reading(:wf_battle_record, :vb_wf_battle_record, :v
 
 PokeAccess::Game.define("worldfrontier") do
   after("BattleHistoryScene", :pbRefresh) { |scene, _r, _a| PokeAccess::WfBattleHistory.refresh(scene) }
+  before("BattleHistoryScene", :pbChooseBattle) { |scene, _a| PokeAccess::WfBattleHistory.again(scene) }
   # Back from a replay the list repaints: its battle is said again, queued.
   before("BattleHistoryScene", :pbResumeAfterPlayback) { |scene, _a| PokeAccess::Cursor.reset(scene, :wf_history) }
+  # Sorted, the list goes back to its first battle, which may be the one that was focused.
+  before("BattleHistoryScene", :pbRefreshAfterSort) { |scene, _a| PokeAccess::Cursor.reset(scene, :wf_history) }
   after("BattleTurnLog::UI", :refresh) { |ui, _r, _a| PokeAccess::WfTurnLog.refresh(ui) }
   # A before hook: the selection runs its modal loop inside, whose readers must not be guarded.
   before("Battle::Scene", :pbSelectBattlerInfo, :optional => true) do |scene, _a|

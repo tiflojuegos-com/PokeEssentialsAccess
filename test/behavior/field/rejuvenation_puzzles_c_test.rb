@@ -3,6 +3,8 @@
 # night rocks, the Edge of My World door, the Forsaken Laboratory's crest and the Garufa type beacons. Without the assist,
 # what the screen shows; with it, the way.
 class RejuvenationPuzzlesCTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [60, 1151, 1152, 1588, 1589, 2031]
   VARS = [214, 342, 343, 431, 471, 633, 750]
 
@@ -10,21 +12,11 @@ class RejuvenationPuzzlesCTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("rejuvenation")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -127,16 +119,14 @@ class RejuvenationPuzzlesCTest < PokeAccessTest
     refute_includes listed, [79, 20, "{rj_type_beacon}"]
   end
 
-  test "Volcanion's terminal is named while it can be used, and the assist alone gives the shutdown id as it is used" do
+  test "Volcanion's terminal is named while it can be used" do
     on_map(153, 7, 56)
     terminal = place(30, 7, 55, "EV030")
     $game_variables[214] = 9
     assert_equal "{rj_volcanion_terminal}", PokeAccess::Puzzles.piece_name(terminal)
-    refute_includes frame { fire(terminal) }, "{rj_volcanion_id}"
-    PokeAccess::Config.puzzle_assist = true
-    assert_includes frame { fire(terminal) }, "{rj_volcanion_id}"
+    assert_includes listed, [7, 55, "{rj_volcanion_terminal}"]
     $game_variables[214] = 10
-    refute_includes frame { fire(terminal) }, "{rj_volcanion_id}"
+    refute_includes listed, [7, 55, "{rj_volcanion_terminal}"]
   end
 
   test "the Stolen Cargo arrows are named by the way they point now, and the monitors by their arrow with the assist" do
@@ -226,20 +216,6 @@ class RejuvenationPuzzlesCTest < PokeAccessTest
 
   def fire(ev)
     PokeAccess::Puzzles::Auto.fired($game_system.map_interpreter, PokeAccess.ivar(ev, :@list), ev.id)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
   end
 
   def place(id, x, y, name, trigger = 0)

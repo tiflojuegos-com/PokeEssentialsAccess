@@ -2,8 +2,7 @@
 # pbAbilityBoxToText logs it, goes ahead of what is said next, or is dropped where the message after it names the battler and
 # what the box shows, and is said as the box leaves, or the battle's scene ends, when nothing followed; a repaint in
 # place says the new line. The stand-ins below hold the scene's and the battler's names only while the file is
-# evaluated, so its hooks bind to them; its override of the dialogue line is kept aside and put in for each test, so
-# the other tests keep core's.
+# evaluated, so its hooks bind to them.
 
 # The box as AbilityBox keeps what it shows: setBattler takes the battler, the item and the attribute's name, and
 # getDisplayVars answers what pbShowAbilityBox compares.
@@ -126,39 +125,7 @@ class RjAbilityBattler
   end
 end
 
-# The profile file evaluated once over the stand-ins, its override of the dialogue line kept aside and core's put back.
-module RjAbilityBoxBinding
-  STAND_INS = { :PokeBattle_Scene => RjAbilityScene, :PokeBattle_Battler => RjAbilityBattler }.freeze
-
-  class << self
-    # The profile's say_dialogue.
-    attr_reader :say
-  end
-
-  def self.load
-    meta = PokeAccess.singleton_class
-    core = meta.instance_method(:say_dialogue)
-    overrides = PokeAccess::Hooks.overrides.length
-    priors = STAND_INS.keys.map { |n| [n, Object.const_defined?(n) ? Object.send(:remove_const, n) : nil] }
-    STAND_INS.each { |n, k| Object.const_set(n, k) }
-    path = File.join(Harness::ROOT, "games", "rejuvenation", "ability_box.rb")
-    eval(Harness.source(path), TOPLEVEL_BINDING, path)
-    @say = meta.instance_method(:say_dialogue)
-  ensure
-    meta.send(:define_method, :say_dialogue, core)
-    PokeAccess::Hooks.overrides.slice!(overrides..-1)
-    STAND_INS.each_key { |n| Object.send(:remove_const, n) if Object.const_defined?(n) }
-    (priors || []).each { |n, k| Object.const_set(n, k) if k }
-  end
-  load
-end
-
 class RejuvenationAbilityBoxTest < PokeAccessTest
-  def setup
-    super
-    PokeAccess::RejuvAbilityBox.instance_variable_set(:@pending, nil)
-  end
-
   test "says the box ahead of a message that does not name it, both queued" do
     scene, pika, _foe = field
     with_profile do
@@ -228,7 +195,7 @@ class RejuvenationAbilityBoxTest < PokeAccessTest
       pika.pbReduceHP(5, true, :message => "Pikachu was hurt!")
       scene.pbHideAbilityBox(foe)
     end
-    assert_equal [foe_hp(:bt_gain, 3, 53), "Ferrothorn restored a little HP using its Leftovers!",
+    assert_equal [foe_hp(:bt_gain, 4, 54), "Ferrothorn restored a little HP using its Leftovers!",
                   "[Ferrothorn's Iron Barbs]", own_hp(:bt_lose, 5, 35), "Pikachu was hurt!"], SpeakCapture.lines
   end
 
@@ -297,13 +264,9 @@ class RejuvenationAbilityBoxTest < PokeAccessTest
      RjAbilityBattler.new(scene, 1, "Ferrothorn", "Iron Barbs", "Leftovers")]
   end
 
-  # The block's value with the profile's say_dialogue in core's place.
-  def with_profile
-    meta = PokeAccess.singleton_class
-    core = meta.instance_method(:say_dialogue)
-    meta.send(:define_method, :say_dialogue, RjAbilityBoxBinding.say)
-    yield
-  ensure
-    meta.send(:define_method, :say_dialogue, core)
+  # The block's value with the profile's reader of the box over the battle's stand-ins.
+  def with_profile(&blk)
+    with_files("games/rejuvenation/ability_box.rb",
+               :named => { :PokeBattle_Scene => RjAbilityScene, :PokeBattle_Battler => RjAbilityBattler }, &blk)
   end
 end

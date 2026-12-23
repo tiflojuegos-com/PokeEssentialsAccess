@@ -30,6 +30,8 @@ class VitroPuzzlesTest < PokeAccessTest
     refute_includes info_key, t(:vitro_cianwood_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:vitro_cianwood_hint)
+    $game_switches[95] = true
+    refute_includes info_key, t(:vitro_cianwood_hint), "done once the gate is closed"
     $game_switches[8] = true
     refute PokeAccess::Puzzles.active?
   end
@@ -143,6 +145,12 @@ class VitroPuzzlesTest < PokeAccessTest
       go(x, y)
       assert_includes info_key, t("vitro_olivine_#{hint}_hint".to_sym), "at #{x},#{y}"
     end
+    $game_switches[136] = true
+    go(11, 17)
+    assert_includes info_key, t(:vitro_olivine_free_hint), "past the two rows that are gone, whatever the blocks do"
+    go(11, 25)
+    assert_includes info_key, t(:vitro_olivine_lower_hint)
+    $game_switches[136] = false
     go(3, 38)
     tick
     go(3, 39)
@@ -167,17 +175,29 @@ class VitroPuzzlesTest < PokeAccessTest
     refute_includes info_key, t(:vitro_mahogany_hint)
     PokeAccess::Config.puzzle_assist = true
     assert_includes info_key, t(:vitro_mahogany_hint)
+    go(25, 22)
+    assert_includes info_key, t(:vitro_mahogany_hint_far)
+    refute_includes info_key, t(:vitro_mahogany_hint)
     $game_switches[10] = true
     refute PokeAccess::Puzzles.active?
   end
 
-  test "Blackthorn tracks the boulder to its hole, with the assist how far it is, and stops once a hole is filled" do
+  test "Blackthorn lists every boulder alike; with the assist, tracks the one that fills the gap until a hole is filled" do
     on_map(86)
-    boulder = place(12, 28, 10, [TestCmd.new(355, ["pbPushThisBoulder"])], "Object boulder")
+    boulder = [[12, 28, 10], [13, 28, 7], [15, 37, 8]].map do |id, x, y|
+      ev = place(id, x, y, [TestCmd.new(355, ["pbPushThisBoulder"])], "Object boulder")
+      ev.define_singleton_method(:name) { "Boulder" }
+      ev
+    end.first
+    PokeAccess::Caches.reset_all
+    PokeAccess::World::Mechanics.forget
+    World.next_frame
     tick
-    assert_includes info_key, t(:vitro_blackthorn_title)
+    assert_equal [t(:vitro_blackthorn_rock)] * 3, listed
+    refute_includes info_key, t(:vitro_blackthorn_title)
     refute_includes info_key, t(:vitro_blackthorn_hint)
     PokeAccess::Config.puzzle_assist = true
+    assert_includes info_key, t(:vitro_blackthorn_title)
     away = PokeAccess::Puzzles.goal_offset([28, 12, 28, 12], [28, 10])
     assert_includes info_key, t(:puzzle_track_goal, :label => t(:vitro_blackthorn_rock), :dist => away, :goal => t(:vitro_blackthorn_hole))
     assert_includes info_key, t(:vitro_blackthorn_hint)

@@ -1,5 +1,5 @@
 # The Pokemon Platinum Dawn profile loaded whole, over doubles with the shape of its scripts: the events its Sinnoh maps
-# misname, the badge row its trainer card draws, Surf refused with someone along and the speed drop of its fishing. In
+# misname, the badge row its trainer card draws, the water one can only fish in and the speed drop of its fishing. In
 # a process of its own, since its overrides would reach every other test here. The IVs and EVs of its summary are
 # summary_full_gd_test's.
 class PlatinumDawnProfileGdTest < ProfileProcessTest
@@ -7,13 +7,19 @@ class PlatinumDawnProfileGdTest < ProfileProcessTest
     $VERBOSE = nil
     require File.join(Harness::ROOT, "test", "support", "world_builder")
 
-    # The species the maps' sprites wear, under the names the game's data gives them.
+    # The species the maps' sprites wear, under the names the game's data gives them, and Zoey's trainer type, by her
+    # sheet's number.
     module GameData
       class Species
         NAMES = { :SPINDA => "Spinda", :SKITTY => "Skitty", :STANTLER => "Stantler", :BIDOOF => "Bidoof",
                   :DIALGA => "Dialga", :TOGEKISS => "Togekiss", :CHIMCHAR => "Chimchar" }
         def self.try_get(id); NAMES[id] ? new(id) : nil; end
         def name; NAMES.fetch(@i, "Species#{@i}"); end
+      end
+
+      class TrainerType
+        def self.try_get(id); id == 242 ? new(:POKEMONCOORDINATOR_Zoey) : nil; end
+        def id; @i; end
       end
     end
 
@@ -59,14 +65,26 @@ class PlatinumDawnProfileGdTest < ProfileProcessTest
       $pd_region = nil
     end
 
-    # Whether a route may surf with someone walking along, or with no one.
-    def pd_surf(along)
-      was = $game_player
-      $game_player = Object.new
-      $game_player.define_singleton_method(:pbHasDependentEvents?) { along }
-      PokeAccess::Pathfinder.surf_with_company?
+    # What the notice of the water ahead gives facing (6, 5) and (7, 5), of which only the first can be fished in, with
+    # the player's tile open toward them or shut.
+    def pd_water(open)
+      terrain = PokeAccess::World::Terrain
+      had = [terrain.method(:flag?), $game_map, $game_player]
+      terrain.define_singleton_method(:flag?) { |x, y, name| name == :can_fish && [x, y] == [6, 5] }
+      $game_map = Object.new
+      $game_map.define_singleton_method(:passable?) { |*_args| open }
+      $game_map.define_singleton_method(:valid?) { |*_args| true }
+      $game_map.define_singleton_method(:terrain_tag) { |*_args| nil }
+      $game_map.define_singleton_method(:map_id) { 506 }
+      $game_player = Struct.new(:x, :y, :direction).new(5, 5, 6)
+      moves = PokeAccess::Routes::Moves
+      surf = moves.method(:surf_water?)
+      moves.define_singleton_method(:surf_water?) { |*_args| false }
+      [[6, 5], [7, 5]].map { |x, y| PokeAccess::Surfaces.water_ahead_kind(x, y) }
     ensure
-      $game_player = was
+      moves.define_singleton_method(:surf_water?, surf) if surf
+      terrain.define_singleton_method(:flag?, had[0])
+      $game_map, $game_player = had[1], had[2]
     end
 
     # What the block says on the map at speed index speed, the announcer synced to it first.
@@ -91,8 +109,7 @@ class PlatinumDawnProfileGdTest < ProfileProcessTest
     end
 
     probe(:guarded) do
-      pd_names([[514, 16, "Johanna", "NPC 28"], [538, 112, "Johanna", "trchar038"], [574, 10, "Maylene", "NPC 15"],
-                [563, 29, "Stantler", "SKITTY"], [563, 29, "Lass", "SPINDA"]])
+      pd_names([[514, 16, "Johanna", "NPC 28"], [538, 112, "Johanna", "trchar038"], [574, 10, "Maylene", "NPC 15"]])
     end
 
     probe(:fillers) do
@@ -102,7 +119,7 @@ class PlatinumDawnProfileGdTest < ProfileProcessTest
     end
 
     probe(:badges) { [pd_badges(3, [1, 2, 5, 24, 25]), pd_badges(nil, [1, 2, 5, 24, 25]), pd_badges(3, [1, 2])] }
-    probe(:surf) { [pd_surf(true), pd_surf(false)] }
+    probe(:water) { [pd_water(true), pd_water(false)] }
     probe(:fishing) { pd_at_speed(3) { pbFishing(true); PokeAccess::Turbo.tick } }
     probe(:speed_key) { pd_at_speed(3) { pbFishing(true); $GameSpeed = 1; PokeAccess::Turbo.tick } }
   RUBY
@@ -121,7 +138,7 @@ class PlatinumDawnProfileGdTest < ProfileProcessTest
   end
 
   test "an event moved, given another sprite or renamed by an update keeps its own name" do
-    assert_equal ["Johanna", "Johanna", "Maylene", "Stantler", "Lass"], played(:guarded)
+    assert_equal ["Johanna", "Johanna", "Maylene"], played(:guarded)
   end
 
   test "Pokemon, the encounters' misspelt names and Ball are said by the sprite, a real name as written" do
@@ -132,8 +149,8 @@ class PlatinumDawnProfileGdTest < ProfileProcessTest
     assert_equal [t(:tr_badges, :n => 2), t(:tr_badges, :n => 3), t(:tr_badges, :n => 0)], played(:badges)
   end
 
-  test "a route surfs with no one along, never while someone follows" do
-    assert_equal [false, true], played(:surf)
+  test "the water ahead is said where a rod can be cast, never as water to surf" do
+    assert_equal [[:water, nil], [nil, nil]], played(:water)
   end
 
   test "a cast of the rod says neither the drop to normal speed nor the restore" do

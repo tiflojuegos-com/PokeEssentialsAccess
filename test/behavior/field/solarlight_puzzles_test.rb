@@ -4,6 +4,8 @@
 class SolarlightPuzzlesTest < PokeAccessTest
   SWITCHES = [7, 8, 10, 258, 259, 260, 261, 262, 274, 275, 536, 561, 562, 563, 564, 568, 569, 570, 683, 761, 796, 797, 798,
               799]
+  # Goldune's three rocks of the floor below as they land: event, x and y.
+  LOWER_ROCKS = [[20, 13, 22], [12, 11, 22], [8, 12, 23]]
 
   test "Highpoint lists each lever and jump by its stone and says a stone as its lever moves it" do
     on_map(134)
@@ -30,7 +32,7 @@ class SolarlightPuzzlesTest < PokeAccessTest
     refute PokeAccess::Puzzles.active?
   end
 
-  test "Goldune names the quicksand and door 2 above, says the entrance boulder falling and the door opening" do
+  test "Goldune names the quicksand and door 2 above, says the first boulder falling and the door opening" do
     on_map(85)
     place(9, 25, 41, "Quicksand left")
     place(27, 41, 17, "Door Goldune Gym 2", "DoorGolduneGym")
@@ -45,7 +47,7 @@ class SolarlightPuzzlesTest < PokeAccessTest
     assert_equal [["#{t(:solar_goldune_door, :n => 2)}: #{t(:solar_goldune_open)}", false]], tick
   end
 
-  test "Goldune gives each step with the assist alone: the entrance boulder, door 1 below, the last boulder spelt out" do
+  test "Goldune gives each step with the assist alone: the first boulder, door 1 below, the last boulder spelt out" do
     on_map(85)
     refute_includes info_key.to_s, t(:solar_goldune_h_entry)
     PokeAccess::Config.puzzle_assist = true
@@ -81,26 +83,48 @@ class SolarlightPuzzlesTest < PokeAccessTest
   end
 
   test "Goldune guides the first rock not yet counted to the first free plate below, whichever plates the others took" do
-    was = $game_self_switches
-    $game_self_switches = {}
-    on_map(86)
+    with_self_switches do
+      on_map(86)
+      PokeAccess::Config.puzzle_assist = true
+      [561, 568, 569, 562, 563, 564].each { |s| $game_switches[s] = true }
+      LOWER_ROCKS.each { |id, x, y| place(id, x, y, "Boulder", "Object boulder") }
+      assert_equal [20, [14, 26, 14, 26]], guided
+      move(20, 11, 33)
+      $game_self_switches[[86, 24, "A"]] = true
+      assert_equal [12, [14, 26, 14, 26]], guided
+      move(12, 14, 26)
+      $game_self_switches[[86, 21, "A"]] = true
+      assert_equal [8, [5, 30, 5, 30]], guided
+      move(20, 10, 31)
+      assert_equal [8, [11, 33, 11, 33]], guided, "a counted rock moved off frees its plate and is not asked again"
+      $game_switches[570] = true
+      assert_nil guided
+    end
+  end
+
+  test "Goldune lists every rock above by its name and says none moving; with the assist, the next one alone" do
+    above = [[21, 36, 36], [22, 40, 22], [23, 39, 21], [3, 22, 15], [4, 21, 16], [5, 23, 18]]
+    on_map(85)
+    above.each { |id, x, y| place(id, x, y, "Boulder", "Object boulder") }
+    assert_equal above.map { |_id, x, y| [x, y] }.sort, rocks_listed
+    assert_equal [], moving(21, 35, 36)
     PokeAccess::Config.puzzle_assist = true
-    [561, 568, 569, 562, 563, 564].each { |s| $game_switches[s] = true }
-    rocks = { 20 => [13, 22], 12 => [11, 22], 8 => [12, 23] }
-    rocks.each { |id, (x, y)| place(id, x, y, "Boulder", "Object boulder") }
-    assert_equal [20, [14, 26, 14, 26]], guided
-    move(20, 11, 33)
-    $game_self_switches[[86, 24, "A"]] = true
-    assert_equal [12, [14, 26, 14, 26]], guided
-    move(12, 14, 26)
-    $game_self_switches[[86, 21, "A"]] = true
-    assert_equal [8, [5, 30, 5, 30]], guided
-    move(20, 10, 31)
-    assert_equal [8, [11, 33, 11, 33]], guided, "a counted rock moved off frees its plate and is not asked again"
-    $game_switches[570] = true
-    assert_nil guided
-  ensure
-    $game_self_switches = was
+    assert_equal [[35, 36]], rocks_listed
+    assert_equal [track_line(3, 0, :solar_goldune_quicksand)], moving(21, 34, 36)
+  end
+
+  test "Goldune lists every rock below by its name and works out no order; with the assist, the next one alone" do
+    with_self_switches do
+      on_map(86)
+      [561, 568, 569, 562, 563, 564].each { |s| $game_switches[s] = true }
+      LOWER_ROCKS.each { |id, x, y| place(id, x, y, "Boulder", "Object boulder") }
+      assert_nil guided
+      assert_equal LOWER_ROCKS.map { |_id, x, y| [x, y] }.sort, rocks_listed
+      LOWER_ROCKS.each { |id, x, y| assert_equal [], moving(id, x, y + 1), "rock #{id}" }
+      PokeAccess::Config.puzzle_assist = true
+      assert_equal [[13, 23]], rocks_listed
+      assert_equal [track_line(1, 2, :solar_goldune_plate)], moving(20, 13, 24)
+    end
   end
 
   test "Subhail names its ski lifts and gives the slopes' hint with the assist alone" do
@@ -120,6 +144,12 @@ class SolarlightPuzzlesTest < PokeAccessTest
     assert_equal [t(:solar_icecaps_crack)], listed
     $game_switches[536] = true
     refute PokeAccess::Puzzles.active?
+  end
+
+  test "the stone on a temple's pillar is said by the temple's own, whatever the editor calls it" do
+    on_map(157)
+    place(3, 9, 34, "Volt Stone", "BWPokeball")
+    assert_equal [t(:solar_sario_core)], listed
   end
 
   test "a temple names its pillar and tells the type it needs with the assist alone" do
@@ -144,6 +174,19 @@ class SolarlightPuzzlesTest < PokeAccessTest
     refute_includes info_key.to_s, t(:solar_sario_hint)
     $game_switches[796] = true
     assert_includes info_key, t(:solar_sario_hint)
+  end
+
+  test "the hole's hint is for the ways still open: Cellance's, then both hours, then the one left" do
+    on_map(222)
+    PokeAccess::Config.puzzle_assist = true
+    $game_switches[796] = true
+    said = [[797, true], [798, true], [798, false], [799, true]].map do |switch, on|
+      $game_switches[switch] = on
+      [:solar_sario_h_both, :solar_sario_h_midday, :solar_sario_h_midnight].find { |k| info_key.to_s.include?(t(k)) }
+    end
+    assert_equal [:solar_sario_h_both, :solar_sario_h_midnight, :solar_sario_h_both, :solar_sario_h_midday], said
+    $game_switches[798] = true
+    refute PokeAccess::Puzzles.active?
   end
 
   test "Sario's pillar says its stone in the language chosen after the profile loaded" do
@@ -263,9 +306,9 @@ class SolarlightPuzzlesTest < PokeAccessTest
   test "Victory Isle's hints end once the League Village's scene has run" do
     on_map(227)
     PokeAccess::Config.puzzle_assist = true
-    $game_player.x = 62
-    $game_player.y = 47
-    assert_includes info_key, t(:solar_isle_h_west)
+    $game_player.x = 84
+    $game_player.y = 21
+    assert_includes info_key, t(:solar_isle_h_east)
     $game_switches[683] = true
     refute PokeAccess::Puzzles.active?
   end
@@ -309,6 +352,35 @@ class SolarlightPuzzlesTest < PokeAccessTest
     $game_map.events[id].x = x
     $game_map.events[id].y = y
     World.next_frame
+  end
+
+  # Runs the block with no self switch on, the game's own put back after.
+  def with_self_switches
+    was = $game_self_switches
+    $game_self_switches = {}
+    yield
+  ensure
+    $game_self_switches = was
+  end
+
+  # Where the rocks the puzzles category lists stand.
+  def rocks_listed
+    name = t(:solar_goldune_rock)
+    rocks = PokeAccess::Puzzles.category_targets.select { |tg| PokeAccess::Locator.target_name(tg) == name }
+    rocks.map { |tg| [tg.x, tg.y] }.sort
+  end
+
+  # What a frame says as a rock moves.
+  def moving(id, x, y)
+    tick
+    move(id, x, y)
+    tick.map { |line, _cut| line }
+  end
+
+  # The tracked rock's line, so far right and down from its goal.
+  def track_line(right, down, goal)
+    dist = PokeAccess::Puzzles.offset_phrase(right, down)
+    t(:puzzle_track_goal, :label => t(:solar_goldune_rock), :dist => dist, :goal => t(goal))
   end
 
   # The rock the current phase of map 86 guides and its goal, or nil when it guides none.

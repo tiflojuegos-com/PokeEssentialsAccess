@@ -164,6 +164,8 @@ PokeAccess::Game.define("opalo") do
     auto
     name carts::PAGES.keys, lambda { |ev| carts.label(ev) }
     on_use carts::PAGES.keys, lambda { |ev| carts.ride_line(ev) }
+    name carts::DETONATOR[0], :op_detonator
+    name carts::DYNAMITE[0], :op_dynamite
     carts::STEPS.each do |s|
       phase lambda { PokeAccess::Puzzles.assist? && carts.step == s }, :hint => lambda { carts.hint }
     end

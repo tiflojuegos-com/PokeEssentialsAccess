@@ -61,7 +61,18 @@ module PokeAccess
       cut_off? ? :ashen_temple_left_first : :ashen_temple_rule
     end
 
-    # A phase's title: the rock, where it goes and how many of the wing are on their marks.
+    # Whether the mark of a rock is listed without the assist, which says no order: the wing still waits for it.
+    def self.waits?(rock)
+      !PokeAccess::Puzzles.assist? && in_pits? && !cut_off? && (wing || []).include?(rock) && !placed?(rock)
+    end
+
+    # How many of the wing are on their marks, as said without the assist; nil away from them.
+    def self.count
+      return nil unless in_pits? && !cut_off? && wing
+      PokeAccess::I18n.t(:ashen_temple_count, :n => wing.select { |r| placed?(r) }.length)
+    end
+
+    # The title of the assist's phase: the rock, where it goes and how many of the wing are on their marks.
     def self.title(rock)
       t = PokeAccess::I18n
       t.t(:ashen_temple_next, :rock => t.t(ROCK_LABELS[rock[1]]), :mark => t.t(MARK_LABELS[rock[1]]),
@@ -110,9 +121,11 @@ PokeAccess::Game.define("ashenfrost") do
     phase lambda { PokeAccess::Puzzles.assist? && PokeAccess::AshenWellTemple.in_pits? && PokeAccess::AshenWellTemple.box_due? },
           :hint => :afc_temple_box_hint
     phase lambda { PokeAccess::AshenWellTemple.cut_off? }
+    info { PokeAccess::Puzzles.assist? ? nil : PokeAccess::AshenWellTemple.count }
     (PokeAccess::AshenWellTemple::WINGS[0] + PokeAccess::AshenWellTemple::WINGS[1]).each do |rock|
       mark = PokeAccess::AshenWellTemple::MARK_LABELS[rock[1]]
-      phase lambda { PokeAccess::AshenWellTemple.in_pits? && PokeAccess::AshenWellTemple.next_rock == rock },
+      spot :at => [rock[2], rock[3]], :label => mark, :when => lambda { PokeAccess::AshenWellTemple.waits?(rock) }
+      phase lambda { PokeAccess::Puzzles.assist? && PokeAccess::AshenWellTemple.in_pits? && PokeAccess::AshenWellTemple.next_rock == rock },
             :title => lambda { PokeAccess::AshenWellTemple.title(rock) },
             :spots => [{ :at => [rock[2], rock[3]], :label => mark }],
             :track => { :event => rock[0], :label => PokeAccess::AshenWellTemple::ROCK_LABELS[rock[1]],

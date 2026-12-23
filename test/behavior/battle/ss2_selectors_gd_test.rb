@@ -4,7 +4,12 @@
 module Battle
   class Scene
     def pbSelectBallInfo(_idx, _pocket); :picked; end
-    def pbUpdateBallSelection(_items, _index, _show_desc = false); :drawn; end
+    # Paints the picker's key hints ahead of the ball's name, once a test asks for them (@ball_hints).
+    def pbUpdateBallSelection(_items, _index, show_desc = false)
+      hints = ["USE: Throw", show_desc ? "ACT: Hide" : "ACT: Details", "Ball"]
+      pbDrawTextPositions(nil, hints.map { |h| [h, 50, 0] }) if @ball_hints
+      :drawn
+    end
     def pbSelectPartyInfo(_idx, _can_cancel); :switched; end
     # Paints the row: the key hints and the focused member's caption, and with the extra panel a row per move
     # (@panel_rows, a test's stand-in for what the panel draws).
@@ -58,6 +63,15 @@ class Ss2SelectorsGdTest < PokeAccessTest
       SpeakCapture.clear
       scene.pbUpdateBallSelection(BALLS, 2, true)
       assert_equal [["#{ball(:ULTRABALL, 3)}. Una Ball de alto rendimiento.", true]], SpeakCapture.log
+    end
+  end
+
+  test "the picker's painted keys are said on opening and as the details change them, not on a move" do
+    ball_picker do |scene|
+      scene.instance_variable_set(:@ball_hints, true)
+      [[1, false], [3, false], [3, true]].each { |index, desc| scene.pbUpdateBallSelection(BALLS, index, desc) }
+      assert_equal ["#{ball(:POKEBALL, 12)}. USE: Throw, ACT: Details", ball(:PREMIERBALL, 1),
+                    "#{ball(:PREMIERBALL, 1)}. USE: Throw, ACT: Hide"], SpeakCapture.lines
     end
   end
 
@@ -236,6 +250,18 @@ class Ss2SelectorsGdTest < PokeAccessTest
     assert_equal PokeAccess::Info.pokemon_info(pika), PokeAccess::Info.info_text
   end
 
+  test "the key the command box names is said once a battle, while key hints are, and not where it names none" do
+    prompt = lambda { |text| PokeAccess::SS2Selectors.prompt([text, "Fight"]) }
+    with_battle do
+      2.times { prompt.call("Action: Quick Throw") }
+      prompt.call("")
+      assert_equal [["Action: Quick Throw", false]], SpeakCapture.log
+    end
+    SpeakCapture.clear
+    with_battle { without_hints { prompt.call("Action: Quick Throw") } }
+    assert_nothing_spoken
+  end
+
   test "the switch question is read before its Yes and No, queued" do
     Battle::Scene.new.pbShowCommandsUpper("Would you like to switch in Pika?", %w[Yes No], 1, false)
     assert_equal [["Would you like to switch in Pika?", false]], SpeakCapture.log
@@ -246,6 +272,23 @@ class Ss2SelectorsGdTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block with a battle of its own under way.
+  def with_battle
+    PokeAccess::Battle.set_battle(Object.new)
+    yield
+  ensure
+    PokeAccess::Battle.battle_ended
+  end
+
+  # Runs the block at the verbosity where no key hints are said, put back after.
+  def without_hints
+    level = PokeAccess::Config.verbosity
+    PokeAccess::Config.verbosity = :brief
+    yield
+  ensure
+    PokeAccess::Config.verbosity = level
+  end
 
   def t(key, vars = nil); PokeAccess::I18n.t(key, vars); end
 

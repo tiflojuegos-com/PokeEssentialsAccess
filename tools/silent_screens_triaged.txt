@@ -15,14 +15,14 @@ Scene_FieldNotes_Info | desolation reborn rejuvenation | read by games/rv_common
 Scene_ItemTracker | desolation reborn rejuvenation | unreachable: its Pokegear entry is commented out (Rejuvenation does not load it)
 Scene_ItemTracker_Info | desolation reborn rejuvenation | unreachable: its Pokegear entry is commented out (Rejuvenation does not load it)
 CableClubScreen | anil sevii tectonic | the Cable Club's controller: its scene is read by plugins/cable_club.rb
-Connect | insurgence reborn zetaomicron | online play (Insurgence's and Reborn's servers): left out; Zeta's login menu is messages and text entry, read
+Connect | insurgence reborn zetaomicron | online play (Reborn's server): left out; Insurgence's and Zeta's login menus are messages and text entry, read
 HabitatDetailScene | desolation rejuvenation | unreachable: nothing calls pbHabitatDetail (Rejuvenation does not load Habitats.rb)
 PokemonFusionScene | infinitefusion infinitefusion_hoenn | the fusion cutscene: its lines and choices are messages, read
 PokemonHabitatList_Scene | desolation rejuvenation | unreachable: nothing calls pbLoadHabitatList (Rejuvenation does not load Habitats.rb)
 QuestScene | awakening rejuvenation | unreachable: pbViewQuests is redefined (Rejuvenation) or never called (Awakening)
 Scene_FieldNotes | desolation reborn | a command window, read; Rejuvenation's sort keys relayed (games/rejuvenation/own_voice.rb)
 Scene_PulseDex | desolation reborn | Reborn: a command window, read, its info page relayed; Desolation's Pokegear has no entry
-Scene_Trade | desolation insurgence | online trade (Insurgence's server); Desolation's copy is never opened
+Scene_Trade | desolation | online trade: its copy is never opened
 TilesetEditor | awakening sevii | map editor
 UI::BaseVisuals | anil royal worldfrontier | the v21/v22 base class: its screens are read by core's v21 and v22 readers
 pbChooseNumberCentered | desolation reborn | a number window, read

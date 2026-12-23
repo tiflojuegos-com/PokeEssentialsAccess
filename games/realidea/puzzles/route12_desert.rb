@@ -1,12 +1,13 @@
 # The desert of Route 12 (map 139): seven quicksands, each ringed by a different number of rocks (one to seven), throw the
 # player elsewhere in the desert. Variable 120 counts the ones taken in the order of their rocks and a wrong one sets it
 # to 0; the seventh with the count at 6 leads to the oasis. Lilliana tells the order. Another order (variable 175: three,
-# four, one and five rocks) leads to a secret place. The first arrival at the oasis (switch 465) ends it.
+# four, one and five rocks) leads to a secret place. The order is asked again on every way there from the south: beating
+# Mesprit (switch 529), in the temple beyond it, ends it.
 module PokeAccess
   module RealideaDesert
     MAP = 139
     ORDER = 120
-    OASIS_REACHED = 465
+    MESPRIT_BEATEN = 529
     # The rocks around each quicksand, by event.
     ROCKS = { 46 => 1, 47 => 2, 48 => 3, 49 => 4, 50 => 5, 51 => 6, 52 => 7 }
 
@@ -28,8 +29,8 @@ PokeAccess::Game.define("realidea") do
     auto
     name desert::ROCKS.keys, lambda { |ev| desert.sand(ev) }
     sent_back :rea_desert_thrown, :events => desert::ROCKS.keys
-    active { PokeAccess::Puzzles.assist? && !$game_switches[desert::OASIS_REACHED] }
-    solved(nil, :quiet => true) { $game_switches[desert::OASIS_REACHED] }
+    active { PokeAccess::Puzzles.assist? && !$game_switches[desert::MESPRIT_BEATEN] }
+    solved(nil, :quiet => true) { $game_switches[desert::MESPRIT_BEATEN] }
     hint lambda { desert.hint }
   end
 end

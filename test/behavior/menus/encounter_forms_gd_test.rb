@@ -33,6 +33,15 @@ class EncounterFormsGdTest < PokeAccessTest
             :PUMPKABOO => ["Pumpkaboo", :PUMPKABOO, 0, "Tamaño Pequeño"],
             :VULPIX_1 => ["Vulpix", :VULPIX, 1, "Vulpix de Alola"] }
 
+  test "an encounter type is said as the heading writes it, translated or not" do
+    scene = lambda { |text| World.stub_scene(:@sprites => { "locwindow" => Struct.new(:text).new(text) }) }
+    GameFunctions.with(:_INTL => lambda { |text, *_a| text == "Grass" ? "Gras" : text }) do
+      assert_equal "Gras", PokeAccess::EncounterListUI.painted_type(scene.call("Route 1: Gras"), "Grass")
+      assert_equal "Grass", PokeAccess::EncounterListUI.painted_type(scene.call("Route 1: Grass"), "Grass")
+      assert_equal "Grass", PokeAccess::EncounterListUI.painted_type(scene.call("Route 1"), "Grass")
+    end
+  end
+
   test "a species in a form above its first is named with the form, unless the form is unnamed or names it" do
     with_species do
       { :ZIGZAGOON_1 => form("Zigzagoon", "Forma Galar"), :VULPIX_1 => "Vulpix de Alola",
@@ -85,9 +94,55 @@ class EncounterFormsGdTest < PokeAccessTest
       scene = Scene.new([[:PIKACHU, :EEVEE, :MEW], :Land])
       icons = { "icon_0" => Icon.new(25, CLEAR, GREY), "icon_1" => Icon.new(0, CLEAR, FLAT) }
       scene.instance_variable_set(:@sprites, icons)
-      read(scene)
+      with_pokedex([:MEW], [:PIKACHU, :EEVEE, :MEW]) { read(scene) }
       assert_equal whole("Land", [["Pikachu", :dex_seen], ["Eevee", :dex_unknown], ["Mew", :dex_caught]]),
                    PokeAccess::Info.info_text
+    end
+  end
+
+  test "a list whose icons tell no state, as the Pokedex shows, names the species alone" do
+    { "all in colour" => [FLAT, FLAT, FLAT], "a caught one in grey" => [FLAT, GREY, GREY] }.each do |what, tones|
+      with_species do
+        scene = Scene.new([[:PIKACHU, :EEVEE, :MEW], :Land])
+        icons = {}
+        tones.each_with_index { |tone, i| icons["icon_#{i}"] = Icon.new(25, CLEAR, tone) }
+        scene.instance_variable_set(:@sprites, icons)
+        with_pokedex([:PIKACHU, :MEW], [:PIKACHU, :MEW]) { read(scene) }
+        assert_equal "#{type_head('Land', 3)}: Pikachu, Eevee, Mew", PokeAccess::Info.info_text, what
+      end
+    end
+  end
+
+  test "a black icon of a caught species, an unseen form of it, leaves the rest of the list its states" do
+    with_species do
+      scene = Scene.new([[:FLABEBE, :FLABEBE_1, :EEVEE], :Land])
+      icons = { "icon_0" => Icon.new(25, CLEAR, FLAT), "icon_1" => Icon.new(25, BLACK, FLAT), "icon_2" => Icon.new(25, CLEAR, GREY) }
+      scene.instance_variable_set(:@sprites, icons)
+      with_pokedex([:FLABEBE, :FLABEBE_1], [:FLABEBE, :FLABEBE_1, :EEVEE]) { read(scene) }
+      assert_equal whole("Land", [[form("Flabébé", "Forma Flor Roja"), :dex_caught], ["Flabébé", :dex_unknown],
+                                  ["Eevee", :dex_seen]]), PokeAccess::Info.info_text
+    end
+  end
+
+  test "a list all in grey of species never seen tells no state (Revival's greys)" do
+    with_species do
+      scene = Scene.new([[:PIKACHU, :EEVEE], :Land])
+      scene.instance_variable_set(:@sprites, { "icon_0" => Icon.new(25, CLEAR, GREY), "icon_1" => Icon.new(25, CLEAR, GREY) })
+      with_pokedex([], [:PIKACHU]) { read(scene) }
+      assert_equal "#{type_head('Land', 2)}: Pikachu, Eevee", PokeAccess::Info.info_text
+    end
+  end
+
+  test "in Soulstones 2, a species never seen is said by its name as seen, and the list keeps its states" do
+    with_files("games/soulstones2/encounter_states.rb") do
+      with_species do
+        scene = Scene.new([[:PIKACHU, :EEVEE, :MEW], :Land])
+        icons = { "icon_0" => Icon.new(25, CLEAR, FLAT), "icon_1" => Icon.new(133, CLEAR, GREY), "icon_2" => Icon.new(151, CLEAR, GREY) }
+        scene.instance_variable_set(:@sprites, icons)
+        said = with_pokedex([:PIKACHU], [:PIKACHU, :EEVEE]) { read(scene); PokeAccess::EncounterList.entry_text(:MEW) }
+        assert_equal whole("Land", [["Pikachu", :dex_caught], ["Eevee", :dex_seen], ["Mew", :dex_seen]]), PokeAccess::Info.info_text
+        assert_equal phrase("Mew", :dex_seen), said, "under the cursor"
+      end
     end
   end
 

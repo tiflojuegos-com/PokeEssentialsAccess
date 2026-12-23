@@ -66,6 +66,16 @@ class DexSearchHelpTest < PokeAccessTest
                   "Iniciar orden", "Búsqueda, Iniciar Búsqueda"], SpeakCapture.lines
   end
 
+  test "back from a sub-list left as it was, the row it was opened from is said again, queued" do
+    scene = search_scene(3)
+    redraw(scene)
+    PokeAccess::DexSearch.sub_list_opened(scene)
+    PokeAccess::DexSearch.sub_list_closed(scene)
+    2.times { redraw(scene) }
+    row = "Tipo 1: ----. Listar por tipo. Solamente atrapados."
+    assert_equal [["Búsqueda, #{row}", true], [row, false]], SpeakCapture.log
+  end
+
   test "a filter's sub-list says the value it opens on, even the one the sub-list was last left on" do
     aux = Window_DrawableCommand.new(["Ninguno", "Fuego"])
     aux.index = 1

@@ -45,9 +45,32 @@ module PokeAccess
       []
     end
 
+    # What the colour a member's icon is drawn in tells of it, or nil; a game that tints one overrides it in its profile.
+    def self.icon_tint(_pk); nil; end
+
     # The word for the shiny star a panel draws; a game with more than one star overrides it in its profile.
     def self.shiny_word(_pk)
       PokeAccess::I18n.t(:pk_shiny)
+    end
+
+    # Whether a party panel tells a shiny member: by its star since Essentials 18 (whose battles have pbSideSize), by its
+    # icon alone before. A profile whose older panels draw the star overrides it.
+    def self.shiny_drawn?(pk)
+      PokeAccess::Engine.has?("PokeBattle_Battle#pbSideSize") || shiny_icon?(pk)
+    end
+
+    # Whether a shiny Pokemon's icon tells it from a common one. Before Essentials 19 it does where the game ships a file
+    # of its own for it, else the game falls back on the common one: asked for a copy that answers it is no shiny, as in
+    # some games one shiny by its own number stays so whatever its flag.
+    def self.shiny_icon?(pk)
+      return true unless PokeAccess::Engine.gen6? && respond_to?(:pbPokemonIconFile, true)
+      plain = pk.dup
+      def plain.isShiny?; false; end
+      def plain.shiny?; false; end
+      pbPokemonIconFile(plain) != pbPokemonIconFile(pk)
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      true
     end
 
     # The i18n key of a slot's line while a Pokemon is held over the slot's own (a swap); a profile may override it.
@@ -128,7 +151,7 @@ module PokeAccess
         parts.push([st, :brief])
         parts.push([PokeAccess::I18n.t(:pk_pokerus), :full]) if st.nil? && opts[:pokerus_slot] && pokerus?(pk)
       end
-      parts.push([shiny_word(pk), :full]) if opts[:shiny] != false && shiny?(pk)
+      parts.push([shiny_word(pk), :full]) if opts[:shiny] != false && shiny?(pk) && shiny_drawn?(pk)
       parts.push([held_icon(pk), :full])
       panel_marks(pk).each { |m| parts.push([m, :full]) } unless opts[:panel_marks] == false
       (opts[:marks] || []).each { |m| parts.push([m, :full]) }
@@ -179,6 +202,12 @@ module PokeAccess
       w = status_word((pk.status rescue nil))
       return w if w
       (pokerus_slot && pokerus?(pk)) ? PokeAccess::I18n.t(:pk_pokerus) : nil
+    end
+
+    # The state icon a pause menu's party panel draws for a member: its state slot, pokerus with no ailment; a profile
+    # whose copy of the menu draws none overrides this.
+    def self.menu_state(pk)
+      status_slot(pk, true)
     end
 
     # The HP key's line out of battle: each party member's name and HP with its state slot when filled, an egg as an
@@ -248,7 +277,23 @@ module PokeAccess
     def self.member_text(scene, party, idx, origin = nil)
       return plain_row(party_button(scene, idx) || PokeAccess::I18n.t(:pc_cancel)) unless party_slot?(party, idx)
       chosen = origin.nil? ? origin_panel?(scene, idx) : origin == idx
-      party_line(party, idx, slot_annotation(scene, idx), panel_pokerus?, true, chosen)
+      reading_panel(PokeAccess.sprite(scene, "pokemon#{idx}")) do
+        party_line(party, idx, slot_annotation(scene, idx), panel_pokerus?, true, chosen)
+      end
+    end
+
+    @panel = nil
+
+    # The party panel being read, for what a game draws on its own beside the stock icons, or nil off the party screen.
+    def self.panel; @panel; end
+
+    # Runs the block with a party panel at hand (panel).
+    def self.reading_panel(shown)
+      kept = @panel
+      @panel = shown
+      yield
+    ensure
+      @panel = kept
     end
 
     # Whether the panel at idx wears the tint a destination mode (Switch, Softboiled, an item's Move) gives its origin.
@@ -289,24 +334,25 @@ module PokeAccess
     # egg. Brief is name, level and fainted; medium adds the place and item; full the rest.
     # param pos the position clause, ", row r column c" in the box or the party column, or ""
     # param variants how many states a mark has in this game's picture (Marking.variants of the PC scene)
-    def self.pc_line(pk, pos = "", variants = nil)
+    # param ability false for a panel that does not write it (v22's)
+    def self.pc_line(pk, pos = "", variants = nil, ability = true)
       vb = PokeAccess::Verbosity
       where = vb.keep?(:pc_slot, :medium) ? pos : ""
       return egg_word(pk) + where if PokeAccess::Summary.egg?(pk)
       sex = vb.keep?(:pc_slot, :full) ? sign_phrase(pk) : ""
       head = PokeAccess::I18n.t(:pc_slot, :name => "#{pk.name}#{sex}", :level => pk.level) + fainted_suffix(pk) + where
-      vb.line(:pc_slot, [[head, :brief]].concat(pc_details(pk, variants)))
+      vb.line(:pc_slot, [[head, :brief]].concat(pc_details(pk, variants, ability)))
     end
 
     # The box panel's details besides name and level (shiny, types, ability, item, marks), as [text, level] pairs
-    # for the PC reading.
-    def self.pc_details(pk, variants = nil)
+    # for the PC reading; ability as in pc_line.
+    def self.pc_details(pk, variants = nil, ability = true)
       out = []
       out.push([shiny_word(pk), :full]) if shiny?(pk)
       types = PokeAccess::Data.pokemon_types(pk)
       out.push([PokeAccess::I18n.t(:pc_types, :t => types.join(" ")), :full]) unless types.empty?
-      ab = ability_shown(pk)
-      out.push([ab ? PokeAccess::I18n.t(:pc_ability, :a => ab) : PokeAccess::I18n.t(:pc_no_ability), :full])
+      ab = ability ? ability_shown(pk) : nil
+      out.push([ab ? PokeAccess::I18n.t(:pc_ability, :a => ab) : PokeAccess::I18n.t(:pc_no_ability), :full]) if ability
       it = item_shown(pk)
       out.push([it ? PokeAccess::I18n.t(:pc_item, :i => it) : PokeAccess::I18n.t(:pc_no_item), :medium])
       marks = PokeAccess::Marking.shown(pk, variants)
@@ -342,10 +388,31 @@ module PokeAccess
       names.compact
     end
 
+    # The word for a box in a name, as a box's first name has it ("Caja 1", "Donation Box 1"), in the mod's languages.
+    BOX_WORD = /(?:\A|\s)(?:box|caja|caixa|bo\S{1,2}te|pude\S{1,2}ko)(?![a-z])/i
+
+    # A box's name as the PC paints it over the box, "" where the box answers none; a profile whose boxes give it by
+    # another call, or paint more beside it, overrides this.
+    def self.painted_box_name(storage, box)
+      (storage[box].name rescue "").to_s
+    end
+
+    # A box by its name, with the word for a box before it unless the name has one.
+    def self.box_name(name)
+      name.to_s =~ BOX_WORD ? name.to_s : PokeAccess::I18n.t(:pc_box, :name => name)
+    end
+
     # The box row of a PC: the box's name and, while key hints are said, the keys that turn it.
     def self.box_row(name)
       hint = PokeAccess::Verbosity.hints? ? PokeAccess::I18n.t(:pc_box_hint) : nil
-      [PokeAccess::I18n.t(:pc_box, :name => name), hint].compact.join(". ")
+      [box_name(name), hint].compact.join(". ")
+    end
+
+    # The key hints a PC paints apart from its buttons, said after the box row: core's PCs paint none there, a profile
+    # whose PC does overrides it.
+    # param painted the overlay's capture (pc_buttons)
+    def self.box_hints(_painted)
+      []
     end
 
     # A key hint a PC paints between its buttons (Royal's "[W]: Buscar"): it names a key, it is no button.
@@ -384,8 +451,8 @@ module PokeAccess
       (w.is_a?(Integer) && w > 0) ? w : BOX_COLUMNS
     end
 
-    # Speaks the PC cursor, a control or a slot; the box's name leads when a jump key turns the box under the
-    # cursor, and on the first slot read unless the header said it.
+    # Speaks the PC cursor, a control or a slot; the box's name leads when a jump key turns the box, whatever the
+    # cursor is on, and on the first slot read unless the header said it.
     # param selection the cursor position, negative for the controls
     # param party the party array in the party column, else nil
     # param painted the overlay's capture (pc_buttons)
@@ -402,20 +469,22 @@ module PokeAccess
              (slot_pk ? slot_pk.object_id : nil)]
       prev = PokeAccess::Cursor.current(scene, :pc_key)
       return unless PokeAccess::Cursor.changed?(scene, :pc_key, key)
-      in_box = !party && selection.is_a?(Integer) && selection >= 0
-      turned = prev.is_a?(Array) && prev[0] != box && in_box
+      slot = selection.is_a?(Integer) && selection >= 0
+      in_box = !party && slot
+      turned = prev.is_a?(Array) && prev[0] != box && selection != -1
       unnamed = in_box && !PokeAccess.ivar(scene, :@access_pc_box_said)
       scene.instance_variable_set(:@access_pc_box_said, true) if in_box || selection == -1
-      lead = (turned || unnamed) ? "#{PokeAccess.clean((storage[box].name rescue '').to_s)}. " : ""
+      lead = (turned || unnamed) ? "#{PokeAccess.clean(painted_box_name(storage, box))}. " : ""
       line = case selection
-             when -1 then box_row((storage[box].name rescue ''))
+             when -1 then PokeAccess.sentences([box_row(painted_box_name(storage, box))].concat(box_hints(painted)))
              when -2 then PokeAccess.sentences([pc_buttons(painted)[0] || PokeAccess::I18n.t(:pc_team)].concat(pc_hints(painted)))
              when -3 then pc_buttons(painted)[1] || PokeAccess::I18n.t(:pc_close)
-             when -4 then PokeAccess::I18n.t(:pc_prev)
-             when -5 then PokeAccess::I18n.t(:pc_next)
              else slot_line(scene, selection, party, slot_pk, held, lead)
              end
-      (held ? held_row(scene, held, line) : plain_row(line)) unless selection.is_a?(Integer) && selection >= 0
+      unless slot
+        held ? held_row(scene, held, line) : plain_row(line)
+        line = lead + line
+      end
       PokeAccess.speak(line, true, :menu)
       scene.instance_variable_set(:@access_pc_line, PokeAccess.last_spoken)
     rescue StandardError => e
@@ -427,7 +496,7 @@ module PokeAccess
     # Pokemon (set for the info key, the rest as plain rows, with what the box draws over the slot) or that it is
     # empty, with where it sits in the box or in the party column.
     def self.slot_line(scene, selection, party, pkmn, held, lead)
-      return plain_row(PokeAccess::I18n.t(:pc_back)) if party && selection.is_a?(Integer) && selection >= party_capacity
+      return lead + plain_row(PokeAccess::I18n.t(:pc_back)) if party && selection.is_a?(Integer) && selection >= party_capacity
       cols = party ? PARTY_COLUMNS : box_columns
       pos = PokeAccess::I18n.t(:pc_pos, :row => selection / cols + 1, :col => selection % cols + 1)
       if held

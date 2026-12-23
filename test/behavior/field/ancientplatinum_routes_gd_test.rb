@@ -2,9 +2,7 @@
 # 249), slid up to Candice, and the jumps between the Distortion World's platforms (map 211), crossed to its panel on.
 # Gamedata pass.
 class AncientplatinumRoutesGdTest < PokeAccessTest
-  ICE = 12
-  # Snowpoint Gym's tiles from (0,0): '#' shut, '.' floor, 'i' ice; a tile open on some sides only is the hex digit of
-  # them (down 1, left 2, right 4, up 8), or for ice the letter that many past 'F' ('T': all but down).
+  # Snowpoint Gym's tiles from (0,0), as SideWorld draws them.
   SNOWPOINT = ["###################################################",
                "###################################################",
                "###################################################",
@@ -73,44 +71,13 @@ class AncientplatinumRoutesGdTest < PokeAccessTest
             16 => [36, 18, 3], 17 => [24, 6, 3], 18 => [25, 6, 3], 19 => [27, 6, 3], 20 => [28, 6, 3], 21 => [30, 6, 3],
             22 => [31, 6, 3], 23 => [31, 19, 2, :up] }
 
-  # A TileWorld drawn as the rows above: ice tagged 12, and the sides of a tile open on some sides only.
-  class SideWorld < TileWorld
-    SIDES = { 2 => 1, 4 => 2, 6 => 4, 8 => 8 }
-
-    # The tile ids, ice with one of its own.
-    class IceData < TileWorld::Data
-      def [](x, y, layer); layer == 0 && @world && @world.ice?(x, y) ? 1 + ICE : super; end
-    end
-
-    def data; @data ||= IceData.new(self); end
-    def terrain_tag(x, y, *_); ice?(x, y) ? ICE : super; end
-    def ice?(x, y); c = cell(x, y); c == "i" || (c >= "G" && c <= "U"); end
-
-    # The open sides of (x, y) as a mask, 15 for every side, 0 for none.
-    def sides(x, y)
-      c = cell(x, y)
-      return 0 if c == "#" || !valid?(x, y)
-      return c.to_i(16) if c =~ /\A[1-9A-E]\z/
-      return c.ord - 70 if c >= "G" && c <= "U"
-      15
-    end
-
-    def passable?(x, y, d = 0); SIDES[d] ? (sides(x, y) & SIDES[d]) != 0 : sides(x, y) > 0; end
-  end
-
   def setup
     super
-    @was = [$game_map, $game_player, $game_map.map_id]
-    PokeAccess::Config.puzzle_assist = false
+    @was = [$game_map, $game_player]
   end
 
   def teardown
-    World.clear_events if $game_map.respond_to?(:events)
     $game_map, $game_player = @was
-    $game_map.map_id = @was[2]
-    PokeAccess::Pathfinder.invalidate_cache(true)
-    PokeAccess::World::Epoch.touch(:tiles)
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -194,7 +161,7 @@ class AncientplatinumRoutesGdTest < PokeAccessTest
     taken = @events.values.map { |e| [e.x, e.y] }
     open = lambda do |x, y, d|
       dx, dy = deltas[d]
-      $game_map.passable?(x, y, d) && $game_map.passable?(x + dx, y + dy, 10 - d) && !taken.include?([x + dx, y + dy])
+      $game_player.passable?(x, y, d) && !taken.include?([x + dx, y + dy])
     end
     x, y = start
     slid = 0

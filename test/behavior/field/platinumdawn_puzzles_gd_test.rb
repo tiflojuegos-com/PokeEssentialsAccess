@@ -1,8 +1,8 @@
-# Platinum Dawn's puzzles: Hearthome's gym of five doors, shared with Fire Ash through fireash_common, and the ice of
-# Snowpoint's gym, whose slides the routes plan over the map's real tiles; the cave of Lake Acuity is a straight walk to
-# Uxie, its ice out of reach. Gamedata pass.
+# Platinum Dawn's puzzles, shared with Fire Ash through fireash_common: Hearthome's gym of five doors, the ice of
+# Snowpoint's gym, whose slides the routes plan over the map's real tiles, the water of Pastoria's and Route 222's unseen
+# lines to Spear Pillar; the cave of Lake Acuity is a straight walk to Uxie, its ice out of reach. Gamedata pass.
 class PlatinumdawnPuzzlesGdTest < PokeAccessTest
-  MAPS = [611, 629, 640]
+  MAPS = [600, 611, 629, 640]
   ICE = 12
 
   # Snowpoint Gym's tiles (map 629) from (0,0): '#' shut, '.' floor, 'i' ice; the door is at (6,18), below the floor.
@@ -66,20 +66,11 @@ class PlatinumdawnPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [158, 160].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -131,6 +122,35 @@ class PlatinumdawnPuzzlesGdTest < PokeAccessTest
       assert_equal [:walk, [8] * 6], [plan.kind, plan.route.to_a]
       assert_equal 0, slides(ACUITY_CAVE, [13, 17], plan.route.to_a)
       assert_equal :none, PokeAccess::Routes::Planner.plan(13, 7, true).kind, "no way onto the ice"
+    end
+  end
+
+  test "Pastoria's gym says how to cross the water with the assist alone, on arriving and on the info key, until its badge" do
+    on_map(600)
+    assert_equal [], frame
+    refute_includes info_key, t(:fac_ferry_hint)
+    PokeAccess::Config.puzzle_assist = true
+    mechanics.forget
+    assert_equal [t(:fac_ferry_hint)], frame
+    assert_equal [], frame, "said once"
+    assert_includes info_key, t(:fac_ferry_hint)
+    $game_switches[157] = true
+    mechanics.forget
+    refute_includes info_key, t(:fac_ferry_hint)
+  end
+
+  test "Route 222's unseen lines are no exit and the route to Sunnyshore goes over them, until the scene is over" do
+    on_world(630, ["#######", "#.....#", "#######"], 1, 1) do
+      line = put(42, 3, 1, :name => "Teleport, size(1,3)", :trigger => 1, :list => [TestCmd.new(201, [0, 970, 18, 36, 8, 0]), TestCmd.new(0, [])])
+      door = put(16, 5, 1, :name => "Gate entrance", :trigger => 1, :list => [TestCmd.new(201, [0, 632, 1, 1, 8, 0]), TestCmd.new(0, [])])
+      assert PokeAccess::Locator.hidden?(line)
+      refute PokeAccess::Locator.hidden?(door)
+      plan = PokeAccess::Locator.route_plan(door)
+      assert_equal [:walk, [6] * 4], [plan.kind, plan.route.to_a]
+    end
+    on_world(629, ["#######", "#.....#", "#######"], 1, 1) do
+      other = put(42, 3, 1, :trigger => 1, :list => [TestCmd.new(201, [0, 970, 18, 36, 8, 0]), TestCmd.new(0, [])])
+      refute PokeAccess::Locator.hidden?(other), "the same number on another map is an exit as any"
     end
   end
 
@@ -243,6 +263,9 @@ class PlatinumdawnPuzzlesGdTest < PokeAccessTest
     PokeAccess::Puzzles.tick
     SpeakCapture.lines
   end
+
+  # What the info key says of the map's puzzles.
+  def info_key; PokeAccess::Info.map_text; end
 
   # The puzzles category as [x, y, name], sorted.
   def listed

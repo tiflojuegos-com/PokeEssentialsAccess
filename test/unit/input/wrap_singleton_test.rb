@@ -14,6 +14,7 @@ module PaSingletonRig
   def self.calls_hidden(x); hidden(x); end
   def self.refuses(x); raise ArgumentError, "refused #{x}"; end
   def self.balks(x); x; end
+  def self.rescued(x); x * 2; end
 end
 
 # A module function a module prepended to its singleton overrides (Module#prepend, Ruby 2+).
@@ -57,11 +58,12 @@ class WrapSingletonTest < PokeAccessTest
     assert_equal [:leave], trace
   end
 
-  test "an error of the function passes on through an around body unlogged, while a failing body is logged" do
+  test "an error of the function passes on through an around body unlogged, while a failing body is logged and gives way" do
+    failing_bodies_expected
     Hooks.wrap_singleton("PaSingletonRig", :refuses, "spec_refuses", :around) { |_args, call_next| call_next.call }
     Hooks.wrap_singleton("PaSingletonRig", :balks, "spec_balks", :around) { |_args, _n| raise ArgumentError, "body" }
     assert_raises(ArgumentError) { PaSingletonRig.refuses(1) }
-    assert_raises(ArgumentError) { PaSingletonRig.balks(1) }
+    assert_equal 1, PaSingletonRig.balks(1), "the function answers in its place"
     assert_equal ["balks"], marker_lines(/hook body fn singleton_PaSingletonRig\.(\w+): ArgumentError/)
   end
 
@@ -71,6 +73,17 @@ class WrapSingletonTest < PokeAccessTest
       Hooks.wrap_singleton("PaSingletonRig", :timed, "spec_timed", timing) { |args, r| seen.push([timing, args, r]) }
     end
     assert_equal [6, [[:before, [3], nil], [:after, [3], 6]]], [PaSingletonRig.timed(3), seen]
+  end
+
+  test "an after body runs for a function the game calls from a rescue of its own" do
+    seen = []
+    Hooks.wrap_singleton("PaSingletonRig", :rescued, "spec_rescued", :after) { |args, r| seen.push([args, r]) }
+    begin
+      raise "the game's"
+    rescue StandardError
+      PaSingletonRig.rescued(4)
+    end
+    assert_equal [[[4], 8]], seen
   end
 
   test "an after body is skipped when the function raises" do

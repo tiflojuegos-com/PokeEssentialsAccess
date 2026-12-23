@@ -25,10 +25,18 @@ module PokeAccess
       text = PokeAccess.sentences([_INTL("ELIGE TU EQUIPO INICIAL"), text]) if opening
       PokeAccess.speak_clean(text, !opening)
     end
+
+    # The team turned down in the question: the list is back on it, said again.
+    def self.back(scene)
+      PokeAccess.speak_clean(line(scene).to_s, false) if scene
+    end
   end
 end
 
 PokeAccess::Game.define("worldfrontier") do
   after("StarterTeamSelector_Scene", :pbRefresh) { |scene, _r, _a| PokeAccess::WfStarterTeam.refresh(scene) }
+  after("StarterTeamSelectorScreen", :pbConfirmTeam, :hook_container => true) do |screen, taken, _a|
+    PokeAccess::WfStarterTeam.back(PokeAccess.ivar(screen, :@scene)) unless taken
+  end
   clear_info_on("StarterTeamSelector_Scene", :pbEndScene)
 end

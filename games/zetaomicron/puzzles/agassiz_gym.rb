@@ -1,6 +1,6 @@
 # Agassiz Gym (map 169): stones (events 6 and 8 to 14, a tile each) close the way to Jonathan (event 1, badge switch
 # 6). Each has a rock beside it (events 5 and 15 to 21) whose page, used, turns on the stone's self switch A and its
-# own, and both go. Five stones stand on the way: 9,15, 15,20, 21,20, 12,6 and 11,6.
+# own, and both go. All eight are needed: some rocks stand past other stones.
 module PokeAccess
   module ZOAgassizGym
     MAP = 169

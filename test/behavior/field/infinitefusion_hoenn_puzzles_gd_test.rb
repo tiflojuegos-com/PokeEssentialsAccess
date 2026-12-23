@@ -7,20 +7,11 @@ class InfinitefusionHoennPuzzlesGdTest < PokeAccessTest
 
   def setup
     super
-    @defs = mechanics.instance_variable_get(:@defs).dup
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    [6, 2198].each { |i| $game_switches[i] = false }
     $game_self_switches = @selfs
-    mechanics.instance_variable_set(:@defs, @defs)
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    mechanics.forget
-    PokeAccess::Caches.reset_all
     super
   end
 
@@ -37,6 +28,16 @@ class InfinitefusionHoennPuzzlesGdTest < PokeAccessTest
     assert_equal [t(:if_jh_layout_red)], frame { $game_self_switches[[MAP, 8, "A"]] = false; $game_self_switches[[MAP, 18, "A"]] = true }
     assert_equal [t(:if_jh_layout_blue)], frame { $game_self_switches[[MAP, 18, "A"]] = false; $game_self_switches[[MAP, 20, "A"]] = true }
     assert_equal [], frame { $game_self_switches[[MAP, 20, "A"]] = false; $game_self_switches[[MAP, 8, "A"]] = true }
+  end
+
+  test "coming beside any stretch of a fence says it and its side, once along it" do
+    on_map
+    fence(5, 9, 20)
+    $game_self_switches[[MAP, 14, "B"]] = true
+    below = lambda { |x| frame { $game_player.x, $game_player.y = x, 21 } }
+    said = "#{t(:if_jh_fence)}, #{t(:side_up)}"
+    below.call(7)
+    assert_equal [[], [said], [], [], [said]], [below.call(8), below.call(12), below.call(13), below.call(14), below.call(9)]
   end
 
   test "the rule is said on arriving, and with the generator off no layout is said and the rule stays silent" do

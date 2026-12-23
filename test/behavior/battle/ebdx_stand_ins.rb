@@ -1,7 +1,7 @@
 # Stand-ins shaped as Elite Battle: DX's battle windows as the v21 port Dark Horizon ships paints them (Golden Crown's
-# v19.1 copy has the same classes and methods), the fight window carrying the mechanic buttons the ZUD patch adds; then
-# plugins/ebdx.rb evaluated once over them, since the harness loaded it before they existed. Required by the ebdx_*
-# tests, so it loads once.
+# v19.1 copy has the same classes and methods), the fight window carrying the mechanic buttons the ZUD patch adds; and
+# plugins/ebdx.rb evaluated over them (EbdxStandIns.load_plugin), since the harness loaded it before they existed: each
+# file that requires them calls it.
 
 # The outline text EBDX paints its buttons with, which the gamedata stubs lack.
 def pbDrawOutlineText(_bitmap, _x, _y, _width, _height, string, _base = nil, _shadow = nil, _align = 0)
@@ -277,11 +277,14 @@ module Battle
   end
 end
 
-verbose = $VERBOSE
-begin
-  $VERBOSE = nil
-  path = File.join(Harness::ROOT, "plugins", "ebdx.rb")
-  eval(Harness.source(path), TOPLEVEL_BINDING, path)
-ensure
-  $VERBOSE = verbose
+module EbdxStandIns
+  # Evaluates the plugin over the stand-ins, for the file that calls it.
+  def self.load_plugin
+    verbose = $VERBOSE
+    $VERBOSE = nil
+    path = File.join(Harness::ROOT, "plugins", "ebdx.rb")
+    eval(Harness.source(path), TOPLEVEL_BINDING, path)
+  ensure
+    $VERBOSE = verbose
+  end
 end

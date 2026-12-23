@@ -69,6 +69,12 @@ declared by the profile or not, since plugin hooks are optional. Before each tes
 settings back to their defaults, clears the mod's state and pins the language to Spanish (`:es`). Each process writes
 its runtime files to a temporary folder of its own, `POKEACCESS_DATA_DIR`, and removes it at exit.
 
+What a test file evaluates or changes of the mod as it loads is in force for its own classes alone (`Isolation`,
+`test/support/isolation.rb`). That covers the overrides, the hooks, the rules, the settings, and the constants and
+modules a file adds. What a class changes is undone when it ends, so no order of the classes changes a result. The
+classes and functions of the game that a test file defines stay for the whole process: give them names of their own, and
+put them under the game's names with `Harness.named`.
+
 ## Writing a test
 
 1. Choose the folder. `test/unit/<area>/` holds tests of a module's logic, such as
@@ -83,21 +89,22 @@ its runtime files to a temporary folder of its own, `POKEACCESS_DATA_DIR`, and r
 5. Drive the code the way the game does: call the reader or the hooked method on stand-ins from `test/support/`, such
    as `World.stub_scene(ivars)` for a scene, `TestPoke` for a Pokémon and `TestCmd` for an event command.
 6. For a profile's reader, define the classes it hooks at the top of the file, then evaluate the profile's file once
-   with `eval(Harness.source(path), TOPLEVEL_BINDING, path)` and restore what it replaces, as
-   `test/behavior/battle/rejuvenation_inspect_test.rb` does. A hook binds once per class name: a class created again
-   under the same name stays unhooked, and a file evaluated twice adds its hook bodies twice. Load a shared profile
-   with `Harness.load_common(name)`. For a profile's puzzles, `Harness.load_puzzles(game)` evaluates again every
-   `puzzles/` entry of its manifest, after the reset before each test dropped the declarations; a function hook an
-   earlier load added stays added once, as in the game, and the constants set again raise no warning. A profile whose
-   overrides would reach other tests, or one tested whole, runs in a
-   process of its own: subclass `ProfileProcessTest` (`test/support/profile_process.rb`) and give `profile` the folder,
-   a world of classes shaped as the game's and a play of probes, as `test/behavior/core/edas_profile_test.rb` does.
+   with `Harness.evaluate("games/<profile>/<file>.rb")`, inside `Harness.named(:GameClass => StandIn) { ... }` when the
+   classes have names of their own, as `test/behavior/battle/rejuvenation_battle_boxes_test.rb` does. There is nothing
+   to put back. When some tests of the class need the file and others must not have it, use `with_files` instead. A hook
+   binds once per class name: a class created again under the same name stays unhooked, and a file evaluated twice adds
+   its hook bodies twice. Load a shared profile with `Harness.load_common(name)`. For a profile's puzzles,
+   `Harness.load_puzzles(game)` evaluates again every `puzzles/` entry of its manifest, after the reset before each test
+   dropped the declarations; a function hook an earlier load added stays added once, as in the game, and the constants
+   set again raise no warning. A profile tested whole runs in a process of its own: subclass `ProfileProcessTest`
+   (`test/support/profile_process.rb`) and give `profile` the folder, a world of classes shaped as the game's and a play
+   of probes, as `test/behavior/core/edas_profile_test.rb` does.
 7. Assert what the mod says. `assert_spoken(pattern)`, `assert_spoken_once`, `refute_spoken` and
    `assert_nothing_spoken` match the lines spoken since the last `SpeakCapture.clear`. `SpeakCapture.log` gives
    `[text, interrupt]` pairs, where `false` means queued. Write the expected text in Spanish.
-8. Run `ruby test/static/build_census.rb` to add the file to `test/static/test_census.txt`; the builder needs the
-   script dumps ([Regenerating the censuses](#regenerating-the-censuses)). Until then, the gen-6 pass stops and names
-   the file.
+8. Run `ruby test/static/build_reader_census.rb` to add the file to `test/static/test_census.txt`. Without the script
+   dumps it writes that census and says that it could build no other
+   ([Regenerating the censuses](#regenerating-the-censuses)). Until then, the gen-6 pass stops and names the file.
 9. Run the test: `ruby test/run_all.rb <fragment>`.
 10. Undo the change the test covers and run the test again; it must fail. `ruby tools/mutate.rb <file> <fragment>`
     lists the small changes to a file that the chosen tests still pass on.
@@ -129,11 +136,16 @@ Other helpers of the test case:
 - `Reset.with_capability(name, value) { ... }` makes a capability answer `value` for the block.
 - `GameFunctions.with(map) { ... }` defines a game's top-level functions, such as `getMoveName`, for the block.
 - `Harness.with_provider(provider, priority) { ... }` puts a data provider in place for the block.
+- `with_files(rel, ..., :named => { :GameClass => StandIn }) { ... }` runs the block with those files of the mod in
+  force, evaluated over the stand-ins once per class. What they and the block changed of the mod is undone after the
+  block, so read what the info key keeps inside it.
+- `Isolation.within { ... }` undoes what the block changes of the mod, for a rule or a part of a file it registers.
 
 ## Regenerating the censuses
 
 The builders read the [script dumps](../reference/glossary.md) of the surveyed games, which live outside the
-repository ([Census sources](../reference/static-checks.md#census-sources)).
+repository ([Census sources](../reference/static-checks.md#census-sources)). Without them, add the names the checks ask
+for to `test/static/pending.txt`, whose header gives the form of a line, and leave the rebuilding to whoever has them.
 
 1. Check that the script dumps are at `../../decompiled Scripts`. To add a game, run
    `ruby tools/dump_scripts.rb "<game folder>" "../../decompiled Scripts/<profile>"`.

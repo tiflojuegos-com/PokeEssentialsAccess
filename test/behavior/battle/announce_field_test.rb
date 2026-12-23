@@ -81,6 +81,20 @@ class AnnounceFieldTest < PokeAccessTest
     end
   end
 
+  test "names a terrain the game adds to gen 6 by the move that lays it, and says nothing of one with no such move" do
+    PBEffects.const_set(:NightTerrain, 71)
+    PBEffects.const_set(:CosmicTerrain, 72)
+    PBMoves.const_set(:NIGHTTERRAIN, 33)
+    night = t(:bt_field_effect, :f => PokeAccess::Data.move_name(33))
+    { { 71 => 4 } => night, { 71 => 0 } => t(:bt_no_field), { 72 => 4 } => t(:bt_no_field),
+      { 71 => 2, PBEffects::MistyTerrain => 1 } => "#{t(:bt_misty)}, #{night}" }.each do |effects, line|
+      assert_equal [[line, true]], field_of(FieldBattle.new(0, Effects.new(effects))), "for #{effects.inspect}"
+    end
+  ensure
+    [:NightTerrain, :CosmicTerrain].each { |k| PBEffects.send(:remove_const, k) if PBEffects.const_defined?(k) }
+    PBMoves.send(:remove_const, :NIGHTTERRAIN) if PBMoves.const_defined?(:NIGHTTERRAIN)
+  end
+
   test "names the terrain a modern field keeps by its symbol, and none for another symbol" do
     { :Electric => t(:bt_electric), :Psychic => t(:bt_psychic), :None => t(:bt_no_field) }.each do |terrain, line|
       battle = FieldBattle.new(0, ModernField.new({ PBEffects::GrassyTerrain => 5 }, terrain))

@@ -1,6 +1,6 @@
-# [DBK] Enhanced Battle UI, bundled by La Base de Sky (anil, emerald, relict, royal): the move-info window, the
-# battler-info panel, the ball and battler selectors and the keys that open them; the Deluxe Battle Kit's mechanic
-# toggles are dbk_battle.
+# [DBK] Enhanced Battle UI, in ten games, on its own or bundled by La Base de Sky: the move-info window, the battler-info
+# panel, the ball and battler selectors and the keys that open them; the Deluxe Battle Kit's mechanic toggles are
+# dbk_battle.
 
 module PokeAccess
   # The Move Info panel (Battle::Scene#pbUpdateMoveInfoWindow), toggled over the fight menu: the focused move's type,
@@ -82,6 +82,8 @@ module PokeAccess
       end
       eff = effectiveness(scene, move, t, battler)
       parts.push(eff) if eff
+      desc = description
+      parts.push(desc) if desc
       parts.empty? ? nil : parts
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -89,24 +91,38 @@ module PokeAccess
     end
 
     # The panel's four figures (power, accuracy, priority, effect chance) as spoken lines, from what it painted (the
-    # final ones, modifiers applied), else the move data with no effect chance. "---" is no power, no miss,
-    # no priority or no chance by column, "???" a variable power.
+    # final ones, modifiers applied, each with what its colour says), else the move data with no effect chance. "---" is
+    # no power, no miss, no priority or no chance by column, "???" a variable power.
     def self.figures(move)
       p = @painted
       out = []
       unless (move.category rescue STATUS_CAT) == STATUS_CAT
         pw = p ? power_word(p[0]) : PokeAccess::MoveInfo.power_phrase((move.power rescue 0))
-        out.push(PokeAccess::I18n.t(:mv_power, :p => pw))
+        out.push(changed(PokeAccess::I18n.t(:mv_power, :p => pw), 0))
       end
       acc = p ? acc_word(p[1]) : PokeAccess::MoveInfo.accuracy_phrase((move.accuracy rescue 0))
-      out.push(PokeAccess::I18n.t(:mv_acc, :a => acc))
+      out.push(changed(PokeAccess::I18n.t(:mv_acc, :a => acc), 1))
       pri = p ? p[2] : ((move.priority rescue 0).to_i == 0 ? "---" : (move.priority rescue 0).to_i.to_s)
-      out.push(PokeAccess::I18n.t(:mv_priority, :n => pri)) unless pri.to_s == "---"
-      out.push(PokeAccess::I18n.t(:mv_effect, :n => p[3])) if p && p[3].to_s != "---"
+      out.push(changed(PokeAccess::I18n.t(:mv_priority, :n => pri), 2)) unless pri.to_s == "---"
+      out.push(changed(PokeAccess::I18n.t(:mv_effect, :n => p[3]), 3)) if p && p[3].to_s != "---"
       out
     rescue StandardError => e
       PokeAccess.swallowed(e)
       []
+    end
+
+    # A figure's line with what the colour of its column says: green over the move's own (the type bonus included), red
+    # under it, and the line alone in the panel's plain white.
+    def self.changed(line, column)
+      key = (@colours || [])[column]
+      key ? PokeAccess::I18n.t(key, :v => line) : line
+    end
+
+    # The key for a painted colour: the scene's BASE_RAISED or BASE_LOWERED, else nil.
+    def self.colour_key(colour)
+      return nil if colour.nil?
+      return :dbk_raised if colour == PokeAccess.const_at("Battle::Scene::BASE_RAISED")
+      colour == PokeAccess.const_at("Battle::Scene::BASE_LOWERED") ? :dbk_lowered : nil
     end
 
     def self.power_word(s)
@@ -119,22 +135,26 @@ module PokeAccess
       s.to_s == "---" ? PokeAccess::I18n.t(:mv_acc_perfect) : s.to_s
     end
 
-    # The panel's figures and bonus line, caught from its own draw call: its four centred values (older copies centre
-    # the power and accuracy labels too and paint no priority), and the left-aligned row after them, its stop dropped.
+    # The panel's figures with their colours and its bonus line, caught from its own draw call: its four centred values
+    # (older copies centre the power and accuracy labels too and paint no priority), and the left-aligned row after
+    # them, its stop dropped. The description comes in a call of its own.
     @painted = nil
+    @colours = nil
     @bonus = nil
+    @description = nil
     @armed = false
 
-    def self.capture_on; @painted = nil; @bonus = nil; @armed = true; end
+    def self.capture_on; @painted = nil; @colours = nil; @bonus = nil; @description = nil; @armed = true; end
     def self.capture_off; @armed = false; end
 
     def self.note_draw(rows)
       return unless @armed && rows.is_a?(Array)
-      centred = rows.select { |r| r.is_a?(Array) && r[3] == :center }.map { |r| r[0].to_s.strip }
-      labels, vals = centred.partition { |v| v =~ /:\z/ }
-      vals = [vals[0], vals[1], "---", vals[2]] if labels.length == 2 && vals.length == 3
+      centred = rows.select { |r| r.is_a?(Array) && r[3] == :center }.map { |r| [r[0].to_s.strip, colour_key(r[4])] }
+      labels, vals = centred.partition { |v| v[0] =~ /:\z/ }
+      vals = [vals[0], vals[1], ["---", nil], vals[2]] if labels.length == 2 && vals.length == 3
       return unless vals.length == 4
-      @painted = vals
+      @painted = vals.map { |v| v[0] }
+      @colours = vals.map { |v| v[1] }
       last = rows.rindex { |r| r.is_a?(Array) && r[3] == :center }
       after = rows[(last + 1)..-1].select { |r| r.is_a?(Array) && r[3] == :left }
       t = after.empty? ? "" : PokeAccess.clean(after.first[0].to_s).sub(/\.+\z/, "")
@@ -146,6 +166,15 @@ module PokeAccess
 
     # The bonus line the panel painted with its figures, or nil.
     def self.bonus; @bonus; end
+
+    def self.note_description(text); @description = text if @armed; end
+
+    # The move's description as the panel painted it, or nil with none or while descriptions are not said.
+    def self.description
+      return nil unless PokeAccess::Verbosity.descriptions?
+      t = PokeAccess.clean(@description)
+      t.empty? ? nil : t
+    end
 
     # The move-property icons (Move Flags) by flag, the same set in every copy.
     FLAG_KEYS = {
@@ -234,6 +263,9 @@ end
 PokeAccess::Hooks.wrap_kernel("pbDrawTextPositions", "dbk_moveinfo_draw", :before) do |args, _r|
   PokeAccess::DBKMoveInfo.note_draw(args[1])
 end
+PokeAccess::Hooks.wrap_kernel("drawTextEx", "dbk_moveinfo_description", :before) do |args, _r|
+  PokeAccess::DBKMoveInfo.note_description(args[5])
+end
 
 # Closing the panel lets its dedup slot go, so reopening it on the same move next turn reads again.
 PokeAccess::Hooks.before_hook("Battle::Scene", :pbHideInfoUI, :optional => true) do |scene, _a|
@@ -262,12 +294,17 @@ module PokeAccess
   # The Battler Info panel (Battle::Scene#pbUpdateBattlerInfo): left and right between battlers, up and down through
   # their effects ([name, tick, desc] from pbGetDisplayEffects); the summary and the focused effect as they change.
   module DBKBattlerInfo
-    # The types the panel paints: a foe's disguise under Illusion, the pre-Tera ones once terastallized, else the
-    # current ones.
+    # The types the panel paints: a foe's disguise under Illusion, terastallized or not, with the type a move added to
+    # it while it is not; the pre-Tera ones once terastallized, else the current ones.
     def self.display_types(battler)
       poke = ((battler.opposes? rescue false) ? (battler.displayPokemon rescue nil) : (battler.pokemon rescue nil))
       illusion = ((battler.effects[PBEffects::Illusion] rescue nil) && !(battler.pbOwnedByPlayer? rescue true))
-      return ((poke.types.clone rescue nil) || []) if illusion && !(battler.tera? rescue false)
+      if illusion
+        list = (poke.types.clone rescue nil) || []
+        extra = (battler.tera? rescue false) ? nil : (battler.effects[PBEffects::ExtraType] rescue nil)
+        list.push(extra) if extra
+        return list
+      end
       return ((battler.pbPreTeraTypes rescue nil) || []) if (battler.tera? rescue false)
       (battler.pbTypes(true) rescue nil) || (battler.types rescue nil)
     rescue StandardError => e
@@ -276,9 +313,9 @@ module PokeAccess
     end
 
     # The battler's types as the panel paints them, for both sides, or nil; "unknown" where it paints "???": a species
-    # it hides (DBKMoveInfo.unknown_species?) or a battler left with no typing (Burn Up, Double Shock).
+    # it hides (hides_types?) or a battler left with no typing (Burn Up, Double Shock).
     def self.types(battler)
-      return PokeAccess::I18n.t(:pdx_unknown_value) if (PokeAccess::DBKMoveInfo.unknown_species?(battler) rescue false)
+      return PokeAccess::I18n.t(:pdx_unknown_value) if hides_types?(battler)
       list = display_types(battler)
       return PokeAccess::I18n.t(:pdx_unknown_value) if list.is_a?(Array) && list.empty?
       names = ([list].flatten.compact.uniq.map { |ty| (PokeAccess::Data.type_name(ty) rescue nil) })
@@ -287,6 +324,15 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Whether the panel hides a battler's types: a species it withholds the effectiveness for
+    # (DBKMoveInfo.unknown_species?), but, unless celestial, neither the player's own nor any outside the game's own
+    # battles. A game whose copy paints them all says so from its profile.
+    def self.hides_types?(battler)
+      return false unless PokeAccess::DBKMoveInfo.unknown_species?(battler)
+      return true if (battler.celestial? rescue false)
+      (battler.battle.internalBattle rescue true) && !(battler.pbOwnedByPlayer? rescue false) ? true : false
     end
 
     # The summary line for a battler, or nil, withholding what the panel does: ability, item and numeric HP only for
@@ -301,14 +347,15 @@ module PokeAccess
       nil
     end
 
-    # Who the battler is: name, sex, shiny, its trainer and the turn count. Name, sex and shiny mark are those of
-    # the Pokemon the panel draws (an Illusion shows the one it imitates), with no sex on a raid boss.
+    # Who the battler is: name, sex, shiny, a wild one's icons, its trainer and the turn count. Name, sex and shiny mark
+    # are those of the Pokemon the panel draws (an Illusion shows the one it imitates), with no sex on a raid boss.
     def self.identity_parts(battler)
       shown = shown_pokemon(battler)
       parts = [PokeAccess.clean(((shown.name rescue nil) || (battler.name rescue "")).to_s)]
       gw = (battler.isRaidBoss? rescue false) ? nil : (PokeAccess::Party.gender_glyph(shown) rescue nil)
       parts.push(gw) if gw
       parts.push(shiny_word(shown)) if (PokeAccess::Party.shiny?(shown) rescue false)
+      parts.concat(wild_icons)
       unless (battler.wild? rescue true)
         ow = (battler.battle.pbGetOwnerName(battler.index) rescue nil)
         parts.push(PokeAccess::I18n.t(:dbk_trainer, :name => ow)) if ow && !ow.to_s.empty?
@@ -316,6 +363,29 @@ module PokeAccess
       tn = (battler.battle.turnCount rescue nil)
       parts.push(PokeAccess::I18n.t(:dbk_turn, :n => tn.to_i + 1)) if tn
       parts
+    end
+
+    @icon_rows = []
+
+    # Keeps the images the panel has just drawn, as PaintCapture.icon_rows gives them.
+    def self.painted(rows); @icon_rows = rows; end
+
+    # The icons the panel draws on a wild battler alone (pbAddWildIconDisplay), in its order. Read as drawn, never from
+    # the Pokemon: Automatic Level Scaling gives its scale another meaning (Decades), and asking it can change the level.
+    def self.wild_icons
+      @icon_rows.map { |path, _x, _y, source_x, _source_y| icon_key(File.basename(path), source_x) }.compact.map do |key|
+        PokeAccess::I18n.t(key)
+      end
+    end
+
+    # The words for one of those icons, nil for any other image: one leaf however many the Pokemon has, the small or the
+    # large frame of its size, and its mark.
+    def self.icon_key(file, source_x)
+      case file
+      when "leaf" then :mui_leaf
+      when "size_icon" then source_x.to_i == 0 ? :mem_size_small : :mem_size_large
+      when "memento_icon" then :mem_mark
+      end
     end
 
     # The word for the shiny star the panel draws: one star for every shiny in the plugin; a copy that draws another
@@ -329,8 +399,8 @@ module PokeAccess
       (battler.opposes? rescue false) ? (battler.displayPokemon rescue battler) : (battler.pokemon rescue battler)
     end
 
-    # The level the panel paints: :unknown (a placeholder) on a raid boss, else the battler's, or nil; a profile whose
-    # copy hides it elsewhere overrides this (royal).
+    # The level the panel paints: :unknown (a placeholder) on a raid boss, else the battler's own, or nil; a profile
+    # whose copy hides it elsewhere overrides this (royal, worldfrontier).
     def self.panel_level(battler)
       (battler.isRaidBoss? rescue false) ? :unknown : (battler.level rescue nil)
     end
@@ -362,7 +432,8 @@ module PokeAccess
     end
 
     # The Tera type the panel paints beside the types: a terastallized battler's, else one that can terastallize, a
-    # foe's only outside the game's own battles; under an Illusion the imitated Pokemon's. nil where none is painted.
+    # foe's only outside the game's own battles; under an Illusion the imitated Pokemon's. nil where none is painted; a
+    # copy that never paints a foe's before then overrides this in its profile (worldfrontier).
     def self.tera_part(battler)
       return nil unless battler.respond_to?(:tera_type)
       unless (battler.tera? rescue false)
@@ -375,8 +446,8 @@ module PokeAccess
       name.nil? || name.to_s.empty? ? nil : PokeAccess::I18n.t(:dbk_tera_type, :t => name)
     end
 
-    # What the panel adds for the player's own battlers (ability, item), then the last move used and the
-    # stat stages.
+    # What the panel adds for the player's own battlers (ability, item), then the last move used, the stat stages and,
+    # for the player's own, the two stats whose names it colours by the nature.
     def self.detail_parts(battler, owned)
       parts = []
       if owned
@@ -390,9 +461,27 @@ module PokeAccess
         mv = (GameData::Move.get(last).name rescue nil)
         parts.push(PokeAccess::I18n.t(:dbk_lastmove, :m => mv)) if mv
       end
-      st = (PokeAccess::Battle.stat_changes(battler) rescue "")
+      st = changes_text(battler)
       parts.push(st.to_s.sub(/\A[.,]\s*/, "")) unless st.to_s.empty?
+      nature = owned ? nature_line(battler) : nil
+      parts.push(nature.sub(/\.\z/, "")) if nature
       parts
+    end
+
+    # The two stats the panel colours by the nature of the player's own battler, or nil. A game whose copy colours none
+    # says so from its profile.
+    def self.nature_line(battler)
+      PokeAccess::Summary.nature_effect_line((battler.pokemon rescue nil))
+    end
+
+    # The panel's rows of arrows in the changes wording: the stat stages, then the Crit. Hit row (Focus Energy, three at
+    # most); "" with no arrow.
+    def self.changes_text(battler)
+      line = (PokeAccess::Battle.stat_changes(battler) rescue "").to_s
+      crit = [(battler.effects[PBEffects::FocusEnergy] rescue 0).to_i, 3].min
+      return line if crit <= 0
+      row = "#{PokeAccess::I18n.t(:dbk_crit)} +#{crit}"
+      line.empty? ? PokeAccess::I18n.t(:bt_changes, :list => row) : "#{line}, #{row}"
     end
 
     # The focused effect line ([name, tick, desc]) or nil; the "--" placeholder tick is dropped.
@@ -411,8 +500,10 @@ module PokeAccess
   end
 end
 
-# Opening the panel forgets its dedup keys, which live on the battle-long Battle::Scene, so reopening reads again.
+# Opening the panel forgets its dedup keys and the grid's, which live on the battle-long Battle::Scene, so reopening it
+# reads again, and so does the grid on the way back.
 PokeAccess::Hooks.before_hook("Battle::Scene", :pbOpenBattlerInfo, :optional => true) do |scene, _a|
+  PokeAccess::Cursor.reset(scene, :dbk_bsel)
   PokeAccess::Cursor.reset(scene, :dbk_binfo_b)
   PokeAccess::Cursor.reset(scene, :dbk_binfo_e)
 end
@@ -441,6 +532,13 @@ PokeAccess::Hooks.after_hook("Battle::Scene", :pbUpdateBattlerInfo, :optional =>
   end
 end
 
+# The panel's images, for the summary: registered after its reader, so that it runs inside it and they are there first.
+PokeAccess::Hooks.around_hook("Battle::Scene", :pbUpdateBattlerInfo, :optional => true) do |_s, nxt, _a|
+  ret = nil
+  PokeAccess::DBKBattlerInfo.painted(PokeAccess::PaintCapture.icon_rows { ret = nxt.call })
+  ret
+end
+
 module PokeAccess
   # The in-battle selectors, sprite cursors with no command window: the Poke Ball picker and the battler-selection
   # grid, read as the cursor moves (the panel a battler opens is DBKBattlerInfo).
@@ -461,6 +559,17 @@ module PokeAccess
     rescue StandardError => err
       PokeAccess.swallowed(err)
       nil
+    end
+
+    # A key the selector paints before what it does ("C: Usar", "[Z]: Detalles", "[Espacio]: Usar").
+    KEY_ROW = /\A(?:\[[^\]]+\]|[A-Z]+):\s/
+
+    # The keys painted over the selector ([text, ...] rows) as one hint, as the player has them now; nil with none, or
+    # while the reading leaves hints out.
+    def self.keys_text(rows)
+      return nil unless PokeAccess::Verbosity.hints?
+      keys = (rows || []).map { |r| PokeAccess.clean(r[0].to_s) }.select { |t| t =~ KEY_ROW }
+      keys.empty? ? nil : PokeAccess.sentences(keys.map { |t| PokeAccess::KeyHints.localize(t) })
     end
 
     # The focused battler line ("name sign, owner's") of the selection grid, laid out as the plugin does: own side,
@@ -513,13 +622,20 @@ module PokeAccess
 end
 
 # Poke Ball selector: pbUpdateBallSelection(items, index, showDesc) redraws on each move, read deduped by [index,
-# showDesc] (the details key toggles the description in place) and reset when the selector opens.
+# showDesc] (the details key toggles the description in place) and reset when the selector opens, whose first draw is
+# followed by the keys it paints, queued.
 PokeAccess::Hooks.before_hook("Battle::Scene", :pbSelectBallInfo, :optional => true) do |scene, _a|
   PokeAccess::Cursor.reset(scene, :dbk_ball)
+  scene.instance_variable_set(:@access_ball_opening, true)
 end
-PokeAccess::Hooks.after_hook("Battle::Scene", :pbUpdateBallSelection, :optional => true) do |scene, _ret, args|
+PokeAccess::Hooks.on_paint("Battle::Scene", :pbUpdateBallSelection, :optional => true) do |scene, rows, args|
   PokeAccess::Cursor.announce(scene, :dbk_ball, [args[1], args[2]]) do
     PokeAccess::DBKSelectors.ball_text(args[0], args[1], args[2])
+  end
+  if PokeAccess.ivar(scene, :@access_ball_opening)
+    scene.instance_variable_set(:@access_ball_opening, nil)
+    keys = PokeAccess::DBKSelectors.keys_text(rows)
+    PokeAccess.speak(keys, false) if keys
   end
 end
 
@@ -549,8 +665,8 @@ end
 module PokeAccess
   # The key prompt beside the command and fight menus (Battle::Scene::EnhancedUIPrompt): the keys it paints after the
   # images of the panels they open (": A", ": S"), said as a key hint once per battle and menu, once that menu shows.
-  # A copy that draws its keys into the picture (Anil, Revival, Royal, Grueling Gold) paints none, and its picture's
-  # rows are said instead; Royal shows the fight menu's second key on a button of its own.
+  # A copy that draws its keys into the picture (Anil, Consonancia, Revival, Royal, World Frontier, Grueling Gold) paints
+  # none, and its picture's rows are said instead; Royal shows the fight menu's second key on a button of its own.
   module DBKPrompt
     # The panel each row opens, by menu: the battler info, then the ball selector or the move info.
     PANELS = { :command => [:dbk_prompt_info, :dbk_prompt_ball], :fight => [:dbk_prompt_info, :dbk_prompt_move] }

@@ -4,10 +4,10 @@
 # door (12, 48) is on an edge tile too, so walking onto it sends the player back before its touch fires. The map is dark
 # past a circle of two tiles round the player (0338_Dark Maps: radius 64, opacity 255, no Flash), so the edge is named
 # within it, or anywhere with the puzzle assist, and is no surface past it; routes keep off it with the assist alone. The
-# move back is said; the door's tile is named as the exit, and a move back from
-# it says that the exit sends back too, and that an Escape Rope or Dig gets out while the game keeps an escape point (only a
-# cave's entrance sets one, and its exit clears it; Fly is refused indoors). The guide in the void (event 14) is never
-# reached. With the assist, the way to Morty from where the player stands. Switch 7 is the badge.
+# move back is said; the door's tile is named as the exit, and a move back from it says that the exit sends back too, and
+# that an Escape Rope or Dig gets out while the game keeps an escape point (only a cave's entrance sets one, and its exit
+# clears it; Fly is refused indoors). The guide in the void (event 14) is never reached. With the assist, the way to Morty
+# from where the player stands. Switch 7 is the badge.
 module PokeAccess
   module VitroEcruteak
     MAP = 35
@@ -36,7 +36,8 @@ module PokeAccess
       PokeAccess::Puzzles.assist? || lit?(x, y) ? :vitro_ecruteak_edge : false
     end
 
-    # What a move back from the exit door says (from it, or from the tile above, its only way in, as the move began): with an escape point kept, the ways out that use it.
+    # What a move back from the exit door says (from it, or from the tile above, its only way in, as the move began): with
+    # an escape point kept, the ways out that use it.
     def self.exit_back
       point = ($PokemonGlobal.escapePoint rescue nil)
       point.is_a?(Array) && !point.empty? ? :vitro_ecruteak_exit_rope : :vitro_ecruteak_exit_back

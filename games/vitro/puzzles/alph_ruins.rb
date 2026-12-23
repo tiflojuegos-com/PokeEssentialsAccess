@@ -7,13 +7,16 @@
 # with Ho-Oh in the party. Reading walls 2 and 4 is a use core already tells the opening of, so those say nothing more. Map 52: the
 # door (event 7) opens only once Green (event 8, page 3) opens it, with variable 44 at 2: that takes the four puzzles (variable
 # 17 at 4), the League (switch 12) and the Mega Ring (switch 61), then the battle with Green in the ruins outside (map 49).
-# Map 155: the pillar (event 3) asks for a word, compared in a script, and leads to map 156.
+# Map 155: the pillar (event 3) asks for a word, compared in a script, and leads to map 156; where it leads is the word, so it
+# goes by what it looks like.
 module PokeAccess
   module VitroAlph
     # Each tile puzzle's event and the switch its solution turns on.
     TILES = { 1 => 72, 55 => 73, 56 => 74, 57 => 75 }
     # Each wall's event and the switch that opens it.
     WALLS = { 38 => 69, 46 => 67, 47 => 68, 48 => 66 }
+    # How each wall opens, in their order.
+    WALL_HINTS = [:vitro_alph_wall_hint_1, :vitro_alph_wall_hint_2, :vitro_alph_wall_hint_3, :vitro_alph_wall_hint_4]
     # The walls that open as they are read.
     READ_WALLS = PokeAccess::World::Mechanics.picked([46, 48])
 
@@ -24,6 +27,12 @@ module PokeAccess
     def self.wall_line(id, n)
       return nil if READ_WALLS[id] && PokeAccess::Puzzles::Auto.last_used_among?(PokeAccess::World::Mechanics.picked([id]))
       [:vitro_alph_wall_opened, { :n => n }]
+    end
+
+    # How each wall still closed opens.
+    def self.walls_hint
+      rows = WALLS.keys.sort.zip(WALL_HINTS).reject { |id, _hint| $game_switches[WALLS[id]] }
+      PokeAccess.sentences(rows.map { |_id, hint| PokeAccess::I18n.t(hint) })
     end
 
     # The step toward the open door of map 52, with the assist.
@@ -64,7 +73,7 @@ PokeAccess::Game.define("vitro") do
       watch :switch => PokeAccess::VitroAlph::WALLS[ev], :label => :vitro_alph_wall,
             :say => lambda { PokeAccess::VitroAlph.wall_line(ev, i + 1) }
     end
-    hint :vitro_alph_walls_hint
+    hint lambda { PokeAccess::VitroAlph.walls_hint }
   end
 
   mechanic(:state, 52) do
@@ -75,6 +84,7 @@ PokeAccess::Game.define("vitro") do
 
   mechanic(:state, 155) do
     auto
+    name 3, :vitro_alph_pillar
     active { PokeAccess::Puzzles.assist? }
     info { PokeAccess::VitroAlph.pillar_line }
   end

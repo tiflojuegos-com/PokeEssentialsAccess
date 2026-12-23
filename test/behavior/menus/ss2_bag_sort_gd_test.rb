@@ -29,21 +29,8 @@ class SS2SortScene
   def pbChooseItem; @on_choose.call if @on_choose; end
 end
 
-# The profile file, evaluated once over the stand-ins above, put under the game's class names while its hooks bind;
-# the names and the profile's name are taken back after.
-ss2_sort_names = [:PokemonBag, :PokemonBag_Scene]
-ss2_sort_held = ss2_sort_names.map { |c| Object.const_defined?(c) ? Object.const_get(c) : nil }
-ss2_sort_profiles = PokeAccess::Game.profiles.dup
-begin
-  ss2_sort_names.each { |c| Object.send(:remove_const, c) if Object.const_defined?(c) }
-  Object.const_set(:PokemonBag, SS2SortBag)
-  Object.const_set(:PokemonBag_Scene, SS2SortScene)
-  ss2_sort_path = File.join(Harness::ROOT, "games", "soulstones2", "bag_sort.rb")
-  eval(Harness.source(ss2_sort_path), TOPLEVEL_BINDING, ss2_sort_path)
-ensure
-  ss2_sort_names.each { |c| Object.send(:remove_const, c) if Object.const_defined?(c) }
-  ss2_sort_names.zip(ss2_sort_held).each { |c, k| Object.const_set(c, k) if k }
-  PokeAccess::Game.profiles.replace(ss2_sort_profiles)
+Harness.named(:PokemonBag => SS2SortBag, :PokemonBag_Scene => SS2SortScene) do
+  Harness.evaluate("games/soulstones2/bag_sort.rb")
 end
 
 class Ss2BagSortGdTest < PokeAccessTest

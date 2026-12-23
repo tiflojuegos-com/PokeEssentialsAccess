@@ -42,8 +42,9 @@ module PokeAccess
       parts.empty? ? nil : PokeAccess.sentences(parts)
     end
 
-    # The assisted hint: the door to take next, or the two ways at the start.
+    # The assisted hint: the door to take next, or the two ways at the start; nil with nothing left past the maze.
     def self.hint
+      return nil if PokeAccess::RebornBeyond.done?(:railcave)
       up, down = TABLE.fetch(count, [0, 0])
       return :rbd_rc_hint_start if count == 0
       side = count > 0 ? up : down
@@ -63,6 +64,6 @@ PokeAccess::Game.define("reborn") do
     watch :var => 146, :say => lambda { PokeAccess::Puzzles.assist? ? rc.hint : nil }
     info { rc.view }
     arrival_hint lambda { PokeAccess::Puzzles.assist? ? rc.hint : nil }
-    active { PokeAccess::Puzzles.assist? || rc.view }
+    active { !PokeAccess::RebornBeyond.done?(:railcave) && (PokeAccess::Puzzles.assist? || rc.view) }
   end
 end

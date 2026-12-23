@@ -3,6 +3,8 @@
 # machines, the GUM Room's pipes and the Rhodochrine Tree's obelisk and fights. Without the assist, what the screen
 # shows; with it, the way.
 class RebornPuzzlesETest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [384, 385, 386, 885, 886, 887, 1063, 1064, 2199, 2226, 2227]
   VARS = [382, 387, 388, 389, 390, 636, 650, 660, 661, 662]
 
@@ -10,21 +12,11 @@ class RebornPuzzlesETest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -60,6 +52,17 @@ class RebornPuzzlesETest < PokeAccessTest
     assert_equal "{rbe_mew_disguised}", PokeAccess::Puzzles.piece_name(cubone)
     PokeAccess::Config.puzzle_assist = false
     assert_equal "{rbe_mew}", PokeAccess::Puzzles.piece_name(place(84, 24, 11, "EV084", 0, "pkmn_mew"))
+  end
+
+  test "the Wasteland Wall lists every boulder alike and says none as it moves without the assist" do
+    on_map(279, 16, 40)
+    rocks = [[1, 16, 37], [2, 27, 60], [3, 34, 14]].map { |id, x, y| place(id, x, y, "Boulder", 1, "rockstrength2") }
+    PokeAccess::World::Mechanics.forget
+    frame
+    name = "{loc_strength_boulder}"
+    assert_equal rocks.map { |ev| [ev.x, ev.y] }.sort,
+                 PokeAccess::Puzzles.category_targets.select { |tg| tg.name == name }.map { |tg| [tg.x, tg.y] }.sort
+    rocks.each { |ev| assert_equal [], frame { ev.x += 1 }, "boulder #{ev.id}" }
   end
 
   test "the Wasteland Wall says each fall, and with the assist tracks the boulders in their order" do
@@ -98,13 +101,18 @@ class RebornPuzzlesETest < PokeAccessTest
     cave = PokeAccess::RebornSugilineCave
     on_map(654, 20, 33)
     west = place(56, 17, 29, "EV056")
+    assert_equal "{rbn_di_arceus}", PokeAccess::Puzzles.piece_name(west), "the button does not show"
+    PokeAccess::Config.puzzle_assist = true
     assert_equal "{rbe_sc_button}", PokeAccess::Puzzles.piece_name(west)
     $game_switches[886] = true
     refute cave.stairs?
     $game_switches[887] = true
     assert cave.stairs?
     on_map(661, 57, 11)
-    assert_equal "{rbe_sr_button}", PokeAccess::Puzzles.piece_name(place(40, 57, 10, "EV040"))
+    ruin = place(40, 57, 10, "EV040")
+    assert_equal "{rbn_di_arceus}", PokeAccess::Puzzles.piece_name(ruin)
+    PokeAccess::Config.puzzle_assist = true
+    assert_equal "{rbe_sr_button}", PokeAccess::Puzzles.piece_name(ruin)
   end
 
   test "the purple crystal on Darkrai's way is one target on both twin maps, and Eevee's keypad gives the box's code" do
@@ -233,17 +241,7 @@ class RebornPuzzlesETest < PokeAccessTest
                                                        .assoc(:rbe_desert_wrap)[1].call([9, 30, 841], [173, 30, 841])
   end
 
-  test "the Rhodochrine Tree tells its password with the assist until the obelisk stands or the tree is done" do
-    tree = PokeAccess::RebornTreeObelisk
-    on_map(886, 18, 20)
-    assert_nil tree.rule
-    PokeAccess::Config.puzzle_assist = true
-    assert_equal :reb_obelisk_hint, tree.rule
-    $game_switches[2199] = true
-    assert_nil tree.rule
-    $game_switches[2199] = false
-    $game_variables[660] = 19
-    assert_nil tree.rule
+  test "the counter of map 846 goes by its name" do
     on_map(846, 55, 39)
     assert_equal "{rbe_tf_counter}", PokeAccess::Puzzles.piece_name(place(82, 55, 38, "EV082"))
   end
@@ -293,29 +291,6 @@ class RebornPuzzlesETest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbe_kept_t)
     i18n.send(:remove_method, :rbe_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   def frame

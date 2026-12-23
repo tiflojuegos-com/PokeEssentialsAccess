@@ -109,6 +109,19 @@ module PokeAccess
       nil
     end
 
+    # The cards a flip has turned face up, together once the last one is: the ones drawn for those let go, or the one
+    # picked against the reference. The deal names no slots and is read with the cursor; the reference card, turned alone
+    # in double or nothing, is said as its pick opens. The result then waits behind the cards.
+    # param flips whether each slot was turned, or an empty list for a deal
+    def self.revealed(scene, flips)
+      hand = PokeAccess.ivar(scene, :@hand)
+      return unless hand.is_a?(Array) && flips.is_a?(Array) && !flips.empty?
+      up = (0...hand.length).select { |i| flips[i] }
+      return if up.empty? || (up == [REFERENCE_SLOT] && (PokeAccess.ivar(scene, :@screen).in_double_or_nothing? rescue false))
+      PokeAccess.speak(up.map { |i| card_text(hand[i], "") }.join(", "), true)
+      PokeAccess::Cursor.store(scene, :vp_revealed, PokeAccess.spoken_seq)
+    end
+
     # The message window's line, plus the winning combination while the payout table highlights it.
     def self.message_text(scene)
       win = PokeAccess.sprite(scene, "message_window")
@@ -130,10 +143,12 @@ module PokeAccess
       nil
     end
 
-    # What the round paid, interrupting, through the frame read's dedup slot.
+    # What the round paid, through the frame read's dedup slot: interrupting, or behind the cards just turned up while
+    # they are the last thing said.
     def self.result(scene)
       t = message_text(scene)
-      PokeAccess::Cursor.announce(scene, :vp_msg, t, true) { t } if t
+      cut = PokeAccess::Cursor.current(scene, :vp_revealed) != PokeAccess.spoken_seq
+      PokeAccess::Cursor.announce(scene, :vp_msg, t, cut) { t } if t
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -162,7 +177,7 @@ module PokeAccess
 
     def self.card_text(c, state)
       v = (c.value rescue nil)
-      return PokeAccess::I18n.t(:vp_joker, :state => state) if v == JOKER
+      return PokeAccess::I18n.t(:vp_joker, :state => state).sub(/,\s*\z/, "") if v == JOKER
       face = FACES[v]
       value = face ? PokeAccess::I18n.t(face) : v.to_s
       suit = SUITS[(c.suit rescue nil)]
@@ -193,7 +208,13 @@ PokeAccess::Hooks.around_hook("VideoPoker::Scene", :double_or_nothing_cursor_sel
   begin; nxt.call; ensure; PokeAccess::VideoPokerRead.release; end
 end
 
-# The round's result, interrupting, as the scene shows it.
+PokeAccess::Hooks.around_hook("VideoPoker::Scene", :flip_hand_animation, :optional => true) do |scene, nxt, args|
+  ret = nxt.call
+  PokeAccess::VideoPokerRead.revealed(scene, args[1])
+  ret
+end
+
+# The round's result, as the scene shows it.
 ["show_result", "show_result_as_draw"].each do |meth|
   PokeAccess::Hooks.after_hook("VideoPoker::Scene", meth.to_sym, :optional => true) do |scene, _r, _a|
     PokeAccess::VideoPokerRead.result(scene)

@@ -10,8 +10,8 @@ PokeAccess::Game.define("infinitefusion_common") do
   field_move_item(:DIVE, :SCUBAGEAR)
   field_move_item(:ROCKCLIMB, :CLIMBINGGEAR)
 
-  # Both games' pbSurf refuse while anyone walks along as a dependent event.
-  surf_company(:dependents)
+  # Their falls carry down from any tile, crest or not (isTerrainWaterfall, 001_Overworld).
+  PokeAccess::Routes::Moves.crestless_falls!
 
   # The climb is the game's pbJumpToward(2): it lands where the jump may (passable? of the landing, which refuses a
   # tile someone stands on), as the core's ledge hop asks.

@@ -13,7 +13,7 @@ class ProviderRvTest < PokeAccessTest
   Named = Struct.new(:name)
   TrainerClass = Struct.new(:title)
   Cache = Struct.new(:pkmn, :moves, :items, :abil, :types, :natures, :trainertypes, :mapdata, :RXevents)
-  MapRow = Struct.new(:Outdoor, :HealingSpot, :DiveMap)
+  MapRow = Struct.new(:Outdoor, :HealingSpot, :DiveMap, :ShowArea)
   CommonEvent = Struct.new(:list)
   DesoMon = Struct.new(:name, :Type1, :Type2, :forms, :formData)
   Nature = Struct.new(:name, :incStat, :decStat)
@@ -203,7 +203,7 @@ class ProviderRvTest < PokeAccessTest
 
   test "a Pokedex entry shows the form last seen, its formData's types over the base form's" do
     in_desolation do
-      { :SANDSHREW => ["Ice", "Steel"], :EXEGGUTOR => ["Grass", "Dragon"], :VULPIX => ["Ice"],
+      { :SANDSHREW => ["Ice", "Steel"], :EXEGGUTOR => ["Grass", "Dragon"], :VULPIX => ["Ice"], :CORSOLA => ["Ghost"],
         :PIKACHU => ["Electric"] }.each do |species, want|
         assert_equal want, RV.dex_shown_types(species), species.to_s
       end
@@ -224,8 +224,12 @@ class ProviderRvTest < PokeAccessTest
     end
     random = FormTable.new(:ROTOM => Species.new({ 0 => "Normal", 1 => "Heat" },
                                                  [Mon.new("Rotom", :WATER, :GHOST), Mon.new("Heat Rotom", :WATER, :FIRE)]))
-    in_reborn(:seen => { :ROTOM => "Heat", :PIKACHU => "" }, :random => random) do
-      assert_equal [["Water", "Fire"], ["Electric"]], [RV.dex_shown_types(:ROTOM), RV.dex_shown_types(:PIKACHU)], "Reborn"
+    seen = { :ROTOM => "Heat", :PIKACHU => "" }
+    { true => ["Water", "Fire"], false => ["Electric", "Fire"] }.each do |shuffled, types|
+      in_reborn_challenge(seen, random, shuffled) do
+        assert_equal [types, ["Electric"]], [RV.dex_shown_types(:ROTOM), RV.dex_shown_types(:PIKACHU)],
+                     "Reborn, its types shuffled: #{shuffled}"
+      end
     end
   end
 
@@ -262,9 +266,9 @@ class ProviderRvTest < PokeAccessTest
 
   test "a map's metadata is its map data's by the GameData names, a map kept with none has none, nothing off the engine" do
     in_reborn_maps do
-      assert_equal({ :outdoor_map => true, :teleport_destination => nil, :dive_map_id => 7 }, RV.map_metadata(1))
-      assert_equal({ :outdoor_map => nil, :teleport_destination => [3, 4, 5], :dive_map_id => nil }, RV.map_metadata(2))
-      assert_equal({ :outdoor_map => nil, :teleport_destination => nil, :dive_map_id => nil }, RV.map_metadata(9),
+      assert_equal({ :outdoor_map => true, :announce_location => true, :teleport_destination => nil, :dive_map_id => 7 }, RV.map_metadata(1))
+      assert_equal({ :outdoor_map => nil, :announce_location => nil, :teleport_destination => [3, 4, 5], :dive_map_id => nil }, RV.map_metadata(2))
+      assert_equal({ :outdoor_map => nil, :announce_location => nil, :teleport_destination => nil, :dive_map_id => nil }, RV.map_metadata(9),
                    "Reborn's blank row for a map it keeps nothing for")
     end
     in_desolation { assert_equal({}, RV.map_metadata(5), "a hole in Desolation's map data") }
@@ -354,11 +358,14 @@ class ProviderRvTest < PokeAccessTest
     DesoCache.new({ :SANDSHREW => DesoMon.new("Sandshrew", :GROUND, nil, alolan, { "Alolan" => { :Type1 => :ICE, :Type2 => :STEEL } }),
                     :EXEGGUTOR => DesoMon.new("Exeggutor", :GRASS, :PSYCHIC, alolan, { "Alolan" => { :Type2 => :DRAGON } }),
                     :VULPIX => DesoMon.new("Vulpix", :FIRE, nil, alolan, { "Alolan" => { :Type1 => :ICE } }),
+                    :CORSOLA => DesoMon.new("Corsola", :WATER, :ROCK, { 0 => "Normal Form", 1 => "Galarian Form" },
+                                            { "Galarian Form" => { :Type1 => :GHOST } }),
                     :PIKACHU => DesoMon.new("Pikachu", :ELECTRIC, nil, {}, {}) },
                   {}, { :POTION => Item.new("Potion", "Restores 20 HP.") }, {},
                   { :GROUND => Named.new("Ground"), :ICE => Named.new("Ice"), :STEEL => Named.new("Steel"),
                     :GRASS => Named.new("Grass"), :PSYCHIC => Named.new("Psychic"), :DRAGON => Named.new("Dragon"),
-                    :FIRE => Named.new("Fire"), :ELECTRIC => Named.new("Electric"), :WATER => Named.new("Water") },
+                    :FIRE => Named.new("Fire"), :ELECTRIC => Named.new("Electric"), :WATER => Named.new("Water"),
+                    :ROCK => Named.new("Rock"), :GHOST => Named.new("Ghost") },
                   { :ADAMANT => Nature.new("Adamant", 1, 3), :HARDY => Nature.new("Hardy", nil, nil) },
                   [nil, MapData.new([0, 7, 17])],
                   [[nil, "mapRegion0.png", [[7, 17, "Keneph Beach", "", nil, nil, nil, nil]]]])
@@ -370,11 +377,23 @@ class ProviderRvTest < PokeAccessTest
     in_engine(reborn_cache, seen, random, REBORN.merge(extra)) { yield }
   end
 
+  # Runs the block in Reborn's engine under its Randomized Challenge, whose species table is $rndcache and whose types
+  # are shuffled or not.
+  def in_reborn_challenge(seen, table, shuffled)
+    had = [$game_switches, $Randomizer, $rndcache]
+    $game_switches = { :Randomized_Challenge => true }
+    $Randomizer = Struct.new(:randomTypes).new(shuffled)
+    $rndcache = Struct.new(:pkmn).new(table)
+    in_reborn(:seen => seen) { yield }
+  ensure
+    $game_switches, $Randomizer, $rndcache = had
+  end
+
   # Runs the block in Reborn's engine with its map data (map 1 outdoors over the sea of map 7, map 2 a healing spot)
   # and common event 1.
   def in_reborn_maps
     cache = reborn_cache
-    cache.mapdata = MapDataCache.new([nil, MapRow.new(true, nil, 7), MapRow.new(nil, [3, 4, 5], nil)])
+    cache.mapdata = MapDataCache.new([nil, MapRow.new(true, nil, 7, true), MapRow.new(nil, [3, 4, 5], nil)])
     cache.RXevents = [nil, CommonEvent.new([:cmd])]
     in_engine(cache, {}, nil, REBORN) { yield }
   end
@@ -387,9 +406,10 @@ class ProviderRvTest < PokeAccessTest
     MM.instance_variable_set(:@surface_of, nil)
   end
 
-  # Runs the block in Desolation's engine, Sandshrew, Exeggutor and Vulpix last seen in their Alolan form and Pikachu
-  # seen unless seen says otherwise.
-  def in_desolation(seen: { :SANDSHREW => "Alolan", :EXEGGUTOR => "Alolan", :VULPIX => "Alolan", :PIKACHU => "" },
+  # Runs the block in Desolation's engine, Sandshrew, Exeggutor and Vulpix last seen in their Alolan form, Corsola in its
+  # Galarian one and Pikachu seen unless seen says otherwise.
+  def in_desolation(seen: { :SANDSHREW => "Alolan", :EXEGGUTOR => "Alolan", :VULPIX => "Alolan",
+                            :CORSOLA => "Galarian Form", :PIKACHU => "" },
                     random: nil)
     in_engine(desolation_cache, seen, random, DESOLATION) { yield }
   end

@@ -8,7 +8,7 @@ PokeAccess::Hooks.after_hook("EggMoveLearner_Scene", :pbDrawMoveList, :optional 
   PokeAccess::MoveList.detail(scene, :display_damage)
 end
 
-# And before pbChooseMove, the choice loop, whose re-entry (after declining the confirmation) does not redraw.
+# The choice loop, whose re-entry (after declining the confirmation) does not redraw.
 PokeAccess::Hooks.before_hook("EggMoveLearner_Scene", :pbChooseMove, :optional => true) do |scene, _a|
-  PokeAccess::MoveList.detail(scene, :display_damage)
+  PokeAccess::MoveList.choosing(scene, :display_damage)
 end

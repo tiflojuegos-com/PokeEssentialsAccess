@@ -27,6 +27,13 @@ class MapMetaTest < PokeAccessTest
     end
   end
 
+  test "a map shows its sign on arrival where its row says so" do
+    with_metadata(20 => { 2 => true }, 21 => { 2 => false }) do
+      { 20 => true, 21 => false, 22 => false }.each { |mid, want| assert_equal want, MM.signed?(mid), "map #{mid}" }
+    end
+    assert_equal false, MM.signed?(20), "with no metadata at all"
+  end
+
   test "a cycling road keeps the player on the bike, and no other map does" do
     with_metadata(20 => { 4 => false }, 21 => { 4 => true }) do
       { 20 => false, 21 => true, 22 => false }.each { |mid, want| assert_equal want, MM.always_bicycle?(mid), "map #{mid}" }

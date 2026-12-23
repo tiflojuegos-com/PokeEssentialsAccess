@@ -3,11 +3,12 @@ module PokeAccess
     module Mechanics
       # Hidden state (:state): watched flags, counts, phases each live while its :when holds (the first live one is
       # current), an info line, and a :solved test.
-      #   :watch  [{:switch | :var => id | :self => [event, letter] | :event => id, :label, :on, :off, :words, :number, :say}]
+      #   :watch  [{:switch | :var => id | :self => [event, letter] | :event => id, :label, :on, :off, :words, :number,
+      #             :say, :assist}]
       #           a variable is on from 1, or says its value with :words, :number or :say; :self is a self switch of an
-      #           event of this map, :event whether that event is drawn
+      #           event of this map, :event whether that event is drawn (as the sheet :as)
       #   :counts [{:var, :from | :flags, :of, :label, :announce, :reset, :hide_zero, :assist}]
-      #   :phases [{:when => ->, :title, :quiet, :entry_title, :hint,
+      #   :phases [{:when => ->, :title, :quiet, :entry_title, :hint, :again => ->,
       #             :progress => as a count,
       #             :values => [{:var, :label, :event, :words}], :sum, :spots, :hidden => {:events, :label, :assist},
       #             :track => {:event, :label, :goal => [x0, y0, x1, y1], :goal_label, :with => {event => goal box}}}]
@@ -16,7 +17,8 @@ module PokeAccess
       #   :arrival_hint
       # Queues [:arrival_hint] and [:entered, phase], the phase open then, on the first frame; [:watch, i, value] as a
       # watched flag changes; [:progress, count, n] as a count grows and [:reset, count, n] as it falls; [:phase, phase] as
-      # a phase opens (not a :quiet one); within a phase [:value, value, n] as a number changes, its counter as a count,
+      # a phase opens (not a :quiet one), and again each time what its :again answers changes to something other than nil;
+      # within a phase [:value, value, n] as a number changes, its counter as a count,
       # and [:track, track, [x, y]] as the tracked event moves; and [:solved, message] once, unless quiet.
       module State
         # Takes the state on arrival, so walking in says nothing but its arrival hint and, to the assist, the open phase's.
@@ -77,6 +79,9 @@ module PokeAccess
           pos = track(s)
           out.push([:track, s[:track], pos]) if pos && st[:track] && pos != st[:track]
           st[:track] = pos
+          news = s[:again] && s[:again].call
+          out.push([:phase, s]) if news && news != st[:again]
+          st[:again] = news
         end
 
         # Remembers a phase's state, so only what changes after is queued.
@@ -85,6 +90,7 @@ module PokeAccess
           st[:values] = s ? values(s) : nil
           st[:progress] = s ? progress(s) : nil
           st[:track] = s ? track(s) : nil
+          st[:again] = s && s[:again] ? s[:again].call : nil
         end
 
         # What every watched flag holds.
@@ -92,9 +98,11 @@ module PokeAccess
           (spec[:watch] || []).map { |w| value(w) }
         end
 
-        # What a watched flag holds: a variable's number where it is said by its value, else on or off.
+        # What a watched flag holds: a variable's number where it is said by its value or by a :say, 0 for one of these still
+        # short of its :from; else on or off.
         def self.value(w)
           return flag(w) unless w[:var] && (w[:words] || w[:number] || w[:say])
+          return 0 if w[:say] && w[:from] && !flag(w)
           ($game_variables[w[:var]] || 0).to_i
         rescue StandardError => e
           PokeAccess.swallowed(e)
@@ -102,7 +110,7 @@ module PokeAccess
         end
 
         # One watched flag on or off: a switch, a variable from 1 or :from, a self switch (of this map, or of the one it names), or an
-        # event being drawn.
+        # event being drawn, with the sheet :as where it names one.
         def self.flag(w)
           if w[:switch]
             $game_switches[w[:switch]] ? true : false
@@ -111,7 +119,8 @@ module PokeAccess
           elsif w[:self]
             $game_self_switches[[w[:self][2] || $game_map.map_id, w[:self][0], w[:self][1]]] ? true : false
           elsif w[:event]
-            drawn?($game_map.events[w[:event]])
+            ev = $game_map.events[w[:event]]
+            w[:as] ? !ev.nil? && ev.character_name.to_s == w[:as] : drawn?(ev)
           else
             false
           end

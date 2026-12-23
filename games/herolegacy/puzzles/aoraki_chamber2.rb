@@ -5,12 +5,12 @@
 # (switch 145); the boulders of switches 162, 163, 164 and 166 have to be below to reach him.
 module PokeAccess
   module HeroLegacyHoleChamber
-    # Each boulder, where it starts, the tile it goes to, its switch and its hint, in an order whose every push plan was
-    # found against the map: the fifth boulder is reached from the ladders of the floor below, the sixth once the fifth
-    # is down.
-    STEPS = [[4, [13, 7], [14, 7], 162, :hl_q2_hole], [8, [26, 6], [25, 6], 163, :hl_q2_hole],
-             [32, [29, 16], [29, 17], 165, :hl_q2_hole], [25, [27, 12], [24, 12], 167, :hl_q2_crack],
-             [28, [22, 23], [15, 17], 164, :hl_q2_far], [18, [21, 10], [23, 16], 166, :hl_q2_hole]]
+    # Each boulder's step (HeroLegacyBoulders) with its hint, in an order that gets there from the entrance whatever fell
+    # on an earlier visit. The last one goes up first, for the player to get round it and push it down.
+    STEPS = [[4, [14, 7], 162, [[[13, 7], "R1"]], :hl_q2_hole], [8, [25, 6], 163, [[[26, 6], "L1"]], :hl_q2_hole],
+             [32, [29, 17], 165, [[[29, 16], "D1"]], :hl_q2_hole], [25, [24, 12], 167, [[[27, 12], "L3"]], :hl_q2_crack],
+             [28, [15, 17], 164, [[[22, 23], "L4 U6 L3"]], :hl_q2_hole],
+             [18, [23, 16], 166, [[[22, 10], "D9 R2 U3 L1", [22, 8, 23, 10]], [[21, 10], "R1 U1 D10 R2 U3 L1"]], :hl_q2_hole]]
     BELOW = [162, 163, 164, 166]
     FALLEN = [5, 8, 10, 11, 13]
 
@@ -29,11 +29,9 @@ PokeAccess::Game.define("herolegacy") do
     name(/\AHole\z/, :hl_hole)
     name(/\AEisblock/, :hl_ice_block)
     chamber::STEPS.each do |step|
-      ev, from, goal, sw, key = step
-      phase lambda { PokeAccess::Puzzles.assist? && !$game_switches[sw] && !$game_switches[145] }, :quiet => true,
-            :hint => [key, { :x => from[0], :y => from[1], :gx => goal[0], :gy => goal[1] }],
-            :track => { :event => ev, :label => :hl_boulder, :goal => [goal[0], goal[1], goal[0], goal[1]],
-                        :goal_label => sw == 167 ? :hl_switch_tile : :hl_hole }
+      sw = step[2]
+      phase lambda { PokeAccess::Puzzles.assist? && !$game_switches[sw] && !$game_switches[145] },
+            PokeAccess::HeroLegacyBoulders.phase(chamber::STEPS, step, step[4], sw == 167 ? :hl_switch_tile : :hl_hole)
     end
     arrival_hint :hl_q2_rule
     solved { $game_switches[145] }

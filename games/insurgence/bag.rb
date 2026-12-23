@@ -1,7 +1,8 @@
 module PokeAccess
   # Insurgence's bag rows (Window_PokemonBag#drawItem, 100_PokemonBag.rb) badge an item registered to one of its five
-  # keys with that key's letter (registeredItem to registeredItem5: Q, W, E, T, Y) and a piece of clothing worn
-  # ($Trainer.clothes 0 to 4) with its slot's icon; and a mega stone shows its count, important item though it is.
+  # keys with that key's letter (registeredItem to registeredItem5: Q, W, E, T, Y), said as the key that uses it, which the
+  # Controls screen or the mod may have moved; a piece of clothing worn ($Trainer.clothes 0 to 4) with its slot's icon; and
+  # a mega stone shows its count, important item though it is.
   module InsurgenceBag
     KEYS = [[:registeredItem, "Q"], [:registeredItem2, "W"], [:registeredItem3, "E"], [:registeredItem4, "T"],
             [:registeredItem5, "Y"]]
@@ -11,29 +12,25 @@ module PokeAccess
       nil
     end
 
+    # The key that uses the nth registered item: the one the game's Controls screen gives it, else its letter, and for the
+    # fourth, still on its letter, the mod's info key, the key it is moved to.
+    def self.key_name(n, letter)
+      key = PokeAccess::InsurgenceChallenges.game_keys("Registered ##{n}") || letter
+      n == 4 && key == letter ? PokeAccess::KeyHints.key(:ins_item4, letter) : key
+    end
+
     # The row's badges as bag marks: the key it is registered to, and worn.
     def self.marks(bag, itemid)
       out = []
-      KEYS.each { |slot, letter| out.push([:ins_bag_key, { :key => letter }]) if (bag.send(slot) rescue nil) == itemid }
+      KEYS.each_with_index do |(slot, letter), i|
+        out.push([:ins_bag_key, { :key => key_name(i + 1, letter) }]) if (bag.send(slot) rescue nil) == itemid
+      end
       worn = ($Trainer.clothes rescue nil)
       out.push(:shop_worn) if worn.is_a?(Array) && worn[0, 5].include?(itemid)
       out
     rescue StandardError => e
       PokeAccess.swallowed(e)
       []
-    end
-
-    # Runs a bag row's build, inside which a mega stone keeps its count.
-    def self.in_row
-      @in_row = true
-      yield
-    ensure
-      @in_row = false
-    end
-
-    # Whether the row being built is a mega stone's, whose count the bag paints.
-    def self.counted?(itemid)
-      @in_row && (pbIsMegaStone?(itemid) rescue false) ? true : false
     end
   end
 end
@@ -46,8 +43,7 @@ end
 # keeps the core's rule.
 PokeAccess::Game.define("insurgence") do
   override("PokeAccess::Menus", :bag_registered?) { |_m, _original, _a| false }
-  override("PokeAccess::Menus", :bag_row) { |_m, original, _a| PokeAccess::InsurgenceBag.in_row { original.call } }
-  override("PokeAccess::Menus", :bag_hides_qty?) do |_m, original, args|
-    PokeAccess::InsurgenceBag.counted?(args[0]) ? false : original.call
+  override("PokeAccess::Menus", :bag_row_hides_qty?) do |_m, original, args|
+    (pbIsMegaStone?(args[0]) rescue false) ? false : original.call
   end
 end

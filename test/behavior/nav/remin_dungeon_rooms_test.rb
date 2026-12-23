@@ -2,7 +2,6 @@
 # the party came in by, and only on the maps the game runs as dungeons.
 class ReminDungeonRoomsTest < PokeAccessTest
   Loc = PokeAccess::Locator
-  PATH = File.join(Harness::ROOT, "games", "reminiscencia", "dungeon_rooms.rb")
   Global = Struct.new(:leftMap, :rightMap, :topMap, :bottomMap, :lastDir)
   ROOM = ["####.####", "#.......#", "#.......#", "..@......", "#.......#", "#.......#", "####.####"]
 
@@ -41,28 +40,25 @@ class ReminDungeonRoomsTest < PokeAccessTest
     PokeAccess::I18n.t(key, args)
   end
 
-  # Runs the block on ROOM as map 7 with the profile's declaration loaded, the game's room state global and its
-  # dungeon list dungeons, all taken back after with the profiles the declaration registers.
+  # Runs the block on ROOM as map 7 with the profile's declaration alone in the script edges, the game's room state
+  # global and its dungeon list dungeons, those put back after.
   def with_room(global, dungeons)
-    saved = Loc::SCRIPT_EDGES.dup
-    profiles = PokeAccess::Game.profiles.dup
-    Loc::SCRIPT_EDGES.clear
-    eval(Harness.source(PATH), TOPLEVEL_BINDING, PATH)
     was_global = $PokemonGlobal
     was_dungeons = $dungeon_maps
     was_id = $game_map.map_id
-    $PokemonGlobal = global
-    $dungeon_maps = dungeons
-    $game_map.load_grid(ROOM)
-    $game_map.map_id = 7
-    PokeAccess::Pathfinder.invalidate_cache(true)
-    yield
+    Isolation.within do
+      Loc::SCRIPT_EDGES.clear
+      Harness.evaluate("games/reminiscencia/dungeon_rooms.rb")
+      $PokemonGlobal = global
+      $dungeon_maps = dungeons
+      $game_map.load_grid(ROOM)
+      $game_map.map_id = 7
+      PokeAccess::Pathfinder.invalidate_cache(true)
+      yield
+    end
   ensure
     $game_map.map_id = was_id
     $PokemonGlobal = was_global
     $dungeon_maps = was_dungeons
-    Loc::SCRIPT_EDGES.replace(saved)
-    PokeAccess::Game.profiles.replace(profiles)
-    PokeAccess::Game.instance_variable_set(:@profile_name, nil)
   end
 end

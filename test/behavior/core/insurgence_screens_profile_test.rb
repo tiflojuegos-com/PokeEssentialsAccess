@@ -399,9 +399,22 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         { :clicked => clicked }
       end
 
-      # The focus past the end of a three-command DexNav: on no command, so on no button.
+      # The commands a three-command DexNav ends with, what its fourth says on focus, and what confirm clicks there.
+      def self.dexnav_unlisted
+        nav = Scene_DexNav.new(false)
+        nav.update
+        nav.list.index = 3
+        Stage.heard
+        nav.update
+        said = Stage.heard
+        nav.update
+        Stage.confirm(nav)
+        { :commands => nav.list.commands, :said => said, :clicked => nav.clicked }
+      end
+
+      # The focus past the end of the DexNav's commands: on none, so on no button.
       def self.dexnav_off_buttons
-        nav = Stage.dexnav_on(3)
+        nav = Stage.dexnav_on(4)
         Stage.confirm(nav)
         Stage.heard
         nav.update
@@ -668,8 +681,19 @@ class InsurgenceScreensProfileTest < PokeAccessTest
       end
 
       def self.bag_keys
+        PokeAccess::Remap.defaults[:ins_item4] = PokeAccess::Keyboard.code_for("Alt+T")
         { :rows => Stage.bag_rows([[601, 1], [602, 1], [603, 1], [604, 1], [605, 1]], [601, 602, 603, 604, 605], nil),
-          :twice => Stage.bag_rows([[606, 1]], [606, 0, 606, 0, 0], nil) }
+          :twice => Stage.bag_rows([[606, 1]], [606, 0, 606, 0, 0], nil), :moved => moved_keys }
+      end
+
+      # The rows with the first and the fourth item's keys changed in the game's Controls screen.
+      def self.moved_keys
+        was = $PokemonSystem
+        row = Struct.new(:controlAction, :keyName)
+        $PokemonSystem = Struct.new(:gameControls).new([row.new("Registered #1", "G"), row.new("Registered #4", "H")])
+        Stage.bag_rows([[601, 1], [604, 1]], [601, 0, 0, 604, 0], nil)
+      ensure
+        $PokemonSystem = was
       end
 
       def self.bag_worn
@@ -871,6 +895,14 @@ class InsurgenceScreensProfileTest < PokeAccessTest
 
   test "confirm on each DexNav command clicks its own button" do
     assert_equal [:scan, :map, :online, :memory], observed(:dexnav_buttons)[:clicked]
+  end
+
+  test "the DexNav's fourth button, drawn but left out of the list, is reached and clicked like the others" do
+    seen = observed(:dexnav_unlisted)
+    assert_equal 4, seen[:commands].length
+    assert_equal "Memory Chamber", seen[:commands].last
+    assert_equal [["Memory Chamber", true]], seen[:said]
+    assert_equal :memory, seen[:clicked]
   end
 
   test "confirm with the DexNav's focus on no button clicks nothing: no release armed, the focus not said again" do
@@ -1122,10 +1154,12 @@ class InsurgenceScreensProfileTest < PokeAccessTest
 
   test "each of the five registered slots badges its own key, and an item on two keys gets both" do
     seen = observed(:bag_keys)
-    keys = %w[Q W E T Y].each_with_index.map { |k, i| "Item#{601 + i}, #{t(:ins_bag_key, :key => k)}, #{list_place(i + 1, 6)}" }
+    keys = ["Q", "W", "E", "alt T", "Y"].each_with_index.map { |k, i| "Item#{601 + i}, #{t(:ins_bag_key, :key => k)}, #{list_place(i + 1, 6)}" }
     assert_equal keys, seen[:rows]
     assert_equal ["Item606, #{t(:ins_bag_key, :key => 'Q')}, #{t(:ins_bag_key, :key => 'E')}, #{list_place(1, 2)}"],
                  seen[:twice]
+    assert_equal ["Item601, #{t(:ins_bag_key, :key => 'G')}, #{list_place(1, 3)}",
+                  "Item604, #{t(:ins_bag_key, :key => 'H')}, #{list_place(2, 3)}"], seen[:moved]
   end
 
   test "only the five clothes slots count as worn" do

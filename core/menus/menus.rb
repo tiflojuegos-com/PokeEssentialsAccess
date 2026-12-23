@@ -49,6 +49,11 @@ module PokeAccess
       !s.empty? && !(s =~ /\A[\s\-_.]+\z/).nil?
     end
 
+    # True for a row of nothing but dots and spaces, the answer of who has nothing to say ("...").
+    def self.dots?(t)
+      !(t.to_s =~ /\A[\s.]*\.[\s.]*\z/).nil?
+    end
+
     # A row of nothing but question marks (an entry not found yet, as quest logs and field lists paint it) as the word
     # for unknown, since a screen reader leaves the marks unsaid; in the Pokedex's form chooser, whose rows are forms
     # seen, a form named by marks alone (Unown's) is said by the mark's name. Any other row untouched.
@@ -64,6 +69,13 @@ module PokeAccess
     def self.checkbox_row(t)
       return t unless t.is_a?(String) && t =~ CHECKBOX
       "#{$2}, #{PokeAccess::I18n.t($1.empty? ? :val_off : :val_on)}"
+    end
+
+    # A list's row as said: one of signs alone in words (unknown, dots, empty), a toggle with its state, any other as is.
+    def self.row_words(t)
+      t = unknown_row(t)
+      return PokeAccess::I18n.t(:row_dots) if dots?(t)
+      placeholder?(t) ? PokeAccess::I18n.t(:row_empty) : checkbox_row(t)
     end
 
     # A shop row that is an action (a Symbol, as Infinite Fusion's "Remove hat"), by its painted caption, which it
@@ -164,14 +176,16 @@ module PokeAccess
 
     # Base extractors, shared across Essentials fangames.
 
-    # The party menu's rows: a field move (@colorKey 1, painted blue) is said as such; other keys are plugin colours
-    # with no word.
+    # What a party menu's row is by the colour its text is painted (@colorKey): a field move in blue, the stock key 1 or
+    # Modular UI Scenes' :Blue, or one that cannot be used now in its :Gray; other colours have no word.
+    ROW_COLORS = { 1 => :mn_field_move, :Blue => :mn_field_move, :Gray => :mn_field_move_off }
+
     def_extractor("Window_CommandPokemonColor") do |win, i|
       cmds = win.instance_variable_get(:@commands)
       name = (cmds[i] rescue nil)
       next nil if name.nil?
-      key = (win.instance_variable_get(:@colorKey)[i] rescue nil)
-      (key == 1) ? "#{name}, #{PokeAccess::I18n.t(:mn_field_move)}" : name.to_s
+      word = ROW_COLORS[(win.instance_variable_get(:@colorKey)[i] rescue nil)]
+      word ? "#{name}, #{PokeAccess::I18n.t(word)}" : name.to_s
     end
 
     def_extractor("Window_PokemonOption") do |win, i|
@@ -188,6 +202,12 @@ module PokeAccess
       t
     end
 
+    # What a bag's window leaves on show, the entries of each pocket: those a search found (@display_filter, Bag Search &
+    # Sort), else those the screen lets the player choose, or nil for all.
+    def self.bag_filter(win)
+      PokeAccess.ivar(win, :@display_filter) || PokeAccess.ivar(win, :@filterlist)
+    end
+
     # The bag's focused row without the pocket prefix, at the bag reading's level: name, count and moving always,
     # marks from medium, then its place (bag_line); no count where the bag paints none. The count is the pocket
     # entry's [item, count], or the bag's contents table where pockets hold bare ids (the Reborn engine). Ctrl+T gets
@@ -196,7 +216,7 @@ module PokeAccess
       bag = win.instance_variable_get(:@bag)
       pocket = win.pocket
       pocket_entries = (bag.pockets[pocket] rescue nil)
-      filterlist = (win.instance_variable_get(:@filterlist) rescue nil)
+      filterlist = bag_filter(win)
       visible = (filterlist && filterlist[pocket]) ? filterlist[pocket] : pocket_entries
       count = (win.respond_to?(:itemCount) ? (win.itemCount rescue nil) : nil)
       count = visible.length + 1 if count.nil? && visible
@@ -213,7 +233,7 @@ module PokeAccess
       name = bag_decorated_name(ad, itemid, name)
       entry = (pocket_entries[real] rescue nil)
       qty = entry.is_a?(Array) ? entry[1] : (bag.contents[itemid] rescue nil)
-      qty = nil if bag_hides_qty?(itemid)
+      qty = nil if bag_row_hides_qty?(itemid)
       parts = [[qty ? "#{name}: #{qty}" : "#{name}", :brief]]
       bag_marks(bag, itemid).each { |k| parts.push([PokeAccess::I18n.t(*Array(k)), :medium]) }
       parts.push([PokeAccess::I18n.t(:bag_registered), :medium]) if bag_registered_mark?(bag, itemid)
@@ -231,9 +251,12 @@ module PokeAccess
       PokeAccess::Verbosity.line(:bag_item, parts.dup.push([PokeAccess::Verbosity.position(i + 1, count), :brief]))
     end
 
+    # The label of the row that closes a pocket's list; a game whose row says something else overrides it.
+    def self.bag_close_label; PokeAccess::I18n.t(:mn_close_bag); end
+
     # The close row, the pocket's last, with its place: the info key says its label, Ctrl+T the row whole.
     def self.bag_close_row(i, count)
-      label = PokeAccess::I18n.t(:mn_close_bag)
+      label = bag_close_label
       PokeAccess::Info.set_info(:text, label, PokeAccess::Verbosity.whole { bag_line([[label, :brief]], i, count) })
       bag_line([[label, :brief]], i, count)
     end
@@ -244,7 +267,7 @@ module PokeAccess
     def self.bag_witness(win, i)
       bag = win.instance_variable_get(:@bag)
       pocket = win.pocket
-      filterlist = (win.instance_variable_get(:@filterlist) rescue nil)
+      filterlist = bag_filter(win)
       real = (filterlist && filterlist[pocket]) ? filterlist[pocket][i] : i
       entry = (bag.pockets[pocket][real] rescue nil)
       entry = bare_bag_entry(win, bag, entry) unless entry.is_a?(Array)
@@ -319,10 +342,15 @@ module PokeAccess
       bag_decorators.inject([]) { |all, d| all + ((d.marks(bag, itemid) rescue nil) || []) }
     end
 
+    # An item's name as the PC's item storage paints it. A game whose storage paints another redefines this from its profile.
+    def self.storage_name(adapter, itemid)
+      adapter.getDisplayName(itemid)
+    end
+
     # Whether the row says registered: on the gen-6 era only for an item with a hidden count, the only rows its bag
     # paints the icon on; in the others whenever the item is registered.
     def self.bag_registered_mark?(bag, itemid)
-      return false if PokeAccess::Engine.gen6? && !bag_hides_qty?(itemid)
+      return false if PokeAccess::Engine.gen6? && !bag_row_hides_qty?(itemid)
       bag_registered?(bag, itemid)
     end
 
@@ -337,10 +365,14 @@ module PokeAccess
       (data.is_important? rescue false)
     end
 
+    # Whether the bag's own row hides this item's quantity: as every list does (bag_hides_qty?); a game whose bag paints
+    # one that its other lists hide overrides it.
+    def self.bag_row_hides_qty?(itemid); bag_hides_qty?(itemid); end
+
     # Whether a hidden-count item could be registered but is not yet, by the game's own pbCanRegisterItem? (the bag
     # marks it with a second frame of the registered icon); false where that function does not exist.
     def self.bag_registrable?(bag, itemid)
-      return false unless bag_hides_qty?(itemid)
+      return false unless bag_row_hides_qty?(itemid)
       return false if bag_registered?(bag, itemid)
       (pbCanRegisterItem?(itemid) rescue false) ? true : false
     rescue StandardError => e
@@ -467,7 +499,7 @@ module PokeAccess
       bag = win.instance_variable_get(:@bag)
       next PokeAccess::Menus.close_row(:pc_cancel) if i >= bag.length
       PokeAccess::Info.set_info(:item, bag[i][0])
-      nm = win.instance_variable_get(:@adapter).getDisplayName(bag[i][0])
+      nm = PokeAccess::Menus.storage_name(win.instance_variable_get(:@adapter), bag[i][0])
       PokeAccess::Menus.bag_hides_qty?(bag[i][0]) ? nm.to_s : "#{nm}: #{bag[i][1]}"
     end
 
@@ -475,10 +507,9 @@ module PokeAccess
     def_extractor("Window_CharacterEntry") do |win, i|
       cs = win.instance_variable_get(:@charset) || []
       if i < cs.length
-        c = cs[i].to_s
-        c == " " ? PokeAccess::I18n.t(:key_space) : c
+        PokeAccess::TextEntry.char_text(cs[i].to_s)
       elsif i == cs.length
-        PokeAccess::I18n.t(:key_space)
+        PokeAccess::I18n.t(:te_space)
       elsif i == cs.length + 1
         PokeAccess::I18n.t(:kb_switch)
       else
@@ -535,8 +566,7 @@ module PokeAccess
       said = PokeAccess::Cursor.announce(win, :cmd_focus, key, read_interrupts?(win, key), false) do
         t = focused_text(win)
         mark_bag_pocket(win) if pkt && t && !t.to_s.empty?
-        t = unknown_row(t)
-        placeholder?(t) ? PokeAccess::I18n.t(:row_empty) : checkbox_row(t)
+        row_words(t)
       end
       PokeAccess::Cursor.store(win, :cmd_seq, PokeAccess.spoken_seq) if said
     end
@@ -564,6 +594,26 @@ module PokeAccess
   end
 end
 
+module PokeAccess
+  module Menus
+    # A list taking the keys again with its cursor where it was: its row is said again, queued, unless nothing has been
+    # said since it was read.
+    def self.list_again(win)
+      return if win.nil? || PokeAccess::Cursor.current(win, :cmd_seq) == PokeAccess.spoken_seq
+      PokeAccess::Cursor.reset(win, :cmd_focus)
+    end
+
+    # The bag's list taking the keys again, after an item's menu; a bag that goes back to its pockets first overrides this.
+    def self.bag_again(scene, _args)
+      list_again(PokeAccess.sprite(scene, "itemlist") || PokeAccess.sprite(scene, "itemwindow"))
+    end
+  end
+end
+
+PokeAccess::Hooks.before_hook("PokemonBag_Scene", :pbChooseItem, :optional => true) do |scene, args|
+  PokeAccess::Menus.bag_again(scene, args)
+end
+
 # The classic pause menu reruns pbShowCommands on the same window and index after every option, so each entry
 # resets the window's dedup and the option is said again.
 PokeAccess::Hooks.before_hook("PokemonMenu_Scene", :pbShowCommands, :optional => true) do |scene, _a|
@@ -582,7 +632,7 @@ end
 PokeAccess::Engine.scene_classes("PokemonPokedexScene", "PokemonPokedex_Scene").each do |cn|
   [:pbDexEntry, :pbDexSearch, :pbCloseSearch].each do |meth|
     PokeAccess::Hooks.after_hook(cn, meth, :optional => true, :hook_container => true) do |scene, _r, _a|
-      win = PokeAccess.sprite(scene, "pokedex")
+      win = PokeAccess::DexSearch.sprite(scene, "pokedex")
       PokeAccess::Cursor.reset(win, :cmd_focus) if win
     end
   end
@@ -609,5 +659,7 @@ PokeAccess::Hooks.after_hook("SpriteWindow_Selectable", :update) do |win, _r, _a
   idx = (win.respond_to?(:index) ? (win.index rescue nil) : win.instance_variable_get(:@index))
   next unless (win.active rescue false) && idx && idx >= 0
   pkt = (win.respond_to?(:pocket) ? (win.pocket rescue nil) : nil)
-  PokeAccess::Cursor.announce(win, :auto_focus, [idx, pkt], true, false) { PokeAccess::Menus.generic_focus(win, idx) }
+  PokeAccess::Cursor.announce(win, :auto_focus, [idx, pkt], true, false) do
+    PokeAccess::Menus.row_words(PokeAccess::Menus.generic_focus(win, idx))
+  end
 end

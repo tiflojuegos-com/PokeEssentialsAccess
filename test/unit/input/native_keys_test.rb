@@ -101,6 +101,11 @@ class NativeKeysTest < PokeAccessTest
     end
   end
 
+  test "the file is looked for in the bytes this Ruby's file calls take for the folder mkxp-z names" do
+    got = answering(PokeAccess::Paths, :native, proc { |dir| "#{dir} (ansi)" }) { with_data_directory("C:/José") { NK.path } }
+    assert_equal "C:/José (ansi)/keybindings.mkxp1", got
+  end
+
   test "a file it cannot read gives nothing to go by" do
     got = with_mkxp(nil) do |file|
       Dir.mkdir(file)

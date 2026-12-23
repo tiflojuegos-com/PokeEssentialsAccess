@@ -158,12 +158,11 @@ module PokeAccess
         dx, dy, _w = DIRS[chain[1][1]]
         d = chain[1][1] unless free?(karp, from[0][0] + n * dx, from[0][1] + n * dy)
       end
-      word = PokeAccess::I18n.t(DIRS[d][2])
       if stays
-        press = PokeAccess::I18n.t(hold ? :if_karp_charge_here : :if_karp_spend, :dir => word)
+        press = PokeAccess::I18n.t(hold ? :if_karp_charge_here : :if_karp_spend, :dir => PokeAccess::Routes::Text.toward(d))
         return PokeAccess::I18n.t(:if_karp_next, :hop => press)
       end
-      hop = PokeAccess::I18n.t(n == 2 ? :if_karp_long : :if_karp_short, :dir => word)
+      hop = PokeAccess::I18n.t(n == 2 ? :if_karp_long : :if_karp_short, :dir => PokeAccess::I18n.t(DIRS[d][2]))
       hop = PokeAccess::I18n.t(:if_karp_hold, :hop => hop) if hold
       PokeAccess::I18n.t(:if_karp_next, :hop => hop)
     end

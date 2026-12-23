@@ -33,6 +33,16 @@ class PuzzleStatuesTest < PokeAccessTest
     end
   end
 
+  test "once solved leaves the info key to the rest of the map, but for the bust in front" do
+    in_bust_room do
+      $game_switches[WIN_SWITCH] = true
+      stand(12, 8, 2)
+      refute(info_lines.any? { |l| l.include?(PokeAccess::I18n.t(:statue_bust)) })
+      stand(12, 8, 8)
+      assert_equal ["#{PokeAccess::I18n.t(:statue_bust)}: #{PokeAccess::I18n.t(:face_south)}"], info_lines
+    end
+  end
+
   test "names only the bust in front, without where it stands" do
     t = PokeAccess::I18n
     in_bust_room do

@@ -4,6 +4,8 @@
   :imports => %w[lostie_common],
   :modules => %w[
     constants
+    naming
+    climbing
     puzzles/machine_gym
     puzzles/psychic_gym
     puzzles/earth_gym
@@ -28,13 +30,14 @@
     puzzles/delibird_cave
     puzzles/tourmaline_mine
     puzzles/area151
+    puzzles/runaway_machamp
+    puzzles/unktena_catch
     floor_traps
     picture_cues
     painted_pictures
     starters
     looks
     photos
-    location_banner
     trainer_card
     passability
   ],

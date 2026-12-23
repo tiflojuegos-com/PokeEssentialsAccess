@@ -1,6 +1,8 @@
 # Pokemon Reborn's puzzles of part K (games/reborn/puzzles/): Teknite Cave's 3F rocks and 3-4F river, Route 4's jump
 # stones and the knight's ambush in Castle at Wit's End. Without the assist, what the screen shows; with it, the way.
 class RebornPuzzlesKTest < PokeAccessTest
+  include PuzzleMapHelpers
+
   SWITCHES = [410, 845, 846, 849, 877]
   VARS = [362, 376]
 
@@ -8,22 +10,12 @@ class RebornPuzzlesKTest < PokeAccessTest
     super
     keyed
     Harness.load_puzzles("reborn")
-    @at = [$game_player.x, $game_player.y]
-    @map = $game_map.map_id
     @selfs = $game_self_switches
   end
 
   def teardown
-    World.clear_events
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
     $game_self_switches = @selfs
-    $game_player.x, $game_player.y = @at
-    $game_map.map_id = @map
-    PokeAccess::Config.puzzle_assist = false
     PokeAccess::RebornRoute4Jumps.forget
-    PokeAccess::World::Mechanics.forget
-    PokeAccess::Caches.reset_all
     unkeyed
     super
   end
@@ -85,17 +77,18 @@ class RebornPuzzlesKTest < PokeAccessTest
       world.map_id = 715
       stone = jump_tile(30, 3, 3, 8 => [0, -2])
       world.events[30] = stone
-      jumps = PokeAccess::RebornRoute4Jumps
-      jumps.forget
-      assert jumps.from?(3, 4)
-      assert_equal [3, 2], jumps.hop(3, 4, 8)
-      assert_nil jumps.hop(3, 4, 4)
+      stones = PokeAccess::RebornRoute4Jumps
+      stones.forget
+      jumps = PokeAccess::RebornJumpTiles
+      assert jumps.from?(3, 4, stones.table)
+      assert_equal [3, 2], jumps.hop(3, 4, 8, stones.table)
+      assert_nil jumps.hop(3, 4, 4, stones.table)
       blank = TestPage.new(:trigger => 0, :list => [TestCmd.new(0, [], 0)])
       stone.instance_variable_set(:@active, blank)
-      assert_equal [3, 2], jumps.hop(3, 4, 8), "read once per level"
+      assert_equal [3, 2], jumps.hop(3, 4, 8, stones.table), "read once per level"
       $game_switches[410] = true
-      refute jumps.from?(3, 4), "on the lower level the stone's page is blank"
-      assert_nil jumps.hop(3, 4, 8)
+      refute jumps.from?(3, 4, stones.table), "on the lower level the stone's page is blank"
+      assert_nil jumps.hop(3, 4, 8, stones.table)
     end
   end
 
@@ -130,29 +123,6 @@ class RebornPuzzlesKTest < PokeAccessTest
     i18n = PokeAccess::I18n.singleton_class
     i18n.send(:alias_method, :t, :rbk_kept_t)
     i18n.send(:remove_method, :rbk_kept_t)
-  end
-
-  def on_map(map, x, y)
-    PokeAccess::Config.puzzle_assist = false
-    World.clear_events
-    $game_self_switches = {}
-    SWITCHES.each { |s| $game_switches[s] = false }
-    VARS.each { |v| $game_variables[v] = 0 }
-    $game_map.map_id = map
-    $game_player.x = x
-    $game_player.y = y
-    PokeAccess::Caches.reset_all
-    PokeAccess::World::Mechanics.forget
-    World.next_frame
-  end
-
-  def place(id, x, y, name, trigger = 0, sprite = "")
-    page = TestPage.new(:trigger => trigger, :sprite => sprite,
-                        :list => [TestCmd.new(101, ["text"]), TestCmd.new(0, [])])
-    ev = TestGameEvent.new(:id => id, :x => x, :y => y, :name => name, :pages => [page], :active_page => page)
-    $game_map.events[id] = ev
-    World.next_frame
-    ev
   end
 
   # A jump stone: a touch page that, for each facing, branches on it and jumps the player by its delta.

@@ -7,8 +7,9 @@
     constants
     passability
     summary_marks
-    leader_names
+    naming
+    terrain
   ],
-  :plugins => %w[boons_phenomena contest_hall dynamax ebdx encounter_list_ui modular_menu pokesearch zud_max_lair
-                 zud_raid_database zud_raid_dens]
+  :plugins => %w[boons_phenomena contest_hall dynamax ebdx encounter_list_ui following_pokemon modular_menu pokesearch
+                 randomizer_x voe_aggressive zud_max_lair zud_raid_battle zud_raid_database zud_raid_dens]
 }

@@ -23,7 +23,9 @@ module PokeAccess
       key = [species, PokeAccess.ivar(scene, :@is_grass), PokeAccess.ivar_i(scene, :@cursor)]
       PokeAccess::Cursor.announce(scene, :tamas_dexnav, key, true, false) do
         texts = rows.map { |r| r[0].to_s }
-        lines = species ? captions(scene, texts, first) + species_lines(scene, species, rows) : [texts.first, texts.last]
+        own = species ? species_lines(scene, species, rows) : [texts.first, texts.last]
+        scene.instance_variable_set(:@access_tdn_last, [key, PokeAccess.sentences(own)])
+        lines = species ? captions(scene, texts, first).concat(own) : own
         t = PokeAccess.clean(PokeAccess.sentences(lines))
         PokeAccess::Info.set_info(:text, t, t)
         t
@@ -31,6 +33,13 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Back from the menu of a species or a message, which repaint nothing: the species under the cursor again.
+    def self.again(scene)
+      key, line = PokeAccess.ivar(scene, :@access_tdn_last)
+      return unless key && PokeAccess::Cursor.again(scene, :tamas_dexnav)
+      PokeAccess::Cursor.announce(scene, :tamas_dexnav, key) { line }
     end
 
     # What the screen paints before anything else, in this order: the title, said on opening; the grid's caption and the
@@ -129,6 +138,9 @@ PokeAccess::Info.map_owner(:tamas_dexnav) { PokeAccess::TamasDexNav.map_line }
 
 PokeAccess::Hooks.around_hook("PokemonDexNav_Scene", :updateInfoBox, :optional => true) do |scene, nxt, _a|
   PokeAccess::TamasDexNav.draw(scene) { nxt.call }
+end
+PokeAccess::Hooks.around_hook("PokemonDexNav_Scene", :pbDexnav, :optional => true) do |scene, nxt, _a|
+  PokeAccess::MenuReturn.over(lambda { PokeAccess::TamasDexNav.again(scene) }) { nxt.call }
 end
 PokeAccess::Hooks.clear_info_on("PokemonDexNav_Scene", :pbEndScene)
 

@@ -11,14 +11,25 @@ class HpHooksGdTest < PokeAccessTest
 
   test "says a foe's loss as the change of its bar's percentage, not in hit points" do
     Battle::Battler.new("Onix", 80, 160, 1).pbReduceHP(30)
-    assert_equal [[foe_change("Onix", :bt_lose, 19, T.t(:bt_hp_pct, :n => 31)), false]], SpeakCapture.log
+    assert_equal [[foe_change("Onix", :bt_lose, 18, T.t(:bt_hp_pct, :n => 32)), false]], SpeakCapture.log
   end
 
-  test "says a foe's change that leaves its bar's floored percentage as it was as less than 1 percent" do
-    Battle::Battler.new("Onix", 299, 300, 1).pbReduceHP(1)
-    Battle::Battler.new("Onix", 297, 300, 1).pbRecoverHP(1)
+  test "says a foe's change that leaves its bar's percentage as it was as less than 1 percent" do
+    Battle::Battler.new("Onix", 297, 300, 1).pbReduceHP(1)
+    Battle::Battler.new("Onix", 296, 300, 1).pbRecoverHP(1)
     rest = T.t(:bt_hp_pct, :n => 99)
     assert_equal [[sliver("Onix", :bt_lose, rest), false], [sliver("Onix", :bt_gain, rest), false]], SpeakCapture.log
+  end
+
+  test "says what is left as the game's own box shows it, where its profile says so" do
+    shown = PokeAccess::Battle.method(:shown_hp)
+    PokeAccess::Battle.define_singleton_method(:shown_hp) { |b, _foe| "#{b.hp / 50} barras" }
+    onix = Battle::Battler.new("Onix", 100, 100, 1)
+    onix.pbReduceHP(40)
+    onix.pbRecoverHP(40)
+    assert_equal [foe_change("Onix", :bt_lose, 40, "1 barras"), foe_change("Onix", :bt_gain, 40, "2 barras")], SpeakCapture.lines
+  ensure
+    PokeAccess::Battle.define_singleton_method(:shown_hp, shown)
   end
 
   test "says the player's own Pokemon's hp exactly" do

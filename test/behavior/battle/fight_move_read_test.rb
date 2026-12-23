@@ -46,6 +46,24 @@ class FightMoveReadTest < PokeAccessTest
                  PokeAccess::Info.info_text
   end
 
+  test "the info key says the type its button paints, as the line did, where the move's own is another" do
+    disp = fight_display([typed_move("Poder Oculto", 0, 1), typed_move("Placaje", 0, 0)], 0)
+    painting(10) do
+      Battle.read_fight_move(disp)
+      assert_includes PokeAccess::Info.info_text, "Poder Oculto. #{T.t(:mv_type, :t => 'Tipo10')}. #{T.t(:cat_special)}. "
+      assert_includes SpeakCapture.last, T.t(:mv_type, :t => "Tipo10")
+    end
+    assert_includes PokeAccess::Info.move_info(disp.instance_variable_get(:@battler).moves[1]),
+                    T.t(:mv_type, :t => "Tipo0"), "a move not on the menu keeps its own"
+  end
+
+  test "once the battle is over the move is back to its own type" do
+    move = typed_move("Poder Oculto", 0, 1)
+    painting(10) { Battle.read_fight_move(fight_display([move], 0)) }
+    Battle.battle_ended
+    assert_includes PokeAccess::Info.move_info(move), T.t(:mv_type, :t => "Tipo0")
+  end
+
   test "passes over an empty slot and keeps the last move read as the one heard" do
     disp = fight_display([fake_move("Ember"), fake_move("", 0, 0, 0), fake_move("Tackle", 3)], 0)
     Battle.read_fight_move(disp)
@@ -117,6 +135,15 @@ class FightMoveReadTest < PokeAccessTest
     d.instance_variable_set(:@battler, moves && Struct.new(:moves).new(moves))
     d.instance_variable_set(:@index, index)
     d
+  end
+
+  # Runs the block with the fight buttons painting every move with this type.
+  def painting(type)
+    was = Battle.method(:fight_type)
+    Battle.define_singleton_method(:fight_type) { |_m, _b| type }
+    yield
+  ensure
+    Battle.define_singleton_method(:fight_type, was)
   end
 
   # A gen-6 battle move with a name, id and pp, and neither type nor category of its own (the move data's go).
