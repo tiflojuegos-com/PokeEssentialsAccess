@@ -50,7 +50,9 @@ binds by class name when it registers ([Hooks](hooks.md)), so the mod cannot loa
 `loader/preload_access.rb` defers the boot. It wraps `Graphics.update` and, after each frame, asks
 `AccessPreload.ready?`, which is true when both hold:
 
-- No thread of the game is still evaluating its scripts, as Rejuvenation's `ThreadLoader` does.
+- The game is not still evaluating its scripts. Only a game with a `ThreadLoader` (Rejuvenation) can be, after `Main`:
+  there, `PokeBattle_Scene` must exist, the loader's thread have ended and `$cache` be set, which with no thread comes
+  after the list and the player's `patch/Mods`.
 - `$scene` is set, or `Main`, the last script, has defined `pbCallTitle` and either 120 frames (`READY_FRAME`) have
   passed or the first-boot language picker (`pbChooseLanguage`) is up. From Essentials 19 on, a game with several
   languages and no save data shows that picker from `Main`, after its plugins load, and the mod reads it from its first

@@ -74,7 +74,7 @@ module PokeAccess
       v >= bounds[1] && v <= bounds[2]
     end
 
-    # A Conditional Branch the interpreter just ran: a listed event's button check says its cue, cutting in, once a visit.
+    # A Conditional Branch about to run: a listed event's button check says its cue, cutting in, once a visit.
     def self.branch(int)
       params = PokeAccess.ivar(int, :@parameters)
       return unless params.is_a?(Array) && params[0] == BUTTON_BRANCH
@@ -89,7 +89,7 @@ module PokeAccess
       nil
     end
 
-    # An Erase Event the interpreter just ran: a SEC bot erasing itself has been knocked away.
+    # An Erase Event about to run: a SEC bot erasing itself has been knocked away.
     def self.erased(int)
       return unless ($game_map.map_id rescue nil) == SECBOT_MAP
       ev = ($game_map.events[PokeAccess.ivar(int, :@event_id)] rescue nil)
@@ -103,8 +103,10 @@ end
 
 PokeAccess::Caches.register(:rejuv_key_cues) { PokeAccess::RejuvKeyCues.reset }
 
+# Before, never after: a branch on a script runs it inside, a trainer battle among them, and an after hook's guard would
+# leave everything in it unread.
 PokeAccess::Game.define("rejuvenation") do
-  after("Interpreter", :command_111, :optional => true) { |int, _r, _a| PokeAccess::RejuvKeyCues.branch(int) }
+  before("Interpreter", :command_111, :optional => true) { |int, _a| PokeAccess::RejuvKeyCues.branch(int) }
 
-  after("Interpreter", :command_116, :optional => true) { |int, _r, _a| PokeAccess::RejuvKeyCues.erased(int) }
+  before("Interpreter", :command_116, :optional => true) { |int, _a| PokeAccess::RejuvKeyCues.erased(int) }
 end

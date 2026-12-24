@@ -667,10 +667,10 @@ module Battle
     end
   end
 
-  # The battler's two HP entry points, returning the amount moved; on_reduce, a test seam, runs inside pbReduceHP,
-  # where a plugin (a boss shield, a disguise) shows its own messages.
+  # The battler's two HP entry points, returning the amount moved; on_reduce and on_recover, test seams, run
+  # inside each, where a plugin (a boss shield, a disguise) shows its own messages.
   class Battler
-    attr_accessor :name, :hp, :totalhp, :index, :battle, :on_reduce
+    attr_accessor :name, :hp, :totalhp, :index, :battle, :on_reduce, :on_recover
 
     def initialize(name, hp, totalhp, index = 0)
       @name = name; @hp = hp; @totalhp = totalhp; @index = index
@@ -688,6 +688,7 @@ module Battle
     def pbRecoverHP(amt, _anim = true, _any_anim = true)
       amt = @totalhp - @hp if amt > @totalhp - @hp
       @hp += amt
+      @on_recover.call(self) if @on_recover
       amt
     end
   end

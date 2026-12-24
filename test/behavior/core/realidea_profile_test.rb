@@ -20,7 +20,7 @@ class RealideaProfileTest < ProfileProcessTest
 
       def pbDamageAnimation(_pkmn, _effectiveness); end
       def pbHPChanged(_pkmn, _oldhp, _anim = false); end
-      def pbFrameUpdate(_cw = nil); end
+      def pbFrameUpdate(cw = nil); cw.update if cw; end
 
       # A frame of the command menu's loop, which paints the stages shown or not.
       def command_frame
@@ -76,6 +76,12 @@ class RealideaProfileTest < ProfileProcessTest
         scene.sprites["commandwindow"].visible = false
         scene.sprites["fightwindow"].visible = true
         [a, said { 2.times { scene.fight_frame } }]
+      end
+      probe(:confirm) do
+        scene = menu_scene(false)
+        window = Window_DrawableCommand.new(["Sí", "No"])
+        window.active = true
+        said { [0, 1, 1].each { |i| window.index = i; scene.pbFrameUpdate(window) } }.map { |l| l[0] }
       end
       probe(:stages) do
         scene = menu_scene(false)
@@ -217,6 +223,10 @@ class RealideaProfileTest < ProfileProcessTest
     assert_equal [1, 1], [stats.length, move.length]
     assert_match(/#{t(:rea_key_stats)}\z/, stats[0][0])
     assert_match(/#{t(:rea_key_move)}\z/, move[0][0])
+  end
+
+  test "the answers to a question in battle are said as the cursor moves over them" do
+    assert_equal ["Sí", "No"], played(:confirm)
   end
 
   test "M's stat stages are said as painted when they open, once" do

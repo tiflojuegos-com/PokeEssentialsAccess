@@ -32,10 +32,12 @@ module AccessPreload
     false
   end
 
-  # Whether the game still evaluates its scripts on a thread of its own (Rejuvenation's ThreadLoader sets $scene before
-  # that thread ends), whose classes the toolkit would otherwise hook before they exist.
+  # Whether Rejuvenation still evaluates its scripts, whose classes the toolkit would otherwise hook before they exist.
+  # Its ThreadLoader goes through the battles, the rest and the player's patch/Mods after Main, on a thread that can
+  # outlive $scene's first value or, with no thread, before $cache is set, while a mod in patch/Init may show frames.
   def self.scripts_loading?
     return false unless defined?(ThreadLoader)
+    return true unless $cache && Object.const_defined?(:PokeBattle_Scene)
     t = ThreadLoader.send(:class_variable_get, :@@scriptLoadThread)
     t.is_a?(Thread) && t.alive?
   rescue StandardError

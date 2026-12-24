@@ -70,14 +70,15 @@ PokeAccess::Hooks.after_hook("Battle::Scene::CommandMenu", :setTexts, :optional 
 end
 
 # Damage and healing off the battler's pbReduceHP and pbRecoverHP (the scene's pbHPChanged needs an animation). The
-# loss wraps the call, as an after hook would mute a plugin's messages inside; one leaving hp no lower is not said.
+# loss wraps the call and the gain is a container, as a plugin's messages inside are read too; a loss leaving hp no
+# lower is not said.
 PokeAccess::Hooks.around_hook("Battle::Battler", :pbReduceHP) do |battler, nxt, _a|
   before = (battler.hp rescue nil)
   ret = nxt.call
   PokeAccess::Battle.announce_hp_change(battler, battler.hp + ret.to_i) unless before && battler.hp >= before
   ret
 end
-PokeAccess::Hooks.after_hook("Battle::Battler", :pbRecoverHP) do |battler, ret, _a|
+PokeAccess::Hooks.after_hook("Battle::Battler", :pbRecoverHP, :hook_container => true) do |battler, ret, _a|
   PokeAccess::Battle.announce_hp_change(battler, battler.hp - ret.to_i)
 end
 

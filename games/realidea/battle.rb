@@ -80,5 +80,7 @@ PokeAccess::Game.define("realidea") do
   override("PokeAccess::Battle", :foe_change_painted?) { |_mod, _original, _args| true }
   before("PokeBattle_Scene", :pbDamageAnimation, :optional => true) { |s, a| PokeAccess::ReaBattle.hit(s, a[1]) }
   before("PokeBattle_Scene", :pbHPChanged, :optional => true) { |s, a| PokeAccess::ReaBattle.effect(s, a[0], a[1]) }
-  after("PokeBattle_Scene", :pbFrameUpdate, :optional => true) { |s, _r, _a| PokeAccess::ReaBattle.panel(s) }
+  after("PokeBattle_Scene", :pbFrameUpdate, :optional => true, :hook_container => true) do |s, _r, _a|
+    PokeAccess::ReaBattle.panel(s)
+  end
 end

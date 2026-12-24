@@ -1,6 +1,6 @@
 # The modern battle's HP lines (gamedata pass), off Battle::Battler's pbReduceHP and pbRecoverHP: each change is said,
-# queued, against the bar it leaves; messages shown inside pbReduceHP are read, and a drop the bar ends no lower
-# than it began is not read as a loss.
+# queued, against the bar it leaves; messages shown inside either are read, and a drop the bar ends no lower than it
+# began is not read as a loss.
 class HpHooksGdTest < PokeAccessTest
   T = PokeAccess::I18n
 
@@ -60,6 +60,15 @@ class HpHooksGdTest < PokeAccessTest
     boss.pbReduceHP(10)
     loss = foe_change("Jefe", :bt_lose, 10, T.t(:bt_hp_pct, :n => 30))
     assert_equal [["¡El escudo del Jefe se resquebraja!", false], [loss, false]], SpeakCapture.log
+  end
+
+  test "reads a message shown while the hp is restored, before the gain" do
+    scene = Battle::Scene.new
+    boss = Battle::Battler.new("Jefe", 40, 100, 1)
+    boss.on_recover = lambda { |_b| scene.pbDisplayMessage("¡El Jefe recobra el aliento!") }
+    boss.pbRecoverHP(10)
+    gain = foe_change("Jefe", :bt_gain, 10, T.t(:bt_hp_pct, :n => 50))
+    assert_equal [["¡El Jefe recobra el aliento!", false], [gain, false]], SpeakCapture.log
   end
 
   test "reads a drop the bar refills from as the refill, not as a loss" do

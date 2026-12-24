@@ -18,8 +18,13 @@ class RejuvenationSequencesTest < ProfileProcessTest
     # The interpreter as far as the cues hook it: a Conditional Branch and an Erase Event, run on an event.
     class Interpreter
       def initialize(event_id, parameters = []); @event_id = event_id; @parameters = parameters; end
-      def command_111; true; end
+      def command_111; @parameters[0] == 12 ? @parameters[1].call : true; end
       def command_116; true; end
+    end
+
+    # A battle's scene, as a script the interpreter branches on runs it.
+    class PokeBattle_Scene
+      def pbDisplayMessage(msg, brief = false); msg; end
     end
 
     # The quest log as the game keeps it: the active quests, in the order they were started.
@@ -158,6 +163,10 @@ class RejuvenationSequencesTest < ProfileProcessTest
     probe(:not_a_button) do
       PokeAccess::Caches.reset_all
       lines(said { branch(636, 9, [1, 14]); branch(636, 10, [11, 14]); branch(1, 9, [11, 14]) })
+    end
+    probe(:battle_in_branch) do
+      fight = lambda { PokeBattle_Scene.new.pbDisplayMessage("Rival sent out Decidueye!"); true }
+      lines(said { branch(1, 1, [12, fight]) })
     end
     probe(:laser) do
       PokeAccess::Caches.reset_all
@@ -345,6 +354,10 @@ class RejuvenationSequencesTest < ProfileProcessTest
 
   test "another branch, another event or another map says nothing" do
     assert_equal [], played(:not_a_button)
+  end
+
+  test "a battle run by a branch on its script, as trainers' are, is read as any other" do
+    assert_equal ["Rival sent out Decidueye!"], played(:battle_in_branch)
   end
 
   test "the laser's key is said only while the laser runs" do

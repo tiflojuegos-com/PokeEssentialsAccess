@@ -15,7 +15,7 @@ class BlockingHooksTest < PokeAccessTest
   GAME_DSL_AFTER = "def after(cname, meth, opts = {}, &blk); PokeAccess::Hooks.after_hook(cname, meth, opts, &blk); end"
   GAME_DSL_READ_ON_OPEN = "def read_on_open(cname, meth = :pbStartScene, opts = {}, &blk); " \
                           "PokeAccess::Hooks.read_on_open(cname, meth, opts, &blk); end"
-  # The after hooks on a per-frame driver (update, pbUpdate) that keep the reentrancy guard, the declared readers'
+  # The after hooks on a per-frame driver (DRIVERS) that keep the reentrancy guard, the declared readers'
   # (FocusReader, :update unless :on says otherwise) among them, by name so a new one needs its place here. The guard
   # drops every hook called inside the driver, so the windows it updates go unread through their own hooks. A hook
   # that only publishes takes :hook_container instead, as the load screen's pbUpdate does, whose commands went unread
@@ -43,8 +43,10 @@ class BlockingHooksTest < PokeAccessTest
                          SpeciesTypeMatch_Scene#pbUpdate TeamPreview_Scene#update TilePuzzleScene#update
                          cname#update]
   }.freeze
-  # An after-style hook on update or pbUpdate: the class as written, the method and the rest of the line.
-  DRIVER_HOOK = /(?:Hooks\.after_hook|\A\s*after)\(\s*("[^"]+"|[A-Za-z_][\w:]*)\s*,\s*:(update|pbUpdate)\b(.*)/
+  # The methods a loop calls each frame to update the windows and sprites of its screen.
+  DRIVERS = %w[update pbUpdate pbFrameUpdate pbGraphicsUpdate pbInputUpdate pbUpdateSpriteHash].freeze
+  # An after-style hook on one of them: the class as written, the method and the rest of the line.
+  DRIVER_HOOK = /(?:Hooks\.after_hook|\A\s*after)\(\s*("[^"]+"|[A-Za-z_][\w:]*)\s*,\s*:(#{DRIVERS.join('|')})\b(.*)/
   # A declared reader's call: the class as written; its options run to the call's closing parenthesis.
   FOCUS_DRIVER = /(?:FocusReader\.define|\bfocus_reader)\(\s*("[^"]+"|[A-Za-z_][\w:]*)/
 
@@ -69,19 +71,31 @@ class BlockingHooksTest < PokeAccessTest
     assert_equal KNOWN_NO_DUMP.sort, no_dump.sort
   end
 
+  test "keeps no reentrancy guard on an interpreter's command, whose script may be a battle or a whole screen" do
+    assert_equal [], interpreter_commands(ReaderSites.after_hooks_by_file)
+    planted = "after(\"Interpreter\", :command_111) { |i, _r, _a| i }\n" \
+              "PokeAccess::Hooks.after_hook(\"Game_Interpreter\", :execute_script) { |i, _r, _a| i }\n" \
+              "after(\"Interpreter\", :command_355, :hook_container => true) { |i, _r, _a| i }\n" \
+              "before(\"Interpreter\", :command_111) { |i, _a| i }\n" \
+              "after(\"Interpreter\", :setup) { |i, _r, _a| i }\n"
+    assert_equal ["games/x/planted.rb: Game_Interpreter#execute_script", "games/x/planted.rb: Interpreter#command_111"],
+                 interpreter_commands(ReaderSites.after_hooks_by_file("games/x/planted.rb" => planted))
+  end
+
   test "keeps the reentrancy guard on a per-frame driver only where the hook reads its window or its screen" do
     assert_equal GUARDED_DRIVERS.values.flatten.sort, guarded_drivers(ReaderSites.sources)
   end
 
-  test "reports a guarded hook on update or pbUpdate, a container on its line or the next and comments aside" do
+  test "reports a guarded hook on a per-frame driver, a container on its line or the next and comments aside" do
     src = "after(\"PlantedA\", :pbUpdate) { |s, _r, _a| s }\n" \
           "PokeAccess::Hooks.after_hook(\"PlantedB\", :update, :optional => true,\n" \
           "                             :hook_container => true) do |s, _r, _a|\nend\n" \
           "after(SCENE, :pbUpdate, :hook_container => true) { |s, _r, _a| s }\n" \
           "PokeAccess::Hooks.after_hook(SCENE, :update) do |s, _r, _a|\nend\n" \
           "  # after(\"PlantedC\", :pbUpdate) { |s, _r, _a| s }\n" \
-          "after(\"PlantedD\", :refresh) { |s, _r, _a| s }\n"
-    assert_equal ["PlantedA#pbUpdate", "SCENE#update"], guarded_drivers("core/planted.rb" => src)
+          "after(\"PlantedD\", :refresh) { |s, _r, _a| s }\n" \
+          "after(\"PlantedE\", :pbFrameUpdate) { |s, _r, _a| s }\n"
+    assert_equal ["PlantedA#pbUpdate", "PlantedE#pbFrameUpdate", "SCENE#update"], guarded_drivers("core/planted.rb" => src)
   end
 
   test "reports a declared reader on update, its default, or on pbUpdate with no container among its options" do
@@ -185,9 +199,9 @@ class BlockingHooksTest < PokeAccessTest
     [rows, no_dump]
   end
 
-  # "Class#method", sorted and once each, for the after hooks on update or pbUpdate whose call, read on to the next
-  # line when the block does not open on the first, has no :hook_container, and for the declared readers on either
-  # with none in their options; comment lines and the DSL's own definition are skipped.
+  # "Class#method", sorted and once each, for the after hooks on a per-frame driver whose call, read on to the next
+  # line when the block does not open on the first, has no :hook_container, and for the declared readers on one with
+  # none in their options; comment lines and the DSL's own definition are skipped.
   def guarded_drivers(sources)
     out = []
     sources.each_value do |body|
@@ -206,7 +220,7 @@ class BlockingHooksTest < PokeAccessTest
         next if line =~ /\A\s*(#|def\b)/
         args = call_args(body, m.end(0) - m[0].length + m[0].index("("))
         meth = args[/:on\s*=>\s*:(\w+)/, 1] || "update"
-        next unless %w[update pbUpdate].include?(meth) && !args.include?(":hook_container")
+        next unless DRIVERS.include?(meth) && !args.include?(":hook_container")
         out.push("#{m[1].delete('"')}##{meth}")
       end
     end
@@ -222,6 +236,15 @@ class BlockingHooksTest < PokeAccessTest
       return text[open..i] if depth == 0
     end
     text[open..-1]
+  end
+
+  # "path: Class#method" for each guarded after hook on the event interpreter, setup aside, which only takes the list.
+  def interpreter_commands(hooks)
+    out = []
+    hooks.each do |path, sites|
+      sites.each { |site| out.push("#{path}: #{site}") if site =~ /\A(Game_)?Interpreter#(?!setup\z)/ }
+    end
+    out.sort
   end
 
   # "path: Class#method" for each after hook the census does not list.

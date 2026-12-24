@@ -132,6 +132,8 @@ class PreloadTriggerTest < PokeAccessTest
       @@scriptLoadThread = Thread.new { @@gate.pop }
       def self.finish; @@gate.push(:done); @@scriptLoadThread.join; end
     end
+    class PokeBattle_Scene; end
+    $cache = Object.new
   RUBY
 
   test "marks that it ran, with its Ruby version, before any frame and before the toolkit" do
@@ -250,6 +252,8 @@ class PreloadTriggerTest < PokeAccessTest
   test "lets a ThreadLoader with no script thread left, or no thread variable at all, load" do
     ["class ThreadLoader\n  @@scriptLoadThread = nil\nend\n", "class ThreadLoader\nend\n"].each do |loader|
       got = run_preload(loader + <<~'RUBY')
+        class PokeBattle_Scene; end
+        $cache = Object.new
         load ARGV[0]
         $scene = Object.new
         frames(1)
@@ -257,6 +261,42 @@ class PreloadTriggerTest < PokeAccessTest
       RUBY
       assert_equal({ "boots" => 1 }, got, "for #{loader.inspect}")
     end
+  end
+
+  test "waits for the whole script list where the game loads it after Main with no thread, whatever shows meanwhile" do
+    got = run_preload(<<~'RUBY')
+      module ThreadLoader; @@scriptLoadThread = nil; end
+      def pbCallTitle; nil; end
+      def pbChooseLanguage; yield; end
+      load ARGV[0]
+      frames(200)
+      pbChooseLanguage { frames(3) }
+      $scene = Object.new
+      frames(3)
+      $report["before"] = boots
+      class PokeBattle_Scene; end
+      frames(3)
+      $report["halfway"] = boots
+      $cache = Object.new
+      frames(1)
+      $report["after"] = boots
+    RUBY
+    assert_equal({ "before" => 0, "halfway" => 0, "after" => 1 }, got)
+  end
+
+  test "waits for the battles where something sets the game's data store before the script list has loaded" do
+    got = run_preload(<<~'RUBY')
+      module ThreadLoader; @@scriptLoadThread = nil; end
+      $cache = Object.new
+      $scene = Object.new
+      load ARGV[0]
+      frames(3)
+      $report["before"] = boots
+      class PokeBattle_Scene; end
+      frames(1)
+      $report["after"] = boots
+    RUBY
+    assert_equal({ "before" => 0, "after" => 1 }, got)
   end
 
   test "notes in the start mark, once, that it stalled for 1800 frames and what it waited for" do
