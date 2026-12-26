@@ -16,6 +16,24 @@ class QuestLogPaintTest < PokeAccessTest
     assert_equal ["Activas: 1", "Completas: 0"], SpeakCapture.lines
   end
 
+  test "the info keys follow the category, the empty list and the return to the cover" do
+    PokeAccess::Info.set_info(:text, "Trainer card", "Trainer card")
+    cover = quest_log(0, :@sel_one => 1)
+    announce_after(cover, "Activas: 1", "Completas: 0")
+    assert_equal ["Completas: 0", "Completas: 0"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    announce_after(quest_log(1, :@mode => 1), "No completed quests", "Completed")
+    assert_equal ["No completed quests", "No completed quests"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    announce_after(cover, "Activas: 1", "Completas: 0")
+    assert_equal "Completas: 0", PokeAccess::Info.row_text
+  end
+
+  test "the detail page replaces the list row on both info keys" do
+    announce_after(quest_log(1, :@ongoing => [quest]))
+    announce_after(quest_log(2), NAME, "Sin completar", DESC, "Anaid")
+    page = t(:qu_detail, :name => NAME, :status => "Sin completar", :desc => DESC, :npc => "Anaid")
+    assert_equal [page, page], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+  end
+
   test "says an empty list's message as painted, not its title" do
     run_log([[:pbSwitch, :DOWN], [:pbList, 1]])
     assert_equal ["Activas: 1", "Completas: 0", "No has completado ninguna misión"], SpeakCapture.lines

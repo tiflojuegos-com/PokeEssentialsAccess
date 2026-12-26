@@ -290,17 +290,21 @@ end
 
 # Pokegear: each option button is (re)selected every frame; read the focused one's name (deduped), or the name it
 # paints where name is never set (Rejuvenation 14's CyberNav keeps it in @displayname).
+# Only publish on a focus change. A repeated selection must not replace an open app's info.
 PokeAccess::Hooks.after_hook("PokegearButton", :selected=) do |btn, _r, args|
   next unless args[0]
   name = (btn.name rescue nil)
   name = PokeAccess.ivar(btn, :@displayname) if name.nil? || name.to_s.empty?
-  PokeAccess::UIV21.speak_changed(:pokegear, name.to_s)
+  if PokeAccess::UIV21.speak_changed(:pokegear, name.to_s)
+    PokeAccess::Info.set_info(:text, name.to_s, name.to_s)
+  end
 end
 
 # Opening the pokegear resets its dedup. The modern scene is PokemonPokegear_Scene, or Scene_Pokegear in a gen-6 fork
 # that rebuilt it with pbStartScene and pbScene (scene_classes keeps the parent of an empty alias). :optional, as an
 # RMXP-style copy has only Scene_Pokegear#main (below).
 PokeAccess::Engine.scene_classes("PokemonPokegear_Scene", "Scene_Pokegear").each do |cn|
+  PokeAccess::Hooks.clear_info_on(cn)
   PokeAccess::Hooks.before_hook(cn, :pbStartScene, :optional => true) do |_s, _a|
     PokeAccess::UIV21.reset(:pokegear)
   end
@@ -309,8 +313,14 @@ PokeAccess::Engine.scene_classes("PokemonPokegear_Scene", "Scene_Pokegear").each
     scene.instance_variable_set(:@access_scene_seen, true)
   end
 end
-PokeAccess::Hooks.before_hook("Scene_Pokegear", :main, :optional => true) do |_s, _a|
+# The pause menu can resume without rebuilding its info. Keep its answer across the whole Pokegear,
+# including the apps it opens, and give it back when the Pokegear closes.
+PokeAccess::Hooks.around_hook("PokemonPokegearScreen", :pbStartScreen, :optional => true) do |_s, nxt, _a|
+  PokeAccess::Info.kept { nxt.call }
+end
+PokeAccess::Hooks.around_hook("Scene_Pokegear", :main, :optional => true) do |_s, nxt, _a|
   PokeAccess::UIV21.reset(:pokegear)
+  PokeAccess::Info.kept { nxt.call }
 end
 
 # Back on an RMXP-style Scene_Pokegear from an app it opened in place (the map, the phone, a quest log), the buttons
