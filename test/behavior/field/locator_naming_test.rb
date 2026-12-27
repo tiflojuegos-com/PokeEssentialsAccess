@@ -32,6 +32,31 @@ class LocatorNamingTest < PokeAccessTest
     end
   end
 
+  test "a lever drawn by tiles announces the state of its active page" do
+    off = tile_lever(1, 0)
+    on = tile_lever(2, 1)
+    map_settled
+    assert_equal "#{t(:loc_lever)}, #{t(:loc_lever_off)}", locator.target_name(off)
+    assert_equal "#{t(:loc_lever)}, #{t(:loc_lever_on)}", locator.target_name(on)
+    assert_equal [:objects, :objects], [off, on].map { |ev| locator.event_category(ev) }
+    assert_equal [true, true], [off, on].map { |ev| locator.interactable?(ev) }
+  end
+
+  test "a tile change alone does not make a lever" do
+    same = tile_lever(1, 0)
+    same.instance_variable_get(:@event).pages.last.graphic.tile_id = 540
+    blank = tile_lever(2, 0)
+    blank.instance_variable_get(:@event).pages.last.graphic.tile_id = 0
+    unrelated = tile_lever(3, 0)
+    unrelated.name = "Wall"
+    wrong_gate = tile_lever(4, 0)
+    wrong_gate.instance_variable_get(:@event).pages.last.condition.switch1_id = 99
+    door = tile_lever(5, 0)
+    door.instance_variable_get(:@event).pages.first.list << TestCmd.new(201, [0, 7, 2, 3])
+    map_settled
+    [same, blank, unrelated, wrong_gate, door].each { |ev| refute locator.lever?(ev) }
+  end
+
   test "a two-pose event worked by hand, its second pose behind a switch, is a lever in the pose it shows" do
     off = World.event(:kind => :lever, :id => 1)
     on = World.event(:kind => :lever, :id => 2, :x => 6, :active => 1)
@@ -1025,6 +1050,23 @@ class LocatorNamingTest < PokeAccessTest
     yield
   ensure
     consts.each_key { |k| PBSpecies.send(:remove_const, k) if PBSpecies.const_defined?(k) }
+  end
+
+  # Both pages are tiles, with no character sheet. Each moves a platform and reverses the switch set by the other.
+  def tile_lever(id, active)
+    flag = 150 + id
+    pages = [0, 1].map do |pose|
+      condition = pose == 0 ? {} : { :switch1_valid => true, :switch1_id => flag }
+      list = [TestCmd.new(102, [["Yes", "No"], 2]), TestCmd.new(402, [0, "Yes"]),
+              TestCmd.new(121, [flag, flag, pose], 1), TestCmd.new(202, [id, 0, 44 - pose * 6, 28, 0], 1),
+              TestCmd.new(404), TestCmd.new(0)]
+      page = TestPage.new(:sprite => "", :pattern => 0, :condition => condition, :list => list)
+      page.graphic.tile_id = 540 + pose
+      page
+    end
+    $game_map.events[id] = TestGameEvent.new(:id => id, :name => "Lever", :x => id, :y => 3,
+                                             :tile_id => pages[active].graphic.tile_id,
+                                             :pages => pages, :active_page => pages[active])
   end
 
   # A two-pose event on the map, drawn as :sprite ("lever") in pattern 0 then 1 and in the rows :rows gives: page 1

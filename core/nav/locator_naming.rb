@@ -745,16 +745,20 @@ module PokeAccess
       nil
     end
 
-    # True if an event has the two-state shape (a lever, a chest, a candle): two action-button pages with the same
-    # sprite in a different pattern, the second gated by a switch or self switch, and no transfer or battle.
+    # A two-state object has two action pages, the second gated by a switch or self switch, and no transfer or battle.
+    # A named lever can also use two distinct tiles instead of two patterns on one sheet.
     def self.toggle_shape?(ev)
       pages = (ev.instance_variable_get(:@event).pages rescue nil)
       return false unless pages.is_a?(Array) && pages.length == 2
       p0, p1 = pages
       return false unless (p0.trigger == 0 rescue false) && (p1.trigger == 0 rescue false)
       g0 = (p0.graphic.character_name.to_s rescue ""); g1 = (p1.graphic.character_name.to_s rescue "")
-      return false if g0.empty? || g0 != g1
-      return false if (p0.graphic.pattern rescue -1) == (p1.graphic.pattern rescue -2)
+      return false if g0 != g1
+      if g0.empty?
+        return false unless ev.name.to_s =~ LEVER_WORDS_RE
+        return false unless [p0, p1].all? { |page| page.graphic.tile_id.to_i > 0 }
+      end
+      return false if toggle_pose(p0) == toggle_pose(p1)
       c1 = p1.condition
       return false unless (c1.switch1_valid rescue false) || (c1.self_switch_valid rescue false)
       return false if pages.any? { |pg| (pg.list || []).any? { |x| lever_disqualifier?(x) } }
@@ -762,6 +766,12 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       false
+    end
+
+    # The visible state of a tile-drawn control is its tile ID. Character sheets use the pattern instead.
+    def self.toggle_pose(page)
+      graphic = page.graphic
+      graphic.character_name.to_s.empty? ? graphic.tile_id : graphic.pattern
     end
 
     # A command that rules out a toggle: a transfer or a battle script (a trainer's post-battle page looks like one).
@@ -906,14 +916,12 @@ module PokeAccess
       true
     end
 
-    # The spoken state of a toggle: on when its live page (@page) is drawn in another pattern than its first page.
+    # The spoken state of a toggle: on when its live page (@page) shows a different pose from the first.
     def self.lever_state_suffix(ev)
       pages = (ev.instance_variable_get(:@event).pages rescue nil)
       active = PokeAccess.ivar(ev, :@page)
       return "" unless pages.is_a?(Array) && active
-      base_pat = (pages[0].graphic.pattern rescue nil)
-      cur_pat = (active.graphic.pattern rescue nil)
-      moved = (cur_pat != base_pat)
+      moved = toggle_pose(active) != toggle_pose(pages[0])
       ", " + PokeAccess::I18n.t(moved ? :loc_lever_on : :loc_lever_off)
     rescue StandardError => e
       PokeAccess.swallowed(e)
