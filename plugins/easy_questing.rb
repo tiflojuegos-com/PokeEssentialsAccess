@@ -122,6 +122,12 @@ module PokeAccess
       mark ? "#{line}, #{mark}" : line
     end
 
+    # Keep both info keys on this screen, even when the automatic list read is brief.
+    def self.say_focus(line, full = line)
+      PokeAccess::Info.set_info(:text, full, full)
+      PokeAccess.speak(line, true)
+    end
+
     # Announces the focus for the current scene: a category button, a quest in the list, or a detail page (the first
     # with the quest's status, the second with when it was received), each with its page mark.
     def self.announce(ql)
@@ -131,18 +137,19 @@ module PokeAccess
         list = (sel == 0 ? ql.instance_variable_get(:@ongoing) : ql.instance_variable_get(:@completed))
         n = (list.is_a?(Array) ? list.length : 0)
         line = cover_line(sel, n) || PokeAccess::I18n.t(sel == 0 ? :qu_ongoing : :qu_completed, :n => n)
-        PokeAccess.speak(line, true)
+        say_focus(line)
       when 1
         q = focused(ql)
-        PokeAccess::Info.set_info(:text, quest_line(q)) if q
         line = q ? quest_row(q) : empty_line
-        PokeAccess.speak(line || PokeAccess::I18n.t(:qu_none), true)
+        line ||= PokeAccess::I18n.t(:qu_none)
+        say_focus(line, q ? quest_line(q) : line)
       when 2
         q = focused(ql)
         return unless q
         if PokeAccess.ivar_i(ql, :@page) == 1
-          PokeAccess.speak(with_page(ql, PokeAccess::I18n.t(:qu_location, :loc => (q.location rescue nil),
-                                                            :when => received_at(q), :npc => (q.npc rescue nil))), true)
+          line = PokeAccess::I18n.t(:qu_location, :loc => (q.location rescue nil),
+                                   :when => received_at(q), :npc => (q.npc rescue nil))
+          say_focus(with_page(ql, line))
         else
           desc = PokeAccess.clean((q.desc rescue '').to_s)
           st = painted_status(q) ||
@@ -156,7 +163,7 @@ module PokeAccess
                    PokeAccess::I18n.t(:qu_detail, :name => q.name, :status => st, :desc => desc,
                                       :npc => (q.npc rescue ''))
                  end
-          PokeAccess.speak(with_page(ql, line), true)
+          say_focus(with_page(ql, line))
         end
       end
     rescue StandardError => e

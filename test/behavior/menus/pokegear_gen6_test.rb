@@ -15,6 +15,18 @@ class PokegearGen6Test < PokeAccessTest
     assert_equal APPS, SpeakCapture.lines
   end
 
+  test "the info keys follow the button, the opened app and the parent after closing" do
+    PokeAccess::Info.set_info(:text, "Trainer card", "Pokegear, 4 of 7")
+    focus = []
+    app = lambda do
+      focus << [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      pbFadeOutIn(99999) { PokeAccess::Info.set_info(:text, "Storage box", "Storage box") }
+    end
+    play(gear(1 => app), [1, :C, nil, :C])
+    assert_equal [["Storage", "Storage"], ["Storage", "Storage"]], focus
+    assert_equal ["Trainer card", "Pokegear, 4 of 7"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+  end
+
   test "the PC opened from the Pokegear speaks, and back from it the option is said again" do
     storage = lambda { pbFadeOutIn(99999) { PokemonStorageScene.new.pbDisplay("Bulbasaur is selected.") } }
     play(gear(1 => storage), [1, :C, nil])

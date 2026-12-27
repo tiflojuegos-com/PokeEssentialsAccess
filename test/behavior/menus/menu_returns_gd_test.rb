@@ -131,6 +131,38 @@ class MenuReturnsGdTest < PokeAccessTest
     assert_nothing_spoken "and not on the frames after"
   end
 
+  test "both info keys follow the focused Pokegear button and the return from an app" do
+    PokeAccess::Info.set_info(:text, "Trainer card", "Trainer card")
+    gear = PokemonPokegear_Scene.new(["Map", "Questlog"])
+    gear.pbStartScene
+    assert_equal ["Map", "Map"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    gear.index = 1
+    gear.pbUpdate
+    assert_equal ["Questlog", "Questlog"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    gear.pbScene
+    PokeAccess::Info.set_info(:text, "Ongoing: 0", "Ongoing: 0")
+    gear.pbUpdate
+    assert_equal "Ongoing: 0", PokeAccess::Info.info_text, "a repeated selection preserves the app's info"
+    gear.pbScene
+    assert_equal ["Questlog", "Questlog"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+  end
+
+  test "closing the Pokegear restores the parent menu's info and row" do
+    screen = Class.new do
+      def pbStartScreen
+        PokemonPokegear_Scene.new(["Map"]).pbStartScene
+        PokeAccess::Info.clear_text
+        :closed
+      end
+    end
+    with_files("core/menus/v21/ui_v21.rb", named: { :PokemonPokegearScreen => screen }) do
+      PokeAccess::Info.set_info(:text, "Trainer card", "Pokegear, 4 of 7")
+      assert_equal :closed, screen.new.pbStartScreen
+      assert_equal ["Trainer card", "Pokegear, 4 of 7"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      assert_equal ["Map"], SpeakCapture.lines
+    end
+  end
+
   test "back from an app the Pokegear says the focused option again" do
     gear = PokemonPokegear_Scene.new(["Map", "Phone"])
     gear.pbStartScene
@@ -146,10 +178,12 @@ class MenuReturnsGdTest < PokeAccessTest
     with_scene(gear) do
       gear.update
       SpeakCapture.clear
+      PokeAccess::Info.set_info(:text, "App", "App")
       app_returns
       gear.update
     end
     assert_equal [["Map", true]], SpeakCapture.log
+    assert_equal ["Map", "Map"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
   end
 
   test "a return while the running scene is not the Pokegear leaves its option unsaid" do
