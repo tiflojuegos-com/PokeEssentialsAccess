@@ -37,6 +37,22 @@ class SayDialogueGdTest < PokeAccessTest
     assert_equal [["Bienvenido a Pueblo Añil", false]], SpeakCapture.log
   end
 
+  test "the paged message is available to both info paths while the window is open" do
+    PokeAccess::Config.dialogue_pages = true
+    info = PokeAccess::Info
+    info.set_info(:text, "Map", "Previous row")
+    during = []
+    showing(lambda {
+      PokeAccess::Locator.refresh_info
+      during.push([info.info_text, info.row_text])
+    }) do
+      pbMessageDisplay(PagedWindow.new, "Save the game?")
+    end
+    assert_equal [["Save the game?", "Save the game?"]], during
+    assert_equal ["Map", "Previous row"], [info.info_text, info.row_text]
+    assert_equal [["Save the game?", false]], SpeakCapture.log
+  end
+
   test "a message counts one level deeper while the game's window shows it, and none after, even when it fails" do
     depths = []
     showing(lambda { depths.push(PokeAccess.message_depth) }) { pbMessageDisplay(nil, "Primero") }

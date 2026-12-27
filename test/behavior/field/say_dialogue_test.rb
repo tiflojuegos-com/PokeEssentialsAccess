@@ -238,6 +238,49 @@ class SayDialogueTest < PokeAccessTest
     assert_equal "Aquí vive el Profesor", PokeAccess.last_dialogue
   end
 
+  test "the active message replaces the previous information and row only while it is showing" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Previous movement", "Previous row")
+    info.add_to_row("Previous window", :extra)
+    during = []
+    showing(lambda {
+      PokeAccess::Locator.refresh_info
+      SpeakCapture.clear
+      PokeAccess::Keys.info_key
+      during.push([SpeakCapture.lines.first, info.row_text])
+    }) { Kernel.pbMessageDisplay(nil, "\x01Save the game?\x02") }
+    assert_equal [["Save the game?", "Save the game?"]], during
+    assert_equal ["Previous movement", "Previous row. Previous window"], [info.info_text, info.row_text]
+    PokeAccess::Locator.refresh_info
+    assert_equal info.map_text, info.info_text
+  end
+
+  test "a nested question restores the outer message even when the inner window fails" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Map")
+    seen = []
+    showing(lambda {
+      seen.push(info.info_text)
+      if PokeAccess.message_depth == 1
+        assert_raises(ArgumentError) { Kernel.pbMessageDisplay(nil, "Overwrite?") }
+        seen.push(info.info_text)
+      else
+        raise ArgumentError, "the inner window failed"
+      end
+    }) { Kernel.pbMessageDisplay(nil, "Save?") }
+    assert_equal ["Save?", "Overwrite?", "Save?"], seen
+    assert_equal "Map", info.info_text
+    assert_equal "Overwrite?", PokeAccess.last_dialogue
+  end
+
+  test "a blank window does not borrow the preceding message as its information" do
+    PokeAccess.say_dialogue("Earlier line")
+    PokeAccess::Info.set_info(:text, "Map")
+    active = nil
+    showing(lambda { active = PokeAccess::Info.info_text }) { Kernel.pbMessageDisplay(nil, "   ") }
+    assert_equal "Map", active
+  end
+
   test "a message counts one level deeper while the game's window shows it, and none after, even when it fails" do
     depths = []
     showing(lambda { depths.push(PokeAccess.message_depth) }) { Kernel.pbMessageDisplay(nil, "Primero") }

@@ -1035,9 +1035,10 @@ module PokeAccess
     end
 
     # Hands the info key to the map every map frame (Info.map_text), so a menu drawn over the map answers with it too;
-    # not while a menu with help is open, whose help the key reads instead.
+    # not while a message or a menu with help holds the key.
     def self.refresh_info
-      PokeAccess::Info.set_info(:map, nil) unless PokeAccess::CommandHelp.current
+      return if PokeAccess.message_depth > 0 || PokeAccess::CommandHelp.current
+      PokeAccess::Info.set_info(:map, nil)
     end
 
     # The locator's keys, Frame's last :nav step: only with the game focused and the keys free.
