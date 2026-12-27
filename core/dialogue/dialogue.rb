@@ -70,8 +70,11 @@ module PokeAccess
   end
 
   # A message line as it is said: cleaned, with the keys it asks for as the player has them now.
+  # Some games put an anonymous speaker directly in the line instead of opening a name box.
   def self.dialogue_text(message)
-    PokeAccess::KeyHints.localize(clean(message), nil, true)
+    text = clean(message)
+    text.sub!(/\A(\?{2,}) *: *(?=\S)/) { "#{speaker_name($1)}: " }
+    PokeAccess::KeyHints.localize(text, nil, true)
   end
 
   # The speech category of a message line: :battle during a fight, else :dialogue.

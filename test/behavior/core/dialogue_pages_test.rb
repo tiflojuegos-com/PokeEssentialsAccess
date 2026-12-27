@@ -352,6 +352,29 @@ class DialoguePagesTest < PokeAccessTest
     assert_nothing_spoken
   end
 
+  test "only an inline speaker at the start of a message is read as unknown" do
+    unknown = PokeAccess::I18n.t(:msg_speaker_unknown)
+    assert_equal "#{unknown}: A voice calls.", PokeAccess.dialogue_text("\\c[2]<b>??? :</b> A voice calls.")
+    assert_equal "#{unknown}: A voice calls.", PokeAccess.dialogue_text("??:A voice calls.")
+    assert_equal "#{unknown}: A voice calls.", PokeAccess.dialogue_text("\\tg[???]A voice calls.")
+    assert_equal "???", PokeAccess.dialogue_text("???")
+    assert_equal "Who??? Is it you?", PokeAccess.dialogue_text("Who??? Is it you?")
+    assert_equal "A riddle: ???", PokeAccess.dialogue_text("A riddle: ???")
+    assert_equal "?: A clue.", PokeAccess.dialogue_text("?: A clue.")
+  end
+
+  test "an inline hidden speaker leads the first page and the full repeat once" do
+    win = follow("???: First page. Second page.", "???: First page.\1Second page.")
+    win.pause_at("???: First page.".length)
+    Pages.poll
+    win.draw_all
+    Pages.poll
+    Pages.close(win)
+    name = PokeAccess::I18n.t(:msg_speaker_unknown)
+    assert_equal [["#{name}: First page.", true], ["Second page.", true]], SpeakCapture.log
+    assert_equal "#{name}: First page. Second page.", PokeAccess.last_dialogue
+  end
+
   test "the message hook says the message whole as it opens while the option is off" do
     assert_equal [["Uno. Dos.", false]], display(MessageWindow.new, "Uno.\1Dos.", true), "as it opens"
     assert_equal [["Uno. Dos.", false]], SpeakCapture.log, "and nothing as the window draws it"

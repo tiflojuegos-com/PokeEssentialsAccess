@@ -18,6 +18,21 @@ class SayDialogueGdTest < PokeAccessTest
     super
   end
 
+  test "an inline hidden speaker is named for speech, both info keys and repeat" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Map", "Previous row")
+    during = []
+    showing(lambda {
+      PokeAccess::Locator.refresh_info
+      during.push([info.info_text, info.row_text])
+    }) { pbMessageDisplay(nil, "???: A voice calls.") }
+    line = "#{PokeAccess::I18n.t(:msg_speaker_unknown)}: A voice calls."
+    assert_equal [[line, false]], SpeakCapture.log
+    assert_equal [[line, line]], during
+    assert_equal line, PokeAccess.last_dialogue
+    assert_equal ["Map", "Previous row"], [info.info_text, info.row_text]
+  end
+
   test "the bare pbMessageDisplay says the shown line, queued, and keeps it for the repeat key" do
     pbMessageDisplay(nil, "Bienvenido a Pueblo Añil")
     assert_equal [["Bienvenido a Pueblo Añil", false]], SpeakCapture.log
