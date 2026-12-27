@@ -26,11 +26,11 @@ class TerrainLayersTest < PokeAccessTest
     def data.[](x, y, layer); layer == 3 && x == 2 && y == 1 ? TestMapData::BRIDGE_TILE : super; end
     def data.zsize; 4; end
     $game_map.instance_variable_get(:@terrain_tags)[TestMapData::BRIDGE_TILE] = 15
-    PokeAccess::World::Terrain.forget
+    PokeAccess::World::Terrain.reset!
     yield
   ensure
     Game_Map.singleton_class.send(:remove_method, :load_map_data) if v22
     $game_map.clear_grid
-    PokeAccess::World::Terrain.forget
+    PokeAccess::World::Terrain.reset!
   end
 end

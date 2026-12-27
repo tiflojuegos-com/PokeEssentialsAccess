@@ -53,7 +53,7 @@ class TerrainWaterTest < PokeAccessTest
     with_tile_world(DRY) do
       assert_equal false, Terrain.water_on_map?
       replacing(Terrain, :wet_kind?, lambda { |*_a| raise "read again" }) { assert_equal false, Terrain.water_on_map? }
-      Terrain.forget
+      Terrain.reset!
       assert_nil Terrain.instance_variable_get(:@wet)
       assert_nil Terrain.instance_variable_get(:@wet_row)
       assert_equal false, Terrain.water_on_map?
@@ -64,7 +64,7 @@ class TerrainWaterTest < PokeAccessTest
     with_tile_world(DRY) do
       assert_equal false, Terrain.water_on_map?
       kept = Terrain.saved
-      Terrain.forget
+      Terrain.reset!
       assert_nil Terrain.water_on_map?(PokeAccess.clock - 1)
       assert_equal 1, Terrain.instance_variable_get(:@wet_row)
       Terrain.restore(kept)
@@ -119,9 +119,9 @@ class TerrainWaterTest < PokeAccessTest
   test "counts any bridge from up on one, where the engine tells only the bridge" do
     on_bridged_ground do
       $PokemonGlobal.bridge = 1
-      Terrain.forget
+      Terrain.reset!
       assert_equal true, Terrain.water_on_map?
-      Terrain.forget
+      Terrain.reset!
       replacing(Terrain, :bridge_at?, lambda { |*_a| false }) do
         assert_equal false, Terrain.water_on_map?, "the engine alone tells no water from up there"
       end

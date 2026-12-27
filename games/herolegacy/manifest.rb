@@ -4,6 +4,7 @@
   :modules => %w[
     constants
     passability
+    terrain
     cast
     naming
     trainer_card

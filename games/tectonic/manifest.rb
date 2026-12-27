@@ -8,6 +8,7 @@
     transfers
     passability
     currents
+    terrain
     battle
     menus
     dex_moves

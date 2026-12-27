@@ -184,13 +184,6 @@ class KeishouNamingGdTest < ProfileProcessTest
 
     probe(:berries) { [CraftDonut(), PokeAccess::Menus.bag_marks(nil, :CHERIBERRY)] }
 
-    probe(:sand) do
-      $PokemonEncounters = Struct.new(:has_sand_encounters?).new(true)
-      on = PokeAccess::KeishouSand.wild?(29)
-      $PokemonEncounters = Struct.new(:has_sand_encounters?).new(false)
-      [on, PokeAccess::KeishouSand.wild?(29), PokeAccess::KeishouSand.wild?(2)]
-    end
-
     probe(:eye) { SpeakCapture.clear; PokeAccess::PictureCues.on_picture("The_Eye", []); SpeakCapture.lines }
 
     # What a press of the speed key says in a battle: the game steps $GameSpeed inside Input.update.
@@ -330,10 +323,6 @@ class KeishouNamingGdTest < ProfileProcessTest
     cheri = [:ks_berry_flavors, { :main => t(:bdx_fl_spicy), :second => t(:ks_fl_salty) }]
     assert_equal [[cheri], [[:ks_berry_flavor, { :main => t(:ks_fl_fresh) }]], []], baking
     assert_equal [], after
-  end
-
-  test "the sand counts as grass where it has encounters" do
-    assert_equal [true, false, false], played(:sand)
   end
 
   test "Darkrai's eye is said as it fills the screen" do

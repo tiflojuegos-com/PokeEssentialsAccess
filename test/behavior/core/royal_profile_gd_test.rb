@@ -332,14 +332,6 @@ class RoyalProfileGdTest < ProfileProcessTest
       got
     end
 
-    probe(:sand) do
-      wild = lambda do |here|
-        $PokemonEncounters = Struct.new(:arena) { def has_arena_encounters?; arena; end }.new(here)
-        [18, 2].map { |tag| PokeAccess::RoyalTerrain.wild?(tag) }
-      end
-      [wild.call(true), wild.call(false)]
-    end
-
     probe(:pictures) do
       [:brief, :full].map do |level|
         PokeAccess::Config.verbosity = level
@@ -482,10 +474,6 @@ class RoyalProfileGdTest < ProfileProcessTest
 
   test "an assisted route takes the lift, and the mine's carts with the puzzle assist alone" do
     assert_equal [[2, 1, :act], nil, [2, 1, :act], nil], played(:lift)
-  end
-
-  test "a step on the beach sand is wild where the map has sand encounters, and on no other tag" do
-    assert_equal [[true, false], [false, false]], played(:sand)
   end
 
   test "a scene picture is described while descriptions are said, the legend's three drawings once, and the title always" do

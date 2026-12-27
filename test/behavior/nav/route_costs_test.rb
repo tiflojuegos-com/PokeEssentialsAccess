@@ -146,6 +146,27 @@ class RouteCostsTest < PokeAccessTest
     end
   end
 
+  test "with the grass option on, ground of the game's own counts on a map with no land encounters" do
+    room do
+      rules = PokeAccess::World::Terrain.instance_variable_get(:@wild_rules)
+      rules.push(lambda { |tag| tag == 40 })
+      begin
+        $game_map.set_terrain(3, 1, 40)
+        PokeAccess::Pathfinder.invalidate_cache(true)
+        Config.set(:avoid_grass, true)
+        with_encounters(Modern.new(false)) do
+          assert_equal ROUND, walk_route(5, 1, true).to_a
+          $game_map.set_terrain(2, 1, 2)
+          PokeAccess::Pathfinder.invalidate_cache(true)
+          Moves.costed?
+          assert_equal [Moves::GRASS_COST, 0], [Moves.tile_extra(3, 1), Moves.tile_extra(2, 1)], "and its plain grass does not"
+        end
+      ensure
+        rules.pop
+      end
+    end
+  end
+
   test "with the grass option on, grass costs GRASS_COST presses more a tile" do
     room do
       $game_map.set_terrain(3, 1, 2)

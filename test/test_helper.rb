@@ -24,7 +24,7 @@ end
 
 SUPPORT = File.expand_path("support", File.dirname(__FILE__))
 require File.join(SUPPORT, "harness")
-%w[speak_capture reset poke_builder world_builder tile_world side_world engine_helpers hpa_helpers route_helpers
+%w[speak_capture reset poke_builder world_builder tile_world side_world grounds engine_helpers hpa_helpers route_helpers
    puzzle_maps guide_helpers sound_helpers replay game_functions typed_entries arity_net lang_parity read_only_store
    two_copies isolation].each { |f| require File.join(SUPPORT, f) }
 require "minitest"

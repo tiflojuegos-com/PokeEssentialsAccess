@@ -10,6 +10,7 @@
     battle
     passability
     currents
+    terrain
     jumps
     puzzles/waytide_gym
     puzzles/goldune_gym

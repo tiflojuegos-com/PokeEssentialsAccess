@@ -43,6 +43,11 @@ module PokeAccess
       FALLING = 32
       WILD = 64
       CURRENT = 128
+      ROLLS = 256
+
+      # A flag a game adds to its tags for wild encounters of its own, past Essentials' land and double ones and a cave's,
+      # which covers its whole floor.
+      OWN_WILD = /\A@(?!land_|double_|caves?_)(\w+)_wild_encounters\z/
 
       # Tile ids below this share their kind of tile's tag; a higher one, past any tileset's, is asked on its own.
       ID_SPAN = 8192
@@ -59,15 +64,12 @@ module PokeAccess
       def self.label_rule(&blk); @label_rules.push(blk); end
 
       # Registers a game's own surf test for the map it is on: the block gets a tag number and answers true where the
-      # game lets the player surf on it now. With a rule, every tag is classed again when the tiles change.
+      # game lets the player surf on it now, asked again when the tiles change.
       def self.surf_rule(&blk); @surf_rules.push(blk); end
 
       # Registers a game's own land encounters for the map it is on: the block gets a tag number and answers true where a
-      # step on it can start one. Every tag is classed again when the tiles change, as with a surf rule.
+      # step on it can start one, asked again when the tiles change.
       def self.wild_rule(&blk); @wild_rules.push(blk); end
-
-      # True when a game registered a surf or wild rule.
-      def self.ruled?; !@surf_rules.empty? || !@wild_rules.empty?; end
 
       # Whether the map has any surfable tile, read row by row up to deadline: nil where that comes first, to go on from
       # there; kept until the map or its tiles change. A surf can only cross such tiles (Moves.surf_water?). Up on a bridge,
@@ -97,8 +99,9 @@ module PokeAccess
         true
       end
 
-      # Drops the tiles read (on a map or tiles change), keeping the classes of the tags seen.
-      def self.forget
+      # Drops the tiles read and the classes of their tags, on a map or tiles change: a class may hold for one map alone
+      # (its encounters, a game's rule), and Visits keeps the tables of the map left.
+      def self.reset!
         @wet = nil
         @wet_row = nil
         @rows = {}
@@ -109,6 +112,14 @@ module PokeAccess
         @h = nil
         @layers = nil
         @extra_fields = nil
+        @bridge_tags = {}
+        @classes = {}
+        @values = [nil]
+        @bits = [0]
+        @numbers = [nil]
+        @kinds = [nil]
+        @flags = {}
+        @named = nil
       end
 
       # True when the map's file holds more than RPG Maker XP's own fields, as an editor's extra layers: its three tile ids
@@ -125,19 +136,6 @@ module PokeAccess
         return @layers if @layers
         n = Game_Map.respond_to?(:load_map_data) ? ($game_map.data.zsize rescue nil) : nil
         @layers = n.is_a?(Integer) && n > 0 ? n : 3
-      end
-
-      # Drops the tiles and the classes too, so every tag is classed again (the game's PBTerrain names may differ).
-      def self.reset!
-        forget
-        @bridge_tags = {}
-        @classes = {}
-        @values = [nil]
-        @bits = [0]
-        @numbers = [nil]
-        @kinds = [nil]
-        @flags = {}
-        @named = nil
       end
 
       # True when (x,y) is water with the player off any bridge: each kind of tile is asked once, as read_class shares it.
@@ -163,8 +161,8 @@ module PokeAccess
         @h = nil
       end
 
-      # The tag tests at (x,y) as cell bits (SURF, LEDGE, ICE, DEEP, GRASS, FALLING, WILD, CURRENT); count_bridge reads a
-      # bridge tile as the bridge at any height.
+      # The tag tests at (x,y) as cell bits (SURF, LEDGE, ICE, DEEP, GRASS, FALLING, WILD, CURRENT, ROLLS); count_bridge
+      # reads a bridge tile as the bridge at any height.
       def self.cell(x, y, count_bridge = false)
         Epoch.settle
         @bits[index(x, y, count_bridge)]
@@ -194,6 +192,8 @@ module PokeAccess
       def self.grass?(x, y); (cell(x, y) & GRASS) != 0; end
       # True where the game's own test puts land encounters (its grass, and what else it counts, as Desolation's sand).
       def self.wild?(x, y); (cell(x, y) & WILD) != 0; end
+      # True on a tag of the game's own, no standard surface, whose steps start wild battles on this map.
+      def self.rolls?(x, y); (cell(x, y) & ROLLS) != 0; end
       # True on a waterfall or its crest.
       def self.falling?(x, y); (cell(x, y) & FALLING) != 0; end
       # The direction code a water current at (x,y) pushes the player (Essentials 22), nil off one.
@@ -210,7 +210,8 @@ module PokeAccess
       end
 
       # The surface's localization key at (x,y), or nil: a game's rule first, else the standard label of the tag with
-      # bridges counted, else water for any surfable tag the standard names do not cover.
+      # bridges counted, else, for a tag the standard names do not cover, water where it is surfed and ground with wild
+      # Pokemon where it has them.
       def self.label(x, y)
         Epoch.settle
         @label_rules.each do |rule|
@@ -218,7 +219,10 @@ module PokeAccess
           return v || nil unless v.nil?
         end
         i = index(x, y, true)
-        LABEL[@kinds[i]] || ((@bits[i] & SURF) != 0 ? :surf_water : nil)
+        known = LABEL[@kinds[i]]
+        return known if known
+        return :surf_water if (@bits[i] & SURF) != 0
+        (@bits[i] & ROLLS) != 0 ? :surf_wild : nil
       end
 
       # True on water for the sonar: any surface label naming water (still, deep, the fall), kept per tile.
@@ -342,9 +346,42 @@ module PokeAccess
         b |= GRASS if GRASS_KINDS.include?(k)
         b |= FALLING if FALLING_KINDS.include?(k)
         b |= CURRENT if CURRENT_DIRS.key?(k)
-        b |= WILD if GRASS_KINDS.include?(k) || ruled_by?(@wild_rules, t) ||
-                     probe(t, :land_wild_encounters, :isGrass?, :pbIsGrassTag?) { |_n| false }
+        own = ruled_by?(@wild_rules, t) || own_wild?(t)
+        land = probe(t, :land_wild_encounters, :isGrass?, :pbIsGrassTag?) { |_n| false }
+        b |= WILD if GRASS_KINDS.include?(k) || own || land
+        b |= ROLLS if k.nil? && (own || (land && land_encounters?))
         b
+      end
+
+      # True when a tag carries a wild encounter flag of the game's own (OWN_WILD) and the map has encounters of a kind so
+      # named (kind_names).
+      def self.own_wild?(t)
+        return false if t.is_a?(Integer)
+        kinds = t.instance_variables.map { |v| v.to_s =~ OWN_WILD && PokeAccess.ivar(t, v) ? kind_names($1) : nil }.compact
+        return false if kinds.empty? || $PokemonEncounters.nil?
+        here = false
+        GameData::EncounterType.each do |type|
+          here ||= kinds.any? { |names| type.id.to_s =~ names } && $PokemonEncounters.has_encounter_type?(type.id)
+        end
+        here ? true : false
+      rescue StandardError => e
+        PokeAccess.swallowed(e)
+        false
+      end
+
+      # The names games give the encounter types of a flag's kind: the kind's own ("HighBridge" for high_bridge), "Sandy" or
+      # "SandEncounterStorm" for sand, each at any hour.
+      def self.kind_names(kind)
+        /\A#{kind.delete("_")}(?:y|Encounter\w*)?(?:Morning|Day|Afternoon|Evening|Night)?\z/i
+      end
+
+      # True when the map has the land encounters its grass rolls, by the name each engine asks it.
+      def self.land_encounters?
+        asked = [:has_land_encounters?, :isGrass?].find { |name| $PokemonEncounters.respond_to?(name) }
+        asked && $PokemonEncounters.send(asked) ? true : false
+      rescue StandardError => e
+        PokeAccess.swallowed(e)
+        false
       end
 
       # One tag test: the modern tag's flag, then the gen-6 PBTerrain helper, then the global one of copies older than
@@ -434,10 +471,6 @@ module PokeAccess
   end
 end
 
-PokeAccess::World::Epoch.on(:tiles) do
-  t = PokeAccess::World::Terrain
-  t.ruled? ? t.reset! : t.forget
-end
-PokeAccess::World::Epoch.on(:reset) { PokeAccess::World::Terrain.reset! }
+[:tiles, :reset].each { |epoch| PokeAccess::World::Epoch.on(epoch) { PokeAccess::World::Terrain.reset! } }
 PokeAccess::World::Visits.keeper(lambda { PokeAccess::World::Terrain.saved },
                                  lambda { |s| PokeAccess::World::Terrain.restore(s) })

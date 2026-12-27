@@ -29,5 +29,5 @@ end
 PokeAccess::Game.define("soulstones1") do
   terrain = PokeAccess::World::Terrain
   terrain.wild_rule { |tag| PokeAccess::Soulstones1Terrain.wild?(tag) }
-  terrain.label_rule { |x, y| PokeAccess::Soulstones1Terrain.sand?(terrain.number(x, y)) ? :surf_sand : nil }
+  terrain.label_rule { |x, y| PokeAccess::Soulstones1Terrain.sand?(terrain.number(x, y, true)) ? :surf_sand : nil }
 end

@@ -827,6 +827,8 @@ behavior/nav/marks_test.rb
 behavior/nav/memo_fingerprint_test.rb
 behavior/nav/name_event_test.rb
 behavior/nav/other_room_test.rb
+behavior/nav/own_grounds_gd_test.rb
+behavior/nav/own_grounds_test.rb
 behavior/nav/pc_targets_gd_test.rb
 behavior/nav/pc_targets_test.rb
 behavior/nav/push_twins_test.rb

@@ -7,7 +7,7 @@
                  quests boss_shields battle_selectors battle_belt
                  summary_ivs encounter_states encounter_cursor intro_gender bag_sort raid_adventure styled_box
                  hall_of_fame chapters showcase battle_marks battle_boxes midbattle
-                 passability naming region_map
+                 passability terrain naming region_map
                  puzzles/academy puzzles/facility_lab puzzles/forgotten_tombs puzzles/eridanus puzzles/indus
                  puzzles/field_secrets puzzles/sand_and_lava puzzles/power_plant puzzles/turnstiles
   ],

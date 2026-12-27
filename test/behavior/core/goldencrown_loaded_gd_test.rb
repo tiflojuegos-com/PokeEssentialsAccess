@@ -175,26 +175,6 @@ class GoldencrownProfileLoadedGdTest < ProfileProcessTest
       [:signs, :extras].map { |cat| PokeAccess::Locator.in_category?(event, cat) }
     end
 
-    # The map's encounters, by the kinds it rolls.
-    class GcEncounters
-      def initialize(*kinds); @kinds = kinds; end
-      def has_encounter_type?(kind); @kinds.include?(kind); end
-    end
-
-    probe(:ground) do
-      was = $PokemonEncounters
-      terrain = PokeAccess::World::Terrain
-      ground = PokeAccess::GoldenCrownTerrain
-      $PokemonEncounters = GcEncounters.new(:DarkGrassNight, :Caves)
-      rules = terrain.instance_variable_get(:@wild_rules)
-      grass = [17, 20, 40, 2].map { |tag| [ground.wild?(tag), terrain.ruled_by?(rules, tag)] }
-      labels = [17, 20, 26, 28, 2].map { |tag| ground.label(tag) }
-      $PokemonEncounters = GcEncounters.new(:RedFlower)
-      seen = [ground.label(20), ground.wild?(17)]
-      $PokemonEncounters = was
-      [grass, labels, seen]
-    end
-
     GcBoxed = Struct.new(:alpha) do
       def alpha?; alpha; end
     end
@@ -282,15 +262,6 @@ class GoldencrownProfileLoadedGdTest < ProfileProcessTest
     assert_equal [false, true], played(:tree_filed)
   ensure
     PokeAccess::Config.language = :es
-  end
-
-  test "a step on the game's own ground counts as grass where its map rolls that ground's Pokemon, a cave's floor never" do
-    assert_equal [[true, true], [false, false], [false, false], [false, false]], played(:ground)[0]
-  end
-
-  test "each of its grounds is said as it is drawn, the red flowers' tag only where those flowers grow" do
-    assert_equal [:gcr_dark_grass, nil, :gcr_purple_flowers, nil, nil], played(:ground)[1]
-    assert_equal [:gcr_red_flowers, false], played(:ground)[2]
   end
 
   test "the PC's panel says the Alpha symbol it paints" do

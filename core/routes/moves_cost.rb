@@ -8,36 +8,32 @@ module PokeAccess
 
       @crows = []
       @cost_key = nil
-      @grass_on = false
+      @grass_bit = 0
 
       # True when a move here may cost more than its presses: a tile_cost rule that counts now owns a tile of this map,
-      # or avoid_grass is on and the map's grass has wild Pokemon. A search asks it before tile_extra, which it readies.
+      # or avoid_grass is on and the map has ground with wild Pokemon (grass_bit). A search asks it before tile_extra,
+      # which it readies.
       def self.costed?
         g = PokeAccess::World::Events.gen
         forget_classes unless g == @kgen
         @kgen = g
         scan = map_scan
-        grass = (scan[0] & PokeAccess::World::Terrain::WILD) != 0 && (PokeAccess::Config.avoid_grass rescue false) &&
-                wild_grass_map?
+        grass = grass_bit & scan[0]
         key = [grass, PokeAccess::Puzzles.assist?]
         unless key == @cost_key
           @crows = []
           @cost_key = key
         end
-        @grass_on = grass
-        grass || scan[6].any? { |r| live?(r.owner) }
+        @grass_bit = grass
+        grass != 0 || scan[6].any? { |r| live?(r.owner) }
       end
 
-      # True when the map's own encounters put wild Pokemon on its grass: land encounters, as has_land_encounters?
-      # tells from Essentials 19 on and isGrass? before.
-      def self.wild_grass_map?
-        enc = $PokemonEncounters
-        return false if enc.nil?
-        return enc.has_land_encounters? ? true : false if enc.respond_to?(:has_land_encounters?)
-        enc.respond_to?(:isGrass?) && enc.isGrass? ? true : false
-      rescue StandardError => e
-        PokeAccess.swallowed(e)
-        false
+      # The terrain bit of the ground avoid_grass goes round: the grass where the map has land encounters, else only the
+      # game's own ground with encounters of its own; 0 with the option off.
+      def self.grass_bit
+        t = PokeAccess::World::Terrain
+        return 0 unless (PokeAccess::Config.avoid_grass rescue false)
+        t.land_encounters? ? t::WILD : t::ROLLS
       end
 
       # The presses of more stepping onto (x,y) at bridge level lvl costs, taken on first sight (see costed?): nothing on
@@ -54,7 +50,7 @@ module PokeAccess
       # The presses of more (x,y) costs as it stands now: its grass with avoid_grass, and what each tile_cost rule that
       # owns it answers.
       def self.tile_cost_now(x, y)
-        sum = @grass_on && PokeAccess::World::Terrain.wild?(x, y) ? GRASS_COST : 0
+        sum = (PokeAccess::World::Terrain.cell(x, y) & @grass_bit) != 0 ? GRASS_COST : 0
         @cost_rules.each do |rule|
           next unless owns?(rule.owner, x, y)
           v = (rule.body.call(x, y) rescue nil).to_i

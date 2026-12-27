@@ -31,6 +31,7 @@
     passwords_rv
     passability_rv
     conveyors_rv
+    terrain_rv
     field_moves_rv
     autorun_rv
     controls_window_rv

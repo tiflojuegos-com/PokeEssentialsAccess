@@ -13,6 +13,8 @@ class TerrainTest < PokeAccessTest
   FALLING = Terrain::FALLING
   # A modern tag object (GameData::TerrainTag) with the flags the tag tests read and one a plugin adds (rail).
   ModernTag = Struct.new(:id, :id_number, :can_surf, :ledge, :ice, :can_dive, :rail)
+  # A modern tag of a game's own, with land encounters or none.
+  WildTag = Struct.new(:id_number, :land_wild_encounters) { def id; :Own; end }
   # The standard kind of each number, as every era numbers the standard tags.
   STANDARD_KINDS = { 0 => nil, 1 => :ledge, 2 => :grass, 3 => :sand, 4 => :rock, 5 => :deep_water,
                      6 => :still_water, 7 => :water, 8 => :waterfall, 9 => :waterfall_crest, 10 => :tall_grass,
@@ -311,6 +313,43 @@ class TerrainTest < PokeAccessTest
     end
   end
 
+  test "a tag no standard name covers is ground with wild Pokemon where the map has land encounters, and grass is grass" do
+    tags = { [0, 0] => WildTag.new(50, true), [1, 0] => WildTag.new(51, false), [2, 0] => 2 }
+    ground = lambda do |answers|
+      with_encounters(answers) do
+        on_map(TagMap.new(tags)) { (0..2).map { |x| [Terrain.label(x, 0), Terrain.wild?(x, 0), Terrain.rolls?(x, 0)] } }
+      end
+    end
+    plain = [nil, false, false]
+    grass = [:surf_grass, true, false]
+    [:has_land_encounters?, :isGrass?].each do |asked|
+      assert_equal [[:surf_wild, true, true], plain, grass], ground.call(asked => true), asked.to_s
+      assert_equal [[nil, true, false], plain, grass], ground.call(asked => false), "a town with the same tiles, #{asked}"
+    end
+    assert_equal [[nil, true, false], plain, grass], ground.call({}), "a game with no such question claims nothing"
+  end
+
+  test "what a map's encounters make of a tag stays with that map, a map left and come back to between them" do
+    gate = TagMap.new({ [0, 0] => 2 })
+    town = TagMap.new({ [0, 0] => WildTag.new(50, true) })
+    enter = lambda do |map, land|
+      $PokemonEncounters = encounters(:has_land_encounters? => land)
+      $game_map = map
+      PokeAccess::World::Epoch.touch(:tiles)
+      Terrain.label(0, 0)
+    end
+    with_encounters({}) do
+      on_map(gate) do
+        labels = [enter.call(gate, false)]
+        kept = Terrain.saved
+        labels.push(enter.call(town, false), enter.call(gate, false))
+        Terrain.restore(kept)
+        labels.push(Terrain.label(0, 0), enter.call(town, true))
+        assert_equal [:surf_grass, nil, :surf_grass, :surf_grass, :surf_wild], labels
+      end
+    end
+  end
+
   test "water for the sonar is any surface whose label names water" do
     swamp = ModernTag.new(:Swamp, 99, true, false, false, false)
     tags = { [0, 0] => 7, [1, 0] => 5, [2, 0] => 8, [3, 0] => 10, [5, 0] => swamp }
@@ -459,6 +498,20 @@ class TerrainTest < PokeAccessTest
     yield
   ensure
     Object.send(:remove_method, :pbIsSurfableTag?)
+  end
+
+  # The map's encounters, answering the questions given and no others.
+  def encounters(answers)
+    answers.inject(Object.new) { |o, (name, v)| o.define_singleton_method(name) { v }; o }
+  end
+
+  # The block's value with those encounters on the map.
+  def with_encounters(answers)
+    was = $PokemonEncounters
+    $PokemonEncounters = encounters(answers)
+    yield
+  ensure
+    $PokemonEncounters = was
   end
 
   # Runs the block with a game's label rule registered, taking it back after.

@@ -74,7 +74,7 @@ classes, the passability answers and the map scan of `Routes::Moves`.
 
 ### Terrain
 
-`World::Terrain` classes each terrain tag once, into a stable kind (`:ledge`, `:ice`, `:still_water`...) and a set of
+`World::Terrain` classes each terrain tag once per map, into a stable kind (`:ledge`, `:ice`, `:still_water`...) and a set of
 cell bits (`SURF`, `LEDGE`, `ICE`, `DEEP`, `GRASS`, `FALLING`). The kind comes from the tag's GameData id or
 `PBTerrain` name first, since games renumber the standard tags; lava, snow, mud and cliffs have no standard number and are
 found by name only (`Snow`, `Mud`, `Cliff`: Infinite Fusion's tag ids, Uranium's and Xenoverse's 16). Where two names share a
@@ -92,8 +92,11 @@ older than v16, such as Insurgence, keep the bridge height on `$PokemonMap` inst
 A profile changes the terrain with three rules. `Terrain.label_rule` names a game's own surfaces, or with `false` names
 none where a tag would give a look away (Opalo's trap floor, drawn as the floor round it, is no rock);
 `Terrain.surf_rule` decides where the player can surf now; and `Terrain.wild_rule` tells the game's own tags whose steps
-can start an encounter (Soulstones' desert sand), which the routes avoid as they avoid grass. `Terrain.flag?` reads the
-flags a plugin adds to the modern tag object, such as a current or a slide.
+can start an encounter (Soulstones' desert sand), which the routes avoid as they avoid grass. A modern game's own flag
+(`beach_wild_encounters` on the tag) needs no rule: it counts where the map has encounter types so named (`BeachDay`). A
+tag with no standard name that has encounters on the map (`Terrain.rolls?`) and that no label rule names is listed as
+ground with wild Pokémon.
+`Terrain.flag?` reads the flags a plugin adds to the modern tag object, such as a current or a slide.
 
 `Terrain.water_on_map?` tells whether any tile of the map is water, asking about each kind of tile once. With the player up
 on a bridge, which hides the water below from the engine, any bridge tile counts as water. The answer is kept until new
@@ -363,8 +366,9 @@ end
 some tile of the map, a bridge's tiles at either height (`Moves.owned_across`). A rule with no owner counts on every
 map, and one whose `:maps` leave this map out counts on none of its tiles. `Moves.ruled_terrain?` is true when one of
 those that moves the player counts now, and `Moves.costed?` when one of the `tile_cost` rules does, or `avoid_grass` is on
-and the map's own encounters put wild Pokémon on its grass (`Moves.wild_grass_map?`: `has_land_encounters?` from
-Essentials 19 on, `isGrass?` before).
+and the map has ground it goes round (`Moves.grass_bit`): its grass where the map has land encounters
+(`Terrain.land_encounters?`: `has_land_encounters?` from Essentials 19 on, `isGrass?` before), else only the ground
+whose own encounters the map has (`Terrain.rolls?`).
 
 A map is uniform (`Moves.uniform?`) only while the player is not surfing, no touch event of the map changes a move, no
 rule that moves the player counts there and no tile costs more. HPA* runs only on a uniform map.

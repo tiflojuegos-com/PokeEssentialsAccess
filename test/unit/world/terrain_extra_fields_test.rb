@@ -49,7 +49,7 @@ class TerrainExtraFieldsTest < PokeAccessTest
       assert_equal true, Terrain.extra_fields?
       world.instance_variable_set(:@map, map_file)
       assert_equal true, Terrain.extra_fields?, "kept for the map"
-      Terrain.forget
+      Terrain.reset!
       assert_equal false, Terrain.extra_fields?, "a new map"
       kept = Terrain.saved
       assert_equal false, Terrain.extra_fields?
