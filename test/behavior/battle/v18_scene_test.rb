@@ -51,7 +51,10 @@ class V18SceneTest < ProfileProcessTest
 
       def pbDisplayMessage(msg, _brief = false); msg; end
       def pbDisplayPausedMessage(msg); msg; end
-      def pbShowCommands(_msg, _commands, default); default; end
+      def pbShowCommands(_msg, _commands, default)
+        yield if block_given?
+        default
+      end
       def pbSelectBattler(_index, _mode = 1); end
       def pbHPChanged(_battler, _old, _anim = false); end
       def pbHitAndHPLossAnimation(targets); PokeAccess.speak("animated #{targets.length}", false); end
@@ -151,6 +154,18 @@ class V18SceneTest < ProfileProcessTest
     end
     probe(:same_sizes) { choosing([1, 1], [1]) }
 
+    probe(:question_info) do
+      scene = field([1, 1])
+      scene.pbFightMenu(0) { true }
+      before = [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      during = nil
+      question = "Will Nori change Pokémon?"
+      answer = scene.pbShowCommands(question, %w[Yes No], 1) do
+        during = [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      end
+      [before, during, answer, [PokeAccess::Info.info_text, PokeAccess::Info.row_text]]
+    end
+
     probe(:shift) { [[3, 3], [2, 2]].map { |sizes| said { field(sizes).pbFightMenu(0) { true } } } }
     probe(:level_up) do
       mon = Poke.build(:totalhp => 100, :attack => 100, :defense => 100, :spatk => 100, :spdef => 100, :speed => 100)
@@ -192,6 +207,14 @@ class V18SceneTest < ProfileProcessTest
   test "a target cancelled from outside the move menu says no move, and one on one no target is said" do
     assert_equal [["Onix, #{t(:bt_target_foe)}", true]], played(:from_the_bag)
     assert_equal [], played(:same_sizes)
+  end
+
+  test "a battle question owns both info keys for its choice loop and restores the underlying move" do
+    before, during, answer, after = played(:question_info)
+    assert_match(/Tackle/, before.first)
+    assert_equal ["Will Nori change Pokémon?"] * 2, during
+    assert_equal 1, answer
+    assert_equal before, after
   end
 
   test "the shift button is said as it comes up in a triple battle, and only there" do

@@ -62,9 +62,15 @@ PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbChooseBallTarget, 
 end
 
 # Battle prompts with options: the question goes straight onto the message window, not through
-# pbDisplayMessage. The yes/no list itself is a Window_CommandPokemon the generic hook already reads.
-PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbShowCommands) do |_s, args|
+# pbDisplayMessage. Keep the question on both info keys for the choice loop, including while its
+# yes/no list is read by the generic command hook. The last move should only return after the prompt.
+PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbShowCommands, :hook_container => true) do |_s, nxt, args|
   PokeAccess.say_dialogue(args[0])
+  PokeAccess::Info.kept do
+    question = PokeAccess.dialogue_text(args[0])
+    PokeAccess::Info.set_info(:text, question, question)
+    nxt.call
+  end
 end
 
 # Stashes the four command labels, which a display that draws buttons discards, and says whose orders the menu asks for;
