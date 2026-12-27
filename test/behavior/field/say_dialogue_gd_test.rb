@@ -53,6 +53,18 @@ class SayDialogueGdTest < PokeAccessTest
     assert_equal [["Save the game?", false]], SpeakCapture.log
   end
 
+  test "a minigame's board keeps the info key while its message asks, and Ctrl+T says the question" do
+    PokeAccess::Minigames.publish(Object.new, "Pot 40")
+    during = nil
+    showing(lambda {
+      PokeAccess::Locator.refresh_info
+      during = [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    }) { pbMessageDisplay(nil, "What will you do?") }
+    assert_equal ["Pot 40", "What will you do?"], during
+  ensure
+    PokeAccess::Minigames.unpublish
+  end
+
   test "a message counts one level deeper while the game's window shows it, and none after, even when it fails" do
     depths = []
     showing(lambda { depths.push(PokeAccess.message_depth) }) { pbMessageDisplay(nil, "Primero") }

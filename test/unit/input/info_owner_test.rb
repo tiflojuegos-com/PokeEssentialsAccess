@@ -100,6 +100,26 @@ class InfoOwnerTest < PokeAccessTest
     assert_equal ["Una pantalla", "B"], got
   end
 
+  test "under a message, an owner that answers keeps the info key and Ctrl+T says the message, on both with none" do
+    said = ["Your hand: ace of spades"]
+    got = only_owners do
+      Info.map_owner(:spec_a) { said.first }
+      Info.while_shown("What will you do?", :message) do
+        owned = [Info.info_text, Info.row_text]
+        said.clear
+        [owned, [Info.info_text, Info.row_text]]
+      end
+    end
+    assert_equal [["Your hand: ace of spades", "What will you do?"], ["What will you do?"] * 2], got
+  end
+
+  test "a line while shown gives back what was there, even when its screen fails, and a blank one leaves it alone" do
+    Info.set_info(:text, "Una pantalla", "Una fila")
+    assert_raises(ArgumentError) { Info.while_shown("Una pregunta") { raise ArgumentError, "the game's" } }
+    assert_equal ["Una pantalla", "Una fila"], [Info.info_text, Info.row_text]
+    assert_equal ["Una pantalla", "Una fila"], Info.while_shown(" ") { [Info.info_text, Info.row_text] }
+  end
+
   private
 
   # What the info key reads once the map's frame has handed it the key.

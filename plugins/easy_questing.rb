@@ -122,7 +122,8 @@ module PokeAccess
       mark ? "#{line}, #{mark}" : line
     end
 
-    # Keep both info keys on this screen, even when the automatic list read is brief.
+    # Says the focus and puts it on the info key and Ctrl+T, whole where the player's verbosity cuts it.
+    # param full the line whole
     def self.say_focus(line, full = line)
       PokeAccess::Info.set_info(:text, full, full)
       PokeAccess.speak(line, true)
@@ -148,7 +149,7 @@ module PokeAccess
         return unless q
         if PokeAccess.ivar_i(ql, :@page) == 1
           line = PokeAccess::I18n.t(:qu_location, :loc => (q.location rescue nil),
-                                   :when => received_at(q), :npc => (q.npc rescue nil))
+                                                  :when => received_at(q), :npc => (q.npc rescue nil))
           say_focus(with_page(ql, line))
         else
           desc = PokeAccess.clean((q.desc rescue '').to_s)

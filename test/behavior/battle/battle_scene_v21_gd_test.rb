@@ -65,6 +65,23 @@ class BattleSceneV21GdTest < PokeAccessTest
     assert_equal [["Pidgey subió al nivel 13.", false], ["¿Quieres cambiar de Pokémon?", false]], SpeakCapture.log
   end
 
+  test "a paused message and a prompt's question hold the info key while they wait, and give back the move" do
+    info = PokeAccess::Info
+    heard = []
+    with_scene do
+      scene = BattleEras::Scene.new
+      waits = lambda { heard << [info.info_text, info.row_text] }
+      scene.waiting = waits
+      info.set_info(:text, "Placaje", "Placaje, 1 de 4")
+      scene.pbDisplayPausedMessage("Pidgey subió al nivel 13.")
+      waits.call
+      scene.pbShowCommands("¿Quieres cambiar de Pokémon?", %w[Sí No], 0)
+      waits.call
+    end
+    assert_equal [["Pidgey subió al nivel 13."] * 2, ["Placaje", "Placaje, 1 de 4"],
+                  ["¿Quieres cambiar de Pokémon?"] * 2, ["Placaje", "Placaje, 1 de 4"]], heard
+  end
+
   test "the command menu reads its first command as it opens, queued, and the one the cursor moves to" do
     with_scene do
       menu = BattleEras::Scene::CommandMenu.new

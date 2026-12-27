@@ -135,16 +135,31 @@ class MenuReturnsGdTest < PokeAccessTest
     PokeAccess::Info.set_info(:text, "Trainer card", "Trainer card")
     gear = PokemonPokegear_Scene.new(["Map", "Questlog"])
     gear.pbStartScene
-    assert_equal ["Map", "Map"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    assert_equal ["Map", "Map"], keys_now
     gear.index = 1
     gear.pbUpdate
-    assert_equal ["Questlog", "Questlog"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    assert_equal ["Questlog", "Questlog"], keys_now
     gear.pbScene
     PokeAccess::Info.set_info(:text, "Ongoing: 0", "Ongoing: 0")
     gear.pbUpdate
     assert_equal "Ongoing: 0", PokeAccess::Info.info_text, "a repeated selection preserves the app's info"
     gear.pbScene
-    assert_equal ["Questlog", "Questlog"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    assert_equal ["Questlog", "Questlog"], keys_now
+  end
+
+  test "a Pokegear with a clock keeps it on the info key whichever button has the focus, which Ctrl+T says" do
+    gear = PokemonPokegear_Scene.new(["Map", "Phone"])
+    gear.pbStartScene
+    PokeAccess::PokegearWatch.opened(clocked(gear, "Sunday 10:42:13"))
+    heard = [keys_now]
+    gear.index = 1
+    gear.pbUpdate
+    heard << keys_now
+    PokeAccess::PokegearWatch.ticked(clocked(gear, "Sunday 10:43:00"))
+    heard << keys_now
+    assert_equal [["Sunday 10:42", "Map"], ["Sunday 10:42", "Phone"], ["Sunday 10:43", "Phone"]], heard
+    PokemonPokegear_Scene.new(["Map"]).pbStartScene
+    assert_equal ["Map", "Map"], keys_now, "a Pokegear opened with no clock"
   end
 
   test "closing the Pokegear restores the parent menu's info and row" do
@@ -158,7 +173,7 @@ class MenuReturnsGdTest < PokeAccessTest
     with_files("core/menus/v21/ui_v21.rb", named: { :PokemonPokegearScreen => screen }) do
       PokeAccess::Info.set_info(:text, "Trainer card", "Pokegear, 4 of 7")
       assert_equal :closed, screen.new.pbStartScreen
-      assert_equal ["Trainer card", "Pokegear, 4 of 7"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      assert_equal ["Trainer card", "Pokegear, 4 of 7"], keys_now
       assert_equal ["Map"], SpeakCapture.lines
     end
   end
@@ -183,7 +198,7 @@ class MenuReturnsGdTest < PokeAccessTest
       gear.update
     end
     assert_equal [["Map", true]], SpeakCapture.log
-    assert_equal ["Map", "Map"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    assert_equal ["Map", "Map"], keys_now
   end
 
   test "a return while the running scene is not the Pokegear leaves its option unsaid" do
@@ -196,6 +211,15 @@ class MenuReturnsGdTest < PokeAccessTest
   end
 
   private
+
+  # What the info key and Ctrl+T say now.
+  def keys_now; [PokeAccess::Info.info_text, PokeAccess::Info.row_text]; end
+
+  # The Pokegear with date painted by its watch.
+  def clocked(gear, date)
+    gear.instance_variable_set(:@date_string, date)
+    gear
+  end
 
   # Runs the block with scene as the running $scene, the one before it put back after.
   def with_scene(scene)

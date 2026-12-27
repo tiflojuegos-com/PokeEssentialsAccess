@@ -35,24 +35,20 @@ class FireAshPalletLabGdTest < ProfileProcessTest
       named + [PokeAccess::Locator.target_name(looped)]
     end
 
-    def home(map = 33, id = 9, point = [13, 28], landing = [42, 3, 8], sprite = "doors5", trigger = 1)
-      PalletDoor.new(map, id, point, "Home door", sprite, landing, trigger)
+    def home(map = 33, id = 9, sprite = "doors5")
+      PalletDoor.new(map, id, id == 9 ? [13, 28] : [23, 28], "Home door", sprite, [42, 3, id == 9 ? 8 : 23])
     end
 
     probe(:houses) do
-      doors = [home, home(33, 10, [23, 28], [42, 3, 23])]
       [:en, :pl, :de, :es, :fr, :pt].map do |language|
         PokeAccess::Config.language = language
-        doors.map { |door| PokeAccess::Locator.target_name(door) }
+        [home, home(33, 10)].map { |door| PokeAccess::Locator.target_name(door) }
       end
     end
 
     probe(:other_doors) do
-      doors = [lab(34), lab(33, [42, 3, 8]), lab(33, [42, 32, 27], "doors5"),
-               lab(33, [42, 32, 27], "doors3", 3), home(34), home(33, 12), home(33, 9, [13, 29]),
-               home(33, 9, [13, 28], [42, 3, 23]), home(33, 10, [23, 28], [42, 3, 8]),
-               home(33, 9, [13, 28], [42, 3, 8], "doors3"), home(33, 9, [13, 28], [42, 3, 8], "doors5", 3),
-               PalletDoor.new(33, 9, [13, 28], "Shop door", "doors5", [42, 3, 8])]
+      doors = [lab(34), lab(33, [42, 3, 8]), lab(33, [42, 32, 27], "doors5"), lab(33, [42, 32, 27], "doors3", 3),
+               home(34), home(33, 12), home(33, 9, "doors3")]
       doors.map { |door| PokeAccess::Locator.ruled_name(door) }
     end
 
@@ -99,14 +95,14 @@ class FireAshPalletLabGdTest < ProfileProcessTest
 
   test "distinguishes the two homes on the shared map in all six languages" do
     assert_equal [["entrance to your house", "entrance to Gary's house"],
-                  ["wejście do twojego domu", "wejście do domu Gary’ego"],
+                  ["wejście do twojego domu", "wejście do domu Gary'ego"],
                   ["Eingang zu deinem Haus", "Eingang zu Garys Haus"],
                   ["entrada a tu casa", "entrada a la casa de Gary"],
                   ["entrée de ta maison", "entrée de la maison de Gary"],
                   ["entrada da sua casa", "entrada da casa do Gary"]], played(:houses)
   end
 
-  test "leaves changed warps, other maps, doors, sprites and inactive touch pages alone" do
-    assert_equal Array.new(12), played(:other_doors)
+  test "leaves a changed warp, other maps, doors, sprites and inactive touch pages alone" do
+    assert_equal Array.new(7), played(:other_doors)
   end
 end

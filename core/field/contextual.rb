@@ -5,7 +5,8 @@ module PokeAccess
     @map_owners = []
 
     # Stores what the info key reads next and the focused row for Ctrl+T.
-    # param kind one of :move/:item/:pokemon/:trainer/:battle_foe/:text (a ready string)/:map (map_text)
+    # param kind one of :move/:item/:pokemon/:trainer/:battle_foe/:text (a ready string)/:message (the dialogue's open
+    #   message)/:map (map_text)
     # param row the focused row as the full level says it, or nil where the screen has none
     def self.set_info(kind, data, row = nil)
       @kind = kind
@@ -50,6 +51,16 @@ module PokeAccess
       @kind, @data, @row, @row_windows = was
     end
 
+    # Runs a block with a line on the info key and Ctrl+T while what shows it is up, and gives both back as they were; a
+    # blank line leaves them alone.
+    # param kind :text, or :message for the game's dialogue
+    def self.while_shown(line, kind = :text)
+      kept do
+        set_info(kind, line, line) unless line.to_s.strip.empty?
+        yield
+      end
+    end
+
     # The text of the stored info.
     def self.info_text
       case @kind
@@ -59,6 +70,7 @@ module PokeAccess
       when :trainer    then trainer_info
       when :battle_foe then PokeAccess::Battle.foe_info
       when :text       then @data
+      when :message    then owner_line || @data
       when :map        then map_text
       end
     rescue StandardError => e
@@ -87,6 +99,17 @@ module PokeAccess
     # says it before what the rest would, instead of in its place.
     def self.map_text
       before = []
+      owned = owner_line(before)
+      return owned if owned
+      lines = [PokeAccess::ForcedMove.line, forced_ways].compact
+      usual = lines.empty? ? trainer_info : lines.join("; ")
+      before.empty? ? usual : PokeAccess.sentences(before.push(usual))
+    end
+
+    # The line of the first owner that answers one, after the arrays answered up to it, or nil. Under a message it goes
+    # before the message, which may be asking about it: a card table, a quiz's clues, a puzzle.
+    # param before takes those arrays
+    def self.owner_line(before = [])
       @map_owners.each do |name, fn|
         begin
           t = fn.call
@@ -97,9 +120,7 @@ module PokeAccess
         next before.concat(t) if t.is_a?(Array)
         return PokeAccess.sentences(before.push(t)) if t && !t.to_s.empty?
       end
-      lines = [PokeAccess::ForcedMove.line, forced_ways].compact
-      usual = lines.empty? ? trainer_info : lines.join("; ")
-      before.empty? ? usual : PokeAccess.sentences(before.push(usual))
+      nil
     end
 
     # The presses up, right, down and left in the order said.

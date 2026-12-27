@@ -21,7 +21,8 @@ module Battle
       (@panel_rows || ["[+] Placaje [o]"]).each { |row| drawTextEx(nil, 10, 0, 500, 2, row) } if show_desc && pk
       :drawn
     end
-    def pbShowCommandsUpper(_msg, _commands, _default, _show_desc); 0; end
+    attr_reader :asked
+    def pbShowCommandsUpper(_msg, _commands, _default, _show_desc); @asked = PokeAccess::Info.info_text; 0; end
     def pbPartySummary(_index, _party, _inbattle = false); :summary; end
   end
 end
@@ -267,8 +268,10 @@ class Ss2SelectorsGdTest < PokeAccessTest
     assert_equal [["Would you like to switch in Pika?", false]], SpeakCapture.log
   end
 
-  test "the switch question still answers what the game's does" do
-    assert_equal 0, Battle::Scene.new.pbShowCommandsUpper("Would you like to switch in Onix?", %w[Yes No], 1, false)
+  test "the switch question stays on the info key while it waits, and still answers what the game's does" do
+    scene = Battle::Scene.new
+    assert_equal 0, scene.pbShowCommandsUpper("Would you like to switch in Onix?", %w[Yes No], 1, false)
+    assert_equal "Would you like to switch in Onix?", scene.asked
   end
 
   private

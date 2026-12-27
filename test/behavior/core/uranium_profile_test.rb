@@ -474,6 +474,17 @@ class UraniumProfileTest < PokeAccessTest
     assert_equal [1, 0], outcome(:system_message_depth)[1, 2]
   end
 
+  scenario :system_message_info, <<-'RUBY'
+    info = PokeAccess::Info
+    info.set_info(:text, "Before", "Before, 1 of 4")
+    during = nil
+    Kernel.pbMessageDisplaySystem(1, UraBox.new, "Pick one.", true, proc { |_w| during = [info.info_text, info.row_text] })
+    [during, [info.info_text, info.row_text]]
+  RUBY
+  test "holds the info key with a system message while it shows" do
+    assert_equal [["Pick one."] * 2, ["Before", "Before, 1 of 4"]], outcome(:system_message_info)
+  end
+
   test "hands back what the game's system message returns" do
     assert_equal 3, outcome(:system_message_depth)[0]
   end

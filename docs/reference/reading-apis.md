@@ -260,11 +260,14 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
   closes a screen.
 - `Info.kept { ... }`: runs the block and gives the key back as it was before it, for a screen opened over another that
   says nothing anew when it comes back.
+- `Info.while_shown(line, kind = :text) { ... }`: runs the block with a line on the info key and Ctrl+T, for what
+  waits for the player with it up, and gives both back; a blank line leaves them alone. The dialogue reader passes
+  `:message`.
 - `Info.clear_combat`: forgets a published move, foe or ready line; runs when a battle ends.
 - `Info.map_owner(name) { ... }`: registers a block that answers the info key on the map, or nil to pass; the same name
   replaces it. Owners are asked in registration order. A line in an array goes before what the rest say, not in its place.
-- `Info.map_text`: the first owner's answer that is not an array, else the forced-movement lines, else `trainer_info`; the
-  arrays answered up to then go before it.
+- `Info.map_text`: the first owner's answer that is not an array (`Info.owner_line`), else the forced-movement lines,
+  else `trainer_info`; the arrays answered up to then go before it.
 
 | Kind | `data` | The info key says |
 |---|---|---|
@@ -274,6 +277,7 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
 | `:trainer` | Unused | `Info.trainer_info` |
 | `:battle_foe` | Unused | `Battle.foe_info` |
 | `:text` | A ready line | The line |
+| `:message` | The dialogue's message | `Info.owner_line`, else the message |
 | `:map` | Unused | `Info.map_text` |
 
 ### Line builders

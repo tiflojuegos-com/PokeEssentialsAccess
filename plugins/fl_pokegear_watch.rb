@@ -12,7 +12,7 @@ module PokeAccess
     # Points the info key at the clock each time the minute shown changes.
     def self.ticked(scene)
       t = time_text(scene)
-      PokeAccess::Info.set_info(:text, t) if t && PokeAccess::Cursor.changed?(scene, :pgwatch_info, t)
+      PokeAccess::UIV21.gear_clock(t) if t && PokeAccess::Cursor.changed?(scene, :pgwatch_info, t)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -22,7 +22,7 @@ module PokeAccess
     def self.opened(scene)
       t = time_text(scene)
       return unless t
-      PokeAccess::Info.set_info(:text, t)
+      PokeAccess::UIV21.gear_clock(t)
       PokeAccess.speak(t, false)
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -37,6 +37,7 @@ PokeAccess::Hooks.around_hook("PokemonPokegear_Scene", :pbStartScene, :optional 
   r
 end
 PokeAccess::Hooks.around_hook("PokemonPokegearTheme_Scene", :pbStartScene, :optional => true) do |scene, nxt, _a|
+  PokeAccess::UIV21.gear_opened
   r = nxt.call
   PokeAccess::PokegearWatch.opened(scene)
   r
@@ -49,5 +50,4 @@ end
 PokeAccess::Hooks.after_hook("PokemonPokegearTheme_Scene", :refresh_date, :optional => true) do |scene, result, _a|
   PokeAccess::PokegearWatch.ticked(scene) if result
 end
-PokeAccess::Hooks.clear_info_on("PokemonPokegear_Scene", :pbEndScene)
 PokeAccess::Hooks.clear_info_on("PokemonPokegearTheme_Scene", :pbEndScene)

@@ -745,8 +745,9 @@ module PokeAccess
       nil
     end
 
-    # A two-state object has two action pages, the second gated by a switch or self switch, and no transfer or battle.
-    # A named lever can also use two distinct tiles instead of two patterns on one sheet.
+    # True if an event has the two-state shape (a lever, a chest, a candle): two action-button pages with the same
+    # sprite in a different pattern, or, on an event named as a lever, with no sprite and a tile each; the second gated
+    # by a switch or self switch, and no transfer or battle.
     def self.toggle_shape?(ev)
       pages = (ev.instance_variable_get(:@event).pages rescue nil)
       return false unless pages.is_a?(Array) && pages.length == 2
@@ -768,7 +769,7 @@ module PokeAccess
       false
     end
 
-    # The visible state of a tile-drawn control is its tile ID. Character sheets use the pattern instead.
+    # What a toggle's page draws, which tells its two states apart: the pattern of its sheet, or its tile with no sheet.
     def self.toggle_pose(page)
       graphic = page.graphic
       graphic.character_name.to_s.empty? ? graphic.tile_id : graphic.pattern
@@ -916,7 +917,7 @@ module PokeAccess
       true
     end
 
-    # The spoken state of a toggle: on when its live page (@page) shows a different pose from the first.
+    # The spoken state of a toggle: on when its live page (@page) is drawn in another pose than its first page.
     def self.lever_state_suffix(ev)
       pages = (ev.instance_variable_get(:@event).pages rescue nil)
       active = PokeAccess.ivar(ev, :@page)

@@ -506,6 +506,7 @@ class IfhScreensGdTest < PokeAccessTest
     gear.pbUpdate
     gear.swap_apps
     assert_nothing_said { gear.pbUpdate }
+    assert_equal ["Quests", "Quests"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text], "the info key follows it"
   end
 
   test "says when the rearrange mode ends" do

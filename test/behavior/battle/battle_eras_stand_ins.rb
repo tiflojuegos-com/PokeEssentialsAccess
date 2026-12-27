@@ -82,10 +82,12 @@ module BattleEras
   # v21.1's scene: its message methods write onto the message window, never through pbMessageDisplay.
   class Scene
     include SharedScene
+    # What a test runs while the scene waits for the player.
+    attr_writer :waiting
     def pbDisplayMessage(msg, _brief = false); @shown = msg; end
     alias pbDisplay pbDisplayMessage
-    def pbDisplayPausedMessage(msg); @shown = msg; end
-    def pbShowCommands(_msg, _commands, default_value); default_value; end
+    def pbDisplayPausedMessage(msg); @waiting.call if @waiting; @shown = msg; end
+    def pbShowCommands(_msg, _commands, default_value); @waiting.call if @waiting; default_value; end
 
     def pbCommandMenuEx(_idx_battler, texts, mode = 0)
       menu = CommandMenu.new

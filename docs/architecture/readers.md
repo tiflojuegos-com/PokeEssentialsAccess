@@ -209,12 +209,19 @@ back. A line left behind would answer on the menu under the screen, never on the
 back; `test/static/info_close_test.rb` asks every file that publishes one where it goes. The end of a battle clears a
 published move, foe or ready line.
 
-While the mod listens on the map, each map frame publishes the map kind. Its line comes from the map owners, blocks
-registered with `Info.map_owner` and asked in order when the key is pressed. Core registers the puzzles, the minigames
-and the free camera, and profiles add their own screens over the map. A room's rule said alone goes before the rest
-instead of in its place. When no owner answers, the key describes the forced movement around the player, such as where
-each press leads on ice. On other ground it says the trainer line: name, money, badges, Pokédex and play time, in the
-order of `Config.trainer_parts`, which a profile changes with `trainer_part` and `trainer_order`.
+While something waits for the player with its line up (a message of the dialogue, a question or a paused line in
+battle, a level-up panel), both T and Ctrl+T say that line, and what they said before comes back as it closes
+(`Info.while_shown`). Under a message of the dialogue, a map owner that answers keeps T, and Ctrl+T says the message:
+the player may need the cards of a poker table while the game asks for the bet, or a puzzle's state before pulling a
+lever.
+
+While the mod listens on the map, each map frame with no message up publishes the map kind. Its line comes from the
+map owners, blocks registered with `Info.map_owner` and asked in order when the key is pressed. Core registers the
+puzzles, the minigames and the free camera, and profiles add their own screens over the map. A room's rule said alone
+goes before the rest instead of in its place. When no owner answers, the key describes the forced movement around the
+player, such as where each press leads on ice. On other ground it says the trainer line: name, money, badges, Pokédex
+and play time, in the order of `Config.trainer_parts`, which a profile changes with `trainer_part` and
+`trainer_order`.
 
 ## Verbosity and readings
 

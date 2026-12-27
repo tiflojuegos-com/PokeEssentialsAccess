@@ -177,18 +177,14 @@ module PokeAccess
     paged
   end
 
-  # A visible message owns both info keys until its window closes. A nested window gives them back to its parent.
+  # Runs the game's pbMessageDisplay (the block) with its message read and counted (message_depth), and on the info key
+  # while its window is up.
+  # param args its arguments after the message
   def self.with_message(msgwindow, message, args)
     paged = message_opening(msgwindow, message, args)
     message_enter
     begin
-      PokeAccess::Info.kept do
-        PokeAccess::Hooks.run_body("pbMessageDisplay info") do
-          line = dialogue_text(message)
-          PokeAccess::Info.set_info(:text, line, line) unless line.strip.empty?
-        end
-        yield
-      end
+      PokeAccess::Info.while_shown((dialogue_text(message) rescue nil), :message) { yield }
     ensure
       message_leave
       PokeAccess::DialoguePages.close(msgwindow) if paged

@@ -15,6 +15,33 @@ module PokeAccess
       nil
     end
 
+    # A Pokegear opens: no button focused yet, no clock painted.
+    def self.gear_opened
+      reset(:pokegear)
+      @gear_button = nil
+      @gear_clock = nil
+    end
+
+    # The Pokegear's focused button, said and published as it changes, or only published where a reader of its own
+    # said it (a launcher's rearranged apps); the same one again leaves the info key to the app open over it.
+    def self.gear_button(name)
+      said = speak_changed(:pokegear, name)
+      return if name.empty? || (!said && name == @gear_button)
+      @gear_button = name
+      publish_gear
+    end
+
+    # The clock a Pokegear paints over its buttons, each time it is repainted.
+    def self.gear_clock(text)
+      @gear_clock = text
+      publish_gear
+    end
+
+    # The info key says a Pokegear's clock where it paints one, else the focused button; Ctrl+T, always the button.
+    def self.publish_gear
+      PokeAccess::Info.set_info(:text, @gear_clock || @gear_button, @gear_button)
+    end
+
     # Runs a party screen's opening with its reads queued, so the first member follows the help line set inside it.
     def self.opening_party
       @party_opening = true
@@ -290,14 +317,11 @@ end
 
 # Pokegear: each option button is (re)selected every frame; read the focused one's name (deduped), or the name it
 # paints where name is never set (Rejuvenation 14's CyberNav keeps it in @displayname).
-# Only publish on a focus change. A repeated selection must not replace an open app's info.
 PokeAccess::Hooks.after_hook("PokegearButton", :selected=) do |btn, _r, args|
   next unless args[0]
   name = (btn.name rescue nil)
   name = PokeAccess.ivar(btn, :@displayname) if name.nil? || name.to_s.empty?
-  if PokeAccess::UIV21.speak_changed(:pokegear, name.to_s)
-    PokeAccess::Info.set_info(:text, name.to_s, name.to_s)
-  end
+  PokeAccess::UIV21.gear_button(name.to_s)
 end
 
 # Opening the pokegear resets its dedup. The modern scene is PokemonPokegear_Scene, or Scene_Pokegear in a gen-6 fork
@@ -305,21 +329,18 @@ end
 # RMXP-style copy has only Scene_Pokegear#main (below).
 PokeAccess::Engine.scene_classes("PokemonPokegear_Scene", "Scene_Pokegear").each do |cn|
   PokeAccess::Hooks.clear_info_on(cn)
-  PokeAccess::Hooks.before_hook(cn, :pbStartScene, :optional => true) do |_s, _a|
-    PokeAccess::UIV21.reset(:pokegear)
-  end
+  PokeAccess::Hooks.before_hook(cn, :pbStartScene, :optional => true) { |_s, _a| PokeAccess::UIV21.gear_opened }
   PokeAccess::Hooks.before_hook(cn, :pbScene, :optional => true) do |scene, _a|
     PokeAccess::UIV21.reset(:pokegear) if PokeAccess.ivar(scene, :@access_scene_seen)
     scene.instance_variable_set(:@access_scene_seen, true)
   end
 end
-# The pause menu can resume without rebuilding its info. Keep its answer across the whole Pokegear,
-# including the apps it opens, and give it back when the Pokegear closes.
+# The menu under a Pokegear may publish nothing anew when it comes back, so it finds the info key as it left it.
 PokeAccess::Hooks.around_hook("PokemonPokegearScreen", :pbStartScreen, :optional => true) do |_s, nxt, _a|
   PokeAccess::Info.kept { nxt.call }
 end
 PokeAccess::Hooks.around_hook("Scene_Pokegear", :main, :optional => true) do |_s, nxt, _a|
-  PokeAccess::UIV21.reset(:pokegear)
+  PokeAccess::UIV21.gear_opened
   PokeAccess::Info.kept { nxt.call }
 end
 

@@ -147,8 +147,9 @@ PokeAccess::Game.define("soulstones2") do
     end
   end
 
-  # Before, because the original is the modal Yes/No loop.
-  before("Battle::Scene", :pbShowCommandsUpper, :optional => true) do |_s, args|
+  # Around, because the original is the modal Yes/No loop, whose question stays on the info key.
+  around("Battle::Scene", :pbShowCommandsUpper, :optional => true) do |_s, nxt, args|
     PokeAccess.say_dialogue(args[0])
+    PokeAccess::Info.while_shown(PokeAccess.dialogue_text(args[0])) { nxt.call }
   end
 end

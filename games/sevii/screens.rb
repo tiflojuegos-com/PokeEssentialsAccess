@@ -15,7 +15,7 @@ module PokeAccess
       return unless t
       first = PokeAccess::Cursor.current(scene, :sv_clock).nil?
       PokeAccess::Cursor.changed?(scene, :sv_clock, t)
-      PokeAccess::Info.set_info(:text, t)
+      PokeAccess::UIV21.gear_clock(t)
       PokeAccess.speak(t, false) if first
     rescue StandardError => e
       PokeAccess.swallowed(e)

@@ -2,8 +2,9 @@
 # pbTopRightWindow, the level-up stat panels). Declared by function name; a battle's level-up mutes the first of its two.
 module PokeAccess
   module ModalPanel
-    # The scene draws gains and totals in succession. Keep the first panel silent even
-    # if calculating or announcing the gains fails.
+    # Says a level-up's gains and runs the block that shows its two panels, the first muted even if the gains fail to be
+    # worked out.
+    # param args the arguments of the scene's pbLevelUp; modern_order as in Battle.levelup_from_args
     def self.level_up(args, modern_order)
       gains = nil
       PokeAccess::Hooks.run_body("pbLevelUp gains") do
@@ -15,23 +16,25 @@ module PokeAccess
 
     # Runs the block with the first panel it shows silent, for a level-up whose gains the caller has already said: the
     # panel after it paints the new totals.
-    def self.first_muted(first_line = nil)
-      previous = [@mute, @first_line]
+    # param said the caller's line for that panel, for the info key
+    def self.first_muted(said = nil)
+      was = [@mute, @said]
       @mute = true
-      @first_line = first_line
+      @said = said
       begin
         yield
       ensure
-        @mute, @first_line = previous
+        @mute, @said = was
       end
     end
 
-    # Speaks one panel's text, queued, unless it is the muted one. A panel of fields (FIELD_TAGS: a label and the value it
-    # right-aligns) says each line as a sentence, label and value joined by a comma, or by a space after a colon.
+    # Speaks one panel's text, queued, and answers the line; the muted one is not spoken and answers what was said for
+    # it. A panel of fields (FIELD_TAGS: a label and the value it right-aligns) says each line as a sentence, label and
+    # value joined by a comma, or by a space after a colon.
     def self.say(text)
       if @mute
         @mute = false
-        return @first_line
+        return @said
       end
       t = text.to_s
       if t =~ PokeAccess::FIELD_TAGS
@@ -44,16 +47,11 @@ module PokeAccess
       line
     end
 
-    # Keep both info keys on this panel only while its confirm loop is active. The first
-    # level-up panel uses the gains already announced by the battle reader.
+    # Says a panel and runs its loop (the block) with its line on the info key and the repeat key.
     def self.show(text)
       line = say(text)
-      return yield if line.to_s.strip.empty?
       PokeAccess.note_dialogue(line)
-      PokeAccess::Info.kept do
-        PokeAccess::Info.set_info(:text, line, line)
-        yield
-      end
+      PokeAccess::Info.while_shown(line) { yield }
     end
 
     # Declares a function of this shape: the text is its first argument and it blocks, so it is read on the
