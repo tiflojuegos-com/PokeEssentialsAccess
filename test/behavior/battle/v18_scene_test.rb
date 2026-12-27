@@ -50,7 +50,10 @@ class V18SceneTest < ProfileProcessTest
       def show(name); @sprites.each { |key, window| window.visible = key == name }; end
 
       def pbDisplayMessage(msg, _brief = false); msg; end
-      def pbDisplayPausedMessage(msg); msg; end
+      def pbDisplayPausedMessage(msg)
+        @shown = [PokeAccess::Info.info_text, PokeAccess::Info.row_text, PokeAccess.last_dialogue]
+        msg
+      end
       def pbShowCommands(_msg, _commands, default); default; end
       def pbSelectBattler(_index, _mode = 1); end
       def pbHPChanged(_battler, _old, _anim = false); end
@@ -152,6 +155,24 @@ class V18SceneTest < ProfileProcessTest
     probe(:same_sizes) { choosing([1, 1], [1]) }
 
     probe(:shift) { [[3, 3], [2, 2]].map { |sizes| said { field(sizes).pbFightMenu(0) { true } } } }
+    probe(:paused_info) do
+      scene = field([1, 1])
+      PokeAccess::Info.set_info(:text, "Bone Club", "Bone Club")
+      line = "Cubone gained 139 Exp. Points!"
+      result = scene.pbDisplayPausedMessage(line)
+      [result, scene.shown, PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
+    probe(:stat_panels) do
+      panels = []
+      PokeAccess::Hooks.wrap_kernel("pbTopRightWindow", "check_panel_info", :around) do |_args, nxt|
+        panels << [PokeAccess::Info.info_text, PokeAccess::Info.row_text, PokeAccess.last_dialogue]
+        nxt.call
+      end
+      PokeAccess::Info.set_info(:text, "Bone Club", "Bone Club")
+      mon = Poke.build(:totalhp => 100, :attack => 100, :defense => 100, :spatk => 100, :spdef => 100, :speed => 100)
+      field([1, 1]).pbLevelUp(mon, nil, 99, 98, 97, 96, 95, 94)
+      [panels, PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
     probe(:level_up) do
       mon = Poke.build(:totalhp => 100, :attack => 100, :defense => 100, :spatk => 100, :spdef => 100, :speed => 100)
       said { field([1, 1]).pbLevelUp(mon, nil, 99, 98, 97, 96, 95, 94) }
@@ -198,6 +219,18 @@ class V18SceneTest < ProfileProcessTest
     triple, double = played(:shift)
     assert_includes triple, [t(:bt_shift), false]
     refute_includes double, [t(:bt_shift), false]
+  end
+
+  test "the info keys read the paused battle line until it closes, then return to the previous selection" do
+    line = "Cubone gained 139 Exp. Points!"
+    assert_equal [line, [line, line, line], "Bone Club", "Bone Club"], played(:paused_info)
+  end
+
+  test "the two level-up panels each own the info keys and the repeat key while waiting" do
+    gains = [[:st_hp, 1], [:st_atk, 2], [:st_def, 3], [:st_spatk, 4], [:st_spdef, 5], [:st_speed, 6]]
+    line = gains.map { |key, n| t(:lvl_stat, :stat => t(key), :n => n) }.join(", ")
+    total = "Max. HP, 100. Speed, 100"
+    assert_equal [[[line, line, line], [total, total, total]], "Bone Club", "Bone Club"], played(:stat_panels)
   end
 
   test "a level-up says the gains by v18's order of old stats, then the panel of totals and not the gains' own" do
