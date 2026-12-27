@@ -30,8 +30,7 @@ end
 # - whose orders the command menu asks for, kept until the menu is written, and who chooses a target;
 # - the ability splash, said before the original, which is the blocking animation and runs only with the splash on;
 # - level-up stat gains (v18+ argument order), said before the original blocks on its panels, the gains' own muted and
-#   the totals' after it read as it shows. Two hooks on purpose: an around body's errors propagate, a before-hook's are
-#   swallowed.
+#   the totals' after it read as it shows.
 ["Battle::Scene", "Battle::Visuals"].each do |cname|
   PokeAccess::Hooks.before_hook(cname, :pbDisplayMessage) do |scene, _args|
     PokeAccess::Battle.set_battle(scene.instance_variable_get(:@battle))
@@ -45,11 +44,8 @@ end
   PokeAccess::Hooks.before_hook(cname, :pbShowAbilitySplash) do |_s, args|
     PokeAccess.speak(PokeAccess::BattleScene.ability_text(args[0]), false)
   end
-  PokeAccess::Hooks.before_hook(cname, :pbLevelUp) do |_s, a|
-    PokeAccess.speak(PokeAccess::Battle.levelup_from_args(a, true), false)
-  end
-  PokeAccess::Hooks.around_hook(cname, :pbLevelUp) do |_s, nxt, _a|
-    PokeAccess::ModalPanel.first_muted { nxt.call }
+  PokeAccess::Hooks.around_hook(cname, :pbLevelUp) do |_s, nxt, a|
+    PokeAccess::ModalPanel.level_up(a, true) { nxt.call }
   end
 end
 PokeAccess::ModalPanel.watch_scene("Battle::Scene")

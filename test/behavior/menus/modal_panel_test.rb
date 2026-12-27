@@ -31,6 +31,25 @@ class TopRightPlainScene
 end
 
 class ModalPanelTest < PokeAccessTest
+  test "a nested panel returns the info keys to its parent, including after a game error" do
+    PokeAccess::Info.set_info(:text, "Previous", "Previous row")
+    PokeAccess::ModalPanel.show("Outer") do
+      assert_equal ["Outer", "Outer"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      assert_raises(RuntimeError) { PokeAccess::ModalPanel.show("Inner") { raise "game error" } }
+      assert_equal ["Outer", "Outer"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
+    assert_equal ["Previous", "Previous row"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+  end
+
+  test "a muted panel exposes the gains already spoken without repeating them" do
+    PokeAccess::ModalPanel.first_muted("Defense +2") do
+      PokeAccess::ModalPanel.show("Def<r>+2") do
+        assert_equal ["Defense +2"] * 3, [PokeAccess::Info.info_text, PokeAccess::Info.row_text, PokeAccess.last_dialogue]
+      end
+    end
+    assert_nothing_spoken
+  end
+
   test "a panel raised on its own is read, queued, its markup and line breaks gone" do
     pbTopRightWindow("Max. HP<r>+3\r\nAttack<r>+2")
     assert_equal [["Max. HP, +3. Attack, +2", false]], SpeakCapture.log

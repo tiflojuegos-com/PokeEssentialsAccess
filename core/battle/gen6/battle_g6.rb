@@ -21,10 +21,15 @@ end
   end
 end
 
-# Paused battle messages (exp, level up): a different method from pbDisplayMessage, so its own hook.
-PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbDisplayPausedMessage) do |_s, args|
+# Paused battle messages (exp, level up, victory) wait for a key without going through pbMessageDisplay.
+PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbDisplayPausedMessage, :hook_container => true) do |_s, nxt, args|
   PokeAccess::BattleScene.flush_strip(args[0])
   PokeAccess.say_dialogue(args[0])
+  PokeAccess::Info.kept do
+    line = PokeAccess.dialogue_text(args[0])
+    PokeAccess::Info.set_info(:text, line, line) unless line.strip.empty?
+    nxt.call
+  end
 end
 
 PokeAccess::Frame.each_pulse { PokeAccess::BattleScene.strip_frame }
@@ -171,14 +176,10 @@ end
 
 # Level-up stat gains, said before the original blocks on its panels, the gains' own muted and the totals' after it read
 # as it shows; optional, as a gen-6 lineage may show a stat window of its own instead (read from that game's profile). The
-# old stats' order is v18's where the scene has v18's hit animation. A local, not a constant (it would land on Object);
-# two hooks on purpose: an around body's errors propagate, a before-hook's are swallowed.
+# old stats' order is v18's where the scene has v18's hit animation. A local, not a constant (it would land on Object).
 levelup_modern_order = PokeAccess::Engine.has?("#{PokeAccess::BattleG6::SCENE}#pbHitAndHPLossAnimation")
-PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbLevelUp, :optional => true) do |_s, a|
-  PokeAccess.speak(PokeAccess::Battle.levelup_from_args(a, levelup_modern_order), false)
-end
-PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbLevelUp, :optional => true) do |_s, nxt, _a|
-  PokeAccess::ModalPanel.first_muted { nxt.call }
+PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbLevelUp, :optional => true) do |_s, nxt, a|
+  PokeAccess::ModalPanel.level_up(a, levelup_modern_order) { nxt.call }
 end
 PokeAccess::ModalPanel.watch_scene(PokeAccess::BattleG6::SCENE)
 
