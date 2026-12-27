@@ -177,6 +177,24 @@ module PokeAccess
     paged
   end
 
+  # A visible message owns both info keys until its window closes. A nested window gives them back to its parent.
+  def self.with_message(msgwindow, message, args)
+    paged = message_opening(msgwindow, message, args)
+    message_enter
+    begin
+      PokeAccess::Info.kept do
+        PokeAccess::Hooks.run_body("pbMessageDisplay info") do
+          line = dialogue_text(message)
+          PokeAccess::Info.set_info(:text, line, line) unless line.strip.empty?
+        end
+        yield
+      end
+    ensure
+      message_leave
+      PokeAccess::DialoguePages.close(msgwindow) if paged
+    end
+  end
+
   # Remembers a line for the repeat key without speaking it, so the dedup window swallows the copy the engine is
   # about to route through the message hooks.
   # param head the head its reader says it with, kept with it for the repeat key
@@ -201,13 +219,8 @@ begin
         PokeAccess::Hooks.keep_bound(self, :pbMessageDisplay) do |_again|
           alias_method :pbMessageDisplay__access_orig, :pbMessageDisplay
           def pbMessageDisplay(msgwindow, message, *args, &block)
-            paged = PokeAccess.message_opening(msgwindow, message, args)
-            PokeAccess.message_enter
-            begin
+            PokeAccess.with_message(msgwindow, message, args) do
               pbMessageDisplay__access_orig(msgwindow, message, *args, &block)
-            ensure
-              PokeAccess.message_leave
-              PokeAccess::DialoguePages.close(msgwindow) if paged
             end
           end
           PokeAccess::Hooks.pass_keywords(self, :pbMessageDisplay)
@@ -229,13 +242,8 @@ begin
         PokeAccess::Hooks.keep_bound(self, :pbMessageDisplay) do |_again|
           alias_method :pbMessageDisplay__pa_inst, :pbMessageDisplay
           def pbMessageDisplay(msgwindow, message, *args, &block)
-            paged = PokeAccess.message_opening(msgwindow, message, args)
-            PokeAccess.message_enter
-            begin
+            PokeAccess.with_message(msgwindow, message, args) do
               pbMessageDisplay__pa_inst(msgwindow, message, *args, &block)
-            ensure
-              PokeAccess.message_leave
-              PokeAccess::DialoguePages.close(msgwindow) if paged
             end
           end
           PokeAccess::Hooks.pass_keywords(self, :pbMessageDisplay)
