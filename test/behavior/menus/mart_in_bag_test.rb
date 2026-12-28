@@ -83,7 +83,82 @@ class MartInBagTest < PokeAccessTest
     assert_equal [[amount(2, 200), false]], SpeakCapture.log
   end
 
+  # The mart asks these questions in the scene's own loop over the item list.
+  class Mart
+    def pbConfirm(question); yield; false; end
+    def pbDisplayPaused(message); yield; message; end
+
+    def pbChooseNumber(question, item, maximum)
+      count = Window_AdvancedTextPokemon.new("")
+      count.text = "In Bag:<r>2"
+      price = Window_AdvancedTextPokemon.new("")
+      price.text = "x1<r>$ 300"
+      yield
+      price.text = "x5<r>$ 1500"
+      yield
+      0
+    end
+  end
+
+  test "the info keys read the full confirmation and return to the item on No" do
+    with_mart do |scene|
+      question = "Potion, and you want 5. That will be $1500. OK?"
+      answer = scene.pbConfirm(question) do
+        assert_equal question, PokeAccess::Info.info_text
+        assert_equal question, PokeAccess::Info.row_text
+      end
+      assert_equal false, answer
+      assert_equal ["Potion", "Potion, $ 300"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+      assert_spoken_once(/and you want 5/)
+    end
+  end
+
+  test "the info keys follow the current quantity and restore the row on cancel" do
+    with_mart do |scene|
+      prompt = "How many Potions?"
+      step = 0
+      result = scene.pbChooseNumber(prompt, 1, 5) do
+        step += 1
+        line = "#{prompt} #{step == 1 ? amount(1, 300) : amount(5, 1500)}"
+        assert_equal line, PokeAccess::Info.info_text
+        assert_equal "#{line}. In Bag: 2", PokeAccess::Info.row_text
+      end
+      assert_equal 2, step
+      assert_equal 0, result
+      assert_equal ["Potion", "Potion, $ 300"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
+  end
+
+  test "a raised prompt restores the original item and does not keep watching later numbers" do
+    with_mart do |scene|
+      assert_raises(RuntimeError) { scene.pbChooseNumber("How many?", 1, 5) { raise "closed" } }
+      window("x1<r>$ 100")
+      assert_equal ["Potion", "Potion, $ 300"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
+  end
+
+  test "a points shop result replaces the selected row while visible" do
+    with_files("core/menus/screen_messages.rb", "core/menus/shops.rb", named: { BattlePointShop_Scene: Mart }) do
+      PokeAccess::Info.set_info(:text, "Potion", "Potion, 10 BP")
+      result = "Here you are!"
+      answer = Mart.new.pbDisplayPaused(result) do
+        assert_equal result, PokeAccess::Info.info_text
+        assert_equal result, PokeAccess::Info.row_text
+      end
+      assert_equal result, answer
+      assert_equal "Potion, 10 BP", PokeAccess::Info.row_text
+      assert_spoken_once(/Here you are/)
+    end
+  end
+
   private
+
+  def with_mart
+    with_files("core/menus/screen_messages.rb", "core/menus/shops.rb", named: { PokemonMartScene: Mart }) do
+      PokeAccess::Info.set_info(:text, "Potion", "Potion, $ 300")
+      yield Mart.new
+    end
+  end
 
   # Runs the block with the mart's prompt open over a scene whose question goes to its helpwindow, as the hook on
   # pbChooseNumber holds it, and closes it after.

@@ -44,6 +44,7 @@ module PokeAccess
       same = @last && @last[0].equal?(win)
       return if same && @last[1] == msg
       @last = [win, msg]
+      PokeAccess::Shops.prompt_amount(msg) if defined?(PokeAccess::Shops)
       PokeAccess.speak(msg, same ? true : false)
       return unless @aside
       PokeAccess.speak(@aside, false)
