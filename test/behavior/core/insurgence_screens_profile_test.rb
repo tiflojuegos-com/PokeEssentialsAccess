@@ -71,6 +71,10 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         @sprites["command_window"].active = true
       end
       def list; @sprites["command_window"]; end
+      def main
+        yield self
+        :closed
+      end
       def update
         @sprites["command_window"].update
         update_command
@@ -379,6 +383,25 @@ class InsurgenceScreensProfileTest < PokeAccessTest
         nav.list.index = 1
         nav.update
         { :heard => Stage.heard }
+      end
+
+      def self.dexnav_info
+        info = PokeAccess::Info
+        info.set_info(:text, "Trainer card", "Trainer card")
+        result = {}
+        result[:closed] = Scene_DexNav.new.main do |nav|
+          result[:rows] = (0..3).map do |i|
+            nav.list.index = i
+            nav.update
+            [info.info_text, info.row_text]
+          end
+          Stage.confirm(nav)
+          info.set_info(:text, "Child screen")
+          nav.update
+          result[:back] = [info.info_text, info.row_text]
+        end
+        result[:parent] = [info.info_text, info.row_text]
+        result
       end
 
       def self.dexnav_confirm
@@ -875,6 +898,15 @@ class InsurgenceScreensProfileTest < PokeAccessTest
 
   test "a DexNav icon is said by the game's own name for its command" do
     assert_equal [["Map", true]], observed(:dexnav_focus)[:heard]
+  end
+
+  test "both info keys follow the DexNav buttons and return to the focused button after a click" do
+    seen = observed(:dexnav_info)
+    labels = [t(:ins_dexnav_scan), "Map", "Online Play", "Memory Chamber"]
+    assert_equal labels.map { |label| [label, label] }, seen[:rows]
+    assert_equal ["Memory Chamber", "Memory Chamber"], seen[:back]
+    assert_equal :closed, seen[:closed]
+    assert_equal ["Trainer card", "Trainer card"], seen[:parent]
   end
 
   test "confirm on the DexNav clicks the focused button, silently" do

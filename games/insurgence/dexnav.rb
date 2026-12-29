@@ -34,7 +34,11 @@ module PokeAccess
       win = PokeAccess.sprite(scene, "command_window")
       return false unless win
       i = win.index
-      PokeAccess::Cursor.announce(scene, :ins_dexnav, i) { label(scene, win, i) }
+      PokeAccess::Cursor.announce(scene, :ins_dexnav, i) do
+        text = label(scene, win, i)
+        PokeAccess::Info.set_info(:text, text, text)
+        text
+      end
       return false unless Input.trigger?(Input::C)
       xy = spot(scene, i)
       PokeAccess::InsurgenceMouse.click_at(xy)
@@ -49,6 +53,10 @@ end
 # The list is claimed before the frame's window update reads it; after a click, what the button opened has run inside
 # update_command, and the focus is said again on the way back.
 PokeAccess::Game.define("insurgence") do
+  around("Scene_DexNav", :main) do |s, nxt, _a|
+    PokeAccess::Cursor.reset(s, :ins_dexnav)
+    PokeAccess::Info.kept { nxt.call }
+  end
   before("Scene_DexNav", :update) do |s, _a|
     PokeAccess::InsurgenceDexNav.list_memory(s)
     PokeAccess.dedicate(PokeAccess.sprite(s, "command_window"))
