@@ -5,6 +5,16 @@ module PokeAccess
     # The scene to bind, or "" where PokeBattle_Scene only aliases Battle::Scene (Soulstones 2): the modern reader
     # binds that one, and binding both would say everything twice.
     SCENE = PokeAccess::Engine.era_scene(:gen6, "PokeBattle_Scene", "Battle::Scene")
+
+    # A move or a Ball can open a target choice over another menu. Restore its row, including any bag count, on exit.
+    def self.with_target_choice(scene, index)
+      previous = PokeAccess.ivar(scene, :@access_target_chooser)
+      scene.instance_variable_set(:@access_target_chooser, index)
+      PokeAccess::Battle.announce_target(scene, -1)
+      PokeAccess::Info.kept { yield }
+    ensure
+      scene.instance_variable_set(:@access_target_chooser, previous)
+    end
   end
 end
 
@@ -49,18 +59,15 @@ end
 # menu (the Elite Battle System's) leaves the old fight window without a battler. A choice cancelled on v18 or v19 goes
 # back to its move menu (Battle.choosing_target).
 PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbChooseTarget, :optional => true) do |scene, nxt, args|
-  scene.instance_variable_set(:@access_target_chooser, args[0])
-  begin
-    PokeAccess::Battle.choosing_target(scene) { nxt.call }
-  ensure
-    scene.instance_variable_set(:@access_target_chooser, nil)
+  PokeAccess::Battle.choosing_target(scene) do
+    PokeAccess::BattleG6.with_target_choice(scene, args[0]) { nxt.call }
   end
 end
 
 # The Ball's target in doubles (the engine Reborn and Rejuvenation share): B leaves without deselecting, so each
 # choice starts with the target dedup cleared and its first target is said again.
-PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, :pbChooseBallTarget, :optional => true) do |scene, _a|
-  PokeAccess::Battle.announce_target(scene, -1)
+PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, :pbChooseBallTarget, :optional => true) do |scene, nxt, args|
+  PokeAccess::BattleG6.with_target_choice(scene, args[0]) { nxt.call }
 end
 
 # Battle prompts with options: the question goes straight onto the message window, not through pbDisplayMessage, and

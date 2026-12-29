@@ -549,7 +549,7 @@ module PokeAccess
         nm = (b && (b.pokemon rescue nil)) ? b.name : PokeAccess::I18n.t(:bt_empty_slot)
         "#{nm}, #{PokeAccess::I18n.t(target_side_key(i, chooser))}"
       end
-      PokeAccess.speak(names.join(". "), true, :menu)
+      say_target(scene, names.join(". "))
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -571,10 +571,18 @@ module PokeAccess
       b = (battle.battlers ? battle.battlers[index] : nil) rescue nil
       side = PokeAccess::I18n.t(target_side_key(index, target_chooser_index(scene)))
       name = (b && (b.pokemon rescue nil)) ? b.name : PokeAccess::I18n.t(:bt_empty_slot)
-      PokeAccess.speak("#{name}, #{side}", true, :menu)
+      say_target(scene, "#{name}, #{side}")
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # The scene can update its selection outside a choice. Only the chooser owns the info keys.
+    def self.say_target(scene, line)
+      if PokeAccess.ivar(scene, :@access_target_chooser).is_a?(Integer)
+        PokeAccess::Info.set_info(:text, line, line)
+      end
+      PokeAccess.speak(line, true, :menu)
     end
 
     # Runs a target choice (the block). Cancelled, it goes back to the move menu it was opened from, which from v18 on is

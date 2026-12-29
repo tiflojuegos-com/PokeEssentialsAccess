@@ -41,6 +41,7 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
       def pbUpdateSelected(index); index; end
       def pbChooseBallTarget(_index)
         pbUpdateSelected(1)
+        yield if block_given?
         -1
       end
     end
@@ -69,6 +70,19 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
       scene = PokeBattle_Scene.new(Battle.new(true, team))
       said { 2.times { scene.pbChooseBallTarget(0) } }
     end
+    probe(:ball_info) do
+      scene = PokeBattle_Scene.new(Battle.new(true, team))
+      info = PokeAccess::Info
+      info.set_info(:text, "Poké Ball", "Poké Ball")
+      info.add_to_row("In Bag: 5", :bag)
+      rows = []
+      results = 2.times.map do
+        scene.pbChooseBallTarget(0) { rows << [info.info_text, info.row_text] }
+      end
+      after = [info.info_text, info.row_text]
+      scene.pbUpdateSelected(3)
+      { :rows => rows, :results => results, :after => after, :outside => [info.info_text, info.row_text] }
+    end
     probe(:card) { said { PokemonTrainerCardScene.new(0).pbDrawTrainerCardFront }.last }
     PokeAccess::Battle.set_battle(Battle.new(false, team, PokeBattle_Scene.new(nil)))
     probe(:inspect_trainer) do
@@ -96,6 +110,15 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
   test "each Ball thrown in doubles says its first target, also after one left with B" do
     line = ["Gyarados, #{t(:bt_target_foe)}", true]
     assert_equal [line, line], played(:balls)
+  end
+
+  test "the Ball's target owns both keys until B and the item and count return" do
+    seen = played(:ball_info)
+    target = "Gyarados, #{t(:bt_target_foe)}"
+    assert_equal [[target, target]] * 2, seen[:rows]
+    assert_equal [-1, -1], seen[:results]
+    assert_equal ["Poké Ball", "Poké Ball. In Bag: 5"], seen[:after]
+    assert_equal seen[:after], seen[:outside]
   end
 
   test "the trainer card's front ends with the level cap the badges held set" do
