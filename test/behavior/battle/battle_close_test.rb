@@ -13,14 +13,20 @@ module BattleCloseFight
 end
 
 # The gen-6 battle, PokeBattle_Battle for the moment of the binding.
-class BattleCloseStock; include BattleCloseFight; end
+class BattleCloseStock
+  include BattleCloseFight
+  def pbAttackPhase; yield; end
+end
 # The Safari Zone's battle, PokeBattle_SafariZone for the moment of the binding: not a PokeBattle_Battle.
 class BattleCloseSafari; include BattleCloseFight; end
 # v18's battle scene, PokeBattle_Scene for the moment of the binding: pbDisplay, which an item used in battle calls,
 # is an alias of pbDisplayMessage.
 class BattleCloseScene
   def initialize(battle); @battle = battle; end
-  def pbDisplayMessage(msg, _brief = false); @shown = msg; end
+  def pbDisplayMessage(msg, _brief = false)
+    yield if block_given?
+    @shown = msg
+  end
   alias pbDisplay pbDisplayMessage
 end
 
@@ -40,6 +46,63 @@ class BattleCloseTest < PokeAccessTest
     scene.pbDisplayMessage("You used a Poké Flute.")
     scene.pbDisplay("Pikachu woke up.")
     assert_equal [["You used a Poké Flute.", false], ["Pikachu woke up.", false]], SpeakCapture.log
+  end
+
+  test "the info keys read the battle line on screen and restore the earlier selection" do
+    scene = BattleCloseScene.new(nil)
+    info = PokeAccess::Info
+    info.set_info(:text, "Bite", "Bite. PP 13 of 25")
+    scene.pbDisplayMessage("\\c[1]Nidoran used Leer!\\c[0]", true) do
+      assert_equal ["Nidoran used Leer!"] * 2, [info.info_text, info.row_text]
+    end
+    assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
+    scene.pbDisplay("Pikachu woke up.") do
+      assert_equal ["Pikachu woke up."] * 2, [info.info_text, info.row_text]
+    end
+    assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
+    assert_equal [["Nidoran used Leer!", false], ["Pikachu woke up.", false]], SpeakCapture.log
+  end
+
+  test "a blank message keeps the selection and a failed display restores it" do
+    scene = BattleCloseScene.new(nil)
+    info = PokeAccess::Info
+    info.set_info(:text, "Bite", "Bite. PP 13 of 25")
+    scene.pbDisplayMessage("") { assert_equal "Bite", info.info_text }
+    assert_raises(RuntimeError) { scene.pbDisplay("Pikachu woke up.") { raise "display failed" } }
+    assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
+  end
+
+  test "between lines of a turn the last battle report stays on both info keys" do
+    PokeAccess::Battle.battle_started
+    scene = BattleCloseScene.new(nil)
+    info = PokeAccess::Info
+    info.set_info(:text, "Bite", "Bite. PP 13 of 25")
+    answer = BattleCloseStock.new.pbAttackPhase do
+      scene.pbDisplayMessage("Squirtle used Bite!")
+      assert_equal ["Squirtle used Bite!"] * 2, [info.info_text, info.row_text]
+      PokeAccess.speak("Nidoran lost 4 HP.", false, :battle)
+      PokeAccess.speak("Information", true, :info)
+      assert_equal ["Nidoran lost 4 HP."] * 2, [info.info_text, info.row_text]
+      :resolved
+    end
+    assert_equal :resolved, answer
+    PokeAccess.speak("Later message", false, :battle)
+    assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
+  ensure
+    PokeAccess::Battle.battle_ended
+  end
+
+  test "a failed turn releases its observer and restores the previous information" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Fight", "Fight")
+    assert_raises(RuntimeError) do
+      BattleCloseStock.new.pbAttackPhase do
+        PokeAccess.speak("Squirtle used Bite!", false, :battle)
+        raise "attack failed"
+      end
+    end
+    PokeAccess.speak("Later message", false, :battle)
+    assert_equal ["Fight", "Fight"], [info.info_text, info.row_text]
   end
 
   test "inside pbStartBattle the battle runs and can be read" do

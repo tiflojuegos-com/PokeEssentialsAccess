@@ -11,13 +11,30 @@ end
 # Battle messages, also capturing the battle for the hp and field keys. The message hooks use say_dialogue, which
 # files the line for the repeat key (gen 6's loop never reaches Kernel.pbMessageDisplay). pbDisplay, through which an
 # item used in battle says what it did, is an alias from v18 on and calls pbDisplayMessage before (one line, once).
+# The scene keeps polling input while it draws the message. Give both info keys the line during that loop.
 [:pbDisplayMessage, :pbDisplay].each do |meth|
-  PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, meth, :optional => meth == :pbDisplay) do |scene, args|
+  PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, meth, :optional => meth == :pbDisplay) do |scene, nxt, args|
     battle = scene.instance_variable_get(:@battle)
     PokeAccess::Battle.set_battle(battle)
     PokeAccess::BattleScene.flush_strip(args[0])
     PokeAccess.say_dialogue(args[0])
     PokeAccess::Battle.announce_opening_field(battle)
+    PokeAccess::Info.while_shown(PokeAccess.dialogue_text(args[0])) { nxt.call }
+  end
+end
+
+# A brief message can return before its animation finishes. During the attack, keep the last battle line (including
+# HP changes) available between displays. A readout of the info key must not replace the report it just read.
+PokeAccess::Hooks.around_hook("PokeBattle_Battle", :pbAttackPhase, :optional => true, :hook_container => true) do |_b, nxt, _args|
+  PokeAccess::Info.kept do
+    PokeAccess::Speech.observe(:gen6_attack_info) do |msg|
+      PokeAccess::Info.set_info(:text, msg.text, msg.text) if msg.category == :battle && !msg.interrupt
+    end
+    begin
+      nxt.call
+    ensure
+      PokeAccess::Speech.unobserve(:gen6_attack_info)
+    end
   end
 end
 
