@@ -16,19 +16,18 @@ module PokeAccess
       was = PokeAccess::Cursor.current(scene, :region_map)
       back = PokeAccess::Cursor.again?(scene, :region_map)
       key = [x, y, fly_here?(scene, x, y)]
-      t = PokeAccess::Cursor.on_change(scene, :region_map, key) { square_text(scene, name, x, y) }
+      t = PokeAccess::Cursor.on_change(scene, :region_map, key) { remember_details(scene, x, y, name) }
       return if t.nil?
-      remember_details(scene, x, y)
       speak_marked(t, !first && !back && !(was.is_a?(Array) && was[0, 2] == [x, y]), name)
       PokeAccess::Cursor.said(scene, :region_map)
     end
 
     # The square's line: its place, or its coordinates where it has none (a move over blank sea is still heard), the
     # detail beside it where descriptions are said, and the marks drawn on it.
-    def self.square_text(scene, name, x, y)
+    def self.square_text(scene, name, x, y, detail = details(scene, x, y))
       place = PokeAccess.clean(name.to_s)
       parts = [place.empty? ? PokeAccess::I18n.t(:brm_square, :x => x, :y => y) : place]
-      parts.push(details(scene, x, y)) if PokeAccess::Verbosity.descriptions?
+      parts.push(detail) if PokeAccess::Verbosity.descriptions?
       parts.compact!
       parts.push(PokeAccess::I18n.t(:brm_fly)) if fly_here?(scene, x, y)
       parts.push(PokeAccess::I18n.t(:rmap_you)) if player_square?(scene, x, y)
@@ -133,6 +132,10 @@ module PokeAccess
       parts = [PokeAccess::I18n.t(:rmap_you)]
       late = PokeAccess::Cursor.current(scene, :region_map) == [sq[0], sq[1], false] && fly_here?(scene, sq[0], sq[1])
       PokeAccess::Cursor.changed?(scene, :region_map, [sq[0], sq[1], true]) if late
+      current = PokeAccess::Cursor.current(scene, :region_map)
+      if current.is_a?(Array) && current[0, 2] == sq
+        remember_details(scene, sq[0], sq[1], PokeAccess.ivar(scene, :@access_square_name))
+      end
       parts.unshift(PokeAccess::I18n.t(:brm_fly)) if late
       PokeAccess.speak(parts.join(", "), false)
     end
@@ -190,9 +193,18 @@ module PokeAccess
       nil
     end
 
-    # Keeps the focused place's detail for the info key, or clears it where there is none.
-    def self.remember_details(scene, x, y)
-      PokeAccess::Info.set_info(:text, details(scene, x, y))
+    # T reads the detail alone. Ctrl+T reads the whole square, including its marks and a detail hidden by verbosity.
+    def self.remember_details(scene, x, y, name = nil)
+      name = place(scene, x, y) if name.nil? && scene.respond_to?(:pbGetMapLocation)
+      scene.instance_variable_set(:@access_square_name, name)
+      detail = details(scene, x, y)
+      line = square_text(scene, name, x, y, detail)
+      row = line
+      if detail && !PokeAccess::Verbosity.descriptions?
+        row = PokeAccess::Verbosity.whole { square_text(scene, name, x, y, detail) }
+      end
+      PokeAccess::Info.set_info(:text, detail, row)
+      line
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -202,6 +214,7 @@ module PokeAccess
     def self.forget(scene)
       PokeAccess::Cursor.reset(scene, :region_map)
       scene.instance_variable_set(:@access_first_sq, nil)
+      scene.instance_variable_set(:@access_square_name, nil)
       scene.instance_variable_set(:@access_player_sq, nil)
       scene.instance_variable_set(:@access_you_later, nil)
       scene.instance_variable_set(:@access_fly_mode, nil)

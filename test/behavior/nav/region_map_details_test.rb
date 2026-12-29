@@ -42,11 +42,25 @@ class RegionMapDetailsTest < PokeAccessTest
     assert_nil PokeAccess::Info.info_text
   end
 
+  test "the whole row includes the detail at every level and follows the cursor to blank squares" do
+    scene = Scene.new([3, 4] => "Laboratorio Flare")
+    rows = vb_levels do
+      PokeAccess::RegionMap.forget(scene)
+      read(scene, 3, 4)
+      named = PokeAccess::Info.row_text
+      read(scene, 9, 9)
+      [named, PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
+    blank = PokeAccess::I18n.t(:brm_square, :x => 9, :y => 9)
+    assert_equal [["Ciudad 34, Laboratorio Flare", nil, blank]] * 3, rows
+  end
+
   test "closing the map forgets the detail kept" do
     scene = Scene.new([1, 1] => "Chateau Merlot")
     read(scene, 1, 1)
     PokeAccess::RegionMap.forget(scene)
     assert_nil PokeAccess::Info.info_text
+    assert_nil PokeAccess::Info.row_text
   end
 
   test "a map with no details method says the place and keeps no detail" do
