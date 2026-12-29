@@ -41,7 +41,8 @@ class ScreenChooseFileSave
 end
 
 # The plugin's save-menu question, answering what the test puts in $pa_msv_answer.
-def pbCustomMessageForSave(_message, _commands, _index)
+def pbCustomMessageForSave(message, _commands, _index)
+  PokeAccess::Info.while_shown(message, :message) { yield } if block_given?
   $pa_msv_answer
 end
 
@@ -67,6 +68,49 @@ class MultiSaveV19GdTest < PokeAccessTest
   PAGE = "Pueblo Ceniza. Ceniza. Badges: 3. Pokédex: 45. Time: 1h 2m"
   # The save scene stub's summary panel, as its markup reads cleaned.
   PANEL = "Ruta 5, Player, Ceniza, Time, 3h 12m, Badges, 3"
+
+  test "T keeps the selected save option and Ctrl+T adds the question until the menu closes" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Previous", "Previous row")
+    info.add_to_row("Details", :details)
+    $pa_msv_answer = 0
+    question = "What do you want to do?"
+    choices = ["Save current save file", "New Save File", "Old Save File", "Cancel"]
+    answer = pbCustomMessageForSave(question, choices, 4) do
+      choices.each do |choice|
+        PokeAccess.speak(choice, true, :menu)
+        assert_equal choice, info.info_text
+        assert_equal "#{question} #{choice}", info.row_text
+        PokeAccess.speak("Another line", true, :info)
+        assert_equal choice, info.info_text
+      end
+    end
+    assert_equal 0, answer
+    PokeAccess.speak(choices.first, true, :menu)
+    assert_equal "Previous", info.info_text
+    assert_equal "Previous row. Details", info.row_text
+  ensure
+    $pa_msv_answer = nil
+    PokeAccess::MultiSaveV19.note_answer(nil)
+  end
+
+  test "the save question matches translated choices and releases its reader on an exception" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Before")
+    choice = "Zapisz w bieżącym pliku"
+    assert_raises(RuntimeError) do
+      pbCustomMessageForSave("Co zrobić?", [choice, "Anuluj"], 2) do
+        PokeAccess.speak("Other window", true, :menu)
+        assert_equal "Co zrobić?", info.info_text
+        PokeAccess.speak(choice, false, :menu)
+        assert_equal choice, info.info_text
+        assert_equal "Co zrobić? #{choice}", info.row_text
+        raise "Screen closed"
+      end
+    end
+    PokeAccess.speak(choice, true, :menu)
+    assert_equal "Before", info.info_text
+  end
 
   test "opening the picker says the focused file and how many there are, queued behind the question" do
     ScreenChooseFileSave.new(3).textPanel
