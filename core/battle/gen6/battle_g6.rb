@@ -23,17 +23,27 @@ end
   end
 end
 
-# A brief message can return before its animation finishes. During the attack, keep the last battle line (including
-# HP changes) available between displays. A readout of the info key must not replace the report it just read.
-PokeAccess::Hooks.around_hook("PokeBattle_Battle", :pbAttackPhase, :optional => true, :hook_container => true) do |_b, nxt, _args|
-  PokeAccess::Info.kept do
-    PokeAccess::Speech.observe(:gen6_attack_info) do |msg|
-      PokeAccess::Info.set_info(:text, msg.text, msg.text) if msg.category == :battle && !msg.interrupt
-    end
-    begin
-      nxt.call
-    ensure
-      PokeAccess::Speech.unobserve(:gen6_attack_info)
+# The attack's last report is still current at the start of the round's closing animations, before the next
+# message. Pass it once to the end of that same battle's round and give the previous selection back on exit.
+[:pbAttackPhase, :pbEndOfRoundPhase].each do |phase|
+  PokeAccess::Hooks.around_hook("PokeBattle_Battle", phase, :optional => true, :hook_container => true) do |battle, nxt, _args|
+    last = PokeAccess.ivar(battle, :@access_attack_line) if phase == :pbEndOfRoundPhase
+    battle.instance_variable_set(:@access_attack_line, nil)
+    PokeAccess::Info.kept do
+      PokeAccess::Info.set_info(:text, last, last) if last
+      PokeAccess::Speech.observe(:gen6_turn_info) do |msg|
+        if msg.category == :battle && !msg.interrupt
+          last = msg.text
+          PokeAccess::Info.set_info(:text, last, last)
+        end
+      end
+      begin
+        result = nxt.call
+        battle.instance_variable_set(:@access_attack_line, last) if phase == :pbAttackPhase && last
+        result
+      ensure
+        PokeAccess::Speech.unobserve(:gen6_turn_info)
+      end
     end
   end
 end

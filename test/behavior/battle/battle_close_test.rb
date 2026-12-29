@@ -16,6 +16,7 @@ end
 class BattleCloseStock
   include BattleCloseFight
   def pbAttackPhase; yield; end
+  def pbEndOfRoundPhase; yield; end
 end
 # The Safari Zone's battle, PokeBattle_SafariZone for the moment of the binding: not a PokeBattle_Battle.
 class BattleCloseSafari; include BattleCloseFight; end
@@ -90,6 +91,56 @@ class BattleCloseTest < PokeAccessTest
     assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
   ensure
     PokeAccess::Battle.battle_ended
+  end
+
+  test "end of round status and replacements stay on the info keys until the next command" do
+    PokeAccess::Battle.battle_started
+    info = PokeAccess::Info
+    scene = BattleCloseScene.new(nil)
+    info.set_info(:text, "Thunder Shock", "Thunder Shock. PP 25 of 30")
+    result = BattleCloseStock.new.pbEndOfRoundPhase do
+      scene.pbDisplayMessage("Pikachu was poisoned!", true)
+      assert_equal ["Pikachu was poisoned!"] * 2, [info.info_text, info.row_text]
+      PokeAccess.speak("Thunder Shock", true, :info)
+      assert_equal ["Pikachu was poisoned!"] * 2, [info.info_text, info.row_text]
+      scene.pbDisplayMessage("The foe sent out Koffing!")
+      PokeAccess.speak("Foe side: one healthy.", false, :battle)
+      assert_equal ["Foe side: one healthy."] * 2, [info.info_text, info.row_text]
+      :finished
+    end
+    assert_equal :finished, result
+    PokeAccess.speak("Later message", false, :battle)
+    assert_equal ["Thunder Shock", "Thunder Shock. PP 25 of 30"], [info.info_text, info.row_text]
+  ensure
+    PokeAccess::Battle.battle_ended
+  end
+
+  test "the last attack report carries into the next phase of this battle once only" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Thunder Shock", "Thunder Shock. PP 25 of 30")
+    battle = BattleCloseStock.new
+    battle.pbAttackPhase { PokeAccess.speak("Pikachu loses 4 HP.", false, :battle) }
+    assert_equal "Thunder Shock", info.info_text
+    BattleCloseStock.new.pbEndOfRoundPhase { assert_equal "Thunder Shock", info.info_text }
+    battle.pbEndOfRoundPhase do
+      assert_equal ["Pikachu loses 4 HP."] * 2, [info.info_text, info.row_text]
+      PokeAccess.speak("Pikachu was hurt by poison!", false, :battle)
+      assert_equal ["Pikachu was hurt by poison!"] * 2, [info.info_text, info.row_text]
+    end
+    battle.pbEndOfRoundPhase { assert_equal "Thunder Shock", info.info_text }
+    assert_equal "Thunder Shock. PP 25 of 30", info.row_text
+  end
+
+  test "a new attack and a failed attack both discard the previous turn's report" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Fight", "Fight")
+    battle = BattleCloseStock.new
+    battle.pbAttackPhase { PokeAccess.speak("Earlier hit", false, :battle) }
+    assert_raises(RuntimeError) { battle.pbAttackPhase { raise "attack failed" } }
+    battle.pbEndOfRoundPhase { assert_equal "Fight", info.info_text }
+    battle.pbAttackPhase { PokeAccess.speak("Earlier hit", false, :battle) }
+    battle.pbAttackPhase { PokeAccess.speak("Information", true, :info) }
+    battle.pbEndOfRoundPhase { assert_equal "Fight", info.info_text }
   end
 
   test "a failed turn releases its observer and restores the previous information" do
