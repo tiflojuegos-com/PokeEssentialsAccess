@@ -5,7 +5,7 @@
 # format: <Class#method> = <min>,<max>,<open ? 1 : 0>,<how many games define it>;<signature>|<signature>...
 # a signature is the parameter names of one game's def, defaults dropped; every distinct one is kept
 # surveyed games (47): africanvs, ancientplatinum, anil, armonia, ashenfrost, awakening, beyonddx, consonancia, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, iberia, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, tectonic, thisgymofmine, uranium, vanilla, vitro, worldfrontier, xenoverse, z218, zetaomicron
-# hooked pairs: 2054 / found in some game: 1915
+# hooked pairs: 2058 / found in some game: 1919
 AchievementButton#refresh = 0,0,0,3;
 AchievementsListScene#drawPage = 0,0,0,1;
 AdvSelector#show = 0,0,0,1;
@@ -590,6 +590,7 @@ InstantMessages_Scene#pbStartScene = 0,0,0,1;
 Interpreter#command_101 = 0,0,0,47;
 Interpreter#command_102 = 0,0,0,47;
 Interpreter#command_103 = 0,0,0,47;
+Interpreter#command_105 = 0,0,0,47;
 Interpreter#command_111 = 0,0,0,47;
 Interpreter#command_116 = 0,0,0,47;
 Interpreter#command_209 = 0,1,1,47;|*args
@@ -1147,6 +1148,8 @@ PokemonNestMapScene#pbEndScene = 0,0,0,18;
 PokemonNestMapScene#pbStartScene = 2,2,0,18;species,regionmap|dummymon,regionmap
 PokemonNestMapScene#pbUpdate = 0,0,0,17;
 PokemonOptionPuntos_Scene#pbChangeSelection = 0,0,0,2;
+PokemonOptionPuntos_Scene#pbEndScene = 0,0,0,2;
+PokemonOptionPuntos_Scene#pbUpdate = 0,0,0,2;
 PokemonOptionScene#pbChangeSelection = 0,0,0,1;
 PokemonOptionScene#pbEndScene = 0,0,0,19;
 PokemonOptionScene#pbStartScene = 0,1,0,19;inloadscreen||in_load_screen
@@ -1582,6 +1585,7 @@ Scene_Trade#update_selector = 0,0,0,4;
 ScoreWindow#initialize = 1,6,0,2;commands|x,y,trainer1,trainer2,name1,name2
 ScreenChooseFileSave#choosePanelInfor = 0,0,0,3;
 ScreenChooseFileSave#drawInfor = 2,2,0,3;type,font
+ScreenChooseFileSave#movePanel = 1,1,0,3;type
 ScreenChooseFileSave#textPanel = 1,1,0,3;font
 ScrollTree#makeloop = 0,0,0,1;
 ScrollTree#pbEndScene = 0,0,0,1;

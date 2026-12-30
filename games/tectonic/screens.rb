@@ -387,8 +387,7 @@ PokeAccess::Game.define("tectonic") do
   before("PokemonOption_Scene_Base", :pbStartScene) { |_s, _a| PokeAccess::Info.set_info(nil, nil) }
   before("PokemonOption_Scene_Base", :pbUpdate) { |scene, _a| PokeAccess::ScreenTitle.say(scene, "title") }
   after("PokemonOption_Scene_Base", :pbUpdate, :hook_container => true) do |scene, _r, _a|
-    scene.instance_variable_set(:@access_help_ok, true)
-    PokeAccess::OptionHelp.read(scene)
+    PokeAccess::OptionHelp.described(scene)
   end
   PokeAccess::Hooks.wrap_singleton("System", :show_settings, "tec_controls", :before) do |_args, _r|
     PokeAccess.speak(PokeAccess::I18n.t(:controls_window), true)

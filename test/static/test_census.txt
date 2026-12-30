@@ -227,7 +227,6 @@ behavior/field/evolution_text_test.rb
 behavior/field/ext2_puzzles_gd_test.rb
 behavior/field/fa_dh_opt_puzzles_gd_test.rb
 behavior/field/fieldmoves_v21_test.rb
-behavior/field/fireash_common_mart_rooms_gd_test.rb
 behavior/field/fireash_fishing_speed_gd_test.rb
 behavior/field/fireash_mayhem_gd_test.rb
 behavior/field/fireash_pallet_lab_gd_test.rb
@@ -757,6 +756,7 @@ behavior/menus/verbosity_readings_test.rb
 behavior/menus/video_poker_combination_test.rb
 behavior/menus/voltseon_menu_test.rb
 behavior/menus/voltseon_state_gd_test.rb
+behavior/menus/waiting_input_test.rb
 behavior/menus/wardrobe_test.rb
 behavior/menus/worldfrontier_editor_gd_test.rb
 behavior/menus/worldfrontier_records_gd_test.rb
@@ -787,6 +787,7 @@ behavior/nav/control_routes_test.rb
 behavior/nav/deferred_rebuild_test.rb
 behavior/nav/door_press_test.rb
 behavior/nav/doorway_sprites_test.rb
+behavior/nav/drawn_rooms_test.rb
 behavior/nav/event_memo_test.rb
 behavior/nav/event_rules_test.rb
 behavior/nav/eventless_bridges_test.rb

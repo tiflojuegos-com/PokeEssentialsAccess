@@ -70,26 +70,32 @@ module PokeAccess
     # Place value (power of ten, 0 = units) => its spoken column name.
     PLACES = [:ne_units, :ne_tens, :ne_hundreds, :ne_thousands, :ne_tenk, :ne_hundredk, :ne_millions]
 
-    # A digit selector can open without a message window (event command 103).
-    # Make the current value and column available only during that selector.
+    # Whether a number is being entered digit by digit.
     def self.digit_prompt?; !@digit_prompt.nil?; end
 
-    # Command 105 blocks on the game's own Input loop without a text window.
-    def self.button_prompt?; !!@button_prompt; end
+    # Whether an event is waiting for a button.
+    def self.button_prompt?; @button_prompt ? true : false; end
 
-    def self.with_button
+    # Runs an event's wait for any button (command 105), which shows nothing: both keys say it, and it is said behind
+    # what is being said, but once for a wait its event comes round to again (a picture the arrows turn).
+    # param index the command's place in its event
+    def self.with_button(index)
       previous = @button_prompt
       @button_prompt = true
       line = PokeAccess::I18n.t(:ne_button_wait)
-      PokeAccess.speak(line, true)
+      wait = [PokeAccess::Pathfinder.event_ends, index]
+      PokeAccess.speak(line, false) unless wait == @button_wait
+      @button_wait = wait
       PokeAccess::Info.while_shown(line) { yield }
     ensure
       @button_prompt = previous
     end
 
-    def self.with_digits(message)
+    # Runs a number entry by digits (pbChooseNumber): T says the question open and the number, and Ctrl+T the column too.
+    # An event's own entry (command 103) opens over no message, with the number alone.
+    def self.with_digits
       previous = @digit_prompt
-      @digit_prompt = @question || (message && PokeAccess::Info.info_text) || ""
+      @digit_prompt = PokeAccess::Info.shown_line || ""
       PokeAccess::Info.kept { yield }
     ensure
       @digit_prompt = previous
@@ -113,7 +119,7 @@ module PokeAccess
       if @digit_prompt && (idx != li || num != ln)
         line = PokeAccess.sentences([@digit_prompt, num.to_s])
         row = PokeAccess.sentences([line, digit_column_text(win)])
-        PokeAccess::Info.set_info(:text, line, row)
+        PokeAccess::Info.set_info(:message, line, row)
       end
       if li.nil?
         PokeAccess.speak(num.to_s, false)
@@ -151,12 +157,12 @@ end
   end
 end
 
-PokeAccess::Hooks.around_hook("Interpreter", :command_105, :optional => true, :hook_container => true) do |_i, nxt, _args|
-  PokeAccess::NumberEntry.with_button { nxt.call }
+PokeAccess::Hooks.around_hook("Interpreter", :command_105, :optional => true, :hook_container => true) do |i, nxt, _args|
+  PokeAccess::NumberEntry.with_button(PokeAccess.ivar(i, :@index)) { nxt.call }
 end
 
-PokeAccess::Hooks.wrap_kernel("pbChooseNumber", "digit_entry_info", :around) do |args, nxt|
-  PokeAccess::NumberEntry.with_digits(args[0]) { nxt.call }
+PokeAccess::Hooks.wrap_kernel("pbChooseNumber", "digit_entry_info", :around) do |_args, nxt|
+  PokeAccess::NumberEntry.with_digits { nxt.call }
 end
 
 # The digit-column quantity selector draws its digits to a bitmap: read while active.

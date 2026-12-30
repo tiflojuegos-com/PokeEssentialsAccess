@@ -72,6 +72,7 @@ class ExitNamingTest < PokeAccessTest
                                           TestCmd.new(201, [1, 31, 32, 33])])
     assert_nil Loc.transfer_command_dest(ev)
     assert_nil Loc.transfer_command_dest_xy(ev)
+    assert Loc.transfer_event?(ev), "an exit all the same"
   end
 
   test "adjacent doors with the same sprite and unknown landing rows are grouped by their known maps" do

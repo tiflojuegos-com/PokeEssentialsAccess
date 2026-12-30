@@ -1008,6 +1008,26 @@ class UraniumScreensTest < PokeAccessTest
     assert_equal [[], "You can set the game's music volume."], [SpeakCapture.log, PokeAccess::Info.info_text]
   end
 
+  test "Ctrl+T says the options row as it stands, T going on with its help" do
+    opt = PokemonOptionScene.new
+    opt.pbStartScene
+    Object.const_set(:Window_PokemonOption, Class.new(Window_DrawableCommand) { attr_accessor :value })
+    list = Window_PokemonOption.new([])
+    list.index = 0
+    list.instance_variable_set(:@options, [SliderOption.new("Music Volume", 0, 100)])
+    def list.[](_i); value; end
+    opt.instance_variable_get(:@sprites)["option"] = list
+    rows = [100, 90].map do |v|
+      list.value = v
+      opt.pbUpdate
+      [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    end
+    help = "You can set the game's music volume."
+    assert_equal [[help, "Music Volume: 100"], [help, "Music Volume: 90"]], rows
+  ensure
+    Object.send(:remove_const, :Window_PokemonOption)
+  end
+
   test "an options row past the scene's help list says nothing" do
     opt = PokemonOptionScene.new
     opt.pbStartScene

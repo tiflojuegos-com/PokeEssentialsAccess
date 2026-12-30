@@ -204,8 +204,11 @@ module PokeAccess
     # facet read changed), and how many events have ended. A route planned under another is checked again before it
     # is trusted.
     def self.event_epoch
-      [vehicle_state, PokeAccess::World::Events.turns, @event_ends.to_i]
+      [vehicle_state, PokeAccess::World::Events.turns, event_ends]
     end
+
+    # How many events have ended, which tells one run of an event from another.
+    def self.event_ends; @event_ends.to_i; end
 
     # At an event's end, or with force: drops the floods, ends the volatile event facets' lease and has the world
     # compare the tiles, or forget everything with force; the probe's answers, the regions and the HPA* graph go too,

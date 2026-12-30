@@ -177,11 +177,13 @@ scheme, not in `settings.ini`. Core declares its readings in `core/speech/verbos
 | `puzzle_assist` | `false` | Flag | Gives the hints and routes that solve puzzles |
 
 - `hide_unreachable`: `unreachable` leaves out the targets the player cannot get to, and keeps them all when none can
-  be got to. `room` also leaves out, on a map that a transfer within it divides into [rooms](glossary.md), the targets
-  outside the player's room. `other_rooms` leaves out those alone, and keeps the targets of the player's room that have
-  no route. A target whose room is not known yet counts as the player's, and a room filter that would leave nothing
-  keeps the list whole. With any value but `off`, on such a map, the player's room comes first and the rest follow by
-  rooms away, except in the fixed order. Ctrl with the coordinates key (Ctrl+M) steps through the four values.
+  be got to. `room` also leaves out, on a map of several [rooms](glossary.md), the targets outside the player's room.
+  `other_rooms` leaves out those alone, and keeps the targets of the player's room that have no route. Rooms are told
+  apart by the transfers within the map that join them and, indoors, by how the map draws them, as the houses of a town
+  that share one. A target whose room is not known yet counts as the player's. Of rooms joined by transfers, a filter
+  that would leave nothing keeps the list whole. With any value but `off`, on such a map, the player's room comes first
+  and the rest follow by rooms away, except in the fixed order. Ctrl with the coordinates key (Ctrl+M) steps through the
+  four values.
 - `scene_triggers`: a scene trigger is an event with no sprite nor tile, run by touch, whose page, entered from any
   side, says something and changes something that stays, with no transfer (`core/nav/scene_triggers.rb`). The page is
   read as the routes read it, never run; one that shows a message before the one asking its first question is read by

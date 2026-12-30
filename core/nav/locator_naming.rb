@@ -292,9 +292,9 @@ module PokeAccess
     # Registers an extra script-transfer pattern (see TRANSFER_SCRIPTS).
     def self.register_transfer_script(re, &dest); TRANSFER_SCRIPTS.push([re, dest]); end
 
-    # True if an event transfers the player: by a Transfer Player command, or by a script call, named map or not.
+    # True if an event transfers the player: by a Transfer Player command, or by a script call, known map or not.
     def self.transfers?(ev)
-      return true unless transfer_command_dest(ev).nil?
+      return true if transfer_command_target(ev)
       verdict(ev, :tscript_any) { !script_call_find(ev, transfer_command_lists(ev)) { |s| script_transfer_dest(s) }.nil? }
     end
 

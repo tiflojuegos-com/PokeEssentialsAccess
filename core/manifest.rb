@@ -228,6 +228,7 @@
   nav/route_gates
   nav/field_moves
   nav/map_meta
+  nav/rooms
   dialogue/dialogue
   dialogue/pages
   field/evolution_text

@@ -27,13 +27,18 @@ PokeAccess::Game.define("royal_common") do
     t = PokeAccess::RoyalPoints.line(win, (win.index rescue nil))
     PokeAccess.speak(t, true)
   end
-  # The help line under the options, bound on both method names as in core (the fork renamed it).
+  # The help line under the options, bound on both method names as in core (the fork renamed it), and the focused slider
+  # as it stands.
   after("PokemonOptionPuntos_Scene", :pbChangeSelection, :optional => true) do |s, _r, _a|
-    PokeAccess::OptionHelp.read(s)
+    PokeAccess::OptionHelp.described(s)
   end
   after("PokemonOptionPuntos_Scene", :updateDescription, :optional => true) do |s, _r, _a|
+    PokeAccess::OptionHelp.described(s)
+  end
+  after("PokemonOptionPuntos_Scene", :pbUpdate, :optional => true, :hook_container => true) do |s, _r, _a|
     PokeAccess::OptionHelp.read(s)
   end
+  clear_info_on("PokemonOptionPuntos_Scene", :pbEndScene)
 end
 
 # The points total the screen rewrites after every slider edit (actualizarPuntosTotales).

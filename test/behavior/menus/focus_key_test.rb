@@ -146,7 +146,7 @@ class FocusKeyTest < PokeAccessTest
     entry = PokeAccess::NumberEntry
     win = DigitWindow.new(0, 2)
     info.set_info(:text, "before", "previous row")
-    result = entry.with_digits(nil) do
+    result = entry.with_digits do
       entry.on_digit_window(win)
       PokeAccess::Locator.refresh_info
       assert_equal "0", info.info_text
@@ -172,22 +172,22 @@ class FocusKeyTest < PokeAccessTest
   test "keeps a visible question, restores nested prompts and releases the key on failure" do
     info = PokeAccess::Info
     entry = PokeAccess::NumberEntry
-    info.set_info(:text, "How many?", "How many?")
-    assert_raises(RuntimeError) do
-      entry.with_digits(Object.new) do
-        entry.on_digit_window(DigitWindow.new(5, 1))
-        assert_includes info.info_text, "How many?"
-        assert_includes info.info_text, "5"
-        entry.with_digits(nil) do
-          entry.on_digit_window(DigitWindow.new(2, 1))
-          assert_equal "2", info.info_text
+    info.while_shown("How many?", :message) do
+      assert_raises(RuntimeError) do
+        entry.with_digits do
+          entry.on_digit_window(DigitWindow.new(5, 1))
+          assert_equal "How many? 5", info.info_text
+          entry.with_digits do
+            entry.on_digit_window(DigitWindow.new(2, 1))
+            assert_equal "2", info.info_text
+          end
+          assert_equal "How many? 5", info.info_text
+          raise "interrupted"
         end
-        assert_includes info.info_text, "How many?"
-        raise "interrupted"
       end
+      refute entry.digit_prompt?
+      assert_equal "How many?", info.info_text
     end
-    refute entry.digit_prompt?
-    assert_equal "How many?", info.info_text
     PokeAccess::Locator.refresh_info
     refute_equal "How many?", info.info_text
   end
@@ -197,17 +197,32 @@ class FocusKeyTest < PokeAccessTest
     entry = PokeAccess::NumberEntry
     line = PokeAccess::I18n.t(:ne_button_wait)
     info.set_info(:text, "before", "previous row")
-    result = entry.with_button do
+    result = entry.with_button(3) do
       3.times { PokeAccess::Locator.refresh_info }
       assert_equal line, info.info_text
       assert_equal line, info.row_text
       6
     end
-    assert_equal [line], SpeakCapture.lines
+    assert_equal [[line, false]], SpeakCapture.log, "behind what is being said"
     assert_equal 6, result
     assert_equal "before", info.info_text
     assert_equal "previous row", info.row_text
     refute entry.button_prompt?
+  end
+
+  test "a wait its event comes round to again is said once, another one or another run of the event anew" do
+    entry = PokeAccess::NumberEntry
+    line = PokeAccess::I18n.t(:ne_button_wait)
+    said = lambda do |index|
+      SpeakCapture.clear
+      entry.with_button(index) { nil }
+      SpeakCapture.lines
+    end
+    PokeAccess::Pathfinder.invalidate_cache
+    assert_equal [[line], [], []], [7, 7, 7].map(&said), "a picture the arrows turn"
+    assert_equal [line], said.call(9)
+    PokeAccess::Pathfinder.invalidate_cache
+    assert_equal [line], said.call(9), "the event run again"
   end
 
   test "restores a button prompt after nesting and releases the key on failure" do
@@ -215,8 +230,8 @@ class FocusKeyTest < PokeAccessTest
     entry = PokeAccess::NumberEntry
     info.set_info(:text, "before", "previous row")
     assert_raises(RuntimeError) do
-      entry.with_button do
-        entry.with_button { :accepted }
+      entry.with_button(3) do
+        entry.with_button(3) { :accepted }
         assert entry.button_prompt?
         PokeAccess::Locator.refresh_info
         assert_equal PokeAccess::I18n.t(:ne_button_wait), info.info_text

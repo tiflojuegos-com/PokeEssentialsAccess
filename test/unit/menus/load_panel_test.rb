@@ -89,14 +89,14 @@ class LoadPanelTest < PokeAccessTest
     assert_equal "Other menu", info.row_text
   end
 
-  test "the summary stays on the info key and Ctrl+T while the cursor is on Continue, and leaves with it" do
+  test "the summary is on the info key and Ctrl+T while the cursor is on Continue, and another row's command on it" do
     saved = trainer(:numbadges => 2)
     scene = PokemonLoadScene.new
     scene.pbStartScene(["Continuar", "Nueva partida"], true, saved, FRAMES, 35)
     summary = PokeAccess::LoadPanel.summary(["cmds", true, saved, FRAMES, 35], scene)
     win = Window_DrawableCommand.new(["Continuar", "Nueva partida"])
     scene.instance_variable_get(:@sprites)["cmdwindow"] = win
-    [[0, summary], [1, nil], [0, summary]].each do |index, want|
+    [[0, summary], [1, "Nueva partida"], [0, summary]].each do |index, want|
       win.index = index
       scene.pbUpdate
       assert_equal [want, want], [PokeAccess::Info.info_text, PokeAccess::Info.row_text], "the cursor on row #{index}"

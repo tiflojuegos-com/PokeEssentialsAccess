@@ -8,17 +8,19 @@ module PokeAccess
       (low && v == o.optstart) ? low.to_s : nil
     end
 
-    # The focused row's help from the scene's @HELPTEXT, taken when the row changes: kept for the info key and, while
-    # descriptions are said, spoken after the row. nil where the scene keeps no such list.
+    # Puts the focused row's help from the scene's @HELPTEXT on T, and the row on Ctrl+T; while descriptions are said,
+    # the help is spoken after the row as it changes. nil where the scene keeps no such list.
     def self.help(scene)
       list = PokeAccess.ivar(scene, :@HELPTEXT)
       return nil unless list.is_a?(Array)
       opt = PokeAccess.sprite(scene, "option")
+      return true if opt.respond_to?(:active) && !opt.active
       idx = (opt.index rescue nil)
       text = idx ? PokeAccess.clean(list[idx].to_s) : ""
-      return true if text.empty? || !PokeAccess::Cursor.changed?(scene, :ura_opt_help, idx)
-      PokeAccess::Info.set_info(:text, text)
-      PokeAccess.speak(text, false) if PokeAccess::Verbosity.descriptions?
+      return true if text.empty?
+      PokeAccess::Info.set_info(:text, text, PokeAccess::OptionHelp.focused_row(opt, idx, (opt[idx] rescue nil)))
+      fresh = PokeAccess::Cursor.changed?(scene, :ura_opt_help, idx)
+      PokeAccess.speak(text, false) if fresh && PokeAccess::Verbosity.descriptions?
       true
     end
   end

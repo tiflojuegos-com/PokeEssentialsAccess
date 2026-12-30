@@ -214,7 +214,10 @@ shop's notice, question or quantity, a level-up panel), both T and Ctrl+T say th
 comes back as it closes (`Info.while_shown`, which `Shops.hold_prompts` wraps a shop's own methods in). Where the line
 opens a list, Ctrl+T adds the option the cursor is on (`Info.option`). Under a message of the dialogue, a map owner that
 answers keeps T, and Ctrl+T says the message: the player may need the cards of a poker table while the game asks for the
-bet, or a puzzle's state before pulling a lever.
+bet, or a puzzle's state before pulling a lever. The party's own menus and questions keep T too: it goes on with the
+Pokémon they open on, and Ctrl+T says the question and the option (`Info.asked_over`). A number entered digit by digit
+follows its question on both keys, Ctrl+T with the column, and while an event waits for any button, which shows nothing,
+both keys say so (`core/menus/number_entry.rb`).
 
 While a turn of a battle plays out, from the first attack to the end of the round, both keys say the last line of the
 fight between its messages too, the damage included, and the menu's selection comes back after it (`TurnLines`,

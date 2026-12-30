@@ -251,7 +251,8 @@ Each `take` call disarms the tag, so a second call finds nothing.
 Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen published a row; else `Info.info_text`.
 
 - `Info.set_info(kind, data, row = nil)`: publishes what the info key says next, and the focused row whole for
-  Ctrl+T, or nil where the screen has none. Clears the windows added to the previous row.
+  Ctrl+T, or nil where the screen has none; a Proc is asked for the row as the key is pressed. Clears the windows added
+  to the previous row.
 - `Info.add_to_row(text, slot)`: adds a standing window of the focused row to Ctrl+T, one text per slot, until the next
   `set_info`.
 - `Info.row_text`: the row and its windows as sentences, or nil.
@@ -263,6 +264,10 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
 - `Info.while_shown(line, kind = :text) { ... }`: runs the block with a line on the info key and Ctrl+T, for what
   waits for the player with it up, and gives both back; a blank line leaves them alone. The dialogue reader passes
   `:message`.
+- `Info.asked_over(line) { ... }`: as `while_shown` for a question about what is focused: Ctrl+T says it and the info key
+  goes on as it was, or says it too where it had nothing.
+- `Info.option(text)`: the option focused in a list that a line on show opened, which Ctrl+T says after the line.
+- `Info.shown_line`: the line on show, or nil.
 - `Info.clear_combat`: forgets a published move, foe or ready line; runs when a battle ends.
 - `Info.map_owner(name) { ... }`: registers a block that answers the info key on the map, or nil to pass; the same name
   replaces it. Owners are asked in registration order. A line in an array goes before what the rest say, not in its place.
@@ -277,7 +282,7 @@ Shift, the last dialogue line; with Ctrl, `Info.row_text` when the screen publis
 | `:trainer` | Unused | `Info.trainer_info` |
 | `:battle_foe` | Unused | `Battle.foe_info` |
 | `:text` | A ready line | The line |
-| `:message` | The dialogue's message | `Info.owner_line`, else the message |
+| `:message` | The dialogue's message, with the number being entered under it | `Info.owner_line`, else the message |
 | `:map` | Unused | `Info.map_text` |
 
 ### Line builders

@@ -192,7 +192,8 @@ module PokeAccess
 
     # The targets of all to list in category cat: with hide_noninteractive only interactable ones (but in lens); while
     # hiding unreachable ones, only those the player can get to, map edges included (all when none can, but in lens).
-    # Both room modes keep the player's own room and unknown rooms, retaining the nonempty-list fallback.
+    # Both room modes leave out the rooms the map draws apart (room_apart?), and those its transfers join while something
+    # of the player's own is left; a room not known yet counts as it.
     def self.filtered(all, cat)
       return all if SYNTHETIC.include?(cat)
       list = all
@@ -205,6 +206,7 @@ module PokeAccess
         list = reachable_only if cat == :lens || !reachable_only.empty?
       end
       if [:room, :other_rooms].include?((PokeAccess::Config.hide_unreachable rescue nil))
+        list = list.reject { |t| room_apart?(t) }
         own = list.select { |t| (room_depth(t) || 0) == 0 }
         list = own unless own.empty?
       end
@@ -397,6 +399,15 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
+    end
+
+    # Whether the target is in a room the map draws apart from the player's (Rooms), with no way known between them.
+    def self.room_apart?(t)
+      return false if t.nil? || PokeAccess::Camera.target?(t)
+      PokeAccess::Rooms.other?(t.x, t.y) && reach_status(t)[0] != :yes
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      false
     end
 
     # Whether the player can get to the target, the answer the routes give up by too (Routes::Planner.reach of
@@ -708,10 +719,12 @@ module PokeAccess
 
     # The note on a target in another room of the map: "in another room", or how many rooms away; nil in the
     # player's own room, where it cannot be told, or when the room_note reading leaves it out. The regions tell it
-    # while rooms_apart?, else the route about to be said, by the transfers it goes through.
+    # while rooms_apart?, else the route about to be said, by the transfers it goes through; with neither, the map does
+    # where it draws its rooms apart (room_apart?), but for the free camera, which looks from elsewhere.
     def self.room_note(t, path)
       return nil unless PokeAccess::Verbosity.keep?(:room_note, :medium)
       n = rooms_apart? ? room_depth(t) : (path.respond_to?(:rooms) ? path.rooms : nil)
+      n = 1 if n.nil? && !PokeAccess::Camera.active? && room_apart?(t)
       return nil if n.nil? || n <= 0
       n == 1 ? PokeAccess::I18n.t(:loc_other_room) : PokeAccess::I18n.t(:loc_rooms_away, :n => n)
     rescue StandardError => e

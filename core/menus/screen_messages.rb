@@ -23,14 +23,13 @@ PokeAccess::SCREEN_MSG_SCENES.each do |cname|
   end
 end
 
-# The party's action menu sits over the selected member. Keep its prompt for Ctrl+T and let the active
-# command window supply the current action for T. A return or cancellation restores the member's information.
+# The party's menu of actions and its yes or no open on the member chosen: T goes on with that Pokemon while Ctrl+T says
+# the question and the option focused (Info.asked_over).
 ["PokemonScreen_Scene", "PokemonParty_Scene"].each do |cname|
-  PokeAccess::Hooks.around_hook(cname, :pbShowCommands, :optional => true) do |_scene, nxt, args|
-    if args[0].is_a?(String) && args[1].is_a?(Array)
-      PokeAccess::Info.while_shown(PokeAccess.clean(args[0]), :command) { nxt.call }
-    else
-      nxt.call
+  [:pbShowCommands, :pbDisplayConfirm].each do |meth|
+    PokeAccess::Hooks.around_hook(cname, meth, :optional => true) do |_scene, nxt, args|
+      next nxt.call unless args[0].is_a?(String)
+      PokeAccess::Info.asked_over(PokeAccess.clean(args[0])) { nxt.call }
     end
   end
 end

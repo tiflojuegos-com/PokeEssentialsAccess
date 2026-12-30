@@ -49,6 +49,16 @@ class OptionReadbackGdTest < PokeAccessTest
     assert_readback("Music Volume: 60")
   end
 
+  test "a sample written again the frame after a value changed is not read as help" do
+    scene, win = options
+    scene.pbUpdate
+    win[0] = 60
+    scene.pbUpdate
+    scene.instance_variable_get(:@sprites)["textbox"].text = "Sample 1."
+    2.times { scene.pbUpdate }
+    assert_readback("Music Volume: 60")
+  end
+
   test "an inactive option does not take the info keys from its submenu" do
     scene, win = options
     scene.pbUpdate

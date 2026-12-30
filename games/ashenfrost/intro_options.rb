@@ -4,6 +4,7 @@
 PokeAccess::Game.define("ashenfrost") do
   before("PokemonIntroOption_Scene", :pbStartScene) { |_scene, _args| PokeAccess::Info.set_info(nil, nil) }
   before("PokemonIntroOption_Scene", :pbUpdate) { |scene, _args| PokeAccess::ScreenTitle.say(scene, "title") }
-  after("PokemonIntroOption_Scene", :pbChangeSelection) { |scene, _ret, _args| PokeAccess::OptionHelp.read(scene) }
+  after("PokemonIntroOption_Scene", :pbChangeSelection) { |scene, _ret, _args| PokeAccess::OptionHelp.described(scene) }
+  after("PokemonIntroOption_Scene", :pbUpdate, :hook_container => true) { |scene, _ret, _args| PokeAccess::OptionHelp.read(scene) }
   clear_info_on("PokemonIntroOption_Scene", :pbEndScene)
 end

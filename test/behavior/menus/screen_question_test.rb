@@ -41,7 +41,7 @@ class ScreenQuestionTest < PokeAccessTest
     assert_equal "Se ha depositado a Chispa.", PokeAccess.last_dialogue
   end
 
-  test "the party action list gives T its command and Ctrl+T the prompt and command, then hands back the slot" do
+  test "with the party's actions open T goes on with the Pokemon and Ctrl+T says the question and the action" do
     info = PokeAccess::Info
     info.set_info(:text, "Pikachu, 13 HP", "Pikachu, not entered")
     reads = []
@@ -56,9 +56,26 @@ class ScreenQuestionTest < PokeAccessTest
       list.index
     end
     assert_equal 1, result
-    assert_equal [["Entry", "Do what with Pikachu? Entry"], ["Summary", "Do what with Pikachu? Summary"],
-                  ["Really?", "Really?"], ["Summary", "Do what with Pikachu? Summary"]], reads
+    assert_equal [["Pikachu, 13 HP", "Do what with Pikachu? Entry"], ["Pikachu, 13 HP", "Do what with Pikachu? Summary"],
+                  ["Really?", "Really?"], ["Pikachu, 13 HP", "Do what with Pikachu? Summary"]], reads
     assert_equal ["Pikachu, 13 HP", "Pikachu, not entered"], [info.info_text, info.row_text]
+  end
+
+  test "with nothing on T the party's question is on both keys" do
+    info = PokeAccess::Info
+    info.set_info(nil, nil)
+    reads = nil
+    party_commands { |list| list.update; reads = [info.info_text, info.row_text] }
+    assert_equal ["Do what with Pikachu?", "Do what with Pikachu? Entry"], reads
+    assert_nil info.info_text
+  end
+
+  test "a yes or no of the party leaves T on the Pokemon and has its question on Ctrl+T, with the answer focused" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Pikachu, 13 HP", "Pikachu, not entered")
+    reads = nil
+    party_screen(:pbDisplayConfirm, "Take the berry?") { |list| list.update; reads = [info.info_text, info.row_text] }
+    assert_equal ["Pikachu, 13 HP", "Take the berry? Entry"], reads
   end
 
   test "cancelling the action list restores both keys and does not change the game return value" do
@@ -114,20 +131,22 @@ class ScreenQuestionTest < PokeAccessTest
   private
 
   # The party's command window as it updates inside pbShowCommands, in the same order as the game.
-  def party_commands
-    chain = PokeAccess::Hooks.instance_variable_get(:@chains)["PokemonScreen_Scene#pbShowCommands"]
+  def party_commands(&blk); party_screen(:pbShowCommands, "Do what with Pikachu?", ["Entry", "Summary", "Cancel"], &blk); end
+
+  # Calls a method of the party's scene, the block given the list it runs.
+  def party_screen(meth, *args)
+    chain = PokeAccess::Hooks.instance_variable_get(:@chains)["PokemonScreen_Scene##{meth}"]
     size = chain.length
-    PokeAccess::Hooks.around_hook("PokemonScreen_Scene", :pbShowCommands) do |_scene, _nxt, args|
-      list = Window_DrawableCommand.new(args[1])
+    PokeAccess::Hooks.around_hook("PokemonScreen_Scene", meth) do |_scene, _nxt, _args|
+      list = Window_DrawableCommand.new(["Entry", "Summary", "Cancel"])
       list.index = 0
       list.active = true
       yield list
     end
-    PokemonScreen_Scene.new.pbShowCommands("Do what with Pikachu?", ["Entry", "Summary", "Cancel"])
+    PokemonScreen_Scene.new.send(meth, *args)
   ensure
     chain.slice!(size..-1) if chain && size
   end
-
 
   # Drops what the dialogue reader carries over from earlier lines (its half-second copy window, a promised head or
   # tail, the repeat key's line), so the line under test is said as it is.

@@ -2,20 +2,19 @@ module PokeAccess
   # The party's command list (0222_NewParty): a column of sprites ("cmd0"...) over the commands pbShowCommands gets,
   # with the cursor at @index, not a command window.
   module XenoverseParty
-    # Runs the command list; once it returns, the info key goes back to the Pokemon.
+    # Runs the command list: T goes on with the Pokemon it is painted over and Ctrl+T says its question and the command
+    # focused, as in every party (Info.asked_over).
     def self.commands(scene, args)
       previous = @modal
-      @modal = { :scene => scene, :commands => args[1], :pokemon => args[4] }
-      yield
+      @modal = { :scene => scene, :commands => args[1] }
+      PokeAccess::Info.kept do
+        PokeAccess::Info.set_info(:pokemon, args[4]) if args[4]
+        PokeAccess::Info.asked_over(PokeAccess.clean(args[0].to_s)) { yield }
+      end
     ensure
       current = @modal
       @modal = previous
       PokeAccess::Cursor.reset(current, :xenoverse_party_command) if current
-      if current && !previous
-        PokeAccess::Info.clear_text
-        pokemon = current[:pokemon]
-        PokeAccess::Info.set_info(:pokemon, pokemon) if pokemon
-      end
     end
 
     # The word painted beside the key that ends a choice of several Pokemon.
@@ -58,7 +57,7 @@ module PokeAccess
       text = PokeAccess.clean(commands[index].to_s)
       return if text.empty?
       PokeAccess::Cursor.announce(modal, :xenoverse_party_command, [index, text], true, false) do
-        PokeAccess::Info.set_info(:text, text, text)
+        PokeAccess::Info.option(text)
         text
       end
     end

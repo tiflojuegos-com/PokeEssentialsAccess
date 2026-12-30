@@ -378,6 +378,7 @@ class XenoverseProfileTest < ProfileProcessTest
         commands.each_index { |i| @cmds["cmd#{i}"] = Spr.new }
         pbDrawTextPositions(Object.new, [[helptext, 30, 348, 0]])
         [0, 1].each { |i| @index = i; updateCmds }
+        $party_keys = [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
         @index
       end
       def updateCmds; end
@@ -1016,8 +1017,10 @@ class XenoverseProfileTest < ProfileProcessTest
 
     def party_play
       scene = PokemonScreen_Scene.new
-      shown = said { scene.pbShowCommands("Do what with Shyleon?", ["Summary", "Switch"], nil, 0, Mon.new("Shyleon")) }
+      member = TestPoke.build(:name => "Shyleon")
+      shown = said { scene.pbShowCommands("Do what with Shyleon?", ["Summary", "Switch"], nil, 0, member) }
       probe(:party) { texts(shown) }
+      probe(:party_keys) { $party_keys + [PokeAccess::Info.pokemon_info(member)] }
       hurt = TestPoke.build(:name => "Onix")
       def hurt.status; 3; end
       probe(:party_several) do
@@ -1633,6 +1636,11 @@ class XenoverseProfileTest < ProfileProcessTest
 
   test "the party's commands follow the question the core says once, each by the button under the cursor" do
     assert_equal ["Do what with Shyleon?", "Summary", "Switch"], played(:party)
+  end
+
+  test "with the party's commands open T says the Pokemon and Ctrl+T the question with the command" do
+    info, row, pokemon = played(:party_keys)
+    assert_equal [pokemon, "Do what with Shyleon? Switch"], [info, row]
   end
 
   test "a choice of several says the key that confirms, the word at the place past the panels, and a status under its order" do

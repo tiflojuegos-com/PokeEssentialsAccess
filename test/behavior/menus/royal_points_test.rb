@@ -12,6 +12,7 @@ class PokemonOptionPuntos_Scene
 
   def pbStartScene; @sprites["puntos_totales"].text = "Total: 12"; end
   def pbEndScene; end
+  def pbUpdate; :updated; end
   def pbChangeSelection; :changed; end
   def updateDescription; :described; end
 end
@@ -98,6 +99,16 @@ class RoyalPointsTest < PokeAccessTest
       scene.send(meth)
       assert_equal "Puntos por capturar Pokémon.", PokeAccess::Info.info_text, meth.to_s
     end
+  end
+
+  test "Ctrl+T says the focused slider as it stands after an edit, T going on with its help" do
+    win = Window_PokemonOption_Sky.new(OPTIONS, [3, 7])
+    scene = PokemonOptionPuntos_Scene.new(win)
+    scene.sprites["textbox"].text = "Puntos por derrotar Entrenadores."
+    scene.pbChangeSelection
+    win.instance_variable_get(:@values)[0] = 5
+    scene.pbUpdate
+    assert_equal ["Puntos por derrotar Entrenadores.", "Entrenadores: 5"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
   end
 
   test "reads the total the screen paints as it opens, queued" do

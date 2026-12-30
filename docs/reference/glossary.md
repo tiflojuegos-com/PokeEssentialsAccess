@@ -154,8 +154,8 @@ page that explains it.
   ([Hooks](../architecture/hooks.md#what-a-hook-is)).
 - **remap screen**: the Remap game controls screen of the configuration menu, which binds the game's buttons, the
   extras and the mod keys ([Keys](keys.md#remap-screen)).
-- **room**: one of the parts into which the transfers within a map divide it
-  ([World and routes](../architecture/world-and-routes.md#transfers)).
+- **room**: one of the parts into which the transfers within a map divide it, or one of those an indoor map draws
+  apart ([World and routes](../architecture/world-and-routes.md#transfers)).
 - **route style**: the `route_style` setting, which prices a route's presses and turns as `:shortest`, `:balanced` or
   `:straightest` ([World and routes](../architecture/world-and-routes.md#goals-cost-and-states)).
 - **rule owner**: the tiles a terrain rule answers for, given by `:tags`, `:kinds`, `:flags` or `:tiles`

@@ -825,6 +825,7 @@ class PokemonScreen_Scene
   end
   # A member's command menu; Reminiscencia's copy takes a fourth argument, whether the limits box shows.
   def pbShowCommands(_helptext, _commands, index = 0, _showheart = true); index; end
+  def pbDisplayConfirm(_text); true; end
 end
 
 # The gen-6 summary scene: pbStartScene draws the first page during the open (drawPage -> drawPageOne), a chain the

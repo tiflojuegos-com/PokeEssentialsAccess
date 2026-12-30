@@ -951,6 +951,12 @@ rooms away a target is. The note comes from the regions while the list hides unr
 (`Locator.rooms_apart?`), and from the route about to be said otherwise. While rooms are told apart, the list puts
 the player's own room first, except in the fixed order.
 
+Rooms that no transfer joins, as the houses of a town that share a map, are told by how the map draws them
+(`PokeAccess::Rooms`, `core/nav/rooms.rb`), indoors alone. The fill is the solid tile the map wears most, or no tile
+at all, and never an autotile such as water. What is drawn without a gap is a room, and two rooms are apart when each
+has its own way out of the map and no route joins them (`Locator.room_apart?`). The list notes a target in one of them
+as in another room, and the room values of `hide_unreachable` leave it out.
+
 ## Puzzles
 
 A profile models a map's puzzle with `mechanic(kind, maps)`. The block's verbs (`World::Mechanics::Builder`) declare

@@ -75,19 +75,18 @@ module PokeAccess
       nil
     end
 
-    # Continue has its own painted summary. When the game opens a separate save chooser (or has no save yet),
-    # the title menu has no summary. Keep its actual command available until the chooser takes over.
+    # Puts the load menu's focused row on the keys: the summary of the save painted under Continue, else the command.
     def self.publish(scene)
       win = PokeAccess.sprite(scene, "cmdwindow")
       return if win && win.respond_to?(:active) && !win.active
       index = (win.index rescue nil)
       summary = PokeAccess.ivar(scene, :@access_summary).to_s
       return unless PokeAccess::Cursor.changed?(scene, :load_info, [win, index, summary])
-      text = summary if index == 0 && !summary.empty?
-      if summary.empty? && index && index >= 0
+      text = index == 0 ? summary : ""
+      if text.empty? && index && index >= 0
         text = PokeAccess.clean(PokeAccess::Menus.row_words(PokeAccess::Menus.focused_text(win)).to_s)
       end
-      text && !text.empty? ? PokeAccess::Info.set_info(:text, text, text) : PokeAccess::Info.clear_text
+      !text.empty? ? PokeAccess::Info.set_info(:text, text, text) : PokeAccess::Info.clear_text
     end
 
     # The menu's command loop starts over its window: from the second time on, back from what a row opened, its row is

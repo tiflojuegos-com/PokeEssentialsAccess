@@ -23,6 +23,7 @@ class IberiaPuzzlesTest < PokeAccessTest
     $game_self_switches = @selfs
     PokeAccess::IberiaMurciaGym.reset
     PokeAccess::IberiaCue.reset
+    $game_switches[PokeAccess::IberiaEncierro::RUN] = false
     PokeAccess::IberiaEncierro.tick
     super
   end
