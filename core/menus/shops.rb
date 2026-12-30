@@ -32,12 +32,24 @@ module PokeAccess
       PokeAccess::Menus.list_again(PokeAccess.sprite(scene, "itemwindow"))
     end
 
-    # Watches the mart's quantity prompt (pbChooseNumber) while it runs, for the count in the bag its own window shows.
-    def self.prompt_open(scene); @prompt = scene; end
+    # Keep the prompt until it closes: the player can change the amount after the bag count was read.
+    def self.prompt_open(scene, question = nil)
+      @prompt = scene
+      @question = question
+      @count = nil
+    end
+
+    # The current quantity and total belong to the question, not to the underlying stock row.
+    def self.prompt_amount(amount)
+      return unless @prompt
+      line = PokeAccess.sentences([@question, amount])
+      PokeAccess::Info.set_info(:text, line, line)
+      PokeAccess::Info.add_to_row(@count, :mart_bag)
+    end
 
     # Stops watching, dropping a count in the bag that no amount followed.
     def self.prompt_close
-      @prompt = nil
+      @prompt = @question = @count = nil
       PokeAccess::NumberEntry.aside = nil
     end
 
@@ -46,12 +58,13 @@ module PokeAccess
     # said after the amount.
     def self.prompt_text(win, raw)
       scene = @prompt
-      return if scene.nil? || !(win.visible rescue true)
+      return if scene.nil? || @count || !(win.visible rescue true)
       sprites = PokeAccess.ivar(scene, :@sprites)
       return if sprites.is_a?(Hash) && sprites.values.any? { |s| s.equal?(win) }
       t = PokeAccess.clean(raw.to_s.gsub(PokeAccess::NumberEntry::LAYOUT, " "))
       return if t.empty? || PokeAccess::NumberEntry.line(raw)
-      @prompt = nil
+      @count = t
+      PokeAccess::Info.add_to_row(t, :mart_bag)
       PokeAccess::NumberEntry.aside = t
     rescue StandardError => e
       PokeAccess.swallowed(e)
@@ -73,6 +86,17 @@ PokeAccess::Hooks.before_hook("BattlePointShop_Scene", :pbChooseItem, :optional 
   PokeAccess::Shops.row_again(scene)
 end
 
+# These shops draw their own questions and results over the item list. ScreenMessages voices them at entry;
+# the info keys need the same line for the lifetime of the blocking window, then the original item again.
+PokeAccess::Engine.scene_classes("PokemonMartScene", "PokemonMart_Scene", "BattlePointShop_Scene").each do |cls|
+  [:pbConfirm, :pbDisplayConfirm, :pbDisplay, :pbDisplayPaused].each do |meth|
+    PokeAccess::Hooks.around_hook(cls, meth, :optional => true) do |_scene, nxt, args|
+      line = PokeAccess.dialogue_text(args[0]) if args[0].is_a?(String)
+      PokeAccess::Info.while_shown(line) { nxt.call }
+    end
+  end
+end
+
 # qtywindow exists only in the modern layout, hence optional; the money window everywhere. Up to v19 the count in the
 # bag is instead a window of the quantity prompt's own, watched while pbChooseNumber, the prompt's loop, runs.
 PokeAccess::Engine.scene_classes("PokemonMartScene", "PokemonMart_Scene").each do |cls|
@@ -82,10 +106,11 @@ PokeAccess::Engine.scene_classes("PokemonMartScene", "PokemonMart_Scene").each d
   PokeAccess::Hooks.before_hook(cls, :pbChooseBuyItem, :optional => true) do |scene, _a|
     PokeAccess::Shops.row_again(scene)
   end
-  PokeAccess::Hooks.around_hook(cls, :pbChooseNumber, :optional => true) do |scene, nxt, _a|
-    PokeAccess::Shops.prompt_open(scene)
+  PokeAccess::Hooks.around_hook(cls, :pbChooseNumber, :optional => true) do |scene, nxt, args|
+    question = PokeAccess.dialogue_text(args[0])
+    PokeAccess::Shops.prompt_open(scene, question)
     begin
-      nxt.call
+      PokeAccess::Info.while_shown(question) { nxt.call }
     ensure
       PokeAccess::Shops.prompt_close
     end

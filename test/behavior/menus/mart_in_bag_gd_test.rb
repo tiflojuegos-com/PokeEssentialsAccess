@@ -45,6 +45,35 @@ class MartInBagGdTest < PokeAccessTest
     silent.replace(kept) if kept
   end
 
+  class Mart
+    def pbConfirm(question); yield; true; end
+
+    def pbChooseNumber(question, item, maximum)
+      price = Window_UnformattedTextPokemon.new("")
+      price.text = "x3<r>$ 600"
+      yield
+      3
+    end
+  end
+
+  test "the modern mart reads the active question and amount then restores the selected row" do
+    with_files("core/menus/screen_messages.rb", "core/menus/shops.rb", named: { PokemonMart_Scene: Mart }) do
+      scene = Mart.new
+      PokeAccess::Info.set_info(:text, "Poké Ball", "Poké Ball, $ 200")
+      question = "Buy 3 Poké Balls for $600?"
+      assert scene.pbConfirm(question) {
+        assert_equal question, PokeAccess::Info.info_text
+        assert_equal question, PokeAccess::Info.row_text
+      }
+      assert_equal 3, scene.pbChooseNumber("How many?", 1, 5) {
+        line = "How many? #{amount(3, 600)}"
+        assert_equal line, PokeAccess::Info.info_text
+        assert_equal line, PokeAccess::Info.row_text
+      }
+      assert_equal "Poké Ball, $ 200", PokeAccess::Info.row_text
+    end
+  end
+
   private
 
   # Runs the block with the mart's prompt open over a scene keeping its own qtywindow, as the hook on pbChooseNumber
