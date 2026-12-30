@@ -75,13 +75,19 @@ module PokeAccess
       nil
     end
 
-    # Publishes the summary of the save on show (Multi Save's arrows start the screen again on another) for the info
-    # key and Ctrl+T while the cursor is on Continue, the panel that shows it; withdraws it as the cursor leaves.
+    # Continue has its own painted summary. When the game opens a separate save chooser (or has no save yet),
+    # the title menu has no summary. Keep its actual command available until the chooser takes over.
     def self.publish(scene)
-      t = PokeAccess.ivar(scene, :@access_summary).to_s
-      on = !t.empty? && ((PokeAccess.sprite(scene, "cmdwindow").index rescue nil) == 0)
-      return unless PokeAccess::Cursor.changed?(scene, :load_info, [on, t])
-      on ? PokeAccess::Info.set_info(:text, t, t) : PokeAccess::Info.clear_text
+      win = PokeAccess.sprite(scene, "cmdwindow")
+      return if win && win.respond_to?(:active) && !win.active
+      index = (win.index rescue nil)
+      summary = PokeAccess.ivar(scene, :@access_summary).to_s
+      return unless PokeAccess::Cursor.changed?(scene, :load_info, [win, index, summary])
+      text = summary if index == 0 && !summary.empty?
+      if summary.empty? && index && index >= 0
+        text = PokeAccess.clean(PokeAccess::Menus.row_words(PokeAccess::Menus.focused_text(win)).to_s)
+      end
+      text && !text.empty? ? PokeAccess::Info.set_info(:text, text, text) : PokeAccess::Info.clear_text
     end
 
     # The menu's command loop starts over its window: from the second time on, back from what a row opened, its row is
@@ -140,6 +146,7 @@ end
 # Back from the Mystery Gift, the list of other saves or the debug menu, the command loop runs again on the row it left.
 PokeAccess::Engine.scene_classes("PokemonLoadScene", "PokemonLoad_Scene").each do |cls|
   PokeAccess::Hooks.before_hook(cls, :pbChoose, :optional => true) do |scene, _a|
+    PokeAccess::Cursor.reset(scene, :load_info)
     PokeAccess::LoadPanel.menu_runs(PokeAccess.sprite(scene, "cmdwindow"))
   end
 end

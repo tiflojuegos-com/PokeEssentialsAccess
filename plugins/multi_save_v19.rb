@@ -17,7 +17,9 @@ module PokeAccess
                else
                  PokeAccess::I18n.t(:load_slot_bare, :n => pos + 1)
                end
-        PokeAccess.sentences([slot, painted_slot(pairs, pos + 1)])
+        line = PokeAccess.sentences([slot, painted_slot(pairs, pos + 1)])
+        PokeAccess::Info.set_info(:text, line, line)
+        line
       end
     end
 
@@ -92,6 +94,11 @@ module PokeAccess
   end
 end
 
+# The blocking picker drives the paint readers. Restore the caller's information on return, cancel or reset.
+PokeAccess::Hooks.around_hook("ScreenChooseFileSave", :movePanel, :optional => true, :hook_container => true) do |_s, nxt, _a|
+  PokeAccess::Info.kept { nxt.call }
+end
+
 PokeAccess::Hooks.on_paint("ScreenChooseFileSave", :textPanel, :optional => true) do |screen, pairs, _a|
   PokeAccess::MultiSaveV19.say_row(screen, pairs)
 end
@@ -101,11 +108,17 @@ end
 PokeAccess::Hooks.on_paint("ScreenChooseFileSave", :drawInfor, :optional => true) do |screen, pairs, _a|
   PokeAccess::Cursor.reset(screen, :msv_row)
   screen.instance_variable_set(:@access_options, PokeAccess::MultiSaveV19.options(pairs))
-  PokeAccess.speak(PokeAccess::MultiSaveV19.page_text(pairs, PokeAccess::MultiSaveV19.team_text(screen)), true)
+  page = PokeAccess::MultiSaveV19.page_text(pairs, PokeAccess::MultiSaveV19.team_text(screen))
+  screen.instance_variable_set(:@access_page, page)
+  PokeAccess::Info.set_info(:text, page, page)
+  PokeAccess.speak(page, true)
 end
 
 PokeAccess::Hooks.after_hook("ScreenChooseFileSave", :choosePanelInfor, :optional => true) do |screen, _r, _a|
-  PokeAccess.speak(PokeAccess::MultiSaveV19.option_text(screen), true)
+  label = PokeAccess::MultiSaveV19.option_text(screen)
+  row = PokeAccess.ivar_i(screen, :@posinfor) == 0 ? PokeAccess.ivar(screen, :@access_page) : label
+  PokeAccess::Info.set_info(:text, label, row)
+  PokeAccess.speak(label, true)
 end
 
 # The save menu's questions: the first one's answer decides whether the summary panel is seen.
