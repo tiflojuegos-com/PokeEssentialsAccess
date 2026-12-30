@@ -12,6 +12,7 @@
     summary_ivs
     passability
     pallet_lab
+    mart_rooms
     puzzles/vermilion_gym
     puzzles/saffron_gym
     puzzles/cinnabar_mansion
