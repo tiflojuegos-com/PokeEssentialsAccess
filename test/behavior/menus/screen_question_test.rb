@@ -10,6 +10,42 @@ class ScreenQuestionTest < PokeAccessTest
     assert_equal [["¿Quieres soltar a Chispa?", false]], SpeakCapture.log
   end
 
+  test "a PC question puts the question and its focused answer on the info keys until the box returns" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Empty, row 1 column 3", "Box 1. Empty, row 1 column 3")
+    scene = PokemonStorageScene.new
+    reads = []
+    scene.commands_loop = lambda do |_message, commands, index|
+      list = Window_DrawableCommand.new(commands)
+      list.index = index
+      list.active = true
+      list.update
+      reads.push([info.info_text, info.row_text])
+      list.index = 1
+      list.update
+      reads.push([info.info_text, info.row_text])
+      list.index
+    end
+    question = "Continue Box operations?"
+    assert_equal 1, scene.pbShowCommands(question, ["Yes", "No"])
+    assert_equal [[question, "#{question} Yes"], [question, "#{question} No"]], reads
+    assert_equal ["Empty, row 1 column 3", "Box 1. Empty, row 1 column 3"], [info.info_text, info.row_text]
+  end
+
+  test "closing a PC list restores its slot and keeps the game's cancel result" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Empty", "Box 2. Empty")
+    scene = PokemonStorageScene.new
+    question = nil
+    scene.commands_loop = lambda do |_message, _commands, _index|
+      question = info.info_text
+      -1
+    end
+    assert_equal(-1, scene.pbShowCommands("Deposit in which Box?", ["Box 1", "Box 2"], 1))
+    assert_equal "Deposit in which Box?", question
+    assert_equal ["Empty", "Box 2. Empty"], [info.info_text, info.row_text]
+  end
+
   test "choosing a box says the question, then the box the list opens on, queued, whichever box that is" do
     { 0 => "Box 1 (0/30)", 2 => "Box 3 (5/30)" }.each do |current, box|
       forget_dialogue

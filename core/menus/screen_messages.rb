@@ -34,6 +34,12 @@ end
   end
 end
 
+# The PC's command window opens over the box. While it is up, read its question and the focused answer.
+PokeAccess::Hooks.around_hook("PokemonStorageScene", :pbShowCommands, :optional => true) do |_scene, nxt, args|
+  next nxt.call unless args[0].is_a?(String) && args[1].is_a?(Array)
+  PokeAccess::Info.while_shown(PokeAccess.clean(args[0])) { nxt.call }
+end
+
 # The item-storage title (Withdraw or Toss), captured on open as the first caption painted (the modern era paints
 # the list first), queued. The Withdraw/Toss subclasses override only initialize, so the parent covers them.
 PokeAccess::Hooks.variants(["ItemStorageScene", "ItemStorage_Scene"], :pbStartScene) do |cname|
