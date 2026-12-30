@@ -21,13 +21,40 @@ end
 # Battle messages, also capturing the battle for the hp and field keys. The message hooks use say_dialogue, which
 # files the line for the repeat key (gen 6's loop never reaches Kernel.pbMessageDisplay). pbDisplay, through which an
 # item used in battle says what it did, is an alias from v18 on and calls pbDisplayMessage before (one line, once).
+# The scene keeps polling input while it draws the message. Give both info keys the line during that loop.
 [:pbDisplayMessage, :pbDisplay].each do |meth|
-  PokeAccess::Hooks.before_hook(PokeAccess::BattleG6::SCENE, meth, :optional => meth == :pbDisplay) do |scene, args|
+  PokeAccess::Hooks.around_hook(PokeAccess::BattleG6::SCENE, meth, :optional => meth == :pbDisplay) do |scene, nxt, args|
     battle = scene.instance_variable_get(:@battle)
     PokeAccess::Battle.set_battle(battle)
     PokeAccess::BattleScene.flush_strip(args[0])
     PokeAccess.say_dialogue(args[0])
     PokeAccess::Battle.announce_opening_field(battle)
+    PokeAccess::Info.while_shown(PokeAccess.dialogue_text(args[0])) { nxt.call }
+  end
+end
+
+# The attack's last report is still current at the start of the round's closing animations, before the next
+# message. Pass it once to the end of that same battle's round and give the previous selection back on exit.
+[:pbAttackPhase, :pbEndOfRoundPhase].each do |phase|
+  PokeAccess::Hooks.around_hook("PokeBattle_Battle", phase, :optional => true, :hook_container => true) do |battle, nxt, _args|
+    last = PokeAccess.ivar(battle, :@access_attack_line) if phase == :pbEndOfRoundPhase
+    battle.instance_variable_set(:@access_attack_line, nil)
+    PokeAccess::Info.kept do
+      PokeAccess::Info.set_info(:text, last, last) if last
+      PokeAccess::Speech.observe(:gen6_turn_info) do |msg|
+        if msg.category == :battle && !msg.interrupt
+          last = msg.text
+          PokeAccess::Info.set_info(:text, last, last)
+        end
+      end
+      begin
+        result = nxt.call
+        battle.instance_variable_set(:@access_attack_line, last) if phase == :pbAttackPhase && last
+        result
+      ensure
+        PokeAccess::Speech.unobserve(:gen6_turn_info)
+      end
+    end
   end
 end
 
