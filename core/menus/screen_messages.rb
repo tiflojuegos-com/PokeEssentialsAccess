@@ -23,6 +23,18 @@ PokeAccess::SCREEN_MSG_SCENES.each do |cname|
   end
 end
 
+# The party's action menu sits over the selected member. Keep its prompt for Ctrl+T and let the active
+# command window supply the current action for T. A return or cancellation restores the member's information.
+["PokemonScreen_Scene", "PokemonParty_Scene"].each do |cname|
+  PokeAccess::Hooks.around_hook(cname, :pbShowCommands, :optional => true) do |_scene, nxt, args|
+    if args[0].is_a?(String) && args[1].is_a?(Array)
+      PokeAccess::Info.while_shown(PokeAccess.clean(args[0]), :command) { nxt.call }
+    else
+      nxt.call
+    end
+  end
+end
+
 # The item-storage title (Withdraw or Toss), captured on open as the first caption painted (the modern era paints
 # the list first), queued. The Withdraw/Toss subclasses override only initialize, so the parent covers them.
 PokeAccess::Hooks.variants(["ItemStorageScene", "ItemStorage_Scene"], :pbStartScene) do |cname|

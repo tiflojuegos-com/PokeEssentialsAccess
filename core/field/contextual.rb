@@ -6,7 +6,7 @@ module PokeAccess
     @published = 0
 
     # Stores what the info key reads next and the focused row for Ctrl+T.
-    # param kind one of :move/:item/:pokemon/:trainer/:battle_foe/:text (a ready string)/:message (the dialogue's open
+    # param kind one of :move/:item/:pokemon/:trainer/:battle_foe/:text (a ready string)/:command (the focused command)/:message (the dialogue's open
     #   message)/:map (map_text)
     # param row the focused row at full verbosity, a Proc for a panel that changes in place, or nil for no row
     def self.set_info(kind, data, row = nil)
@@ -39,9 +39,11 @@ module PokeAccess
     # Whether both keys say a line on show (while_shown) and nothing else has been published since.
     def self.asking?; @asking ? true : false; end
 
-    # The option focused in a list that a line on show opened (while_shown): Ctrl+T says it after the line.
+    # Ctrl+T adds the option after the prompt. In a command menu T reads the action itself.
     def self.option(text)
-      add_to_row(text, :option) if @asking
+      return unless @asking
+      @data = text if @kind == :command && !text.to_s.strip.empty?
+      add_to_row(text, :option)
     end
 
     # What Ctrl+T says: the focused row whole and its windows, or nil where the screen published no row.
@@ -76,7 +78,7 @@ module PokeAccess
 
     # Runs a block with a line on the info key and Ctrl+T while what shows it is up, and gives both back as they were; a
     # blank line leaves them alone.
-    # param kind :text, or :message for the game's dialogue
+    # param kind :text, :message for the game's dialogue, or :command for a menu of actions
     def self.while_shown(line, kind = :text)
       kept do
         unless line.to_s.strip.empty?
@@ -95,7 +97,7 @@ module PokeAccess
       when :pokemon    then pokemon_info(@data)
       when :trainer    then trainer_info
       when :battle_foe then PokeAccess::Battle.foe_info
-      when :text       then @data
+      when :text, :command then @data
       when :message    then owner_line || @data
       when :map        then map_text
       end
