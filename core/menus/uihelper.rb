@@ -16,7 +16,13 @@ module PokeAccess
           meta.send(:alias_method, orig, m)
           meta.send(:define_method, m) do |helpwindow, msg, *rest, &blk|
             PokeAccess.say_dialogue(msg)
-            send(orig, helpwindow, msg, *rest, &blk)
+            if m.to_s == "pbShowCommands" && msg.is_a?(String) && rest[0].is_a?(Array)
+              PokeAccess::Info.while_shown(PokeAccess.dialogue_text(msg), :command) do
+                send(orig, helpwindow, msg, *rest, &blk)
+              end
+            else
+              send(orig, helpwindow, msg, *rest, &blk)
+            end
           end
         end
       end

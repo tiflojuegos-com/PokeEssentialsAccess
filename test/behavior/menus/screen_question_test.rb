@@ -73,6 +73,28 @@ class ScreenQuestionTest < PokeAccessTest
     assert_equal ["Pikachu", "Pikachu, first"], [info.info_text, info.row_text]
   end
 
+  test "an item action menu through UIHelper gives both keys the current action and restores the item on exit" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Poké Ball. A device for catching wild Pokémon.", "Poké Ball: 1, 1 of 2")
+    reads = []
+    result = BagCommands.pbShowCommands(nil, "Poké Ball is selected.", ["Use", "Cancel"]) do |list|
+      list.update
+      reads.push([info.info_text, info.row_text])
+      list.index = 1
+      list.update
+      reads.push([info.info_text, info.row_text])
+      list.index = 0
+      list.update
+      reads.push([info.info_text, info.row_text])
+      -1
+    end
+    assert_equal(-1, result)
+    assert_equal [["Use", "Poké Ball is selected. Use"], ["Cancel", "Poké Ball is selected. Cancel"],
+                  ["Use", "Poké Ball is selected. Use"]], reads
+    assert_equal ["Poké Ball. A device for catching wild Pokémon.", "Poké Ball: 1, 1 of 2"],
+                 [info.info_text, info.row_text]
+  end
+
   test "the PC's cursor mode is the normal one with nothing set" do
     PokeAccess::StorageModes.say(World.stub_scene)
     assert_equal [[PokeAccess::I18n.t(:pc_mode_normal), true]], SpeakCapture.log
@@ -112,6 +134,18 @@ class ScreenQuestionTest < PokeAccessTest
   end
 
   private
+
+  # The bag's UIHelper opens a separate command window and updates it while the bag is still on screen.
+  module BagCommands
+    def self.pbShowCommands(_window, _prompt, commands, index = 0)
+      list = Window_DrawableCommand.new(commands)
+      list.index = index
+      list.active = true
+      yield list
+    end
+  end
+  PokeAccess::UIHelperWrap.wrap(["pbShowCommands"], "ScreenQuestionTest::BagCommands")
+
 
   # The party's command window as it updates inside pbShowCommands, in the same order as the game.
   def party_commands
