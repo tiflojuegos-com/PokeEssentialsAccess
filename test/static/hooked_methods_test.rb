@@ -13,6 +13,7 @@ class HookedMethodsTest < PokeAccessTest
     "PokemonSummary_Scene#iv" => "no hook: the kind beside pbDisplayIVRating in plugins/bw_summary.rb",
     "PokemonTrainerCardSceneGBC#changeIndexParty" => "Rejuvenation, RejuvCustomScripts.rb",
     "PokemonTrainerCardSceneGBC#drawSummaryHeader" => "Rejuvenation, RejuvCustomScripts.rb",
+    "ScreenChooseFileSave#movePanel" => "Fire Ash, Multiple save (v.19), Multiple_save_file.rb",
     "TrainerAbility#pbLevelUpLvlUpdate" => "Dark Horizon, TrainerAbilities_LevelUp.rb",
     "TrainerAbility#pbLevelUpSelection" => "Dark Horizon, TrainerAbilities_LevelUp.rb",
     "TrainerAbility#pbLevelUpUpdate" => "Dark Horizon, TrainerAbilities_LevelUp.rb",

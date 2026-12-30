@@ -36,6 +36,7 @@ class ScreenChooseFileSave
     :drawn
   end
   def choosePanelInfor; :moved; end
+  def movePanel(_type); yield; end
   def move(pos); @position = pos; textPanel; end
   def option(i); @posinfor = i; choosePanelInfor; end
 end
@@ -67,6 +68,57 @@ class MultiSaveV19GdTest < PokeAccessTest
   PAGE = "Pueblo Ceniza. Ceniza. Badges: 3. Pokédex: 45. Time: 1h 2m"
   # The save scene stub's summary panel, as its markup reads cleaned.
   PANEL = "Ruta 5, Player, Ceniza, Time, 3h 12m, Badges, 3"
+
+  test "the picker publishes the current slot, the painted load page and the highlighted choice" do
+    screen = ScreenChooseFileSave.new(3, true)
+    screen.slot_rows = ["1: Val / Casaba Villa", "2: Val / Novo Town", "3: Ana / Grouz"]
+    info = PokeAccess::Info
+    info.set_info(:text, "Previous", "Previous row")
+    result = screen.movePanel(1) do
+      screen.textPanel
+      first = "#{t(:load_slot, :n => 1, :tot => 3)}. Val / Casaba Villa"
+      assert_equal first, info.info_text
+      assert_equal first, info.row_text
+      screen.move(1)
+      second = "#{t(:load_slot, :n => 2, :tot => 3)}. Val / Novo Town"
+      assert_equal second, info.info_text
+      assert_equal second, info.row_text
+      screen.drawInfor(1)
+      page = "Load. #{PAGE}. Mystery Gift"
+      assert_equal page, info.info_text
+      assert_equal page, info.row_text
+      screen.option(1)
+      assert_equal "Mystery Gift", info.info_text
+      assert_equal "Mystery Gift", info.row_text
+      screen.option(0)
+      assert_equal t(:msv_continue), info.info_text
+      assert_equal page, info.row_text
+      screen.textPanel
+      assert_equal second, info.info_text
+      assert_equal second, info.row_text
+      :cancelled
+    end
+    assert_equal :cancelled, result
+    assert_equal "Previous", info.info_text
+    assert_equal "Previous row", info.row_text
+  end
+
+  test "leaving the picker on an error restores the previous context and never reloads a file" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Bag", "Potion")
+    screen = ScreenChooseFileSave.new(1)
+    assert_raises(RuntimeError) do
+      screen.movePanel(0) do
+        screen.drawInfor(0)
+        assert_equal "Save. #{PAGE}", info.info_text
+        assert_equal "Save. #{PAGE}", info.row_text
+        raise "Reset"
+      end
+    end
+    assert_equal 0, screen.loads
+    assert_equal "Bag", info.info_text
+    assert_equal "Potion", info.row_text
+  end
 
   test "opening the picker says the focused file and how many there are, queued behind the question" do
     ScreenChooseFileSave.new(3).textPanel

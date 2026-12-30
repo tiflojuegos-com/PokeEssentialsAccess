@@ -64,6 +64,31 @@ class LoadPanelTest < PokeAccessTest
     assert_equal T.t(:load_party, :list => "Especie25, Especie4"), PokeAccess::LoadPanel.team_line(party), "elsewhere"
   end
 
+  test "a title menu without a Continue panel keeps its selected command on both keys" do
+    commands = ["Load Game", "New Game", "Options"]
+    scene = PokemonLoadScene.new
+    scene.pbStartScene(commands, false, nil, 0, 0)
+    win = Window_DrawableCommand.new(commands)
+    scene.instance_variable_get(:@sprites)["cmdwindow"] = win
+    info = PokeAccess::Info
+    [0, 1, 2, 0].each do |index|
+      win.index = index
+      scene.pbUpdate
+      assert_equal [commands[index], commands[index]], [info.info_text, info.row_text]
+    end
+    info.kept do
+      info.set_info(:text, "Save 1 of 2", "Save 1 of 2")
+      scene.pbUpdate
+      assert_equal "Save 1 of 2", info.row_text
+    end
+    assert_equal "Load Game", info.info_text
+    win.active = false
+    win.index = 1
+    info.set_info(:text, "Other menu", "Other menu")
+    scene.pbUpdate
+    assert_equal "Other menu", info.row_text
+  end
+
   test "the summary stays on the info key and Ctrl+T while the cursor is on Continue, and leaves with it" do
     saved = trainer(:numbadges => 2)
     scene = PokemonLoadScene.new
