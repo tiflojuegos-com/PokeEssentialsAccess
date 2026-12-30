@@ -57,6 +57,18 @@ module PokeAccess
     # Place value (power of ten, 0 = units) => its spoken column name.
     PLACES = [:ne_units, :ne_tens, :ne_hundreds, :ne_thousands, :ne_tenk, :ne_hundredk, :ne_millions]
 
+    # A digit selector can open without a message window (event command 103).
+    # Make the current value and column available only during that selector.
+    def self.digit_prompt?; !@digit_prompt.nil?; end
+
+    def self.with_digits(message)
+      previous = @digit_prompt
+      @digit_prompt = @question || (message && PokeAccess::Info.info_text) || ""
+      PokeAccess::Info.kept { yield }
+    ensure
+      @digit_prompt = previous
+    end
+
     # The spoken name of a digit column by its power of ten.
     def self.place_name(pw)
       PLACES[pw] ? PokeAccess::I18n.t(PLACES[pw]) : PokeAccess::I18n.t(:ne_place, :n => (10 ** pw))
@@ -72,6 +84,11 @@ module PokeAccess
       ln = win.instance_variable_get(:@access_lastnum)
       win.instance_variable_set(:@access_lastidx, idx)
       win.instance_variable_set(:@access_lastnum, num)
+      if @digit_prompt && (idx != li || num != ln)
+        line = PokeAccess.sentences([@digit_prompt, num.to_s])
+        row = PokeAccess.sentences([line, digit_column_text(win)])
+        PokeAccess::Info.set_info(:text, line, row)
+      end
       if li.nil?
         PokeAccess.speak(num.to_s, false)
       elsif idx != li
@@ -106,6 +123,10 @@ end
   PokeAccess::Hooks.after_hook(cn, :text=) do |w, _r, args|
     PokeAccess::NumberEntry.on_text(w, args[0])
   end
+end
+
+PokeAccess::Hooks.wrap_kernel("pbChooseNumber", "digit_entry_info", :around) do |args, nxt|
+  PokeAccess::NumberEntry.with_digits(args[0]) { nxt.call }
 end
 
 # The digit-column quantity selector draws its digits to a bitmap: read while active.
