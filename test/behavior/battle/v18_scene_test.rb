@@ -42,7 +42,7 @@ class V18SceneTest < ProfileProcessTest
 
     # The scene, its loops cut down to one choice: picks holds what each target choice returns.
     class PokeBattle_Scene
-      attr_accessor :battle, :picks, :shown
+      attr_accessor :battle, :picks, :shown, :target_path
       def initialize(battle)
         @battle = battle
         @sprites = { "commandWindow" => CommandMenuDisplay.new, "fightWindow" => FightMenuDisplay.new }
@@ -84,7 +84,10 @@ class V18SceneTest < ProfileProcessTest
       end
       def pbChooseTarget(_index, _type, _sprites = nil)
         show("targetWindow")
-        pbSelectBattler(1, 2)
+        (@target_path || [1]).each do |slot|
+          pbSelectBattler(slot, 2)
+          yield if block_given?
+        end
         ret = @picks.shift
         pbSelectBattler(-1)
         ret
@@ -157,6 +160,24 @@ class V18SceneTest < ProfileProcessTest
     end
     probe(:same_sizes) { choosing([1, 1], [1]) }
 
+    probe(:target_info) do
+      scene = field([2, 2])
+      scene.pbFightMenu(0) { true }
+      info = PokeAccess::Info
+      saved = [info.info_text, info.row_text]
+      scene.target_path = [1, 1, 2, 3, [nil, true, nil, true]]
+      scene.picks = [-1, 3]
+      rows = []
+      result = scene.pbChooseTarget(0, :foe) { rows << [info.info_text, info.row_text] }
+      cancelled = [info.info_text, info.row_text]
+      confirmed = scene.pbChooseTarget(0, :foe)
+      after = [info.info_text, info.row_text]
+      scene.pbSelectBattler(1, 2)
+      outside = [info.info_text, info.row_text]
+      { :rows => rows, :before => saved, :result => result, :cancelled => cancelled,
+        :confirmed => confirmed, :after => after, :outside => outside }
+    end
+
     probe(:question_info) do
       scene = field([1, 1])
       scene.pbFightMenu(0) { true }
@@ -228,6 +249,17 @@ class V18SceneTest < ProfileProcessTest
   test "a target cancelled from outside the move menu says no move, and one on one no target is said" do
     assert_equal [["Onix, #{t(:bt_target_foe)}", true]], played(:from_the_bag)
     assert_equal [], played(:same_sizes)
+  end
+
+  test "the target and its side own both keys only during selection, including a spread move" do
+    result = played(:target_info)
+    foe = "Onix, #{t(:bt_target_foe)}"
+    ally = "Eevee, #{t(:bt_target_ally)}"
+    other = "Rattata, #{t(:bt_target_foe)}"
+    assert_equal [foe, foe, ally, other, "#{foe}. #{other}"].map { |line| [line, line] }, result[:rows]
+    assert_match(/Tackle/, result[:before].first)
+    assert_equal [-1, 3], [result[:result], result[:confirmed]]
+    assert_equal [result[:before]] * 3, [result[:cancelled], result[:after], result[:outside]]
   end
 
   test "a battle question owns both info keys for its choice loop and restores the underlying move" do
