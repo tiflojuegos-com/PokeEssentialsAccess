@@ -839,6 +839,18 @@ module PokeAccess
       PokeAccess.speak(said, true)
     end
 
+    # The action at the end of a walk across a counter from a person. A counter can leave the player two tiles
+    # away, so "next to it" alone does not say which way to face. Only the player's own position can act.
+    def self.counter_action(target, at)
+      return nil if PokeAccess::Camera.active? || target.is_a?(SurfaceTarget)
+      return nil unless PokeAccess.ivar(target, :@trigger) == 0 && has_commands?(target)
+      across = PokeAccess::Routes::Planner.across_counters(target.x, target.y)
+      spot = across.find { |x, y, _face| x == at[0] && y == at[1] }
+      return nil unless spot
+      text = PokeAccess::Routes::Text
+      text.route_line(PokeAccess::I18n.t(:loc_act_here, :dir => text.side(spot[2])))
+    end
+
     # Speaks the route to the current target (Routes::Text.line, or why there is none), the piece's line on a puzzle
     # goal holding it (Puzzles.carried_line), or arrived_line on a target the player stands on (onto?); with route_stats
     # on, how its search went too. While the free camera is open, the way on foot from it (Planner.plan_from).
@@ -853,9 +865,10 @@ module PokeAccess
                route_plan(@target)
              end
       kinds = plan.route && PokeAccess::Routes::Moves.one_way(at[0], at[1], lvl, plan.route)
-      here = plan.kind == :walk && plan.route && plan.route.empty? && onto?(@target)
-      line = PokeAccess::Puzzles.carried_line(@target) ||
-             (here ? arrived_line(@target, true) : PokeAccess::Routes::Text.line(plan, at, kinds))
+      here = plan.kind == :walk && plan.route && plan.route.empty?
+      line = PokeAccess::Puzzles.carried_line(@target)
+      line ||= onto?(@target) ? arrived_line(@target, true) : counter_action(@target, at) if here
+      line ||= PokeAccess::Routes::Text.line(plan, at, kinds)
       stats = (PokeAccess::Config.route_stats rescue false) ? PokeAccess::Routes::Text.stats(plan) : nil
       PokeAccess.speak(stats ? "#{line}. #{stats}" : line, true)
     end
