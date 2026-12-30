@@ -16,7 +16,13 @@ module PokeAccess
           meta.send(:alias_method, orig, m)
           meta.send(:define_method, m) do |helpwindow, msg, *rest, &blk|
             PokeAccess.say_dialogue(msg)
-            send(orig, helpwindow, msg, *rest, &blk)
+            if m.to_s == "pbChooseNumber"
+              PokeAccess::NumberEntry.with_prompt(PokeAccess.dialogue_text(msg)) do
+                send(orig, helpwindow, msg, *rest, &blk)
+              end
+            else
+              send(orig, helpwindow, msg, *rest, &blk)
+            end
           end
         end
       end

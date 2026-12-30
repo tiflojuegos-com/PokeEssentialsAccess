@@ -8,7 +8,7 @@ module PokeAccess
     # Stores what the info key reads next and the focused row for Ctrl+T.
     # param kind one of :move/:item/:pokemon/:trainer/:battle_foe/:text (a ready string)/:message (the dialogue's open
     #   message)/:map (map_text)
-    # param row the focused row as the full level says it, or nil where the screen has none
+    # param row the focused row at full verbosity, a Proc for a panel that changes in place, or nil for no row
     def self.set_info(kind, data, row = nil)
       @kind = kind
       @data = data
@@ -46,8 +46,12 @@ module PokeAccess
 
     # What Ctrl+T says: the focused row whole and its windows, or nil where the screen published no row.
     def self.row_text
-      return nil if @row.nil? || @row.to_s.strip.empty?
-      PokeAccess.sentences([@row].concat((@row_windows || []).map { |r| r[1] }))
+      row = @row.is_a?(Proc) ? @row.call : @row
+      return nil if row.nil? || row.to_s.strip.empty?
+      PokeAccess.sentences([row].concat((@row_windows || []).map { |r| r[1] }))
+    rescue StandardError => e
+      PokeAccess.swallowed(e)
+      nil
     end
 
     # Forgets the battle's info (move, foe, ready line) when the fight ends; field info stays.
