@@ -17,9 +17,10 @@ module PokeAccess
     # [[index, text as painted], ...] (menu_options), else nil: a Show Choices stops the walk there, a message's own
     # menu does not; switched: what it left each switch it set at, switch id => on; asked_at: the messages shown up
     # to the one asking that first menu's question, itself included, else nil; erased: it erased the event.
+    # transfer_map: when a variable transfer has no known landing tile, its map id or UNKNOWN if that too is unknown.
     Outcome = Struct.new(:move, :path, :transfer, :bridge, :jump, :talks, :changes, :waits, :unknown, :maybe_transfer,
                          :battle, :through, :held, :pressed, :sent, :sets, :stops, :own, :heals, :menu, :switched,
-                         :asked_at, :erased)
+                         :asked_at, :erased, :transfer_map)
 
     DIAGONAL = { 5 => [-1, 1], 6 => [1, 1], 7 => [-1, -1], 8 => [1, -1] }
     TURN_RIGHT = { 2 => 4, 4 => 8, 6 => 2, 8 => 6 }
@@ -221,7 +222,7 @@ module PokeAccess
           return stuck(o, list, i) if sub.nil? || depth >= COMMON_DEPTH
           return :stop if run(sub, o, st, ev, depth + 1) == :stop
         elsif code == TRANSFER
-          o.transfer = transfer_dest(pars, st)
+          o.transfer = transfer_dest(pars, st, o)
           return stuck(o, list, i) if o.transfer.nil?
           return :stop
         elsif code == MOVE_ROUTE && st[:follower]
@@ -406,12 +407,15 @@ module PokeAccess
     # A Transfer Player command's [map, x, y]: literal, or read from the variables it names as the walk sees them
     # (st, see variable); nil when one of them is UNKNOWN. Variables the page set and the transfer reads are then the
     # transfer's alone: setting them changes nothing that stays.
-    def self.transfer_dest(pars, st = nil)
+    def self.transfer_dest(pars, st = nil, outcome = nil)
       return [pars[1], pars[2].to_i, pars[3].to_i] if pars[0].to_i == 0 && pars[1]
       return nil unless pars[0].to_i == 1
       vars = st && st[:vars]
       dest = pars[1, 3].map { |id| variable(id, vars) }
-      return nil if dest.include?(UNKNOWN)
+      if dest.include?(UNKNOWN)
+        outcome.transfer_map = dest[0] if outcome
+        return nil
+      end
       m, x, y = dest.map { |v| v.to_i }
       return nil unless m > 0
       pars[1, 3].each { |id| st[:set].delete(id) } if st

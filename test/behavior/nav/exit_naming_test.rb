@@ -44,6 +44,47 @@ class ExitNamingTest < PokeAccessTest
     assert_equal t(:loc_exit_to, :map => "Mapa 35"), Loc.target_name(door(92, 35))
   end
 
+  test "a door that sets its map and takes its landing row from the player names that map before stepping on it" do
+    # Pewter City in Fire Ash: variable 1 can still point at the intro when the western door is inspected.
+    $game_variables[1] = 1
+    $game_variables[2] = 9
+    $game_variables[3] = 12
+    list = [TestCmd.new(122, [1, 1, 0, 0, 499]), TestCmd.new(122, [2, 2, 0, 0, 42]),
+            TestCmd.new(122, [3, 3, 0, 6, -1, 1]), TestCmd.new(122, [3, 3, 1, 0, 6]),
+            TestCmd.new(201, [1, 1, 2, 3, 4, 1])]
+    ev = World.touch(:id => 26, :x => 8, :y => 16, :name => "back door, size(1,4)", :list => list)
+    with_metadata([1]) do
+      with_map_names(1 => "Intro", 499 => "Battle Pyramid") do
+        assert_equal t(:loc_entrance_to, :map => "Battle Pyramid"), Loc.target_name(ev)
+        assert_equal 499, Loc.transfer_command_dest(ev)
+        assert_nil Loc.transfer_command_dest_xy(ev), "no landing row until the player steps on the door"
+        assert_equal [499, 42, 22], PokeAccess::EventPages.outcome(ev, 4, [8, 16]).transfer
+        assert_equal [1, 9, 12], [1, 2, 3].map { |id| $game_variables[id] }, "the inspection does not run the event"
+      end
+    end
+  end
+
+  test "a door that rolls its destination never uses the map left in the variable before the roll" do
+    $game_variables[31] = 40
+    $game_variables[32] = 3
+    $game_variables[33] = 5
+    ev = World.touch(:id => 91, :list => [TestCmd.new(122, [31, 31, 0, 2, 35, 40]),
+                                          TestCmd.new(201, [1, 31, 32, 33])])
+    assert_nil Loc.transfer_command_dest(ev)
+    assert_nil Loc.transfer_command_dest_xy(ev)
+  end
+
+  test "adjacent doors with the same sprite and unknown landing rows are grouped by their known maps" do
+    doors = [35, 40, 40].each_with_index.map do |map, i|
+      list = [TestCmd.new(122, [1, 1, 0, 0, map]), TestCmd.new(122, [2, 2, 0, 0, 4]),
+              TestCmd.new(122, [3, 3, 0, 6, -1, 1]), TestCmd.new(201, [1, 1, 2, 3])]
+      World.touch(:id => 92 + i, :x => 3 + i, :y => 3, :list => list)
+    end
+    assert_equal [[:map, 35], [:map, 40], [:map, 40]], doors.map { |ev| Loc.exit_descriptor(ev) }
+    targets = Loc.cluster_exits(doors, 3, 3)
+    assert_equal [35, 40], targets.map { |ev| Loc.transfer_command_dest(ev) }.sort
+  end
+
   test "names a door to a place named like this one by what it leads to" do
     with_metadata([1, 40], 36 => [1, 5, 5]) do
       with_map_names(35 => "Mapa 1", 36 => "Mapa 1", 40 => "Mapa 1") do

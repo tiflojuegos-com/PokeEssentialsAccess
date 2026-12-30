@@ -358,13 +358,13 @@ module PokeAccess
       [reach_status(ev, hiding?)[0] == :no ? 1 : 0, w ? 0 : 1, w || (ev.x - px).abs + (ev.y - py).abs]
     end
 
-    # An exit's destination for clustering: the transfer command's [map, x, y], else the script transfer's map, else
+    # An exit's destination for clustering: the transfer command's [map, x, y], else the known map, else
     # the sprite name (doorway tiles are distinct events that share a sprite).
     def self.exit_descriptor(ev)
       xy = (transfer_command_dest_xy(ev) rescue nil)
       return [:xy, xy[0], xy[1], xy[2]] unless xy.nil?
-      sd = (transfer_script_dest(ev) rescue nil)
-      return [:map, sd] unless sd.nil?
+      map = (transfer_command_dest(ev) || transfer_script_dest(ev) rescue nil)
+      return [:map, map] unless map.nil?
       [:char, (ev.character_name.to_s rescue "")]
     end
 

@@ -347,26 +347,30 @@ module PokeAccess
       [nil, nil, nil]
     end
 
-    # The destination map id of an editor Transfer Player command (201), or nil (see transfer_command_dest_xy).
+    # The destination map id of an editor Transfer Player command (201), even without a known landing tile.
     def self.transfer_command_dest(ev)
-      xy = transfer_command_dest_xy(ev)
-      xy ? xy[0] : nil
+      target = transfer_command_target(ev)
+      target ? target[0] : nil
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
     end
 
-    # The destination [map, x, y] of an editor Transfer Player command (201), or nil: literals for type 0, the
-    # variables read live for type 1. The cache kind carries transfer_active_page_only.
+    # Only a complete landing spot can guide the player or group two doorways.
     def self.transfer_command_dest_xy(ev)
-      kind = (PokeAccess::Config.transfer_active_page_only rescue true) ? :txy_active : :txy_all
-      verdict(ev, kind) { transfer_command_dest_xy_uncached(ev) }
+      target = transfer_command_target(ev)
+      target && target[1] && target[2] ? target : nil
     end
 
-    # The uncached 201-command scan (see transfer_command_dest_xy): where the live page's walk transfers the player
-    # (walked_transfer), else the first transfer listed.
-    def self.transfer_command_dest_xy_uncached(ev)
-      walked = walked_transfer(ev)
+    # The live page's transfer, else the first one listed. A page may set the map before it computes the tile
+    # from the player's position. In that case the stored variables still describe a previous transfer.
+    def self.transfer_command_target(ev)
+      kind = (PokeAccess::Config.transfer_active_page_only rescue true) ? :txy_active : :txy_all
+      verdict(ev, kind) { transfer_command_target_uncached(ev) }
+    end
+
+    def self.transfer_command_target_uncached(ev)
+      walked = walked_transfer(ev, true)
       return walked if walked
       transfer_command_lists(ev).each do |list|
         list.each do |c|
@@ -389,13 +393,27 @@ module PokeAccess
 
     # The [map, x, y] the live page's walk (EventPages, its branches taken by live state) transfers the player to, when
     # every facing that transfers lands on the same map, or nil; a page with none of the commands that can carry the
-    # player off (CARRY_CODES) is not walked.
-    def self.walked_transfer(ev)
+    # player off (CARRY_CODES) is not walked. For naming, allow_partial keeps the map when the landing tile is
+    # unknown. An unresolved map blocks the fallback to stale variables.
+    def self.walked_transfer(ev, allow_partial = false)
       list = PokeAccess.ivar(ev, :@list)
       return nil unless list.is_a?(Array) && list.any? { |c| CARRY_CODES.include?((c.code rescue 0)) }
-      found = [2, 4, 6, 8].map { |d| (o = PokeAccess::EventPages.outcome(ev, d)) && o.transfer }.compact
-      found = found.select { |t| t[1].is_a?(Integer) && t[2].is_a?(Integer) }
-      return nil if found.empty? || found.map { |t| t[0] }.uniq.length > 1
+      found = []
+      [2, 4, 6, 8].each do |d|
+        o = PokeAccess::EventPages.outcome(ev, d)
+        next unless o
+        if o.transfer && o.transfer[1].is_a?(Integer) && o.transfer[2].is_a?(Integer)
+          found.push(o.transfer)
+        elsif allow_partial && o.transfer_map
+          map = o.transfer_map
+          found.push([map.is_a?(Integer) && map > 0 ? map : nil, nil, nil])
+        end
+      end
+      return nil if found.empty?
+      if found.map { |t| t[0] }.uniq.length > 1
+        return nil unless allow_partial
+        return [nil, nil, nil]
+      end
       found[0]
     end
 
