@@ -391,6 +391,9 @@ PokeAccess::Game.define("tectonic") do
     PokeAccess::TecDamage.shown? || original.call
   end
 
+  # The further attacks of an avatar, a phase of the turn between the attack and its close.
+  around("PokeBattle_Battle", :pbExtraAttackPhase) { |b, nxt, _a| PokeAccess::TurnLines.phase(b) { nxt.call } }
+
   around("PokeBattle_Scene", :pbChooseTarget) { |_s, nxt, _a| PokeAccess::TecBattle.choosing_target { nxt.call } }
   override("PokeAccess::Battle", :doubles?) do |_mod, original, _a|
     PokeAccess::TecBattle.choosing_target? || original.call

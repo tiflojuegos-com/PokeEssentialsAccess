@@ -563,12 +563,15 @@ module PokeAccess
       PokeAccess::Options.consume_return(win)
       pkt = (win.respond_to?(:pocket) ? (win.pocket rescue nil) : nil)
       key = focus_key(win, idx, pkt)
+      row = nil
       said = PokeAccess::Cursor.announce(win, :cmd_focus, key, read_interrupts?(win, key), false) do
         t = focused_text(win)
         mark_bag_pocket(win) if pkt && t && !t.to_s.empty?
-        row_words(t)
+        row = row_words(t)
       end
-      PokeAccess::Cursor.store(win, :cmd_seq, PokeAccess.spoken_seq) if said
+      return unless said
+      PokeAccess::Cursor.store(win, :cmd_seq, PokeAccess.spoken_seq)
+      PokeAccess::Info.option(PokeAccess.clean(row.to_s))
     end
   end
 end

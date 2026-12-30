@@ -86,6 +86,18 @@ class BpShopGdTest < PokeAccessTest
     assert_equal [["In Bag:, 2", false], ["Battle Points:, 120", false]], SpeakCapture.log
   end
 
+  test "the bag count goes with the item on Ctrl+T, not with a notice open over the list" do
+    bp_shop.focus(:PROTEIN, 2, 120)
+    PokeAccess::Info.set_info(:text, "Protein", "Protein, 12 BP")
+    PokeAccess::InfoWindow.tick
+    assert_equal "Protein, 12 BP. In Bag:, 2", PokeAccess::Info.row_text
+    PokeAccess::Info.while_shown("You have no room.") do
+      PokeAccess::InfoWindow.tick
+      assert_equal "You have no room.", PokeAccess::Info.row_text
+    end
+    assert_equal "Protein, 12 BP. In Bag:, 2", PokeAccess::Info.row_text
+  end
+
   test "standing on the same item says nothing more" do
     scene = bp_shop
     scene.focus(:PROTEIN, 2, 120)

@@ -32,14 +32,42 @@ module PokeAccess
       PokeAccess::Menus.list_again(PokeAccess.sprite(scene, "itemwindow"))
     end
 
-    # Keep the prompt until it closes: the player can change the amount after the bag count was read.
+    # A shop scene's own notices and questions, drawn over its list.
+    PROMPTS = [:pbConfirm, :pbDisplay, :pbDisplayPaused]
+
+    # Keeps on both info keys what a shop scene waits on: each notice and question, and the quantity prompt with its
+    # amount and total. The focused row comes back after. Saying them is ScreenMessages', or the shop's own reader's.
+    def self.hold_prompts(cname)
+      PROMPTS.each do |meth|
+        PokeAccess::Hooks.around_hook(cname, meth, :optional => true) do |_scene, nxt, args|
+          PokeAccess::Info.while_shown(prompt_line(args)) { nxt.call }
+        end
+      end
+      PokeAccess::Hooks.around_hook(cname, :pbChooseNumber, :optional => true) do |scene, nxt, args|
+        prompt_open(scene, prompt_line(args))
+        begin
+          PokeAccess::Info.while_shown(@question) { nxt.call }
+        ensure
+          prompt_close
+        end
+      end
+    end
+
+    # The line a prompt method is given to draw, or nil where it is given none.
+    def self.prompt_line(args)
+      args[0].is_a?(String) ? PokeAccess.dialogue_text(args[0]) : nil
+    end
+
+    # Watches a quantity prompt from its opening to prompt_close, for the amounts and the count in the bag it writes.
+    # param question the line it asks, already cleaned
     def self.prompt_open(scene, question = nil)
       @prompt = scene
       @question = question
       @count = nil
     end
 
-    # The current quantity and total belong to the question, not to the underlying stock row.
+    # A quantity prompt's amount and total as they change, for the info keys: with its question, and Ctrl+T with the
+    # count in the bag too.
     def self.prompt_amount(amount)
       return unless @prompt
       line = PokeAccess.sentences([@question, amount])
@@ -86,34 +114,18 @@ PokeAccess::Hooks.before_hook("BattlePointShop_Scene", :pbChooseItem, :optional 
   PokeAccess::Shops.row_again(scene)
 end
 
-# These shops draw their own questions and results over the item list. ScreenMessages voices them at entry;
-# the info keys need the same line for the lifetime of the blocking window, then the original item again.
 PokeAccess::Engine.scene_classes("PokemonMartScene", "PokemonMart_Scene", "BattlePointShop_Scene").each do |cls|
-  [:pbConfirm, :pbDisplayConfirm, :pbDisplay, :pbDisplayPaused].each do |meth|
-    PokeAccess::Hooks.around_hook(cls, meth, :optional => true) do |_scene, nxt, args|
-      line = PokeAccess.dialogue_text(args[0]) if args[0].is_a?(String)
-      PokeAccess::Info.while_shown(line) { nxt.call }
-    end
-  end
+  PokeAccess::Shops.hold_prompts(cls)
 end
 
 # qtywindow exists only in the modern layout, hence optional; the money window everywhere. Up to v19 the count in the
-# bag is instead a window of the quantity prompt's own, watched while pbChooseNumber, the prompt's loop, runs.
+# bag is instead a window of the quantity prompt's own (Shops.prompt_text).
 PokeAccess::Engine.scene_classes("PokemonMartScene", "PokemonMart_Scene").each do |cls|
   PokeAccess::InfoWindow.watch(cls, "qtywindow", :mart_bag,
                                PokeAccess::Shops::MART_LIFECYCLE.dup.merge!(:optional => true, :reading => [:shop_item, :medium]))
   PokeAccess::InfoWindow.watch(cls, "moneywindow", :mart_money, PokeAccess::Shops::MART_LIFECYCLE)
   PokeAccess::Hooks.before_hook(cls, :pbChooseBuyItem, :optional => true) do |scene, _a|
     PokeAccess::Shops.row_again(scene)
-  end
-  PokeAccess::Hooks.around_hook(cls, :pbChooseNumber, :optional => true) do |scene, nxt, args|
-    question = PokeAccess.dialogue_text(args[0])
-    PokeAccess::Shops.prompt_open(scene, question)
-    begin
-      PokeAccess::Info.while_shown(question) { nxt.call }
-    ensure
-      PokeAccess::Shops.prompt_close
-    end
   end
 end
 PokeAccess::Hooks.after_hook("Window_AdvancedTextPokemon", :text=, :optional => true) do |w, _r, args|

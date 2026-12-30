@@ -52,18 +52,19 @@ PokeAccess::ModalPanel.watch_scene("Battle::Scene")
 
 # The battle's messages, said as the scene's method that shows each one starts: the plain one and pbDisplay, its alias,
 # which keeps the unhooked method (what an item used in battle says it did); the paused one (exp, level up); and the
-# question of a prompt with options, whose method is the modal loop; the last two wait for the player, on the info key
-# meanwhile. A scene may write them itself or, as La Base de Sky's does, through pbMessageDisplay (say_shown). v22's
-# always do, and the dialogue reader says them there.
-[:pbDisplayMessage, :pbDisplay].each do |meth|
+# question of a prompt with options, whose method is the modal loop. Each is on the info keys meanwhile, and a message
+# until the next one as a turn plays out (TurnLines). A scene may write them itself or, as La Base de Sky's does, through
+# pbMessageDisplay (say_shown). v22's always do, and the dialogue reader says them there.
+[:pbDisplayMessage, :pbDisplay, :pbDisplayPausedMessage].each do |meth|
   PokeAccess::Hooks.around_hook("Battle::Scene", meth, :optional => meth != :pbDisplayMessage) do |_scene, nxt, args|
-    PokeAccess.say_shown(args[0]) { nxt.call }
+    PokeAccess.say_shown(args[0]) { PokeAccess::TurnLines.showing(PokeAccess.dialogue_text(args[0])) { nxt.call } }
   end
 end
-[:pbDisplayPausedMessage, :pbShowCommands].each do |meth|
-  PokeAccess::Hooks.around_hook("Battle::Scene", meth, :optional => true) do |_scene, nxt, args|
-    PokeAccess.say_shown(args[0]) { PokeAccess::Info.while_shown(PokeAccess.dialogue_text(args[0])) { nxt.call } }
-  end
+PokeAccess::Hooks.around_hook("Battle::Scene", :pbShowCommands, :optional => true) do |_scene, nxt, args|
+  PokeAccess.say_shown(args[0]) { PokeAccess::Info.while_shown(PokeAccess.dialogue_text(args[0])) { nxt.call } }
+end
+PokeAccess::Hooks.before_hook("Battle::Visuals", :pbDisplayMessage, :optional => true) do |_visuals, args|
+  PokeAccess::TurnLines.take(PokeAccess.dialogue_text(args[0]))
 end
 
 # Whose orders the command menu asks for, as its box is given the question.

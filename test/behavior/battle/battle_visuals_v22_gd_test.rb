@@ -27,6 +27,17 @@ class BattleVisualsV22GdTest < PokeAccessTest
     end
   end
 
+  test "in a turn, a message takes the info keys back from a screen opened since the last one" do
+    info = PokeAccess::Info
+    with_visuals do
+      PokeAccess::TurnLines.phase(Object.new) do
+        info.set_info(:text, "Pidgey", "Pidgey, nivel 12")
+        BattleEras::Visuals.new.pbDisplayMessage("¡Adelante, Pidgey!")
+        assert_equal ["¡Adelante, Pidgey!"] * 2, [info.info_text, info.row_text]
+      end
+    end
+  end
+
   test "a battle message is said once, by the dialogue reader, and the hook keeps the battle for the hp key" do
     battle = Object.new
     with_visuals do

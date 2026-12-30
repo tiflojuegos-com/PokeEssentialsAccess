@@ -39,3 +39,5 @@ PokeAccess::Game.define("darkhorizon") do
     before("BattlePointShop_Moves_Scene", meth) { |_scene, args| PokeAccess.say_screen_message(args) }
   end
 end
+
+PokeAccess::Shops.hold_prompts("BattlePointShop_Moves_Scene")

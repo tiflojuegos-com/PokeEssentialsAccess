@@ -83,8 +83,8 @@ module BattleEras
   class Scene
     include SharedScene
     # What a test runs while the scene waits for the player.
-    attr_writer :waiting
-    def pbDisplayMessage(msg, _brief = false); @shown = msg; end
+    attr_accessor :waiting
+    def pbDisplayMessage(msg, _brief = false); @waiting.call if @waiting; @shown = msg; end
     alias pbDisplay pbDisplayMessage
     def pbDisplayPausedMessage(msg); @waiting.call if @waiting; @shown = msg; end
     def pbShowCommands(_msg, _commands, default_value); @waiting.call if @waiting; default_value; end

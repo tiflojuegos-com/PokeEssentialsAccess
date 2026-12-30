@@ -51,12 +51,9 @@ module PokeAccess
 end
 
 # The list is claimed before the frame's window update reads it; after a click, what the button opened has run inside
-# update_command, and the focus is said again on the way back.
+# update_command, and the focus is said again on the way back. The info keys go back as the DexNav closes.
 PokeAccess::Game.define("insurgence") do
-  around("Scene_DexNav", :main) do |s, nxt, _a|
-    PokeAccess::Cursor.reset(s, :ins_dexnav)
-    PokeAccess::Info.kept { nxt.call }
-  end
+  around("Scene_DexNav", :main) { |_s, nxt, _a| PokeAccess::Info.kept { nxt.call } }
   before("Scene_DexNav", :update) do |s, _a|
     PokeAccess::InsurgenceDexNav.list_memory(s)
     PokeAccess.dedicate(PokeAccess.sprite(s, "command_window"))

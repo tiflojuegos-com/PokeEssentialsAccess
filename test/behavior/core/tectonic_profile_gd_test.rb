@@ -51,6 +51,9 @@ class TectonicProfileGdTest < ProfileProcessTest
       def pbDamageAnimation(battler, _effectiveness = 0, _fast = false); battler.damageState.displayedDamage = 0; end
       def pbHitAndHPLossAnimation(targets, _fast = false); targets.each { |t| t[0].damageState.displayedDamage = 0 }; end
     end
+    class PokeBattle_Battle
+      def pbExtraAttackPhase; yield; end
+    end
     class BattleInfoDisplay; def refresh; nil; end; end
     Predictor = Struct.new(:effectiveness, :power) do
       def initialize(*a); super; @effectiveness = a[0]; @basePower = a[1]; end
@@ -446,6 +449,16 @@ class TectonicProfileGdTest < ProfileProcessTest
     end
 
     probe(:target) { [PokeBattle_Scene.new.pbChooseTarget(0, nil, nil, true), PokeAccess::Battle.doubles?(Object.new)] }
+    probe(:extra_attack) do
+      info = PokeAccess::Info
+      info.set_info(:text, "Bite")
+      during = nil
+      PokeBattle_Battle.new.pbExtraAttackPhase do
+        PokeAccess.speak("Eevee loses 4 HP.", false, :battle)
+        during = info.info_text
+      end
+      [during, info.info_text]
+    end
 
     probe(:steps) do
       b = Object.new
@@ -1375,6 +1388,10 @@ class TectonicProfileGdTest < ProfileProcessTest
 
   test "a target choice in a single battle is said as a double battle's is, and only while it runs" do
     assert_equal [true, false], played(:target)
+  end
+
+  test "an avatar's further attacks keep the fight's last line on the info key, as the turn's own" do
+    assert_equal ["Eevee loses 4 HP.", "Bite"], played(:extra_attack)
   end
 
   test "stat steps come from Tectonic's @steps" do

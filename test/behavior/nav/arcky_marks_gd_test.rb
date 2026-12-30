@@ -8,8 +8,10 @@ class ArckyMarksGdTest < PokeAccessTest
   Tone = Struct.new(:gray)
   Tint = Struct.new(:red, :green, :blue, :alpha)
   Icon = Struct.new(:species, :tone, :color)
-  Box = Struct.new(:sub) do
+  Box = Struct.new(:sub, :shown) do
     def isSubTwo; sub == 2; end
+    def isShown; shown ? true : false; end
+    def isUpdated; false; end
   end
   # The rows of the panel's second page as getSpeciesInfoPageTwo lays them out: [text, source, x, y].
   COUNTS = [["This Area", :positions, 100, 10], ["Global", :positions, 200, 10], ["Seen", :positions, 10, 30],
@@ -102,17 +104,71 @@ class ArckyMarksGdTest < PokeAccessTest
     assert_equal "Oran Berry", SpeakCapture.lines.last
   end
 
+  test "Ctrl+T says a square's marks after it, those of its mode alone" do
+    scene = map(3)
+    PokeAccess::Info.set_info(:text, nil, "Route 5")
+    2.times { Arcky.marked("Oran Berry") }
+    Arcky.marked("")
+    Arcky.marked("Cheri Berry")
+    ready = t(:berry_ready)
+    assert_equal "Route 5. Oran Berry, #{ready}, Cheri Berry, #{ready}", PokeAccess::Info.row_text
+    scene.instance_variable_set(:@mode, 2)
+    Arcky.marked("")
+    assert_equal "Route 5", PokeAccess::Info.row_text, "in a mode that marks nothing there"
+    PokeAccess::Info.set_info(:text, nil, "Route 6")
+    scene.instance_variable_set(:@mapX, 5)
+    Arcky.marked("Lost Skiddo")
+    assert_equal "Route 6. Lost Skiddo", PokeAccess::Info.row_text
+  end
+
   test "a card is said whole under the bar's name and kept for the info key" do
     scene = map(2)
     bar(scene, "")
     PokeAccess.sprite(scene, "mapbottom").instance_variable_set(:@previewName, "Lost Skiddo")
     Arcky.card_note("outside a card")
     Arcky.card_start
+    Arcky.card_note("Which quest would you like to view info about?")
+    Arcky.marked("Lost Skiddo")
     Arcky.card_note("<c2=7FFF0000>Find it")
     Arcky.card_note("Route 24")
     Arcky.card_end(scene)
     assert_equal [["Lost Skiddo. Find it. Route 24", true]], SpeakCapture.log
     assert_equal "Lost Skiddo. Find it. Route 24", PokeAccess::Info.info_text
+  end
+
+  test "turning down the list of a square with several cards says nothing and leaves the info keys on the square" do
+    scene = square(map(2), "Route 5", "Lab")
+    Arcky.card_start
+    Arcky.marked("Lost Skiddo")
+    Arcky.card_note("Find it")
+    Arcky.card_end(scene)
+    SpeakCapture.clear
+    PokeAccess::RegionMap.remember_details(scene, 4, 6)
+    Arcky.card_start
+    Arcky.card_note("Which quest would you like to view info about?")
+    Arcky.card_end(scene)
+    assert_nothing_spoken
+    assert_equal ["Lab", "Route 5, Lab"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+  end
+
+  test "a card's own name is no mark of the square, which the info keys go back to as its box closes" do
+    scene = square(map(2), "Route 5", "Lab")
+    box = scene.instance_variable_set(:@previewBox, Box.new(nil, true))
+    PokeAccess::RegionMap.remember_details(scene, 4, 6)
+    Arcky.marked("2 Active Quests")
+    Arcky.card_start
+    Arcky.marked("Quest: Lost Skiddo")
+    Arcky.card_note("Find it")
+    bar(scene, "")
+    Arcky.card_end(scene)
+    assert_equal ["2 Active Quests", "Find it"], SpeakCapture.lines
+    Arcky.card_closed(scene)
+    assert_equal ["Find it", nil], [PokeAccess::Info.info_text, PokeAccess::Info.row_text], "its box still up"
+    box.shown = false
+    Arcky.card_closed(scene)
+    Arcky.marked("2 Active Quests")
+    assert_equal ["Lab", "Route 5, Lab. 2 Active Quests"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+    assert_equal 2, SpeakCapture.lines.length, "nothing said again"
   end
 
   test "the corner's own note is said as the mode, a mode of the plugin's left to its reader" do
@@ -245,6 +301,13 @@ class ArckyMarksGdTest < PokeAccessTest
     def scene.adjustPosY(y, _add = false, _region = 0); y; end
     def scene.getFlyLocations; [{ :x => 8, :y => 9 }]; end
     PokeAccess::TownMap.opened(scene)
+    scene
+  end
+
+  # Gives the map a place and a detail for its squares.
+  def square(scene, place, detail)
+    scene.define_singleton_method(:pbGetMapLocation) { |_x, _y| place }
+    scene.define_singleton_method(:pbGetMapDetails) { |_x, _y| detail }
     scene
   end
 

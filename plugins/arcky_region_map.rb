@@ -186,8 +186,10 @@ module PokeAccess
 
     # What the bar's top right writes of the square under the cursor in the map's mode (a quest, the berries planted
     # there, a roaming Pokemon, a trainer up for a rematch), queued behind the square's place, the berries with the
-    # state their icon shows. The plugin turns several names in one spot: each is said once per visit to the square.
+    # state their icon shows, and with the square on Ctrl+T. The plugin turns several names in one spot: each is said once
+    # per visit to the square. The name a card writes there is the card's, whose paragraphs follow it (card_note).
     def self.marked(name)
+      return @card_named = true if @card
       scene = PokeAccess::TownMap.open_scene
       return if scene.nil?
       at = [:@mode, :@mapX, :@mapY].map { |iv| PokeAccess.ivar(scene, iv) }
@@ -195,10 +197,14 @@ module PokeAccess
       seen = [at, []] unless seen && seen[0] == at
       scene.instance_variable_set(:@access_arcky_marks, seen)
       t = PokeAccess.clean(name.to_s)
-      return if t.empty? || seen[1].include?(t)
-      seen[1].push(t)
-      state = at[0] == 3 ? berry_state(scene) : nil
-      PokeAccess.speak(state ? "#{t}, #{state}" : t, false)
+      fresh = !t.empty? && !seen[1].assoc(t)
+      if fresh
+        state = at[0] == 3 ? berry_state(scene) : nil
+        seen[1].push([t, state ? "#{t}, #{state}" : t])
+      end
+      PokeAccess::Info.drop_from_row(:arcky_marks)
+      PokeAccess::Info.add_to_row(seen[1].map { |_name, line| line }.join(", "), :arcky_marks)
+      PokeAccess.speak(seen[1].last[1], false) if fresh
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
@@ -292,11 +298,15 @@ module PokeAccess
     end
 
     # Starts collecting a quest's or a square's berries' card (showQuestInformation, showBerryInformation).
-    def self.card_start; @card = []; end
+    def self.card_start
+      @card = []
+      @card_named = false
+    end
 
-    # Collects a paragraph the card lays out with getFormattedText.
+    # Collects a paragraph the card lays out with getFormattedText, once the bar has its name: before it comes the list of
+    # a square with several, whose question is laid out the same way.
     def self.card_note(text)
-      return unless @card
+      return unless @card && @card_named
       t = PokeAccess.clean(text.to_s)
       @card.push(t) unless t.empty?
     end
@@ -309,7 +319,16 @@ module PokeAccess
       name = PokeAccess.clean(PokeAccess.ivar(PokeAccess.sprite(scene, "mapbottom"), :@previewName).to_s)
       line = PokeAccess.sentences([name].concat(rows).reject { |r| r.empty? })
       PokeAccess::Info.set_info(:text, line)
+      @card_up = true
       PokeAccess.speak(line, true)
+    end
+
+    # The box of the card said last goes away: the info keys go back to the square, as after the extended preview.
+    def self.card_closed(scene)
+      box = PokeAccess.ivar(scene, :@previewBox)
+      return if !@card_up || box.nil? || box.isShown || box.isUpdated
+      @card_up = false
+      page_closed(scene)
     end
 
     # The actions the map's key box turns in its corner, each said with its key the first time it is offered since the
@@ -543,6 +562,9 @@ end
       PokeAccess::ArckyRegionMap.card_end(scene)
     end
   end
+end
+PokeAccess::Hooks.after_hook("PokemonRegionMap_Scene", :hidePreviewBox, :optional => true, :hook_container => true) do |scene, _r, _a|
+  PokeAccess::ArckyRegionMap.card_closed(scene)
 end
 PokeAccess::Hooks.wrap_global("getFormattedText", "arcky_card", :before) do |args, _r|
   PokeAccess::ArckyRegionMap.card_note(args[5])

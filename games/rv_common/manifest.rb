@@ -9,6 +9,7 @@
     inspect_rv
     battle_marks_rv
     battle_exp_rv
+    battle_targets_rv
     fight_menu_rv
     randomizer_rv
     storage_rv

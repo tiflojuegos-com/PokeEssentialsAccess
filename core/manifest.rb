@@ -144,6 +144,7 @@
   menus/screen_title
   menus/v21/trainer_card_v21
   battle/battle
+  battle/turn_lines
   battle/lineup
   battle/move_info
   battle/scene_reader

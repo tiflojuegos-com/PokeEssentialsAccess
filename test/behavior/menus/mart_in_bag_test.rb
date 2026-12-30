@@ -86,6 +86,7 @@ class MartInBagTest < PokeAccessTest
   # The mart asks these questions in the scene's own loop over the item list.
   class Mart
     def pbConfirm(question); yield; false; end
+    def pbDisplay(message, brief = false); yield; brief; end
     def pbDisplayPaused(message); yield; message; end
 
     def pbChooseNumber(question, item, maximum)
@@ -129,6 +130,27 @@ class MartInBagTest < PokeAccessTest
     end
   end
 
+  test "a count written after the first amount joins Ctrl+T too" do
+    with_mart do |scene|
+      PokeAccess::Info.while_shown("How many?") do
+        PokeAccess::Shops.prompt_open(scene, "How many?")
+        window("x1<r>$ 300")
+        window("In Bag:<r>2")
+        assert_equal "How many? #{amount(1, 300)}. In Bag: 2", PokeAccess::Info.row_text
+      end
+    end
+  end
+
+  test "each notice and question of the shop is on the info keys while it waits" do
+    with_mart do |scene|
+      [:pbConfirm, :pbDisplay, :pbDisplayPaused].each do |meth|
+        scene.send(meth, "You have no more room.") do
+          assert_equal ["You have no more room."] * 2, [PokeAccess::Info.info_text, PokeAccess::Info.row_text], meth.to_s
+        end
+      end
+    end
+  end
+
   test "a raised prompt restores the original item and does not keep watching later numbers" do
     with_mart do |scene|
       assert_raises(RuntimeError) { scene.pbChooseNumber("How many?", 1, 5) { raise "closed" } }
@@ -148,6 +170,16 @@ class MartInBagTest < PokeAccessTest
       assert_equal result, answer
       assert_equal "Potion, 10 BP", PokeAccess::Info.row_text
       assert_spoken_once(/Here you are/)
+    end
+  end
+
+  test "the points shop's quantity is on the info keys with its question" do
+    with_files("core/menus/screen_messages.rb", "core/menus/shops.rb", named: { BattlePointShop_Scene: Mart }) do
+      PokeAccess::Info.set_info(:text, "Potion", "Potion, 10 BP")
+      rows = []
+      Mart.new.pbChooseNumber("How many?", 1, 5) { rows.push(PokeAccess::Info.info_text) }
+      assert_equal ["How many? #{amount(1, 300)}", "How many? #{amount(5, 1500)}"], rows
+      assert_equal ["Potion", "Potion, 10 BP"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
     end
   end
 

@@ -87,6 +87,7 @@ behavior/battle/ss2_enhanced_ui_gd_test.rb
 behavior/battle/ss2_raid_gd_test.rb
 behavior/battle/ss2_selectors_gd_test.rb
 behavior/battle/target_select_fork_test.rb
+behavior/battle/turn_lines_gd_test.rb
 behavior/battle/uranium_battle_test.rb
 behavior/battle/v18_scene_test.rb
 behavior/battle/v19_battle_test.rb
@@ -226,8 +227,8 @@ behavior/field/evolution_text_test.rb
 behavior/field/ext2_puzzles_gd_test.rb
 behavior/field/fa_dh_opt_puzzles_gd_test.rb
 behavior/field/fieldmoves_v21_test.rb
+behavior/field/fireash_common_mart_rooms_gd_test.rb
 behavior/field/fireash_fishing_speed_gd_test.rb
-behavior/field/fireash_mart_rooms_gd_test.rb
 behavior/field/fireash_mayhem_gd_test.rb
 behavior/field/fireash_pallet_lab_gd_test.rb
 behavior/field/fireash_puzzles_gd_test.rb
@@ -605,6 +606,7 @@ behavior/menus/menu2_pausemenu_test.rb
 behavior/menus/menu_panels_test.rb
 behavior/menus/menu_returns_gd_test.rb
 behavior/menus/menu_returns_test.rb
+behavior/menus/message_option_test.rb
 behavior/menus/mm3_achievements_gd_test.rb
 behavior/menus/modal_panel_test.rb
 behavior/menus/modular_menu_gd_test.rb
@@ -712,6 +714,7 @@ behavior/menus/sevii_pokedex_test.rb
 behavior/menus/sevii_screens_test.rb
 behavior/menus/sevii_summary_test.rb
 behavior/menus/sevii_vending_machine_test.rb
+behavior/menus/shop_prompts_test.rb
 behavior/menus/simple_encounter_list_reset_test.rb
 behavior/menus/sky_animated_pokemon_gd_test.rb
 behavior/menus/sky_bag_test.rb

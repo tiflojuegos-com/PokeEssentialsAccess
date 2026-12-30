@@ -6,7 +6,7 @@
 # the class present, the windows present and nothing anywhere to show for it.
 # format: Class = declared:a|b ; games:a(n),b(n)   -- an empty games list means no source has it
 # surveyed sources (47): africanvs, ancientplatinum, anil, armonia, ashenfrost, awakening, beyonddx, consonancia, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, iberia, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, tectonic, thisgymofmine, uranium, vanilla, vitro, worldfrontier, xenoverse, z218, zetaomicron
-BattlePointShop_Scene = declared:pbStartScene|start ; games:pbEndScene(13),pbStartScene(13)
+BattlePointShop_Scene = declared:pbStartBuyScene|pbStartScene|pbStartSellScene|start ; games:pbEndScene(13),pbStartScene(13)
 PokemonMartScene = declared:pbStartBuyScene|pbStartScene|pbStartSellScene|start ; games:pbEndBuyScene(18),pbEndSellScene(18),pbStartBuyOrSellScene(18),pbStartBuyScene(18),pbStartSellScene(18)
 PokemonMart_Scene = declared:pbStartBuyScene|pbStartScene|pbStartSellScene|start ; games:pbEndBuyScene(28),pbEndSellScene(28),pbStartBuyOrSellScene(28),pbStartBuyScene(28),pbStartSellScene(28)
 PokemonMart_Scene_BattlePoints = declared:pbStartBuyScene|pbStartScene|pbStartSellScene|start ; games:pbEndBuyScene(1),pbEndSellScene(1),pbStartBuyOrSellScene(1),pbStartBuyScene(1),pbStartSellScene(1)

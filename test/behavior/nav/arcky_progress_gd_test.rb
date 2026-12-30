@@ -12,6 +12,12 @@ module ArckyProgressSpec
     def isMain; page == :main; end
   end
 
+  # The state of a card's box (PreviewState), as far as whether it is up goes.
+  Shown = Struct.new(:up) do
+    def isShown; up; end
+    def isUpdated; false; end
+  end
+
   # MapBottomSprite as Royal and the plugin make it: each setter that changes its text repaints all four on its own
   # bitmap.
   class Bar
@@ -49,6 +55,10 @@ module ArckyProgressSpec
       @mapY = 3
     end
 
+    def pbGetMapLocation(x, y)
+      [x, y] == [@mapX, @mapY] ? "Ruta 1" : ""
+    end
+
     def pbGetMapDetails(x, y)
       [x, y] == [@mapX, @mapY] ? @detail : ""
     end
@@ -56,6 +66,12 @@ module ArckyProgressSpec
     def hideExtendedPreview
       @sprites["extendedText"].visible = false
       :hidden
+    end
+
+    # Closes the box of a card, quest or berries, whose state (PreviewState) is no longer shown.
+    def hidePreviewBox
+      @previewBox = Shown.new(false)
+      :closed
     end
 
     def page=(page); @extendedBox.page = page; end
@@ -85,6 +101,7 @@ begin
   arcky_src = Harness.source(arcky)
   [/^PokeAccess::Hooks\.(?:around_hook|on_paint)\("PokemonRegionMap_Scene", :drawDataMain.*?^end\r?\n/m,
    /^PokeAccess::Hooks\.after_hook\("PokemonRegionMap_Scene", :hideExtendedPreview.*?^end\r?\n/m,
+   /^PokeAccess::Hooks\.after_hook\("PokemonRegionMap_Scene", :hidePreviewBox.*?^end\r?\n/m,
    /^PokeAccess::Hooks\.before_hook\("MapBottomSprite", :mapname=.*?^end\r?\n/m].each do |part|
     found = arcky_src.match(part)
     eval(found[0], TOPLEVEL_BINDING, arcky, arcky_src[0, found.begin(0)].count("\n") + 1)
@@ -165,6 +182,19 @@ class ArckyProgressGdTest < PokeAccessTest
     scene = shown_page
     assert_equal :hidden, scene.hideExtendedPreview
     assert_equal "Centro Pokémon", PokeAccess::Info.info_text
+    assert_equal "Ruta 1, Centro Pokémon", PokeAccess::Info.row_text
+    assert_equal [PAGE], SpeakCapture.lines, "the square is not said again"
+  end
+
+  test "closing a card's box gives the info keys back to the square under the cursor" do
+    scene = Scene.new(YARDA, ROWS)
+    PokeAccess::ArckyRegionMap.card_start
+    PokeAccess::ArckyRegionMap.marked("Quest: Skiddo")
+    PokeAccess::ArckyRegionMap.card_note("Find it")
+    PokeAccess::ArckyRegionMap.card_end(scene)
+    assert_equal "Find it", PokeAccess::Info.info_text
+    assert_equal :closed, scene.hidePreviewBox
+    assert_equal ["Centro Pokémon", "Ruta 1, Centro Pokémon"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
   end
 
   test "closing it over a square with no detail leaves the page off the info key" do

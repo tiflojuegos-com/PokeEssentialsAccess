@@ -144,10 +144,10 @@ module PokeAccess
     def self.panel_shut; @panel_shut = true; end
 
     # Runs a modern scene's pbChooseTarget (the block) for the battler choosing: kept while it runs, for the side its
-    # targets are said with, the choice as Battle.choosing_target runs it.
+    # targets are said with, the choice as Battle.choosing_target runs it. What the info keys said comes back after it.
     def self.choosing_target(scene, index, &choice)
       @chooser = index
-      PokeAccess::Battle.choosing_target(scene, &choice)
+      PokeAccess::Battle.choosing_target(scene) { PokeAccess::Info.kept(&choice) }
     ensure
       @chooser = nil
     end

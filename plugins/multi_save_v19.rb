@@ -71,25 +71,6 @@ module PokeAccess
       (PokeAccess.ivar(screen, :@access_options) || [])[at - 1]
     end
 
-    # During a save question, the command window speaks each focused option after the message opens. Keep the
-    # option on T and the question with the option on Ctrl+T, restoring the previous screen when the choice closes.
-    def self.with_question(message, commands)
-      prompt = PokeAccess.clean(message.to_s)
-      choices = Array(commands).map { |cmd| PokeAccess.clean(cmd.to_s) }
-      PokeAccess::Info.kept do
-        PokeAccess::Speech.observe(:multi_save_choice) do |msg|
-          if msg.category == :menu && choices.include?(msg.text)
-            PokeAccess::Info.set_info(:text, msg.text, PokeAccess.sentences([prompt, msg.text]))
-          end
-        end
-        begin
-          yield
-        ensure
-          PokeAccess::Speech.unobserve(:multi_save_choice)
-        end
-      end
-    end
-
     # Remembers the save menu's latest answer, which is its first question's when pbStartScreen runs: 0 Save,
     # 1 Delete, 2 Cancel or back.
     def self.note_answer(answer); @answer = answer; end
@@ -128,11 +109,8 @@ PokeAccess::Hooks.after_hook("ScreenChooseFileSave", :choosePanelInfor, :optiona
 end
 
 # The save menu's questions: the first one's answer decides whether the summary panel is seen.
-PokeAccess::Hooks.wrap_global("pbCustomMessageForSave", "plugin_multi_save_v19", :around) do |args, nxt|
-  menu = PokeAccess::MultiSaveV19
-  answer = menu.with_question(args[0], args[1]) { nxt.call }
-  menu.note_answer(answer)
-  answer
+PokeAccess::Hooks.wrap_global("pbCustomMessageForSave", "plugin_multi_save_v19", :after) do |_args, answer|
+  PokeAccess::MultiSaveV19.note_answer(answer)
 end
 
 PokeAccess::Hooks.around_hook("PokemonSaveScreen", :inGameSaveScreen, :optional => true) do |_s, nxt, _a|

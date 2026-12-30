@@ -301,6 +301,7 @@ end
   [:pbDisplay, :pbDisplayPaused, :pbConfirm].each do |meth|
     PokeAccess::Hooks.before_hook(mart, meth, :optional => true) { |_s, args| PokeAccess.say_screen_message(args) }
   end
+  PokeAccess::Shops.hold_prompts(mart)
   PokeAccess::Hooks.before_hook(mart, :pbChooseBuyItem, :optional => true) do |scene, _a|
     PokeAccess::Shops.row_again(scene)
   end

@@ -577,7 +577,7 @@ module PokeAccess
       nil
     end
 
-    # The scene can update its selection outside a choice. Only the chooser owns the info keys.
+    # Says a target, on the info keys too while one is being chosen: a scene moves its selection outside a choice as well.
     def self.say_target(scene, line)
       if PokeAccess.ivar(scene, :@access_target_chooser).is_a?(Integer)
         PokeAccess::Info.set_info(:text, line, line)

@@ -136,6 +136,49 @@ class BattleSceneV21GdTest < PokeAccessTest
     assert_equal [move, target, move, target], SpeakCapture.log
   end
 
+  test "a message is on both info keys while the scene shows it, and what they said comes back" do
+    info = PokeAccess::Info
+    seen = []
+    with_scene do
+      scene = BattleEras::Scene.new
+      scene.waiting = lambda { seen.push([info.info_text, info.row_text]) }
+      info.set_info(:text, "Placaje", "Placaje, 35 PP")
+      scene.pbDisplayMessage("¡Onix usó Placaje!")
+      scene.pbDisplayPausedMessage("Pidgey subió al nivel 13.")
+      scene.pbShowCommands("¿Cambiar de Pokémon?", ["Sí", "No"], 1)
+      scene.waiting.call
+    end
+    assert_equal [["¡Onix usó Placaje!"] * 2, ["Pidgey subió al nivel 13."] * 2, ["¿Cambiar de Pokémon?"] * 2,
+                  ["Placaje", "Placaje, 35 PP"]], seen
+  end
+
+  test "in a turn, a message takes the info keys back from a screen opened since the last one" do
+    info = PokeAccess::Info
+    with_scene do
+      scene = BattleEras::Scene.new
+      PokeAccess::TurnLines.phase(Object.new) do
+        [[:pbDisplayMessage, "¡Adelante, Pidgey!"], [:pbDisplayPausedMessage, "Pidgey subió al nivel 13."]].each do |meth, line|
+          info.set_info(:text, "Pidgey", "Pidgey, nivel 12")
+          PokeAccess.speak("¿Qué hacer con Pidgey?", false, :battle)
+          assert_equal ["Pidgey", "Pidgey, nivel 12"], [info.info_text, info.row_text], "the screen's own"
+          scene.send(meth, line)
+          assert_equal [line] * 2, [info.info_text, info.row_text], meth.to_s
+        end
+      end
+    end
+  end
+
+  test "a target chosen or cancelled leaves the info keys as they were" do
+    info = PokeAccess::Info
+    with_scene do
+      [1, -1].each do |answer|
+        info.set_info(:text, "Placaje", "Placaje, 35 PP")
+        BattleEras::Scene.new(BattleEras.field([1, 2])).pbChooseTarget(0, [nil, "Onix", nil, "Rattata"], 0, answer)
+        assert_equal ["Placaje", "Placaje, 35 PP"], [info.info_text, info.row_text], "answering #{answer}"
+      end
+    end
+  end
+
   test "a target cancelled with no move menu behind it, as from the Bag, says no move" do
     with_scene { BattleEras::Scene.new(BattleEras.field([1, 2])).pbChooseTarget(0, [nil, "Onix", nil, "Rattata"], 0, -1) }
     assert_equal [["Onix, #{T.t(:bt_target_foe)}", true]], SpeakCapture.log

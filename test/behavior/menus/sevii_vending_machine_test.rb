@@ -11,12 +11,13 @@ class VendingMachineScene
   def pbStartBuyScene(_stock, _adapter); :opened; end
   def pbEndBuyScene; :closed; end
   def pbDisplay(msg, _brief = false); @sprites["helpwindow"].text = msg; :shown; end
-  def pbDisplayPaused(msg); @sprites["helpwindow"].text = msg; :paused; end
-  def pbConfirm(msg); @sprites["helpwindow"].text = msg; true; end
+  def pbDisplayPaused(msg); @sprites["helpwindow"].text = msg; yield if block_given?; :paused; end
+  def pbConfirm(msg); @sprites["helpwindow"].text = msg; yield if block_given?; true; end
   def pbChooseNumber(helptext, _item, _maximum)
     pbDisplay(helptext, true)
     Window_AdvancedTextPokemon.new("").text = "In Bag:<r>3  "
     Window_AdvancedTextPokemon.new("").text = "x1<r>$ 1500"
+    yield if block_given?
     1
   end
 end
@@ -68,6 +69,20 @@ class SeviiVendingMachineTest < PokeAccessTest
     assert_equal 1, VendingMachineScene.new.pbChooseNumber("Selected item: Rare Candy.", 1, 99)
     assert_equal [["Selected item: Rare Candy.", false], [amount(1, 1500), false], ["In Bag: 3", false]],
                  SpeakCapture.log
+  end
+
+  test "what the machine asks and says is on the info keys while it waits, and the drink comes back" do
+    machine = VendingMachineScene.new
+    info = PokeAccess::Info
+    info.set_info(:text, "Fresh Water", "Fresh Water, $200")
+    seen = []
+    keep = lambda { |*_a| seen.push([info.info_text, info.row_text]) }
+    machine.pbChooseNumber("How many?", 1, 99, &keep)
+    machine.pbConfirm("Price: $1500.", &keep)
+    machine.pbDisplayPaused("Fresh Water dropped down!", &keep)
+    line = "How many? #{amount(1, 1500)}"
+    assert_equal [[line, "#{line}. In Bag: 3"], ["Price: $1500."] * 2, ["Fresh Water dropped down!"] * 2], seen
+    assert_equal ["Fresh Water", "Fresh Water, $200"], [info.info_text, info.row_text]
   end
 
   private

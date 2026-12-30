@@ -3,6 +3,7 @@ module PokeAccess
   # focused row whole.
   module Info
     @map_owners = []
+    @published = 0
 
     # Stores what the info key reads next and the focused row for Ctrl+T.
     # param kind one of :move/:item/:pokemon/:trainer/:battle_foe/:text (a ready string)/:message (the dialogue's open
@@ -13,7 +14,12 @@ module PokeAccess
       @data = data
       @row = row
       @row_windows = []
+      @asking = false
+      @stamp = (@published += 1)
     end
+
+    # Marks who holds the info key: another one with each set_info, the earlier one again as kept gives the key back.
+    def self.stamp; @stamp; end
 
     # Adds a standing window that belongs to the focused row (a shop's count in the bag) to what Ctrl+T says, until
     # the next set_info; one text per slot.
@@ -23,6 +29,19 @@ module PokeAccess
       return if @row_windows.include?([slot, text.to_s])
       @row_windows = @row_windows.reject { |r| r[0] == slot }
       @row_windows.push([slot, text.to_s])
+    end
+
+    # Takes a standing window off the focused row, once it shows nothing.
+    def self.drop_from_row(slot)
+      @row_windows = (@row_windows || []).reject { |r| r[0] == slot }
+    end
+
+    # Whether both keys say a line on show (while_shown) and nothing else has been published since.
+    def self.asking?; @asking ? true : false; end
+
+    # The option focused in a list that a line on show opened (while_shown): Ctrl+T says it after the line.
+    def self.option(text)
+      add_to_row(text, :option) if @asking
     end
 
     # What Ctrl+T says: the focused row whole and its windows, or nil where the screen published no row.
@@ -45,10 +64,10 @@ module PokeAccess
     # Runs a block and leaves the info key and the focused row as they were before it: a screen opened over another,
     # which says nothing anew when it comes back.
     def self.kept
-      was = [@kind, @data, @row, @row_windows]
+      was = [@kind, @data, @row, @row_windows, @asking, @stamp]
       yield
     ensure
-      @kind, @data, @row, @row_windows = was
+      @kind, @data, @row, @row_windows, @asking, @stamp = was
     end
 
     # Runs a block with a line on the info key and Ctrl+T while what shows it is up, and gives both back as they were; a
@@ -56,7 +75,10 @@ module PokeAccess
     # param kind :text, or :message for the game's dialogue
     def self.while_shown(line, kind = :text)
       kept do
-        set_info(kind, line, line) unless line.to_s.strip.empty?
+        unless line.to_s.strip.empty?
+          set_info(kind, line, line)
+          @asking = true
+        end
         yield
       end
     end

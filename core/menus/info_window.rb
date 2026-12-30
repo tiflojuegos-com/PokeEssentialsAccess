@@ -103,8 +103,10 @@ module PokeAccess
       win.text
     end
 
-    # Hands a window of the focused row to what Ctrl+T says, every frame, since each new row starts it over.
+    # Hands a window of the focused row to what Ctrl+T says, every frame, since each new row starts it over; not to a
+    # notice or a question open over that row.
     def self.to_row(scene, key, slot)
+      return if PokeAccess::Info.asking?
       win = PokeAccess.sprite(scene, key)
       return unless win && (win.visible rescue true) != false
       PokeAccess::Info.add_to_row(PokeAccess.clean_fields((raw_text(key, win) rescue nil).to_s), slot)

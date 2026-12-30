@@ -44,6 +44,15 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
         yield if block_given?
         -1
       end
+      def pbChooseTargetOneSide(_index, _target, special: false); each_foe { yield }; end
+      def pbChooseTargetAcupressure(_index); each_foe { yield }; end
+      def each_foe
+        [1, 3].each do |slot|
+          pbUpdateSelected(slot)
+          yield
+        end
+        3
+      end
     end
 
     # The Inspect report as 14.0.32 runs it (Battle_Inspect.rb:139-300, 616-651): the team preview painted beside a
@@ -83,6 +92,15 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
       scene.pbUpdateSelected(3)
       { :rows => rows, :results => results, :after => after, :outside => [info.info_text, info.row_text] }
     end
+    probe(:one_side_info) do
+      info = PokeAccess::Info
+      { :pbChooseTargetOneSide => [0, :SingleOpposing], :pbChooseTargetAcupressure => [0] }.map do |meth, args|
+        info.set_info(:text, "Pound", "Pound, Normal")
+        rows = []
+        answer = PokeBattle_Scene.new(Battle.new(true, team)).send(meth, *args) { rows << [info.info_text, info.row_text] }
+        { :rows => rows, :answer => answer, :after => [info.info_text, info.row_text] }
+      end
+    end
     probe(:card) { said { PokemonTrainerCardScene.new(0).pbDrawTrainerCardFront }.last }
     PokeAccess::Battle.set_battle(Battle.new(false, team, PokeBattle_Scene.new(nil)))
     probe(:inspect_trainer) do
@@ -119,6 +137,14 @@ class RejuvenationBattlePromptsTest < ProfileProcessTest
     assert_equal [-1, -1], seen[:results]
     assert_equal ["Poké Ball", "Poké Ball. In Bag: 5"], seen[:after]
     assert_equal seen[:after], seen[:outside]
+  end
+
+  test "the engine's choices for a one-side move and for Acupressure own both keys, and the move returns" do
+    foes = %w[Gyarados Onix].map { |name| "#{name}, #{t(:bt_target_foe)}" }
+    played(:one_side_info).each do |seen|
+      assert_equal foes.map { |line| [line, line] }, seen[:rows]
+      assert_equal [3, ["Pound", "Pound, Normal"]], [seen[:answer], seen[:after]]
+    end
   end
 
   test "the trainer card's front ends with the level cap the badges held set" do

@@ -79,15 +79,15 @@ module PokeAccess
     end
 
     # The Battle Point shop's focused cell, named and priced as the core says a shop row (the exit cell as the panel
-    # describes it), with its place in the grid.
+    # describes it), with its place in the grid. Read only when due, as a notice's repaint would take the info key.
     def self.bp(scene)
       idx = PokeAccess.ivar(scene, :@grid_cursor_index)
       stock = PokeAccess.ivar(scene, :@stock)
       return unless idx.is_a?(Integer) && stock.is_a?(Array)
-      row = idx < stock.length ? PokeAccess::Shops.row(scene, idx) : bp_exit
-      return if row.nil? || row.to_s.empty?
-      text = PokeAccess::Verbosity.list_entry(row.to_s, idx + 1, stock.length + 1)
-      PokeAccess::Cursor.announce(scene, :wf_bpshop, idx, true, false) { text }
+      PokeAccess::Cursor.announce(scene, :wf_bpshop, idx, true, false) do
+        row = idx < stock.length ? PokeAccess::Shops.row(scene, idx) : bp_exit
+        PokeAccess::Verbosity.list_entry(row.to_s, idx + 1, stock.length + 1) unless row.to_s.empty?
+      end
     end
   end
 end

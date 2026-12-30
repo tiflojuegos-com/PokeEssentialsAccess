@@ -433,6 +433,18 @@ class WorldfrontierScreensGdTest < PokeAccessTest
     assert_equal [vb_entry("Objeto PROTEIN, 7 PB", 1, 3), vb_entry("Dejar de comprar", 3, 3)], SpeakCapture.lines
   end
 
+  test "a notice of the Battle Point shop keeps the info keys through the repaint it ends on" do
+    shop = BattlePointShop_Scene.new
+    { :@stock => [:NORMALIUMZ, :WATERIUMZ], :@grid_cursor_index => 0, :@adapter => WfBpAdapter.new }.
+      each { |iv, v| shop.instance_variable_set(iv, v) }
+    shop.pbChooseItem
+    PokeAccess::Info.while_shown("¡Aquí tienes!") do
+      shop.pbRefresh
+      assert_equal "¡Aquí tienes!", PokeAccess::Info.info_text
+    end
+    assert_equal "Objeto NORMALIUMZ, 10 PB", PokeAccess::Info.row_text
+  end
+
   test "back on the grid from a purchase or from turning it down, the Battle Point shop says its cell again, queued" do
     shop = BattlePointShop_Scene.new
     { :@stock => [:NORMALIUMZ, :WATERIUMZ], :@grid_cursor_index => 0, :@adapter => WfBpAdapter.new }.

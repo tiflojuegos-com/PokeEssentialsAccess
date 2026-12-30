@@ -15,6 +15,7 @@ PokeAccess::Game.define("emerald") do
   [:pbEndBuyScene, :pbEndSellScene].each { |m| clear_info_on("PokemonMart_Scene_BattlePoints", m) }
 end
 
+PokeAccess::Shops.hold_prompts("PokemonMart_Scene_BattlePoints")
 PokeAccess::InfoWindow.watch("PokemonMart_Scene_BattlePoints", "qtywindow", :bpm_bag,
                              PokeAccess::Shops::MART_LIFECYCLE.dup.merge!(:reading => [:shop_item, :medium]))
 PokeAccess::InfoWindow.watch("PokemonMart_Scene_BattlePoints", "coinswindow", :bpm_points, PokeAccess::Shops::MART_LIFECYCLE)

@@ -29,6 +29,7 @@ class BattleCloseScene
     @shown = msg
   end
   alias pbDisplay pbDisplayMessage
+  def pbDisplayPausedMessage(msg); @shown = msg; end
 end
 
 # A screen with a hooked method of its own, for a fight that runs it inside pbStartBattle.
@@ -40,7 +41,10 @@ PokeAccess::Hooks.before_hook("BattleCloseProbe", :ping) { |_p, _a| PokeAccess.s
 
 class BattleCloseTest < PokeAccessTest
   Harness.named(:PokeBattle_Battle => BattleCloseStock, :PokeBattle_SafariZone => BattleCloseSafari,
-                :PokeBattle_Scene => BattleCloseScene) { Harness.evaluate("core/battle/gen6/battle_g6.rb") }
+                :PokeBattle_Scene => BattleCloseScene) do
+    Harness.evaluate("core/battle/gen6/battle_g6.rb")
+    Harness.evaluate("core/battle/turn_lines.rb")
+  end
 
   test "what an item used in battle does, written through pbDisplay, is said as any other battle message" do
     scene = BattleCloseScene.new(nil)
@@ -143,7 +147,39 @@ class BattleCloseTest < PokeAccessTest
     battle.pbEndOfRoundPhase { assert_equal "Fight", info.info_text }
   end
 
-  test "a failed turn releases its observer and restores the previous information" do
+  test "a screen opened during a turn keeps its own on the info keys, and the next message takes them back" do
+    info = PokeAccess::Info
+    scene = BattleCloseScene.new(nil)
+    info.set_info(:text, "Bite", "Bite. PP 13 of 25")
+    after = in_battle_turn do
+      scene.pbDisplayMessage("Pikachu grew to level 20!")
+      info.set_info(:text, "Thunder Shock", "Thunder Shock. PP 25 of 30")
+      PokeAccess.speak("Choose the move to forget.", false)
+      assert_equal ["Thunder Shock", "Thunder Shock. PP 25 of 30"], [info.info_text, info.row_text]
+      scene.pbDisplayPausedMessage("Pikachu learned Slam!")
+      assert_equal ["Pikachu learned Slam!"] * 2, [info.info_text, info.row_text]
+      info.set_info(:text, "Pidgey", "Pidgey, level 12")
+      scene.pbDisplayMessage("Go! Pidgey!")
+      assert_equal ["Go! Pidgey!"] * 2, [info.info_text, info.row_text]
+    end
+    assert_equal ["Bite", "Bite. PP 13 of 25"], after
+  end
+
+  test "a round closed again from within itself stays one phase, its last line kept to the end" do
+    info = PokeAccess::Info
+    battle = BattleCloseStock.new
+    info.set_info(:text, "Bite")
+    battle.pbEndOfRoundPhase do
+      PokeAccess.speak("Celebi sped time up.", false, :battle)
+      battle.pbEndOfRoundPhase { PokeAccess.speak("Pikachu was hurt by poison!", false, :battle) }
+      assert_equal "Pikachu was hurt by poison!", info.info_text
+      PokeAccess.speak("The rain stopped.", false, :battle)
+      assert_equal "The rain stopped.", info.info_text
+    end
+    assert_equal "Bite", info.info_text
+  end
+
+  test "a failed turn releases the keys and restores the previous information" do
     info = PokeAccess::Info
     info.set_info(:text, "Fight", "Fight")
     assert_raises(RuntimeError) do
@@ -193,6 +229,16 @@ class BattleCloseTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block as the attack phase of a battle under way, whose uncategorised lines are filed under it; answers what
+  # the info keys say after it.
+  def in_battle_turn(&turn)
+    PokeAccess::Battle.battle_started
+    BattleCloseStock.new.pbAttackPhase(&turn)
+    [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+  ensure
+    PokeAccess::Battle.battle_ended
+  end
 
   # Starts a battle of klass the way pbBattleAnimation's block does, running the block as its fight with the battle
   # stored as the message hook stores it; answers pbStartBattle's own value.

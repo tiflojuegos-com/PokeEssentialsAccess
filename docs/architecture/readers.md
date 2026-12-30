@@ -209,11 +209,17 @@ back. A line left behind would answer on the menu under the screen, never on the
 back; `test/static/info_close_test.rb` asks every file that publishes one where it goes. The end of a battle clears a
 published move, foe or ready line.
 
-While something waits for the player with its line up (a message of the dialogue, a question or a paused line in
-battle, a level-up panel), both T and Ctrl+T say that line, and what they said before comes back as it closes
-(`Info.while_shown`). Under a message of the dialogue, a map owner that answers keeps T, and Ctrl+T says the message:
-the player may need the cards of a poker table while the game asks for the bet, or a puzzle's state before pulling a
-lever.
+While something waits for the player with its line up (a message of the dialogue, a message or a question in battle, a
+shop's notice, question or quantity, a level-up panel), both T and Ctrl+T say that line, and what they said before
+comes back as it closes (`Info.while_shown`, which `Shops.hold_prompts` wraps a shop's own methods in). Where the line
+opens a list, Ctrl+T adds the option the cursor is on (`Info.option`). Under a message of the dialogue, a map owner that
+answers keeps T, and Ctrl+T says the message: the player may need the cards of a poker table while the game asks for the
+bet, or a puzzle's state before pulling a lever.
+
+While a turn of a battle plays out, from the first attack to the end of the round, both keys say the last line of the
+fight between its messages too, the damage included, and the menu's selection comes back after it (`TurnLines`,
+`core/battle/turn_lines.rb`). A screen opened meanwhile, such as the party for a replacement, keeps its own on the keys
+until the battle's next message.
 
 While the mod listens on the map, each map frame with no message up publishes the map kind. Its line comes from the
 map owners, blocks registered with `Info.map_owner` and asked in order when the key is pressed. Core registers the

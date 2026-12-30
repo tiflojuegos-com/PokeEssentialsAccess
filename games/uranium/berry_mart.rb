@@ -58,3 +58,5 @@ PokeAccess::Game.define("uranium") do
   clear_info_on("PokemonBerryMartScene", :pbEndBuyScene)
   clear_info_on("PokemonBerryMartScene", :pbEndSellScene)
 end
+
+PokeAccess::Shops.hold_prompts("PokemonBerryMartScene")

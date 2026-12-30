@@ -61,7 +61,12 @@ class HerolegacyProfileGdTest < ProfileProcessTest
       def pbStartScene; end
       def updateSpeciesInfo(i, _page = 0); bar.mapname = "Pikachu" if i == 0; end
       def grid(i); updateSpeciesInfo(i); bar.maplocation = "Species #{i + 1}/2"; end
-      def showQuestInformation(_last); getFormattedText(nil, 0, 0, 0, 0, "Find it"); getFormattedText(nil, 0, 0, 0, 0, "Route 24"); end
+      # A square with several quests: the list's question, the name of the one chosen on the bar, then its card.
+      def showQuestInformation(_last)
+        getFormattedText(nil, 0, 0, 0, 0, "Which quest would you like to view info about?")
+        bar.previewName = ["Quest: Lost Skiddo", 90]
+        ["Find it", "Route 24"].each { |text| getFormattedText(nil, 0, 0, 0, 0, text) }
+      end
       def showCommandsMap(*_a); bar.maplocation = "Route 9"; end
     end
     GameData::Species.define_singleton_method(:try_get) { |id| new(id) }
@@ -346,7 +351,7 @@ class HerolegacyProfileGdTest < ProfileProcessTest
     assert_match(/\APikachu.*#{t(:dex_caught)}/, grid[0][0][0])
     assert_match(/\A#{t(:dex_unknown)}/, grid[1][0][0])
     assert_equal [["Lost Skiddo", false]], quest
-    assert_equal [["Lost Skiddo. Find it. Route 24", true]], card
+    assert_equal [["Quest: Lost Skiddo. Find it. Route 24", true]], card
     assert_equal [], list
     assert_equal ["Route 7"], square.map(&:first)
   end
