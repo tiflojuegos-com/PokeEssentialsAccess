@@ -191,7 +191,12 @@ module PokeAccess
     def self.say_member(panel, pk, interrupt, chosen = (panel.preselected rescue false))
       ann = PokeAccess.ivar(panel, :@text)
       PokeAccess::Party.reading_panel(panel) do
-        PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { party_member(pk, ann, chosen) })
+        whole = proc do
+          PokeAccess::Party.reading_panel(panel) do
+            PokeAccess::Verbosity.whole { party_member(pk, ann, chosen) }
+          end
+        end
+        PokeAccess::Info.set_info(:pokemon, pk, whole)
         speak_changed(:party, party_member(pk, ann, chosen), panel.object_id, interrupt)
       end
     end

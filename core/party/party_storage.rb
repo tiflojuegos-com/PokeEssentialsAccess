@@ -106,7 +106,8 @@ module PokeAccess
     end
 
     # A party slot's spoken line (an egg as an egg), or the cancel label past the party; stashes the Pokemon, with
-    # its full line, for the info key.
+    # its full line, for the info key. An item can change HP or status without moving the cursor, so keep the panel's
+    # formatting and read the member again when asked.
     # param pokerus_slot true for a panel that shows pokerus in its state slot (member_line)
     # param shiny false for a panel that draws no shiny star this time (member_line's :shiny)
     # param chosen true for the panel a destination mode tints as its origin (member_line's :chosen)
@@ -120,7 +121,9 @@ module PokeAccess
         return egg
       end
       opts = { :annotation => annotation, :pokerus_slot => pokerus_slot, :shiny => shiny, :chosen => chosen }
-      PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { member_line(pk, opts) })
+      shown = panel
+      whole = proc { reading_panel(shown) { PokeAccess::Verbosity.whole { member_line(pk, opts) } } }
+      PokeAccess::Info.set_info(:pokemon, pk, whole)
       member_line(pk, opts)
     end
 

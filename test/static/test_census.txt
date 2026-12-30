@@ -588,6 +588,7 @@ behavior/menus/info_window_test.rb
 behavior/menus/insurgence_mini_test.rb
 behavior/menus/item_crafting_desc_gd_test.rb
 behavior/menus/item_lists_test.rb
+behavior/menus/item_quantity_test.rb
 behavior/menus/keishou_mini_gd_test.rb
 behavior/menus/keishou_screens_gd_test.rb
 behavior/menus/kyu_backups_test.rb
@@ -621,6 +622,7 @@ behavior/menus/naming_caption_test.rb
 behavior/menus/neo_pausemenu_test.rb
 behavior/menus/opalo_screens_test.rb
 behavior/menus/option_help_test.rb
+behavior/menus/option_readback_gd_test.rb
 behavior/menus/options_v22_tabs_gd_test.rb
 behavior/menus/party_showcase_gd_test.rb
 behavior/menus/pause_info_gd_test.rb
@@ -927,6 +929,7 @@ behavior/party/move_power_gd_test.rb
 behavior/party/painted_words_test.rb
 behavior/party/party_buttons_gd_test.rb
 behavior/party/party_entry_annotation_gd_test.rb
+behavior/party/party_item_readback_gd_test.rb
 behavior/party/party_retake_gd_test.rb
 behavior/party/party_v22_gd_test.rb
 behavior/party/pc_party_tab_gd_test.rb

@@ -16,6 +16,15 @@ module PokeAccess
     # amount; nil drops it.
     def self.aside=(t); @aside = t; end
 
+    # UIHelper opens a quantity window over a party or storage row. Restore that row on every way out.
+    def self.with_prompt(question)
+      previous = @question
+      @question = question
+      PokeAccess::Info.while_shown(question) { yield }
+    ensure
+      @question = previous
+    end
+
     # A quantity line as it is said, its amount and the price beside it, or nil for any other text.
     def self.line(raw)
       amount, price = raw.to_s.split(LAYOUT, 2)
@@ -41,6 +50,10 @@ module PokeAccess
     def self.on_text(win, raw)
       msg = line(raw)
       return if msg.nil?
+      if @question
+        prompt = PokeAccess.sentences([@question, msg])
+        PokeAccess::Info.set_info(:text, prompt, prompt)
+      end
       same = @last && @last[0].equal?(win)
       return if same && @last[1] == msg
       @last = [win, msg]
