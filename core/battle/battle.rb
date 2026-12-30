@@ -77,7 +77,7 @@ module PokeAccess
     # The sex sign the databox draws beside a battler's name, as a " sign" suffix, or ""; displayGender, so Illusion
     # shows the imitated sex. A box that draws otherwise overrides this in its plugin or game profile.
     def self.shown_sex(b)
-      s = PokeAccess::Party.sign((b.displayGender rescue (b.gender rescue nil)))
+      s = PokeAccess::Party.sign((b.displayGender rescue (b.gender rescue nil)), (b.name rescue nil))
       s ? " " + s : ""
     end
 

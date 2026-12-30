@@ -60,6 +60,31 @@ class GenderShownTest < PokeAccessTest
                  PokeAccess::Battle.battler_state(PlainSexBattler.new("Zoroark", 30, 50, 100, 0, true, 0), true)
   end
 
+  test "a name already ending in the displayed sign has it only once on the party and info keys" do
+    { 0 => "Nidoran♂", 1 => "Nidoran♀" }.each do |gender, name|
+      pk = Poke.build(:name => name, :level => 5, :hp => 20, :totalhp => 20, :gender => gender)
+      assert_equal "", PokeAccess::Party.sign_phrase(pk)
+      assert_equal T.t(:pk_glance, :name => name, :level => 5, :hp => 20, :tot => 20),
+                   PokeAccess::Info.pokemon_info(pk)
+    end
+  end
+
+  test "the foe's name carries its displayed sign only once in the databox and on T" do
+    b = shown_as("Nidoran♀", 0, 1)
+    assert_equal T.t(:bt_state, :name => b.name, :level => 30, :hp => T.t(:bt_hp_pct, :n => 50)),
+                 PokeAccess::Battle.battler_state(b, true)
+    PokeAccess::Battle.set_battle(Struct.new(:battlers).new([nil, b]))
+    assert_equal T.t(:bt_foe, :name => b.name, :level => 30), PokeAccess::Battle.foe_info
+  ensure
+    PokeAccess::Battle.clear_battle
+  end
+
+  test "only an identical final sign counts, even when the game passes a binary string" do
+    assert_equal "", PokeAccess::Battle.shown_sex(shown_as("Nidoran♂ ".b, 1, 0))
+    assert_equal FEMALE, PokeAccess::Battle.shown_sex(shown_as("Nidoran♂", 0, 1))
+    assert_equal MALE, PokeAccess::Battle.shown_sex(shown_as("♂ Junior", 0, 0))
+  end
+
   private
 
   # A level-30 battler at half its 100 HP, of the given engine gender, shown as the given one.
