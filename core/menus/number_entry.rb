@@ -61,6 +61,19 @@ module PokeAccess
     # Make the current value and column available only during that selector.
     def self.digit_prompt?; !@digit_prompt.nil?; end
 
+    # Command 105 blocks on the game's own Input loop without a text window.
+    def self.button_prompt?; !!@button_prompt; end
+
+    def self.with_button
+      previous = @button_prompt
+      @button_prompt = true
+      line = PokeAccess::I18n.t(:ne_button_wait)
+      PokeAccess.speak(line, true)
+      PokeAccess::Info.while_shown(line) { yield }
+    ensure
+      @button_prompt = previous
+    end
+
     def self.with_digits(message)
       previous = @digit_prompt
       @digit_prompt = @question || (message && PokeAccess::Info.info_text) || ""
@@ -123,6 +136,10 @@ end
   PokeAccess::Hooks.after_hook(cn, :text=) do |w, _r, args|
     PokeAccess::NumberEntry.on_text(w, args[0])
   end
+end
+
+PokeAccess::Hooks.around_hook("Interpreter", :command_105, :optional => true, :hook_container => true) do |_i, nxt, _args|
+  PokeAccess::NumberEntry.with_button { nxt.call }
 end
 
 PokeAccess::Hooks.wrap_kernel("pbChooseNumber", "digit_entry_info", :around) do |args, nxt|

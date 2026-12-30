@@ -1972,6 +1972,7 @@ bt_tailwind=Rückenwind
 bt_stickyweb=Klebenetz
 
 # Zahleneingabe nach Spalten (wie viele)
+ne_button_wait=Warte auf eine Spieltaste.
 ne_units=Einer
 ne_tens=Zehner
 ne_hundreds=Hunderter

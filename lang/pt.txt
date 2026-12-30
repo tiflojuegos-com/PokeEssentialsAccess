@@ -1983,6 +1983,7 @@ bt_tailwind=Vento de Cauda
 bt_stickyweb=Teia Pegajosa
 
 # entrada de números por colunas (quantos)
+ne_button_wait=Aguardando um botão do jogo.
 ne_units=unidades
 ne_tens=dezenas
 ne_hundreds=centenas

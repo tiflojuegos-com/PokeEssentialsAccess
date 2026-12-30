@@ -1035,10 +1035,11 @@ module PokeAccess
     end
 
     # Hands the info key to the map every map frame (Info.map_text), so a menu drawn over the map answers with it too;
-    # not while a message, a menu with help or a digit selector holds the key.
+    # not while a message, a menu with help or a digit selector or a button prompt holds the key.
     def self.refresh_info
       return if PokeAccess.message_depth > 0 || PokeAccess::CommandHelp.current
-      return if defined?(PokeAccess::NumberEntry) && PokeAccess::NumberEntry.digit_prompt?
+      return if defined?(PokeAccess::NumberEntry) &&
+        (PokeAccess::NumberEntry.digit_prompt? || PokeAccess::NumberEntry.button_prompt?)
       PokeAccess::Info.set_info(:map, nil)
     end
 

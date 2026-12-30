@@ -1977,6 +1977,7 @@ bt_tailwind=Tailwind
 bt_stickyweb=Sticky Web
 
 # column-based number entry (how many)
+ne_button_wait=Waiting for a game button.
 ne_units=units
 ne_tens=tens
 ne_hundreds=hundreds

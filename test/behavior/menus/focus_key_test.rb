@@ -192,6 +192,44 @@ class FocusKeyTest < PokeAccessTest
     refute_equal "How many?", info.info_text
   end
 
+  test "announces a blocking button input and preserves both info keys across map updates" do
+    info = PokeAccess::Info
+    entry = PokeAccess::NumberEntry
+    line = PokeAccess::I18n.t(:ne_button_wait)
+    info.set_info(:text, "before", "previous row")
+    result = entry.with_button do
+      3.times { PokeAccess::Locator.refresh_info }
+      assert_equal line, info.info_text
+      assert_equal line, info.row_text
+      6
+    end
+    assert_equal [line], SpeakCapture.lines
+    assert_equal 6, result
+    assert_equal "before", info.info_text
+    assert_equal "previous row", info.row_text
+    refute entry.button_prompt?
+  end
+
+  test "restores a button prompt after nesting and releases the key on failure" do
+    info = PokeAccess::Info
+    entry = PokeAccess::NumberEntry
+    info.set_info(:text, "before", "previous row")
+    assert_raises(RuntimeError) do
+      entry.with_button do
+        entry.with_button { :accepted }
+        assert entry.button_prompt?
+        PokeAccess::Locator.refresh_info
+        assert_equal PokeAccess::I18n.t(:ne_button_wait), info.info_text
+        raise "interrupted"
+      end
+    end
+    refute entry.button_prompt?
+    assert_equal "before", info.info_text
+    assert_equal "previous row", info.row_text
+    PokeAccess::Locator.refresh_info
+    refute_equal "before", info.info_text
+  end
+
   test "lets a closed screen's text go from the info key" do
     PokeAccess::Info.set_info(:text, "lore de la carta")
     PokeAccess::Info.clear_text
