@@ -365,10 +365,20 @@ class TownMapV22GdTest < PokeAccessTest
     with_markings([[1, 1, [0, 2, 0, 0]], [2, 1, [0, 0, 0, 0]]]) do
       vis = town_map([1, 1, "Pallet Town"], :player => [1, 1])
       translated { vis.fade_in }
+      assert_equal "Pueblo Paleta, #{you}, #{t(:tm22_marked)}", PokeAccess::Info.row_text
       vis.set_cursor_pos(2, 1)
+      assert_equal t(:brm_square, :x => 2, :y => 1), PokeAccess::Info.row_text
       assert_equal ["Pueblo Paleta, #{you}, #{t(:tm22_marked)}", view_help, t(:brm_square, :x => 2, :y => 1)],
                    SpeakCapture.lines
     end
+  end
+
+  test "the whole row includes the detail even when focus omits it" do
+    kept = vb_levels do
+      translated { town_map([1, 1, "Pallet Town", "Oak's lab"], :player => [1, 1]).fade_in }
+      PokeAccess::Info.row_text
+    end
+    assert_equal ["Pueblo Paleta, Laboratorio del Profesor Oak, #{you}"] * 3, kept
   end
 
   test "a square a map extra covers, even off its centre, says it is a revealed area" do

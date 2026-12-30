@@ -119,10 +119,10 @@ module PokeAccess
     # The square's line, as RegionMap's: its place or its coordinates, the detail where descriptions are said or the
     # zoomed panel shows it, the fly mark, the player, a revealed area, the roaming Pokemon there, and that it is marked
     # (the marks one by one in the zoomed panel).
-    def self.square_text(vis, x, y)
+    def self.square_text(vis, x, y, detail = details(vis))
       zoomed = zoomed?(vis)
       parts = [name_at(vis) || PokeAccess::I18n.t(:brm_square, :x => x, :y => y)]
-      parts.push(details(vis)) if zoomed || PokeAccess::Verbosity.descriptions?
+      parts.push(detail) if zoomed || PokeAccess::Verbosity.descriptions?
       parts.compact!
       parts.push(PokeAccess::I18n.t(:brm_fly)) if fly_here?(vis, x, y)
       parts.push(PokeAccess::I18n.t(:rmap_you)) if player_square?(vis, x, y)
@@ -154,9 +154,17 @@ module PokeAccess
       slots = marks(vis, x, y)
       region = PokeAccess.ivar(vis, :@region)
       key = [x, y, fly_here?(vis, x, y), slots ? slots.dup : nil, zoomed?(vis), region]
-      t = PokeAccess::Cursor.on_change(vis, :region_map, key) { square_text(vis, x, y) }
+      t = PokeAccess::Cursor.on_change(vis, :region_map, key) do
+        detail = details(vis)
+        line = square_text(vis, x, y, detail)
+        row = line
+        if detail && !zoomed?(vis) && !PokeAccess::Verbosity.descriptions?
+          row = PokeAccess::Verbosity.whole { square_text(vis, x, y, detail) }
+        end
+        PokeAccess::Info.set_info(:text, detail, row)
+        line
+      end
       return if t.nil?
-      PokeAccess::Info.set_info(:text, details(vis))
       same = was.is_a?(Array) && was[0, 2] == [x, y] && was.last == region
       PokeAccess.speak(t, !first && !same)
     end

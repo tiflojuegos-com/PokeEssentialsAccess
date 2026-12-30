@@ -218,6 +218,7 @@ class RegionMapCursorTest < PokeAccessTest
       rm.opened(s)
       rm.announce(s, "Pueblo Paleta", 3, 4)
       assert_equal [["Pueblo Paleta", false], ["#{t(:brm_fly)}, #{t(:rmap_you)}", false]], SpeakCapture.log
+      assert_equal "Pueblo Paleta, #{t(:brm_fly)}, #{t(:rmap_you)}", PokeAccess::Info.row_text
     end
   end
 
@@ -226,6 +227,11 @@ class RegionMapCursorTest < PokeAccessTest
     rm.announce(s, "Pueblo Paleta", 3, 4)
     rm.opened(s)
     assert_equal [["Pueblo Paleta", false], [t(:rmap_you), false]], SpeakCapture.log
+    assert_equal "Pueblo Paleta, #{t(:rmap_you)}", PokeAccess::Info.row_text
+    rm.announce(s, "", 4, 4)
+    assert_equal t(:brm_square, :x => 4, :y => 4), PokeAccess::Info.row_text
+    rm.announce(s, "Pueblo Paleta", 3, 4)
+    assert_equal "Pueblo Paleta, #{t(:rmap_you)}", PokeAccess::Info.row_text
   end
 
   test "coming back to the opening square says, after the fly mark, that the player is there" do
