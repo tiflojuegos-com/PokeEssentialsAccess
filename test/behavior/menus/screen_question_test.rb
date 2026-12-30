@@ -41,6 +41,38 @@ class ScreenQuestionTest < PokeAccessTest
     assert_equal "Se ha depositado a Chispa.", PokeAccess.last_dialogue
   end
 
+  test "the party action list gives T its command and Ctrl+T the prompt and command, then hands back the slot" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Pikachu, 13 HP", "Pikachu, not entered")
+    reads = []
+    result = party_commands do |list|
+      list.update
+      reads.push([info.info_text, info.row_text])
+      list.index = 1
+      list.update
+      reads.push([info.info_text, info.row_text])
+      info.while_shown("Really?") { reads.push([info.info_text, info.row_text]) }
+      reads.push([info.info_text, info.row_text])
+      list.index
+    end
+    assert_equal 1, result
+    assert_equal [["Entry", "Do what with Pikachu? Entry"], ["Summary", "Do what with Pikachu? Summary"],
+                  ["Really?", "Really?"], ["Summary", "Do what with Pikachu? Summary"]], reads
+    assert_equal ["Pikachu, 13 HP", "Pikachu, not entered"], [info.info_text, info.row_text]
+  end
+
+  test "cancelling the action list restores both keys and does not change the game return value" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Pikachu", "Pikachu, first")
+    result = party_commands do |list|
+      list.index = 2
+      list.update
+      -1
+    end
+    assert_equal(-1, result)
+    assert_equal ["Pikachu", "Pikachu, first"], [info.info_text, info.row_text]
+  end
+
   test "the PC's cursor mode is the normal one with nothing set" do
     PokeAccess::StorageModes.say(World.stub_scene)
     assert_equal [[PokeAccess::I18n.t(:pc_mode_normal), true]], SpeakCapture.log
@@ -80,6 +112,22 @@ class ScreenQuestionTest < PokeAccessTest
   end
 
   private
+
+  # The party's command window as it updates inside pbShowCommands, in the same order as the game.
+  def party_commands
+    chain = PokeAccess::Hooks.instance_variable_get(:@chains)["PokemonScreen_Scene#pbShowCommands"]
+    size = chain.length
+    PokeAccess::Hooks.around_hook("PokemonScreen_Scene", :pbShowCommands) do |_scene, _nxt, args|
+      list = Window_DrawableCommand.new(args[1])
+      list.index = 0
+      list.active = true
+      yield list
+    end
+    PokemonScreen_Scene.new.pbShowCommands("Do what with Pikachu?", ["Entry", "Summary", "Cancel"])
+  ensure
+    chain.slice!(size..-1) if chain && size
+  end
+
 
   # Drops what the dialogue reader carries over from earlier lines (its half-second copy window, a promised head or
   # tail, the repeat key's line), so the line under test is said as it is.
