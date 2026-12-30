@@ -141,6 +141,95 @@ class FocusKeyTest < PokeAccessTest
     assert_equal ["#{PokeAccess::I18n.t(:ne_place, :n => 10_000_000)}: 1"], SpeakCapture.lines
   end
 
+  test "keeps the active number and column across map frames and restores the previous row" do
+    info = PokeAccess::Info
+    entry = PokeAccess::NumberEntry
+    win = DigitWindow.new(0, 2)
+    info.set_info(:text, "before", "previous row")
+    result = entry.with_digits(nil) do
+      entry.on_digit_window(win)
+      PokeAccess::Locator.refresh_info
+      assert_equal "0", info.info_text
+      assert_includes info.row_text, entry.digit_column_text(win)
+      win.number = 10
+      entry.on_digit_window(win)
+      PokeAccess::Locator.refresh_info
+      assert_equal "10", info.info_text
+      assert_includes info.row_text, entry.digit_column_text(win)
+      win.index = 1
+      entry.on_digit_window(win)
+      PokeAccess::Locator.refresh_info
+      assert_equal "10", info.info_text
+      assert_includes info.row_text, entry.digit_column_text(win)
+      :accepted
+    end
+    assert_equal :accepted, result
+    assert_equal "before", info.info_text
+    assert_equal "previous row", info.row_text
+    refute entry.digit_prompt?
+  end
+
+  test "keeps a visible question, restores nested prompts and releases the key on failure" do
+    info = PokeAccess::Info
+    entry = PokeAccess::NumberEntry
+    info.set_info(:text, "How many?", "How many?")
+    assert_raises(RuntimeError) do
+      entry.with_digits(Object.new) do
+        entry.on_digit_window(DigitWindow.new(5, 1))
+        assert_includes info.info_text, "How many?"
+        assert_includes info.info_text, "5"
+        entry.with_digits(nil) do
+          entry.on_digit_window(DigitWindow.new(2, 1))
+          assert_equal "2", info.info_text
+        end
+        assert_includes info.info_text, "How many?"
+        raise "interrupted"
+      end
+    end
+    refute entry.digit_prompt?
+    assert_equal "How many?", info.info_text
+    PokeAccess::Locator.refresh_info
+    refute_equal "How many?", info.info_text
+  end
+
+  test "announces a blocking button input and preserves both info keys across map updates" do
+    info = PokeAccess::Info
+    entry = PokeAccess::NumberEntry
+    line = PokeAccess::I18n.t(:ne_button_wait)
+    info.set_info(:text, "before", "previous row")
+    result = entry.with_button do
+      3.times { PokeAccess::Locator.refresh_info }
+      assert_equal line, info.info_text
+      assert_equal line, info.row_text
+      6
+    end
+    assert_equal [line], SpeakCapture.lines
+    assert_equal 6, result
+    assert_equal "before", info.info_text
+    assert_equal "previous row", info.row_text
+    refute entry.button_prompt?
+  end
+
+  test "restores a button prompt after nesting and releases the key on failure" do
+    info = PokeAccess::Info
+    entry = PokeAccess::NumberEntry
+    info.set_info(:text, "before", "previous row")
+    assert_raises(RuntimeError) do
+      entry.with_button do
+        entry.with_button { :accepted }
+        assert entry.button_prompt?
+        PokeAccess::Locator.refresh_info
+        assert_equal PokeAccess::I18n.t(:ne_button_wait), info.info_text
+        raise "interrupted"
+      end
+    end
+    refute entry.button_prompt?
+    assert_equal "before", info.info_text
+    assert_equal "previous row", info.row_text
+    PokeAccess::Locator.refresh_info
+    refute_equal "before", info.info_text
+  end
+
   test "lets a closed screen's text go from the info key" do
     PokeAccess::Info.set_info(:text, "lore de la carta")
     PokeAccess::Info.clear_text

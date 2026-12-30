@@ -1979,6 +1979,7 @@ bt_tailwind=Wiatr w Plecy
 bt_stickyweb=Kleista Sieć
 
 # wprowadzanie liczb kolumnami (ile)
+ne_button_wait=Oczekiwanie na przycisk gry.
 ne_units=jedności
 ne_tens=dziesiątki
 ne_hundreds=setki

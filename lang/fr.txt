@@ -1978,6 +1978,7 @@ bt_tailwind=Vent Arrière
 bt_stickyweb=Toile Gluante
 
 # saisie de nombres par colonnes (combien)
+ne_button_wait=En attente d’une touche de jeu.
 ne_units=unités
 ne_tens=dizaines
 ne_hundreds=centaines
