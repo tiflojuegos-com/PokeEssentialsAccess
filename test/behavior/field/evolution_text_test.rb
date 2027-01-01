@@ -95,6 +95,49 @@ class EvolutionTextTest < PokeAccessTest
     assert_equal ["¡Pikachu está evolucionando!"], SpeakCapture.lines, "said while it ran, nothing after"
   end
 
+  test "the evolution box stays on both info keys after its opening message without speaking it again" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Party", "Party. Pikachu")
+    box = Box.new("Pikachu is evolving!")
+    scene = PokemonEvolutionScene.new
+    scene.instance_variable_set(:@sprites, { "msgwindow" => box })
+    scene.instance_variable_set(:@frames, [
+      lambda { |_s| PokeAccess.say_dialogue(box.text) },
+      lambda { |_s| assert_equal [box.text] * 2, [info.info_text, info.row_text] },
+      lambda { |_s| box.text = "Pikachu evolved!" },
+      lambda { |_s| assert_equal [box.text] * 2, [info.info_text, info.row_text] }
+    ])
+    assert_equal :evolved, scene.pbEvolution
+    assert_equal ["Pikachu is evolving!", "Pikachu evolved!"], SpeakCapture.lines
+    assert_equal ["Party", "Party. Pikachu"], [info.info_text, info.row_text]
+  end
+
+  test "a message over the evolution takes priority and a failed scene restores the previous keys" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Party", "Party. Pikachu")
+    box = Box.new("Pikachu is evolving!")
+    scene = PokemonEvolutionScene.new
+    scene.instance_variable_set(:@sprites, { "msgwindow" => box })
+    scene.instance_variable_set(:@frames, [
+      lambda { |_s| },
+      lambda do |_s|
+        PokeAccess.message_enter
+        begin
+          info.while_shown("Keep this move?") do
+            Text.poll
+            assert_equal ["Keep this move?"] * 2, [info.info_text, info.row_text]
+          end
+        ensure
+          PokeAccess.message_leave
+        end
+        assert_equal [box.text] * 2, [info.info_text, info.row_text]
+        raise "scene failure"
+      end
+    ])
+    assert_raises(RuntimeError) { scene.pbEvolution }
+    assert_equal ["Party", "Party. Pikachu"], [info.info_text, info.row_text]
+  end
+
   private
 
   # Runs the block with an evolution scene showing box open, closed after.

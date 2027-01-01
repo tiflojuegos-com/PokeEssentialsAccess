@@ -17,6 +17,7 @@ class BattleCloseStock
   include BattleCloseFight
   def pbAttackPhase; yield; end
   def pbEndOfRoundPhase; yield; end
+  def pbEndOfBattle; yield; end
 end
 # The Safari Zone's battle, PokeBattle_SafariZone for the moment of the binding: not a PokeBattle_Battle.
 class BattleCloseSafari; include BattleCloseFight; end
@@ -226,6 +227,22 @@ class BattleCloseTest < PokeAccessTest
   test "the hooks of what the battle runs keep reading inside its pbStartBattle" do
     fight(BattleCloseStock) { BattleCloseProbe.new.ping }
     assert_equal ["ping"], SpeakCapture.lines
+  end
+
+  test "the last battle message stays on both keys while the scene fades out" do
+    info = PokeAccess::Info
+    scene = BattleCloseScene.new(nil)
+    info.set_info(:text, "Bite", "Bite. PP 13 of 25")
+    battle = BattleCloseStock.new
+    result = battle.pbEndOfBattle do
+      scene.pbDisplayPausedMessage("Nori is out of usable Pokémon!")
+      assert_equal ["Nori is out of usable Pokémon!"] * 2, [info.info_text, info.row_text]
+      PokeAccess.speak("Information", true, :info)
+      assert_equal ["Nori is out of usable Pokémon!"] * 2, [info.info_text, info.row_text]
+      :lost
+    end
+    assert_equal :lost, result
+    assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
   end
 
   private

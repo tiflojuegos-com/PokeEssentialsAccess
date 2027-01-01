@@ -12,7 +12,7 @@ module PokeAccess
       @scene = nil
     end
 
-    # Says the box's line when it changed and did not come through pbMessageDisplay.
+    # Keep the box readable during the animation, even after pbMessageDisplay has handed the keys back.
     def self.poll
       return unless @scene
       return if PokeAccess.message_depth > @depth.to_i
@@ -20,6 +20,7 @@ module PokeAccess
       t = win ? PokeAccess.clean((win.text rescue "").to_s) : ""
       return if t.empty? || t == @last
       @last = t
+      PokeAccess::Info.set_info(:text, t, t)
       return if t == PokeAccess.clean(PokeAccess.last_dialogue.to_s)
       PokeAccess.speak(t, false, :dialogue)
     rescue StandardError => e
@@ -30,11 +31,13 @@ module PokeAccess
 end
 
 PokeAccess::Hooks.around_hook("PokemonEvolutionScene", :pbEvolution, :optional => true) do |scene, nxt, _a|
-  PokeAccess::EvolutionText.open(scene)
-  begin
-    nxt.call
-  ensure
-    PokeAccess::EvolutionText.close
+  PokeAccess::Info.kept do
+    PokeAccess::EvolutionText.open(scene)
+    begin
+      nxt.call
+    ensure
+      PokeAccess::EvolutionText.close
+    end
   end
 end
 PokeAccess::Frame.each_pulse { PokeAccess::EvolutionText.poll }
