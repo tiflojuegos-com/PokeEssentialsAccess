@@ -143,10 +143,15 @@ class InsurgenceScreensProfileTest < PokeAccessTest
     end
 
     class PokemonWorldTournament
-      def initialize(list, me); @trainer_list_int = list; @player_index_int = me; end
+      def initialize(list, me, positions = nil)
+        @trainer_list_int = list
+        @player_index_int = me
+        @positions = positions
+      end
       def createScoreBoard(_list)
         @trainer_list_int.each_with_index do |t, i|
-          pbDrawTextPositions(nil, [[i == @player_index_int ? "Yo" : t[1], 24, 34 + 64 * i]])
+          x, y = @positions ? @positions[i] : [68 + 352 * (i / 4), 34 + 64 * (i % 4)]
+          pbDrawTextPositions(nil, [[i == @player_index_int ? "Yo" : t[1], x, y]])
         end
         :painted
       end
@@ -561,6 +566,23 @@ class InsurgenceScreensProfileTest < PokeAccessTest
       def self.tournament
         pwt = PokemonWorldTournament.new([[:A, "Ana"], [:B, "Bruno"], [:C, "Clara"]], 0)
         { :result => pwt.createScoreBoard([[:A], [:C]]), :heard => Stage.heard }
+      end
+
+      def self.tournament_clipped
+        trainers = %w[Kyle Player Toby Damian Tamara Nora Simon Daniella Sean].map { |name| [name, name] }
+        pwt = PokemonWorldTournament.new(trainers, 1)
+        pwt.createScoreBoard(trainers)
+        before = Stage.heard
+        pwt.createScoreBoard(trainers.values_at(1, 3, 5, 6))
+        { :before => before, :after => Stage.heard }
+      end
+
+      def self.tournament_mixed
+        trainers = [[:A, "Ana"], [:B, "Bruno"], [:C, "Clara"], [:D, "Dani"]]
+        positions = [[68, 34], [Graphics.width, 34], [420, 98], [68, Graphics.height]]
+        pwt = PokemonWorldTournament.new(trainers, 0, positions)
+        pwt.createScoreBoard([[:A], [:B]])
+        { :heard => Stage.heard }
       end
 
       def self.tournament_player_dropped
@@ -1049,6 +1071,18 @@ class InsurgenceScreensProfileTest < PokeAccessTest
 
   test "the tournament board is said, queued, as painted, a beaten trainer marked" do
     assert_equal [[t(:pwt_board, :list => "Yo; Bruno, #{t(:pwt_out)}; Clara"), false]], observed(:tournament)[:heard]
+  end
+
+  test "the tournament board skips the ninth name beyond the right edge before and after the first round" do
+    seen = observed(:tournament_clipped)
+    out = t(:pwt_out)
+    assert_equal [[t(:pwt_board, :list => "Kyle; Yo; Toby; Damian; Tamara; Nora; Simon; Daniella"), false]], seen[:before]
+    expected = "Kyle, #{out}; Yo; Toby, #{out}; Damian; Tamara, #{out}; Nora; Simon; Daniella, #{out}"
+    assert_equal [[t(:pwt_board, :list => expected), false]], seen[:after]
+  end
+
+  test "only on-screen tournament labels are read and their original indices decide who is out" do
+    assert_equal [[t(:pwt_board, :list => "Yo; Clara, #{t(:pwt_out)}"), false]], observed(:tournament_mixed)[:heard]
   end
 
   test "the player's own row on the tournament board is never marked out" do
