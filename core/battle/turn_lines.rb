@@ -52,8 +52,12 @@ PokeAccess::Speech.observe(:turn_lines) { |msg| PokeAccess::TurnLines.heard(msg)
 
 # Each era's battle class, and the online one that is no subclass of it.
 ["PokeBattle_Battle", "PokeBattle_OnlineBattle", "Battle"].each do |cname|
-  PokeAccess::Hooks.around_hook(cname, :pbAttackPhase, :optional => true) do |battle, nxt, _a|
-    PokeAccess::TurnLines.phase(battle) { nxt.call }
+  # Some games throw as soon as the player registers the item, before the attack phase.
+  # A throw inside the attack already shares the surrounding phase.
+  [:pbAttackPhase, :pbThrowPokeBall].each do |method|
+    PokeAccess::Hooks.around_hook(cname, method, :optional => true) do |battle, nxt, _a|
+      PokeAccess::TurnLines.phase(battle) { nxt.call }
+    end
   end
   [:pbEndOfRoundPhase, :pbEndOfBattle].each do |method|
     PokeAccess::Hooks.around_hook(cname, method, :optional => true) do |battle, nxt, _a|
