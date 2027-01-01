@@ -21,7 +21,10 @@ class BattleCloseStock
   def pbEndOfBattle; yield; end
 end
 # The Safari Zone's battle, PokeBattle_SafariZone for the moment of the binding: not a PokeBattle_Battle.
-class BattleCloseSafari; include BattleCloseFight; end
+class BattleCloseSafari
+  include BattleCloseFight
+  def pbThrowPokeBall; yield; end
+end
 # v18's battle scene, PokeBattle_Scene for the moment of the binding: pbDisplay, which an item used in battle calls,
 # is an alias of pbDisplayMessage.
 class BattleCloseScene
@@ -99,6 +102,16 @@ class BattleCloseTest < PokeAccessTest
                  [info.info_text, info.row_text]
   ensure
     PokeAccess::Battle.battle_ended
+  end
+
+  test "a Safari ball keeps its last line on both keys between its messages" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Nosepass", "Nosepass, 12")
+    BattleCloseSafari.new.pbThrowPokeBall do
+      PokeAccess::TurnLines.showing("Nori threw a Safari Ball!") {}
+      assert_equal ["Nori threw a Safari Ball!"] * 2, [info.info_text, info.row_text]
+    end
+    assert_equal ["Nosepass", "Nosepass, 12"], [info.info_text, info.row_text]
   end
 
   test "a throw nested in an attack leaves its result on the keys until the next report" do

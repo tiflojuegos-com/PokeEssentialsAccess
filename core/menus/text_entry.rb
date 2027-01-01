@@ -147,7 +147,7 @@ module PokeAccess
         yield
       ensure
         q = PokeAccess.clean(args[0].to_s)
-        sign = args[4].to_i == 2 ? PokeAccess.clean(PokeAccess::Party.gender_glyph(args[5]).to_s) : nil
+        sign = args[4].to_i == 2 ? PokeAccess.clean(PokeAccess::Party.sign((args[5].gender rescue nil)).to_s) : nil
         rows = (PokeAccess::PaintCapture.take(:entry_caption) || []).reject do |r|
           c = PokeAccess.clean(r.to_s)
           c == q || (sign && !sign.empty? && c == sign)

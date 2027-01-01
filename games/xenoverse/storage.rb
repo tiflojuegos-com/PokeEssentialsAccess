@@ -33,6 +33,7 @@ module PokeAccess
       return if scene.nil? || PokeAccess.message_depth > 0
       mode, key, text = focus(scene)
       return if mode.nil? || key.nil?
+      option = text
       box = (PokeAccess.ivar(scene, :@storage).currentBox rescue nil)
       if mode != @mode
         text = PokeAccess.sentences([heading(scene, mode), text])
@@ -42,9 +43,20 @@ module PokeAccess
       first = @mode.nil?
       @mode, @box = mode, box
       PokeAccess::Cursor.announce(self, :xenoverse_storage, [mode, key], !first) do
-        PokeAccess::Info.set_info(:text, text)
+        publish(scene, mode, option, text)
         text
       end
+    end
+
+    # Puts the menu in front on the info keys: a command list has its question there (Info.asked_over) and adds the
+    # option; the actions and the marks leave T on their Pokemon; a number goes with its question; the rest is the line
+    # said.
+    def self.publish(scene, mode, option, line)
+      return PokeAccess::Info.option(option) if mode == :commands
+      return PokeAccess::Info.set_info(:text, line) if mode == :grid
+      whole = PokeAccess.sentences([heading(scene, mode), option])
+      over = mode == :number ? "" : heading(scene, :actions)
+      PokeAccess::Info.set_info(:text, over.empty? ? whole : over, whole)
     end
 
     # The menu in front, the key of its cursor and the line it says.
@@ -197,6 +209,9 @@ PokeAccess::SceneWatcher.wire("NewPokemonStorage", :initialize, PokeAccess::Xeno
 PokeAccess::Game.define("xenoverse") do
   [[:showCommands, :commands], [:chooseNumber, :number], [:setMarkings, :marks]].each do |meth, kind|
     before("NewPokemonStorage", meth) { |_scene, args| PokeAccess::XenoverseStorage.asking(kind, args) }
+  end
+  around("NewPokemonStorage", :showCommands) do |_scene, nxt, args|
+    PokeAccess::Info.asked_over(PokeAccess.clean(args[0].to_s)) { nxt.call }
   end
   after("PokemonSummary", :pbStartScreen, :hook_container => true) { |_s, _r, _a| PokeAccess::XenoverseStorage.again }
   after("NewPokemonStorage", :giveItem, :hook_container => true) { |_s, _r, _a| PokeAccess::XenoverseStorage.again }

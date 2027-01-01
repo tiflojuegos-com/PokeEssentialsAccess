@@ -69,6 +69,21 @@ class GenderShownTest < PokeAccessTest
     end
   end
 
+  test "a nickname said with a species that ends in the sign has it only once" do
+    pk = Poke.build(:name => "Juana", :species => 29, :level => 5, :hp => 20, :totalhp => 20, :gender => 1)
+    with_species_name("Nidoran♀") do
+      assert_equal T.t(:pty_member, :name => "Juana, Nidoran♀", :sex => "", :level => 5, :hp => 20, :tot => 20),
+                   PokeAccess::Party.party_line([pk], 0)
+    end
+    assert_equal FEMALE, PokeAccess::Party.sign_phrase(pk), "after the nickname alone"
+  end
+
+  test "a naming screen's own sign is left out of what it paints, whatever the name" do
+    pk = Poke.build(:name => "Nidoran♀", :gender => 1)
+    PokeAccess::TextEntry.opening(["Mote", 0, 10, "", 2, pk]) { PokeAccess::PaintCapture.note("♀") }
+    assert_equal ["Mote"], SpeakCapture.lines
+  end
+
   test "the foe's name carries its displayed sign only once in the databox and on T" do
     b = shown_as("Nidoran♀", 0, 1)
     assert_equal T.t(:bt_state, :name => b.name, :level => 30, :hp => T.t(:bt_hp_pct, :n => 50)),
@@ -86,6 +101,15 @@ class GenderShownTest < PokeAccessTest
   end
 
   private
+
+  # Runs the block with every species called name.
+  def with_species_name(name)
+    real = PokeAccess::Data.method(:species_name)
+    PokeAccess::Data.define_singleton_method(:species_name) { |*_a| name }
+    yield
+  ensure
+    PokeAccess::Data.define_singleton_method(:species_name, real)
+  end
 
   # A level-30 battler at half its 100 HP, of the given engine gender, shown as the given one.
   def shown_as(name, gender, shown)

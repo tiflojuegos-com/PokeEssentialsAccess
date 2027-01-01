@@ -41,7 +41,6 @@ module PokeAccess
       landmark = landmark(ev)
       return PokeAccess::I18n.t(landmark) if landmark
       n = ev.name.to_s
-      return fossil_name(ev) if midna_fossil?(ev)
       return current(n) if n =~ CURRENT
       return PokeAccess::I18n.t(:ins_hoopa_ring) if n == "Hoopa_Hole" && !PokeAccess::Locator.transfer_event?(ev)
       return PokeAccess::I18n.t(statue_key) if n.index("HeartSwap_S") == 0 && statue?(ev)
@@ -53,28 +52,6 @@ module PokeAccess
     rescue StandardError => e
       PokeAccess.swallowed(e)
       nil
-    end
-
-    # Midna Mine's four pickups have species names, three of them "kabutops". Only the current action page tells
-    # which fossil is there. A species, a commented-out call or a page offering several items is not a pickup here.
-    def self.midna_fossil?(ev)
-      return false unless ev.name == "kabutops" || ev.name == "omastar"
-      map = PokeAccess.ivar(ev, :@map_id) || ($game_map.map_id rescue nil)
-      return false unless map == 111 && PokeAccess.ivar(ev, :@trigger) == 0
-      list = PokeAccess.ivar(ev, :@list)
-      return false unless list.is_a?(Array)
-      calls = PokeAccess::Locator.script_calls(list)
-      calls.length == 1 && calls[0] =~ /\A\s*(?:Kernel\.)?pbItemBall\(\s*(?:PBItems::|:)[A-Z0-9_]+FOSSIL\s*\)\s*\z/
-    end
-
-    # As for other pickups, tell the item only when names are on and it is drawn or the player asked for hints.
-    def self.fossil_name(ev)
-      locator = PokeAccess::Locator
-      if PokeAccess::Config.name_items && locator.item_told?(ev)
-        item = locator.item_name(ev)
-        return PokeAccess::I18n.t(:loc_object_named, :name => item) if item
-      end
-      PokeAccess::I18n.t(:loc_object)
     end
 
     # The key naming what a sighted player tells apart under a mapper's label: a fingerprint scanner door, a wall of
@@ -215,6 +192,11 @@ PokeAccess::Game.define("insurgence") do
   PokeAccess::InsurgenceNames::LOOKS.each { |word, sheets| sheets.each { |sheet| sheet_names(sheet => word) } }
   event_name { |ev| PokeAccess::InsurgenceNames.name(ev) }
   event_category(:objects) { |ev| PokeAccess::InsurgenceNames.object?(ev) }
+  # Midna Mine's fossils go by a species for the editor, three of them the same one: the item itself names each.
+  override("PokeAccess::Locator", :own_name) do |mod, original, args|
+    ev = args[0]
+    ev.name =~ /\A(?:kabutops|omastar)\z/ && ev.character_name.to_s.empty? && mod.item_name(ev) ? "" : original.call
+  end
   event_hidden { |ev| PokeAccess::InsurgenceNames.hidden?(ev) }
   override("PokeAccess::Locator", :shop_event?) do |_mod, original, args|
     original.call || !!PokeAccess::Locator.script_call_find(args[0]) { |s| s =~ /\bpbPokeMartWorker\b/ }

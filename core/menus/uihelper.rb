@@ -1,8 +1,11 @@
 module PokeAccess
   # UIHelper's message methods, which bypass pbMessage: each wrapped singleton method takes (helpwindow, msg, ...) and
-  # says msg through say_dialogue first. A profile whose fork adds one of that shape, or keeps its own copy of the
-  # module under another name, registers it with wrap.
+  # says msg through say_dialogue first, and a question's stays on Ctrl+T while it is open (ASKING). A profile whose fork
+  # adds one of that shape, or keeps its own copy of the module under another name, registers it with wrap.
   module UIHelperWrap
+    # The methods that wait for an option, a fork's own too (pbConfirmBorde).
+    ASKING = /\Apb(?:ShowCommands|Confirm)/
+
     # Wraps the named methods of owner (UIHelper, or a game's copy by its full constant path) once each.
     def self.wrap(names, owner = "UIHelper")
       mod = PokeAccess.const_at(owner)
@@ -20,6 +23,8 @@ module PokeAccess
               PokeAccess::NumberEntry.with_prompt(PokeAccess.dialogue_text(msg)) do
                 send(orig, helpwindow, msg, *rest, &blk)
               end
+            elsif m.to_s =~ ASKING
+              PokeAccess::Info.asked_over(PokeAccess.dialogue_text(msg.to_s)) { send(orig, helpwindow, msg, *rest, &blk) }
             else
               send(orig, helpwindow, msg, *rest, &blk)
             end

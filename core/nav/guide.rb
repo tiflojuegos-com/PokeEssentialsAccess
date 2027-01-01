@@ -393,7 +393,7 @@ module PokeAccess
     # The end of the route: where it stops short (an obstacle, a shore) the guides stay on and say what to do once per
     # tile, a push kept up the same way only once, and on a shore the first leg afloat is said afresh; on a puzzle goal
     # holding its piece they end with the piece's line unless just told; else they end with Locator.arrived_line (a dive
-    # spot's action, a map edge's way off).
+    # spot's action, a map edge's way off) and, across a counter, the side to face (Locator.counter_action).
     def self.arrive(t)
       stop_tone
       line = hold_line
@@ -402,7 +402,10 @@ module PokeAccess
         return if PokeAccess::Puzzles.track_told?(inside)
         return PokeAccess.speak(inside, false)
       end
-      return stop(PokeAccess::Locator.arrived_line(t)) if line.nil?
+      if line.nil?
+        locator = PokeAccess::Locator
+        return stop(PokeAccess.sentences([locator.arrived_line(t), locator.counter_action(t)].compact))
+      end
       here = [$game_player.x, $game_player.y, line]
       return if @hold_said == here
       @hold_said = here

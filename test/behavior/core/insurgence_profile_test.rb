@@ -278,6 +278,22 @@ class InsurgenceProfileTest < PokeAccessTest
         (balls + unrelated).map { |event| PokeAccess::Locator.ruled_name(event) }
       end
 
+      probe(:midna_fossils) do
+        PokeAccess::Config.name_items = true
+        call = lambda { |item| [TestCmd.new(355, ["Kernel.pbItemBall(PBItems::#{item})"])] }
+        fossil = CultLandmarkEvent.new(111, 6, "kabutops", 0, "", call.call("DOMEFOSSIL"))
+        said = [false, true].map do |assist|
+          PokeAccess::Config.puzzle_assist = assist
+          [fossil, CultLandmarkEvent.new(111, 7, "omastar", 0, "", call.call("HELIXFOSSIL"))].map do |ev|
+            PokeAccess::Caches.reset_all
+            PokeAccess::Locator.target_name(ev)
+          end
+        end
+        own = [CultLandmarkEvent.new(111, 8, "kabutops", 0, "141", call.call("DOMEFOSSIL")),
+               CultLandmarkEvent.new(111, 9, "kabutops", 0, "", [TestCmd.new(355, ["pbWildBattle(1,10)"])])]
+        said + [own.map { |ev| PokeAccess::Locator.own_name(ev) }]
+      end
+
       probe(:load_errors) { ERRS }
       probe(:missing_hooks) { PokeAccess::Hooks.missing - CORE_MISSING }
       probe(:overrides) { PokeAccess::Hooks.overrides.select { |o| o.include?("Summary.speak_page") } }
@@ -444,6 +460,15 @@ class InsurgenceProfileTest < PokeAccessTest
   test "distinguishes the lab's visible starter balls by position across starter modes" do
     assert_equal [t(:starter_ball_left), t(:starter_ball_middle), t(:starter_ball_right),
                   nil, nil, nil, nil], played(:telnor_starter_balls)
+  end
+
+  test "the Midna Mine fossils are an object, or the item each gives where it may be told, never the editor's species" do
+    plain, told, own = played(:midna_fossils)
+    object = t(:loc_object)
+    assert_equal [object, object], plain
+    item = Regexp.new("\\A#{Regexp.escape(t(:loc_object_named, :name => "%s")).sub("%s", ".+")}\\z")
+    assert told.all? { |n| n =~ item && n !~ /kabutops|omastar/i }, told.inspect
+    assert_equal %w[kabutops kabutops], own, "a drawn one and a battle keep the name"
   end
 
   test "loads whole" do

@@ -164,6 +164,26 @@ class BagPartyPanelGdTest < PokeAccessTest
                  SpeakCapture.log
   end
 
+  test "a question open on the member keeps Ctrl+T, T going on with the member, until it closes" do
+    scene = team_scene
+    info = PokeAccess::Info
+    reads = []
+    scene.loops[:pbChoosePoke] = lambda do |s|
+      s.select(0)
+      BAG.poll
+      reads.push([info.info_text, info.row_text])
+      info.asked_over("Pika is selected.") do
+        BAG.poll
+        info.option("Summary")
+        reads.push([info.info_text, info.row_text])
+      end
+      BAG.poll
+      reads.push([info.info_text, info.row_text])
+    end
+    scene.pbChoosePoke
+    assert_equal [reads[0], [reads[0][0], "Pika is selected. Summary"], reads[0]], reads
+  end
+
   test "keeps the focused member whole for the info key and Ctrl+T at any verbosity" do
     scene = team_scene
     PokeAccess::Config.verbosity = :brief

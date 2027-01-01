@@ -79,13 +79,15 @@ module PokeAccess
       PokeAccess::Menus.bag_line(parts, index, items.length)
     end
 
-    # Runs one of the bag's boxes (kind: its method), saying its text first; the bag is read again once it returns.
-    def self.modal(scene, kind, args)
+    # Runs one of the bag's boxes (kind: its method), saying its text first; the bag is read again once it returns. T goes
+    # on with the item under the commands and the yes or no (Info.asked_over), and says any other text.
+    def self.modal(scene, kind, args, &box)
       previous = @modal
-      @modal = { :scene => scene, :kind => kind, :commands => args[1], :quantity => nil }
       text = PokeAccess.clean(args[0].to_s)
+      @modal = { :scene => scene, :kind => kind, :commands => args[1], :quantity => nil, :text => text }
       PokeAccess.say_dialogue(text) unless text.empty?
-      yield
+      return PokeAccess::Info.asked_over(text, &box) if [:pbShowCommands, :pbConfirm].include?(kind)
+      PokeAccess::Info.while_shown(text, &box)
     ensure
       PokeAccess::Cursor.reset(@modal, :xenoverse_bag_modal) if @modal
       @modal = previous
@@ -135,7 +137,12 @@ module PokeAccess
       end
       return unless text.is_a?(String) && !text.empty?
       PokeAccess::Cursor.announce(modal, :xenoverse_bag_modal, key, true, false) do
-        PokeAccess::Info.set_info(:text, text, text)
+        if kind == :pbChooseNumber
+          asked = PokeAccess.sentences([modal[:text], text])
+          PokeAccess::Info.set_info(:text, asked, asked)
+        else
+          PokeAccess::Info.option(text)
+        end
         text
       end
     end

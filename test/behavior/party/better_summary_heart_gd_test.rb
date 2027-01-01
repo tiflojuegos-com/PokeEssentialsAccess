@@ -21,6 +21,11 @@ eval(Harness.source(better_summary_path), TOPLEVEL_BINDING, better_summary_path)
 class BetterSummaryHeartGdTest < PokeAccessTest
   HEART = "La puerta de su corazón está fuertemente cerrada."
 
+  test "the page says the sex it writes, whose name is not there, though that name ends in the sign" do
+    pk = Poke.build(:name => "Nidoran♀", :gender => 1)
+    assert_equal "♀", PokeAccess::BetterSummary.extras(pk)[0]
+  end
+
   test "the heart page says its heart paragraph, then the sex and item it writes, as it waits for a key" do
     pk = Poke.build(:name => "Lugia")
     assert_equal :closed, PokemonSummary_Scene.new(pk).showShadowDescription(pk), "the page's own result"

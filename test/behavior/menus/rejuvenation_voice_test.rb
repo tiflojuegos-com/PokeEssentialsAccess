@@ -93,7 +93,7 @@ class RejuvenationVoiceTest < PokeAccessTest
   end
 
   test "evaluated with the mod's voice up, the profile mutes the game's reader" do
-    assert_nil READER_AFTER
+    assert READER_AFTER.nil?
   end
 
   test "says what each of its screens hands the game's reader" do

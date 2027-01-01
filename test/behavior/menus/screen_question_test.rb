@@ -78,6 +78,61 @@ class ScreenQuestionTest < PokeAccessTest
     assert_equal ["Pikachu, 13 HP", "Take the berry? Entry"], reads
   end
 
+  test "an item's menu of actions through UIHelper leaves T on the item and has the question and the action on Ctrl+T" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Poké Ball. Catches wild Pokémon.", "Poké Ball: 1, 1 of 2")
+    reads = []
+    result = BagCommands.pbShowCommands(nil, "Poké Ball is selected.", ["Use", "Cancel"]) do |list|
+      [0, 1].each do |i|
+        list.index = i
+        list.update
+        reads.push([info.info_text, info.row_text])
+      end
+    end
+    assert_equal(-1, result)
+    assert_equal [["Poké Ball. Catches wild Pokémon.", "Poké Ball is selected. Use"],
+                  ["Poké Ball. Catches wild Pokémon.", "Poké Ball is selected. Cancel"]], reads
+    assert_equal ["Poké Ball. Catches wild Pokémon.", "Poké Ball: 1, 1 of 2"], [info.info_text, info.row_text]
+  end
+
+  test "a yes or no through UIHelper leaves T on the item and has its question on Ctrl+T" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Rare Candy", "Rare Candy: 2, 1 of 4")
+    reads = nil
+    BagCommands.pbConfirm(nil, "Throw away 1 Rare Candy?") { |list| list.update; reads = [info.info_text, info.row_text] }
+    assert_equal ["Rare Candy", "Throw away 1 Rare Candy? Yes"], reads
+  end
+
+  test "a question of the PC leaves T on the slot and has the question and the answer on Ctrl+T until the box returns" do
+    info = PokeAccess::Info
+    slot = ["Empty, row 1 column 3", "Box 1. Empty, row 1 column 3"]
+    info.set_info(:text, *slot)
+    scene = PokemonStorageScene.new
+    reads = []
+    scene.commands_loop = lambda do |_message, commands, index|
+      list = Window_DrawableCommand.new(commands)
+      list.active = true
+      [index, 1].each do |i|
+        list.index = i
+        list.update
+        reads.push([info.info_text, info.row_text])
+      end
+      -1
+    end
+    question = "Continue Box operations?"
+    assert_equal(-1, scene.pbShowCommands(question, ["Yes", "No"]))
+    assert_equal [[slot[0], "#{question} Yes"], [slot[0], "#{question} No"]], reads
+    assert_equal slot, [info.info_text, info.row_text]
+  end
+
+  test "a list through UIHelper with no question leaves both keys alone" do
+    info = PokeAccess::Info
+    info.set_info(:text, "Pikachu", "Pikachu, first")
+    reads = nil
+    BagCommands.pbShowCommands(nil, nil, ["Summary"]) { |list| list.update; reads = [info.info_text, info.row_text] }
+    assert_equal ["Pikachu", "Pikachu, first"], reads
+  end
+
   test "cancelling the action list restores both keys and does not change the game return value" do
     info = PokeAccess::Info
     info.set_info(:text, "Pikachu", "Pikachu, first")
@@ -129,6 +184,20 @@ class ScreenQuestionTest < PokeAccessTest
   end
 
   private
+
+  # UIHelper's list of options, which it opens itself and updates while the screen is still up.
+  module BagCommands
+    def self.pbShowCommands(_window, _question, commands)
+      list = Window_DrawableCommand.new(commands)
+      list.index = 0
+      list.active = true
+      yield list
+      -1
+    end
+
+    def self.pbConfirm(window, question, &blk); pbShowCommands__access_orig(window, question, ["Yes", "No"], &blk) == 0; end
+  end
+  PokeAccess::UIHelperWrap.wrap(%w[pbShowCommands pbConfirm], "ScreenQuestionTest::BagCommands")
 
   # The party's command window as it updates inside pbShowCommands, in the same order as the game.
   def party_commands(&blk); party_screen(:pbShowCommands, "Do what with Pikachu?", ["Entry", "Summary", "Cancel"], &blk); end

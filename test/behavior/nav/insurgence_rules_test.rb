@@ -423,46 +423,6 @@ class InsurgenceRulesTest < PokeAccessTest
     end
   end
 
-  test "Midna Mine's four fossils use the active pickup, not the repeated mapper name" do
-    $game_map.map_id = 111
-    PokeAccess::Config.name_items = true
-    PokeAccess::Config.puzzle_assist = true
-    [["kabutops", :DOMEFOSSIL, 29], ["omastar", :HELIXFOSSIL, 28],
-     ["kabutops", :ARMORFOSSIL, 34], ["kabutops", :CLAWFOSSIL, 32]].each do |label, item, id|
-      with_constant(PBItems, item, id) do
-        fossil = named(label, "", [TestCmd.new(355, ["Kernel.pbItemBall(PBItems::#{item})"]),
-                                    TestCmd.new(123, ["A", 0]), TestCmd.new(0, [])])
-        assert_equal t(:loc_object_named, :name => PBItems.getName(id)), Names.name(fossil), item.to_s
-      end
-    end
-  end
-
-  test "a Midna Mine fossil respects pickup naming and the visibility of the item" do
-    $game_map.map_id = 111
-    with_constant(PBItems, :DOMEFOSSIL, 29) do
-      fossil = named("kabutops", "", [TestCmd.new(355, ["Kernel.pbItemBall(PBItems::DOMEFOSSIL)"])])
-      PokeAccess::Config.name_items = false
-      PokeAccess::Config.puzzle_assist = true
-      assert_equal t(:loc_object), Names.name(fossil)
-      PokeAccess::Config.name_items = true
-      PokeAccess::Config.puzzle_assist = false
-      assert_equal t(:loc_object), Names.name(fossil)
-      fossil.tile_id = 400
-      assert_equal t(:loc_object_named, :name => PBItems.getName(29)), Names.name(fossil)
-    end
-  end
-
-  test "a species name alone, a different pickup or a different map is not a Midna Mine fossil" do
-    $game_map.map_id = 111
-    pickup = TestCmd.new(355, ["Kernel.pbItemBall(PBItems::DOMEFOSSIL)"])
-    assert_nil Names.name(named("kabutops", "141", [TestCmd.new(355, ["pbWildBattle(PBSpecies::KABUTOPS,10)"])]))
-    assert_nil Names.name(named("kabutops", "", [TestCmd.new(355, ["pbItemBall(:POTION)"])]))
-    assert_nil Names.name(named("kabutops", "", [pickup, TestCmd.new(355, ["pbItemBall(:POTION)"])]))
-    assert_nil Names.name(named("kabutops", "", [TestCmd.new(108, ["pbItemBall(:DOMEFOSSIL)"])]))
-    $game_map.map_id = 110
-    assert_nil Names.name(named("kabutops", "", [pickup]))
-  end
-
   test "names what a Tesseract spot gives" do
     spot = named("Tesseract_Spot_2", "", [TestCmd.new(355, ["pbItemBall(:POTION)"]), TestCmd.new(0, [])])
     assert_equal t(:loc_object_named, :name => "Pocion"), Names.name(spot)

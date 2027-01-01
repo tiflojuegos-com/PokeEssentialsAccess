@@ -4,7 +4,7 @@ PokeAccess::Game.define("relict") do
   override("PokeAccess::Battle", :shown_sex) do |_mod, original, args|
     b = args[0]
     if PokeAccess::Battle.styled_box(b)
-      s = PokeAccess::Party.sign((b.gender rescue nil))
+      s = PokeAccess::Party.sign((b.gender rescue nil), (b.name rescue nil))
       s ? " #{s}" : ""
     else
       original.call

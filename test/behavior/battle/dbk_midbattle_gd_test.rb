@@ -125,7 +125,9 @@ class DbkMidbattleGdTest < PokeAccessTest
   test "the box is no longer read once the evolution ends, which keeps its own result" do
     each_reader do |file|
       box = Box.new("")
+      PokeAccess::Info.set_info(:text, "Pikachu", "Pikachu, 20")
       assert_equal :evolved, PokemonEvolutionScene.new(box).pbBattleEvolution(nil), file
+      assert_equal ["Pikachu", "Pikachu, 20"], [PokeAccess::Info.info_text, PokeAccess::Info.row_text], file
       SpeakCapture.clear
       box.text = "¡Otra línea!"
       PokeAccess::Frame.run_pollers

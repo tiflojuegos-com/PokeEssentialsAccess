@@ -839,21 +839,33 @@ module PokeAccess
       PokeAccess.speak(said, true)
     end
 
-    # The action at the end of a walk across a counter from a person. A counter can leave the player two tiles
-    # away, so "next to it" alone does not say which way to face. Only the player's own position can act.
-    def self.counter_action(target, at)
+    # The triggers of the pages the action button runs.
+    PRESSED = [0, 2]
+
+    # What to do where a walk ends across a counter from someone, two tiles away: the side to face, which "next to it"
+    # leaves out, and the action button. nil anywhere else, for the free camera, and where an event in between takes the
+    # press first, as the engine asks the tile ahead before the one past the counter.
+    def self.counter_action(target)
       return nil if PokeAccess::Camera.active? || target.is_a?(SurfaceTarget)
-      return nil unless PokeAccess.ivar(target, :@trigger) == 0 && has_commands?(target)
-      across = PokeAccess::Routes::Planner.across_counters(target.x, target.y)
-      spot = across.find { |x, y, _face| x == at[0] && y == at[1] }
-      return nil unless spot
-      text = PokeAccess::Routes::Text
-      text.route_line(PokeAccess::I18n.t(:loc_act_here, :dir => text.side(spot[2])))
+      return nil unless PRESSED.include?(PokeAccess.ivar(target, :@trigger)) && has_commands?(target)
+      x = $game_player.x
+      y = $game_player.y
+      spot = PokeAccess::Routes::Planner.across_counters(target.x, target.y).find { |ax, ay, _face| ax == x && ay == y }
+      return nil if spot.nil? || press_taken?(x, y, spot[2])
+      PokeAccess::I18n.t(:loc_act_here, :dir => PokeAccess::Routes::Text.side(spot[2]))
+    end
+
+    # Whether an event on the tile ahead of (x,y) toward d answers the action button, whatever its page does.
+    def self.press_taken?(x, y, d)
+      dx, dy = PokeAccess::DIR_DELTA[d]
+      PokeAccess::World::Events.at(x + dx, y + dy).any? do |r|
+        PRESSED.include?(r.trigger) && !PokeAccess::Routes::Effects.stood_over?(r.ev)
+      end
     end
 
     # Speaks the route to the current target (Routes::Text.line, or why there is none), the piece's line on a puzzle
-    # goal holding it (Puzzles.carried_line), or arrived_line on a target the player stands on (onto?); with route_stats
-    # on, how its search went too. While the free camera is open, the way on foot from it (Planner.plan_from).
+    # goal holding it (Puzzles.carried_line), arrived_line on a target the player stands on (onto?), or the press across a
+    # counter (counter_action); with route_stats on, how its search went too. While the free camera is open, the way on foot from it (Planner.plan_from).
     def self.announce_route
       ensure_target
       return PokeAccess.speak(PokeAccess::I18n.t(:loc_nothing_selected), true) if @target.nil?
@@ -867,7 +879,7 @@ module PokeAccess
       kinds = plan.route && PokeAccess::Routes::Moves.one_way(at[0], at[1], lvl, plan.route)
       here = plan.kind == :walk && plan.route && plan.route.empty?
       line = PokeAccess::Puzzles.carried_line(@target)
-      line ||= onto?(@target) ? arrived_line(@target, true) : counter_action(@target, at) if here
+      line ||= onto?(@target) ? arrived_line(@target, true) : counter_action(@target) if here
       line ||= PokeAccess::Routes::Text.line(plan, at, kinds)
       stats = (PokeAccess::Config.route_stats rescue false) ? PokeAccess::Routes::Text.stats(plan) : nil
       PokeAccess.speak(stats ? "#{line}. #{stats}" : line, true)

@@ -58,14 +58,14 @@ class RebornVoiceTest < PokeAccessTest
   test "mutes the game's reader once the mod's voice is up" do
     with_voice(true) do
       V.mute
-      assert_nil $tts
+      assert $tts.nil?
     end
   end
 
   test "setting the relay up mutes the game's reader" do
     with_voice(true) do
       Isolation.within { V.install([], []) }
-      assert_nil $tts
+      assert $tts.nil?
     end
   end
 

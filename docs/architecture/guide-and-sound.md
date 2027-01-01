@@ -140,7 +140,9 @@ When no presses are left, `Guide.arrive` decides what follows:
   planned afresh, and its first leg is said even when it repeats the last one, so every crossing of a way that comes
   ashore and pushes off again gets its legs, its landing and its Surf.
 - On a puzzle goal that holds its piece, they stop and say the piece's line.
-- Otherwise they stop with `Locator.arrived_line`, which also names a dive spot's action or a map edge's way off.
+- Otherwise they stop with `Locator.arrived_line`, which also names a dive spot's action or a map edge's way off. Across
+  a counter from someone, `Locator.counter_action` adds the side to face and the action button, as the route key says
+  there.
 
 `Guide.tick` does nothing while the engine carries the player (`Control.carried?`: an ice slide, a forced movement or
 a plugin's carrier). It also waits while the [passability probe](world-and-routes.md#passability-probe) cannot keep

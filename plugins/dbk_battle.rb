@@ -51,7 +51,7 @@ end
 PokeAccess::Hooks.override(PokeAccess::Battle, :shown_sex, :tag => "dbk_battle") do |_mod, original, args|
   b = args[0]
   if PokeAccess::Battle.styled_box(b)
-    s = (b.index.even? rescue false) ? PokeAccess::Party.sign((b.gender rescue nil)) : nil
+    s = (b.index.even? rescue false) ? PokeAccess::Party.sign((b.gender rescue nil), (b.name rescue nil)) : nil
     s ? " #{s}" : ""
   else
     original.call
@@ -68,12 +68,7 @@ PokeAccess::Battle.icon_mark(/\Aicon_hyper_mode\z/i, :dbk_mark_hyper)
 # The kit's evolution in battle (PokemonEvolutionScene#pbBattleEvolution) writes its "X is evolving!" straight into
 # the box, as the evolution scene does, so the box is read while it runs.
 PokeAccess::Hooks.around_hook("PokemonEvolutionScene", :pbBattleEvolution, :optional => true) do |scene, nxt, _a|
-  PokeAccess::EvolutionText.open(scene)
-  begin
-    nxt.call
-  ensure
-    PokeAccess::EvolutionText.close
-  end
+  PokeAccess::EvolutionText.running(scene) { nxt.call }
 end
 
 # Midbattle Scripting's speaker: a scripted battle line shows who says it in a name window over the message, so while

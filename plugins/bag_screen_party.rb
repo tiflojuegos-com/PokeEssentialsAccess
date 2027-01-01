@@ -34,7 +34,8 @@ module PokeAccess
     end
 
     # The focused member with its annotation (whether the item can be used on it): a cursor move cuts in, a panel that
-    # changes under the cursor (an item used on it, given or taken) waits for the message that tells it.
+    # changes under the cursor (an item used on it, given or taken) waits for the message that tells it. A question open
+    # on the member keeps the keys (Info.asked_over).
     def self.poll
       s = @scene
       return unless s
@@ -46,7 +47,9 @@ module PokeAccess
       return unless pk
       ann = PokeAccess.ivar(panel, :@text)
       chosen = PokeAccess.ivar(panel, :@preselected) ? true : false
-      PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { member(pk, ann, chosen) })
+      unless PokeAccess::Info.asking?
+        PokeAccess::Info.set_info(:pokemon, pk, PokeAccess::Verbosity.whole { member(pk, ann, chosen) })
+      end
       moved = i != @read_at
       @read_at = i
       PokeAccess::UIV21.speak_changed(:party, member(pk, ann, chosen), i, moved)

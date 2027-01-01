@@ -19,7 +19,7 @@ PokeAccess::Game.define("soulstones2") do
   override("PokeAccess::Battle", :shown_sex) do |_mod, original, args|
     b = args[0]
     if PokeAccess::SS2StyledBox.box(b)
-      s = (b.index.even? rescue false) ? PokeAccess::Party.sign((b.gender rescue nil)) : nil
+      s = (b.index.even? rescue false) ? PokeAccess::Party.sign((b.gender rescue nil), (b.name rescue nil)) : nil
       s ? " #{s}" : ""
     else
       original.call

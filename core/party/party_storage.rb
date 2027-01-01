@@ -10,24 +10,23 @@ module PokeAccess
     # The two sex signs the screens draw, male then female: 0 and 1 are the engines' own gender numbers.
     SIGNS = ["\xE2\x99\x82", "\xE2\x99\x80"]
 
-    # The sex sign the screens draw beside a pokemon's name, or nil for a genderless one; passed on as drawn,
-    # since the screen reader says the sign itself.
-    def self.gender_glyph(pk)
-      sign((pk.gender rescue nil), (pk.name rescue nil))
+    # The sex sign the screens draw beside a pokemon's name, or nil for a genderless one and for a name that ends in it;
+    # passed on as drawn, since the screen reader says the sign itself.
+    # param label what it is said after, its name unless given
+    def self.gender_glyph(pk, label = nil)
+      sign((pk.gender rescue nil), label || (pk.name rescue nil))
     end
 
-    # The sign for an engine gender number, unless the displayed name already ends with it (Nidoran).
-    # Some engines give us a binary string. Compare the three UTF-8 bytes without changing the name's encoding.
+    # The sign for an engine gender number, or nil for anything but male and female, and beside a name that already ends
+    # in it (Nidoran), compared by bytes, since some engines hand the name over as binary.
     def self.sign(g, name = nil)
       return nil unless g == 0 || g == 1
-      glyph = SIGNS[g]
-      return nil if name && name.to_s.rstrip.unpack("C*")[-3, 3] == glyph.unpack("C*")
-      glyph
+      name.to_s.unpack("C*").reject { |b| b == 32 }[-3, 3] == SIGNS[g].unpack("C*") ? nil : SIGNS[g]
     end
 
     # The sex sign as a " sign" suffix (leading space) for a name, or "" when the screen draws none.
-    def self.sign_phrase(pk)
-      g = gender_glyph(pk)
+    def self.sign_phrase(pk, label = nil)
+      g = gender_glyph(pk, label)
       g ? " " + g : ""
     end
 
@@ -141,9 +140,9 @@ module PokeAccess
     def self.member_line(pk, opts = {})
       ann = opts[:annotation].to_s.strip
       vb = PokeAccess::Verbosity
-      sex = vb.keep?(:party, :full) ? sign_phrase(pk) : ""
       sp = vb.keep?(:party, :full) ? PokeAccess::Data.species_name(pk.species).to_s : ""
       name = (sp.empty? || sp == pk.name.to_s) ? pk.name : "#{pk.name}, #{sp}"
+      sex = vb.keep?(:party, :full) ? sign_phrase(pk, name) : ""
       vars = { :name => name, :sex => sex, :level => pk.level, :hp => pk.hp, :tot => pk.totalhp }
       figures = ann.empty? && panel_hp_figures?
       key = if panel_level? && vb.keep?(:party, :medium)

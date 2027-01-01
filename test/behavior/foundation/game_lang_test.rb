@@ -130,7 +130,7 @@ class GameLangTest < PokeAccessTest
   end
 
   test "passes a value that is not keyed by language through" do
-    ["suelto", nil, %w[a b]].each { |value| assert_same value, PokeAccess::GameLang.pick(value, :es) }
+    ["suelto", nil, %w[a b]].each { |value| assert value.equal?(PokeAccess::GameLang.pick(value, :es)), value.inspect }
   end
 
   test "serves the build's own entry of a language-keyed value, else the authored base's" do

@@ -1,6 +1,6 @@
 module PokeAccess
-  # The info keys during a turn or the final battle sequence: both say the last line, between messages too, and what
-  # they said before comes back as the phase ends.
+  # The info keys while a turn, a throw or the end of the fight plays out: both say the last line of the fight, between
+  # its messages too, and what they said before comes back as the phase ends.
   module TurnLines
     # Runs a phase of a turn (the block); one run from within another is part of it. The closing phase starts on the
     # last line of that battle's attack, which is still the latest news until its first message.
@@ -50,17 +50,16 @@ end
 
 PokeAccess::Speech.observe(:turn_lines) { |msg| PokeAccess::TurnLines.heard(msg) }
 
-# Each era's battle class, and the online one that is no subclass of it.
-["PokeBattle_Battle", "PokeBattle_OnlineBattle", "Battle"].each do |cname|
-  # Some games throw as soon as the player registers the item, before the attack phase.
-  # A throw inside the attack already shares the surrounding phase.
-  [:pbAttackPhase, :pbThrowPokeBall].each do |method|
-    PokeAccess::Hooks.around_hook(cname, method, :optional => true) do |battle, nxt, _a|
+# Each era's battle class, and the online and Safari ones that are no subclass of it. A ball may be thrown before the
+# attack phase, as its item is chosen, and the Safari has no other phase.
+["PokeBattle_Battle", "PokeBattle_OnlineBattle", "PokeBattle_SafariZone", "Battle", "SafariBattle"].each do |cname|
+  [:pbAttackPhase, :pbThrowPokeBall].each do |meth|
+    PokeAccess::Hooks.around_hook(cname, meth, :optional => true) do |battle, nxt, _a|
       PokeAccess::TurnLines.phase(battle) { nxt.call }
     end
   end
-  [:pbEndOfRoundPhase, :pbEndOfBattle].each do |method|
-    PokeAccess::Hooks.around_hook(cname, method, :optional => true) do |battle, nxt, _a|
+  [:pbEndOfRoundPhase, :pbEndOfBattle].each do |meth|
+    PokeAccess::Hooks.around_hook(cname, meth, :optional => true) do |battle, nxt, _a|
       PokeAccess::TurnLines.phase(battle, true) { nxt.call }
     end
   end

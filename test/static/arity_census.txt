@@ -5,7 +5,7 @@
 # format: <Class#method> = <min>,<max>,<open ? 1 : 0>,<how many games define it>;<signature>|<signature>...
 # a signature is the parameter names of one game's def, defaults dropped; every distinct one is kept
 # surveyed games (47): africanvs, ancientplatinum, anil, armonia, ashenfrost, awakening, beyonddx, consonancia, darkhorizon, decades, desolation, edas, emerald, fireash, goldencrown, gruelinggold, herolegacy, iberia, infinitefusion, infinitefusion_hoenn, insurgence, keishou, nightmare, opalo, perseida, platinumdawn, realidea, reborn, rejuvenation, relict, reminiscencia, revival, royal, sevii, slld_anime, solarlight, soulstones1, soulstones2, tectonic, thisgymofmine, uranium, vanilla, vitro, worldfrontier, xenoverse, z218, zetaomicron
-# hooked pairs: 2058 / found in some game: 1919
+# hooked pairs: 2073 / found in some game: 1929
 AchievementButton#refresh = 0,0,0,3;
 AchievementsListScene#drawPage = 0,0,0,1;
 AdvSelector#show = 0,0,0,1;
@@ -66,12 +66,14 @@ Battle#pbAttackPhase = 0,0,0,18;
 Battle#pbCommonAnimation = 3,3,0,18;name,user,targets
 Battle#pbDisplay = 2,2,1,18;msg,&block
 Battle#pbDisplayPaused = 2,2,1,18;msg,&block
+Battle#pbEndOfBattle = 0,0,0,18;
 Battle#pbEndOfRoundPhase = 0,0,0,18;
 Battle#pbGainExpOne = 6,6,0,18;idxParty,defeatedBattler,numPartic,expShare,expAll,showMessages
 Battle#pbLearnMove = 2,2,0,18;idxParty,newMove
 Battle#pbShieldDamage = 2,2,0,1;battler,amt
 Battle#pbShieldEffects = 3,3,0,1;battler,onBreakdata,delay
 Battle#pbStartBattle = 0,2,1,18;|*args,&block
+Battle#pbThrowPokeBall = 1,4,1,5;*args|idxPokemon,ball,rareness,showplayer|idxBattler,ball,catch_rate,showPlayer
 Battle#pbToggleSpecialActions = 2,2,0,12;idxBattler,cmd
 Battle::AI_CableClub#pbDefaultChooseEnemyCommand = 1,1,0,1;index
 Battle::Battler#pbContinueStatus = 0,0,0,18;
@@ -803,6 +805,7 @@ NewMenu#open = 0,0,0,1;
 NewMenu#update = 0,0,0,1;
 NewMenu_Item#select = 0,0,0,1;
 NewPokemonStorage#giveItem = 1,1,0,1;pkmn
+NewPokemonStorage#showCommands = 2,2,0,1;helptext,commands
 NextFloor#setup = 0,0,0,1;
 NextGenCommandWindow#drawLineup = 0,0,0,3;
 NextGenCommandWindow#refreshCommands = 1,1,0,3;index
@@ -888,9 +891,11 @@ Poffin#showResult = 3,3,0,1;result,level,nameofresult
 PokeBattle_Battle#pbAttackPhase = 0,0,0,29;
 PokeBattle_Battle#pbDisplayConfirm = 1,2,1,29;msg|msg,&block
 PokeBattle_Battle#pbDynamax = 1,1,0,3;idxBattler|index
+PokeBattle_Battle#pbEndOfBattle = 0,2,0,29;canlose||canlose,luxflonbattle
 PokeBattle_Battle#pbEndOfRoundPhase = 0,1,0,29;|skipcelebi
 PokeBattle_Battle#pbExtraAttackPhase = 0,0,0,1;
 PokeBattle_Battle#pbStartBattle = 0,2,0,27;canlose||canlose,theyflee
+PokeBattle_Battle#pbThrowPokeBall = 1,4,1,6;*args|idxPokemon,ball,rareness,showplayer|idxPokemon,ball,rareness|idxBattler,ball,catch_rate,showPlayer
 PokeBattle_Battler#pbRecoverHP = 1,9,0,29;amt,anim|amt,anim,anyanim|amt,anim,anyAnim|amt,anim,anyAnim,ignoreDynamax|amt|amt,anim,hpbaranim,message,fullrecover|amt,anim,anyAnim,showMessage,customMessage,user,canOverheal,items_to_skip,aiCheck
 PokeBattle_Battler#pbReduceHP = 1,5,0,29;amt,anim,registerDamage|amt,anim,emercheck|amt,anim,registerDamage,anyAnim|amt,anim,registerDamage,anyAnim,ignoreDynamax|amt,anim|amt|amt,anim,emercheck,message
 PokeBattle_Battler#showAbilityMessage = 2,2,0,1;battler,hide
@@ -903,8 +908,13 @@ PokeBattle_Move_250#pbMessage = 2,2,0,1;msg,commands
 PokeBattle_Move_309#pbMessage = 2,2,0,1;msg,commands
 PokeBattle_Move_312#pbMessage = 2,2,0,1;msg,commands
 PokeBattle_OnlineBattle#pbAttackPhase = 0,0,0,4;
+PokeBattle_OnlineBattle#pbEndOfBattle = 1,1,0,4;canlose
 PokeBattle_OnlineBattle#pbEndOfRoundPhase = 0,0,0,4;
+PokeBattle_SafariZone#pbAttackPhase = 0,0,0,1;
+PokeBattle_SafariZone#pbEndOfBattle = 0,0,0,1;
+PokeBattle_SafariZone#pbEndOfRoundPhase = 0,0,0,1;
 PokeBattle_SafariZone#pbStartBattle = 0,0,0,29;
+PokeBattle_SafariZone#pbThrowPokeBall = 4,4,0,1;idxBattler,ball,catch_rate,showPlayer
 PokeBattle_Scene#partyAnimationUpdate = 0,3,0,22;|shift,oppside,playerside
 PokeBattle_Scene#pbBreakBar = 1,1,0,3;pkmn
 PokeBattle_Scene#pbChangeAbilityBox = 1,1,0,1;battler

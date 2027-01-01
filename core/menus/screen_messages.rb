@@ -23,10 +23,10 @@ PokeAccess::SCREEN_MSG_SCENES.each do |cname|
   end
 end
 
-# The party's menu of actions and its yes or no open on the member chosen: T goes on with that Pokemon while Ctrl+T says
-# the question and the option focused (Info.asked_over).
-["PokemonScreen_Scene", "PokemonParty_Scene"].each do |cname|
-  [:pbShowCommands, :pbDisplayConfirm].each do |meth|
+# The menu of actions and the yes or no of the party, the bag and the PC open on what is focused: T goes on with that
+# Pokemon or item while Ctrl+T says the question and the option focused (Info.asked_over).
+["PokemonScreen_Scene", "PokemonParty_Scene", "PokemonBag_Scene", "PokemonStorageScene"].each do |cname|
+  [:pbShowCommands, :pbDisplayConfirm, :pbConfirm].each do |meth|
     PokeAccess::Hooks.around_hook(cname, meth, :optional => true) do |_scene, nxt, args|
       next nxt.call unless args[0].is_a?(String)
       PokeAccess::Info.asked_over(PokeAccess.clean(args[0])) { nxt.call }

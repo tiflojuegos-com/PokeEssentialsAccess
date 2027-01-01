@@ -47,23 +47,47 @@ class DoorPressTest < PokeAccessTest
   end
 
   test "across the counter the route key says which way to face and how to talk to the shopkeeper" do
-    $game_map.load_grid(["#######", "#..C..#", "#.@C..#", "#######"])
-    clerk = World.touch(:id => 64, :x => 4, :y => 2, :trigger => 0, :sprite => "npc", :list => [TestCmd.new(101, ["Buy?"])])
-    clerk.blocking = true
-    PokeAccess::Pathfinder.invalidate_cache(true)
-    assert_equal [:walk, []], plan_of(clerk)
-    action = PokeAccess::I18n.t(:loc_act_here, :dir => PokeAccess::I18n.t(:side_right))
-    assert_equal [route_said(action)], route_key(clerk)
-    $game_player.x = 1
-    assert_equal [route_said(leg(1, :dir_right))], route_key(clerk)
+    [0, 2].each do |trigger|
+      clerk = across_counter(trigger)
+      assert_equal [:walk, []], plan_of(clerk)
+      assert_equal [face_right], route_key(clerk), "trigger #{trigger}"
+      $game_player.x = 1
+      assert_equal [route_said(leg(1, :dir_right))], route_key(clerk)
+    end
   end
 
-  test "a touch event across a counter keeps its ordinary arrival line" do
-    $game_map.load_grid(["#######", "#..C..#", "#.@C..#", "#######"])
-    target = World.touch(:id => 64, :x => 4, :y => 2, :trigger => 1, :sprite => "npc", :list => [TestCmd.new(101, ["Hi"])])
-    target.blocking = true
+  test "the guide's arrival across a counter says it too" do
+    with_guide_state do |loc|
+      clerk = across_counter(0)
+      $game_player.x = 1
+      steps_aim(loc, clerk)
+      walk_to(loc, 1, 2)
+      assert_equal [PokeAccess.sentences([PokeAccess::I18n.t(:loc_arrived), face_right])], walk_to(loc, 2, 2)
+    end
+  end
+
+  test "across a counter a touch event, one with nothing to run and the free camera keep the ordinary line" do
+    next_to = [route_said(PokeAccess::I18n.t(:loc_next_to))]
+    assert_equal next_to, route_key(across_counter(1)), "a touch event"
+    assert_equal next_to, route_key(across_counter(0, [])), "no commands"
+    clerk = across_counter(0)
+    assert_equal face_right, Locator.counter_action(clerk)
+    real = PokeAccess::Camera.method(:active?)
+    PokeAccess::Camera.define_singleton_method(:active?) { true }
+    assert_nil Locator.counter_action(clerk), "the camera"
+  ensure
+    PokeAccess::Camera.define_singleton_method(:active?, real) if real
+  end
+
+  test "an event on the counter that takes the action button first leaves the ordinary line" do
+    clerk = across_counter(0)
+    bell = World.touch(:id => 65, :x => 3, :y => 2, :trigger => 0, :sprite => "bell", :list => [])
+    bell.blocking = true
     PokeAccess::Pathfinder.invalidate_cache(true)
-    assert_equal [route_said(PokeAccess::I18n.t(:loc_next_to))], route_key(target)
+    assert_nil Locator.counter_action(clerk)
+    $game_map.events.delete(65)
+    World.touch(:id => 66, :x => 3, :y => 2, :trigger => 1, :sprite => "bell", :list => [])
+    assert_equal face_right, Locator.counter_action(clerk), "a touch event does not take it"
   end
 
   test "the press through a doorway ends a way found past someone walking about in the corridor" do
@@ -194,6 +218,19 @@ class DoorPressTest < PokeAccessTest
   end
 
   private
+
+  # Someone at (4, 2), across a counter from the player at (2, 2), whose page trigger runs list.
+  def across_counter(trigger, list = [TestCmd.new(101, ["Buy?"])])
+    $game_map.events.clear
+    $game_map.load_grid(["#######", "#..C..#", "#.@C..#", "#######"])
+    clerk = World.touch(:id => 64, :x => 4, :y => 2, :trigger => trigger, :sprite => "npc", :list => list)
+    clerk.blocking = true
+    PokeAccess::Pathfinder.invalidate_cache(true)
+    clerk
+  end
+
+  # "To the right: face that way and press action".
+  def face_right; PokeAccess::I18n.t(:loc_act_here, :dir => PokeAccess::I18n.t(:side_right)); end
 
   # The route key's line for steps, "Route: steps".
   def route_said(steps)

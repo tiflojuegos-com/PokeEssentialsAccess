@@ -27,7 +27,7 @@ module PokeAccess
       return nil unless pk
       egg = (pk.isEgg? rescue false)
       species = species_word(pk)
-      sign = egg ? nil : PokeAccess::Party.gender_glyph(pk)
+      sign = egg ? nil : PokeAccess::Party.gender_glyph(pk, species)
       signed = [species, sign].compact.join(" ")
       parts = [[PokeAccess::Verbosity.keep?(:hall_of_fame, :full) ? signed : species, :brief]]
       parts.push([PokeAccess::I18n.t(:hofbw_level, :n => pk.level), :medium]) unless egg

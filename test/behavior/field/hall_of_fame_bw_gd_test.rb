@@ -16,6 +16,12 @@ class HallOfFameBwGdTest < PokeAccessTest
     assert_equal "Pikachu ♂, #{level(5)}", Hof.card(plain)
   end
 
+  test "a species that ends in the sign its bar paints is said with it once, a nickname before it or not" do
+    pk = Poke.build(:name => "Juana", :species => 29, :level => 60, :gender => 1)
+    def pk.speciesName; "Nidoran♀"; end
+    assert_equal "Juana, Nidoran♀, #{level(60)}", Hof.card(pk)
+  end
+
   test "a genderless member's species bar has no sign" do
     [2, nil].each do |gender|
       assert_equal "Chispa, Pikachu, #{level(60)}", Hof.card(chispa(gender)), "gender #{gender.inspect}"

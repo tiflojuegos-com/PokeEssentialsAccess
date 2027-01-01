@@ -19,10 +19,11 @@ module PokeAccess
       nil
     end
 
-    # The sex and the held item as the page writes them: the item line is always painted, "none" included.
+    # The sex, which this page writes with no name beside it, and the held item: the item line is always painted, "none"
+    # included.
     def self.extras(pkmn)
       out = []
-      sex = (PokeAccess::Party.gender_glyph(pkmn) rescue nil)
+      sex = PokeAccess::Party.sign((pkmn.gender rescue nil))
       out.push(sex) if sex
       it = ((pkmn.hasItem? rescue false) ? (pkmn.item.name rescue nil) : nil)
       out.push(PokeAccess::I18n.t(:sum_item, :i => it || PokeAccess::I18n.t(:bs_no_item)))

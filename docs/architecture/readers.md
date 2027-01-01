@@ -214,15 +214,16 @@ shop's notice, question or quantity, a level-up panel), both T and Ctrl+T say th
 comes back as it closes (`Info.while_shown`, which `Shops.hold_prompts` wraps a shop's own methods in). Where the line
 opens a list, Ctrl+T adds the option the cursor is on (`Info.option`). Under a message of the dialogue, a map owner that
 answers keeps T, and Ctrl+T says the message: the player may need the cards of a poker table while the game asks for the
-bet, or a puzzle's state before pulling a lever. The party's own menus and questions keep T too: it goes on with the
-Pokémon they open on, and Ctrl+T says the question and the option (`Info.asked_over`). A number entered digit by digit
-follows its question on both keys, Ctrl+T with the column, and while an event waits for any button, which shows nothing,
-both keys say so (`core/menus/number_entry.rb`).
+bet, or a puzzle's state before pulling a lever. The menus and questions of the party, the bag and the PC keep T too: it
+goes on with the Pokémon or the item they open on, and Ctrl+T says the question and the option (`Info.asked_over`). A
+number entered digit by digit follows its question on both keys, Ctrl+T with the column, and while an event waits for any
+button, which shows nothing, both keys say so (`core/menus/number_entry.rb`).
 
 While a turn of a battle plays out, from the first attack to the end of the round, both keys say the last line of the
 fight between its messages too, the damage included, and the menu's selection comes back after it (`TurnLines`,
-`core/battle/turn_lines.rb`). A screen opened meanwhile, such as the party for a replacement, keeps its own on the keys
-until the battle's next message.
+`core/battle/turn_lines.rb`). So they do while a ball is thrown, in the Safari Zone too, and while the fight closes. A
+screen opened meanwhile, such as the party for a replacement, keeps its own on the keys until the battle's next message.
+An evolution leaves its box on both keys while it runs (`EvolutionText`, `core/field/evolution_text.rb`).
 
 While the mod listens on the map, each map frame with no message up publishes the map kind. Its line comes from the
 map owners, blocks registered with `Info.map_owner` and asked in order when the key is pressed. Core registers the

@@ -4,7 +4,8 @@ module PokeAccess
   module HeroLegacyEggs
     # An egg of the list with what its panel shows of the Pokemon inside.
     def self.line(egg)
-      inside = [PokeAccess::Data.species_name(egg.species).to_s + PokeAccess::Party.sign_phrase(egg)]
+      species = PokeAccess::Data.species_name(egg.species).to_s
+      inside = [species + PokeAccess::Party.sign_phrase(egg, species)]
       inside.push(PokeAccess::Party.shiny_word(egg)) if PokeAccess::Party.shiny?(egg)
       PokeAccess::I18n.t(:hl_egg_of, :name => inside.join(", "))
     end

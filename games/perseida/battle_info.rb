@@ -18,7 +18,7 @@ module PokeAccess
 
     # A Pokemon's name with the sex sign the screen draws beside it.
     def self.named(pk)
-      sign = PokeAccess::Party.sign((pk.gender rescue nil))
+      sign = PokeAccess::Party.gender_glyph(pk)
       "#{PokeAccess.clean(pk.name.to_s)}#{sign ? " #{sign}" : ""}"
     end
 

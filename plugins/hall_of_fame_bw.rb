@@ -37,9 +37,8 @@ module PokeAccess
     end
 
     # The sex sign the panel glues to the species name, as painted, or "" (a genderless entry shows none).
-    def self.sex_suffix(pk)
-      g = PokeAccess::Party.gender_glyph(pk)
-      g ? " #{g}" : ""
+    def self.sex_suffix(pk, species)
+      PokeAccess::Party.sign_phrase(pk, species.to_s)
     rescue StandardError => e
       PokeAccess.swallowed(e)
       ""
@@ -48,7 +47,7 @@ module PokeAccess
     # What the card's species bar shows: the species with its sex sign. A copy that draws something else in
     # that bar overrides this.
     def self.species_bar(pk, sp)
-      sp.to_s + sex_suffix(pk)
+      sp.to_s + sex_suffix(pk, sp)
     end
 
     # The gen-5 ceremony card of one team member, composed from what its two bars paint: the nickname when
@@ -112,7 +111,7 @@ module PokeAccess
       lv = (pk.level rescue nil)
       level = lv ? PokeAccess::I18n.t(:hofbw_level, :n => lv) : nil
       more = extra(pk)
-      whole = [record, nm, sp ? sp.to_s + sex_suffix(pk) : nil, level].concat(more)
+      whole = [record, nm, sp ? sp.to_s + sex_suffix(pk, sp) : nil, level].concat(more)
       PokeAccess::Info.set_info(:text, PokeAccess.clean(PokeAccess::Util.join_parts(whole, ", ")))
       new_record = !prev.is_a?(Array) || prev[0] != hi
       shown_sp = PokeAccess::Verbosity.keep?(:hall_of_fame, :full) ? whole[2] : sp

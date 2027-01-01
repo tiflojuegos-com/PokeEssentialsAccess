@@ -216,7 +216,12 @@ class HerolegacyProfileGdTest < ProfileProcessTest
       begin
         on = PokeAccess::UIV21.party_member(Egg.new(:EEVEE, "Egg"))
         $game_temp.hero_legacy_egg_preview = false
-        [on, PokeAccess::UIV21.party_member(Egg.new(:EEVEE, "Egg")) == PokeAccess::Party.egg_word(Egg.new(:EEVEE, "Egg"))]
+        plain = PokeAccess::UIV21.party_member(Egg.new(:EEVEE, "Egg")) == PokeAccess::Party.egg_word(Egg.new(:EEVEE, "Egg"))
+        real = PokeAccess::Data.method(:species_name)
+        PokeAccess::Data.define_singleton_method(:species_name) { |*_a| "Nidoran♀" }
+        signed = PokeAccess::HeroLegacyEggs.line(Egg.new(:NIDORANfE, "Egg"))
+        PokeAccess::Data.define_singleton_method(:species_name, real)
+        [on, plain, signed.count("♀")]
       ensure
         $game_temp = temp
       end
@@ -340,7 +345,8 @@ class HerolegacyProfileGdTest < ProfileProcessTest
   end
 
   test "a donated egg is said with the Pokémon its panel draws, any other as an egg" do
-    line, plain = played(:eggs)
+    line, plain, signs = played(:eggs)
+    assert_equal 1, signs, "a species that ends in the sign"
     assert_match(/SpeciesEEVEE.*#{Regexp.escape(t(:pk_shiny))}/, line)
     assert plain
   end

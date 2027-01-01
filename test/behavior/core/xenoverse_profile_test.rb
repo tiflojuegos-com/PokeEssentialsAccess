@@ -195,7 +195,12 @@ class XenoverseProfileTest < ProfileProcessTest
         PokeAccess::Frame.run_pollers
         5
       end
-      def pbShowCommands(_helptext, _commands); 0; end
+      def pbShowCommands(_helptext, _commands)
+        @cmdid = 1
+        PokeAccess::Frame.run_pollers
+        $bag_keys = [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
+        0
+      end
       def pbEndScene; end
     end
 
@@ -595,6 +600,7 @@ class XenoverseProfileTest < ProfileProcessTest
       def showCommands(_helptext, _commands)
         @c, @cmdid = { "box" => Spr.new }, 0
         PokeAccess::Frame.run_pollers
+        $pc_keys = [PokeAccess::Info.info_text, PokeAccess::Info.row_text]
         @c = nil
         0
       end
@@ -772,6 +778,9 @@ class XenoverseProfileTest < ProfileProcessTest
       scene = NewBagScreen.new
       opened = said { scene.pbStartScene(BagDouble.new(0)) }
       opened_details = PokeAccess::Info.row_text
+      opened_item = PokeAccess::Info.info_text
+      scene.pbShowCommands("Pozione?", %w[Usa Getta])
+      probe(:bag_keys) { $bag_keys + [opened_item, PokeAccess::Info.info_text, PokeAccess::Info.row_text == opened_details] }
       empty = said { scene.updatePocket(2) }
       empty_details = PokeAccess::Info.row_text
       scene.updatePocket(1)
@@ -834,10 +843,11 @@ class XenoverseProfileTest < ProfileProcessTest
         lambda { |s| s.step(1, s.party0); log.push(frame) },
         lambda { |s| s.open_actions; log.push(frame) },
         lambda { |s| s.setMarkings(s.party0); log.push(frame) },
-        lambda { |s| s.mark_at(370); log.push(frame) }
+        lambda { |s| s.mark_at(370); log.push(frame); $mark_keys = [PokeAccess::Info.info_text, PokeAccess::Info.row_text] }
       ]
       NewPokemonStorage.new
       probe(:storage) { log }
+      probe(:mark_keys) { $mark_keys }
     end
 
     # Taking an item off the PC's Pokémon and giving it one, each with its message over the actions.
@@ -853,6 +863,7 @@ class XenoverseProfileTest < ProfileProcessTest
       NewPokemonStorage.new
       $during_message = nil
       probe(:storage_messages) { [over, log] }
+      probe(:pc_keys) { $pc_keys }
     end
 
     def options_play
@@ -1852,6 +1863,24 @@ class XenoverseProfileTest < ProfileProcessTest
     line = PokeAccess.sentences([bar, t(:mk_list, :list => t(:mk_triangle)), item])
     assert_equal [[], []], over
     assert_equal [[line], [line], [item]], [opened, taken, given]
+  end
+
+  test "a command list of the PC leaves T on the Pokemon acted on, its question and the command on Ctrl+T" do
+    info, row = played(:pc_keys)
+    assert info.start_with?(t(:xenoverse_pc_bar, :name => "Shyleon", :level => "Lv. 7")), info
+    refute_includes info, "Item"
+    assert_equal "What to do with Potion? #{t(:list_entry, :name => "Take", :n => 1, :tot => 3)}", row
+  end
+
+  test "the PC's marks leave T on the Pokemon, the question and the mark on Ctrl+T" do
+    info, row = played(:mark_keys)
+    assert info.start_with?(t(:xenoverse_pc_bar, :name => "Shyleon", :level => "Lv. 7")), info
+    assert_equal PokeAccess.sentences(["Markings", t(:xenoverse_mark, :name => t(:mk_triangle), :state => t(:mk_on))]), row
+  end
+
+  test "the bag's commands leave T on the item, their question and the command on Ctrl+T, and give the row back" do
+    info, row, item, after, row_back = played(:bag_keys)
+    assert_equal [item, "Pozione? Getta", item, true], [info, row, after, row_back]
   end
 
   test "the options say the painted title first, then each row's name and value as either changes" do

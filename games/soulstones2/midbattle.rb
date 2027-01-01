@@ -7,11 +7,6 @@ PokeAccess::Game.define("soulstones2") do
   end
 
   around("PokemonEvolutionScene", :pbBattleEvolution, :optional => true) do |scene, nxt, _a|
-    PokeAccess::EvolutionText.open(scene)
-    begin
-      nxt.call
-    ensure
-      PokeAccess::EvolutionText.close
-    end
+    PokeAccess::EvolutionText.running(scene) { nxt.call }
   end
 end
