@@ -46,6 +46,26 @@ class DoorPressTest < PokeAccessTest
     assert_equal [:walk, [6]], plan_of(guide), "to the counter, the action button across it"
   end
 
+  test "across the counter the route key says which way to face and how to talk to the shopkeeper" do
+    $game_map.load_grid(["#######", "#..C..#", "#.@C..#", "#######"])
+    clerk = World.touch(:id => 64, :x => 4, :y => 2, :trigger => 0, :sprite => "npc", :list => [TestCmd.new(101, ["Buy?"])])
+    clerk.blocking = true
+    PokeAccess::Pathfinder.invalidate_cache(true)
+    assert_equal [:walk, []], plan_of(clerk)
+    action = PokeAccess::I18n.t(:loc_act_here, :dir => PokeAccess::I18n.t(:side_right))
+    assert_equal [route_said(action)], route_key(clerk)
+    $game_player.x = 1
+    assert_equal [route_said(leg(1, :dir_right))], route_key(clerk)
+  end
+
+  test "a touch event across a counter keeps its ordinary arrival line" do
+    $game_map.load_grid(["#######", "#..C..#", "#.@C..#", "#######"])
+    target = World.touch(:id => 64, :x => 4, :y => 2, :trigger => 1, :sprite => "npc", :list => [TestCmd.new(101, ["Hi"])])
+    target.blocking = true
+    PokeAccess::Pathfinder.invalidate_cache(true)
+    assert_equal [route_said(PokeAccess::I18n.t(:loc_next_to))], route_key(target)
+  end
+
   test "the press through a doorway ends a way found past someone walking about in the corridor" do
     door = corridor_door
     walker = World.event(:id => 65, :x => 3, :y => 1, :sprite => "npc")
