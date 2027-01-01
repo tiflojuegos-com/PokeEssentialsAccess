@@ -13,12 +13,16 @@ module PokeAccess
     # The sex sign the screens draw beside a pokemon's name, or nil for a genderless one; passed on as drawn,
     # since the screen reader says the sign itself.
     def self.gender_glyph(pk)
-      sign((pk.gender rescue nil))
+      sign((pk.gender rescue nil), (pk.name rescue nil))
     end
 
-    # The sign for an engine gender number, or nil for anything but male and female.
-    def self.sign(g)
-      g == 0 || g == 1 ? SIGNS[g] : nil
+    # The sign for an engine gender number, unless the displayed name already ends with it (Nidoran).
+    # Some engines give us a binary string. Compare the three UTF-8 bytes without changing the name's encoding.
+    def self.sign(g, name = nil)
+      return nil unless g == 0 || g == 1
+      glyph = SIGNS[g]
+      return nil if name && name.to_s.rstrip.unpack("C*")[-3, 3] == glyph.unpack("C*")
+      glyph
     end
 
     # The sex sign as a " sign" suffix (leading space) for a name, or "" when the screen draws none.
