@@ -1,5 +1,5 @@
 module PokeAccess
-  # The info keys while a turn plays out: both say the last line of the fight, between its messages too, and what
+  # The info keys during a turn or the final battle sequence: both say the last line, between messages too, and what
   # they said before comes back as the phase ends.
   module TurnLines
     # Runs a phase of a turn (the block); one run from within another is part of it. The closing phase starts on the
@@ -52,10 +52,16 @@ PokeAccess::Speech.observe(:turn_lines) { |msg| PokeAccess::TurnLines.heard(msg)
 
 # Each era's battle class, and the online one that is no subclass of it.
 ["PokeBattle_Battle", "PokeBattle_OnlineBattle", "Battle"].each do |cname|
-  PokeAccess::Hooks.around_hook(cname, :pbAttackPhase, :optional => true) do |battle, nxt, _a|
-    PokeAccess::TurnLines.phase(battle) { nxt.call }
+  # Some games throw as soon as the player registers the item, before the attack phase.
+  # A throw inside the attack already shares the surrounding phase.
+  [:pbAttackPhase, :pbThrowPokeBall].each do |method|
+    PokeAccess::Hooks.around_hook(cname, method, :optional => true) do |battle, nxt, _a|
+      PokeAccess::TurnLines.phase(battle) { nxt.call }
+    end
   end
-  PokeAccess::Hooks.around_hook(cname, :pbEndOfRoundPhase, :optional => true) do |battle, nxt, _a|
-    PokeAccess::TurnLines.phase(battle, true) { nxt.call }
+  [:pbEndOfRoundPhase, :pbEndOfBattle].each do |method|
+    PokeAccess::Hooks.around_hook(cname, method, :optional => true) do |battle, nxt, _a|
+      PokeAccess::TurnLines.phase(battle, true) { nxt.call }
+    end
   end
 end

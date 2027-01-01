@@ -6,6 +6,7 @@ class TurnLinesGdTest < PokeAccessTest
   class Fight
     def pbAttackPhase; yield; end
     def pbEndOfRoundPhase; yield; end
+    def pbEndOfBattle; yield; end
   end
 
   test "a turn's last line stays on both keys, from the attack into the round's close" do
@@ -43,6 +44,18 @@ class TurnLinesGdTest < PokeAccessTest
         PokeAccess.speak("Onix pierde 4 PS.", false, :battle)
         assert_equal "Onix pierde 4 PS.", PokeAccess::Info.info_text
       end
+    end
+  end
+
+  test "the final sequence keeps the result until the fight returns" do
+    fights do |fight|
+      info = PokeAccess::Info
+      info.set_info(:text, "Placaje", "Placaje, 35 PP")
+      fight.pbEndOfBattle do
+        PokeAccess::TurnLines.showing("¡Victoria!") {}
+        assert_equal ["¡Victoria!"] * 2, [info.info_text, info.row_text]
+      end
+      assert_equal ["Placaje", "Placaje, 35 PP"], [info.info_text, info.row_text]
     end
   end
 

@@ -16,7 +16,9 @@ end
 class BattleCloseStock
   include BattleCloseFight
   def pbAttackPhase; yield; end
+  def pbThrowPokeBall; yield; end
   def pbEndOfRoundPhase; yield; end
+  def pbEndOfBattle; yield; end
 end
 # The Safari Zone's battle, PokeBattle_SafariZone for the moment of the binding: not a PokeBattle_Battle.
 class BattleCloseSafari; include BattleCloseFight; end
@@ -75,6 +77,59 @@ class BattleCloseTest < PokeAccessTest
     scene.pbDisplayMessage("") { assert_equal "Bite", info.info_text }
     assert_raises(RuntimeError) { scene.pbDisplay("Pikachu woke up.") { raise "display failed" } }
     assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
+  end
+
+  test "a throw during command selection gives both keys the throw through the animation" do
+    PokeAccess::Battle.battle_started
+    battle = BattleCloseStock.new
+    scene = BattleCloseScene.new(battle)
+    info = PokeAccess::Info
+    info.set_info(:text, "Poké Ball. A device for catching wild Pokémon.", "Poké Ball: 4, 1 of 2")
+    result = battle.pbThrowPokeBall do
+      scene.pbDisplayMessage("Nori threw one Poké Ball!", true)
+      assert_equal ["Nori threw one Poké Ball!"] * 2, [info.info_text, info.row_text]
+      PokeAccess.speak("Information", true, :info)
+      assert_equal ["Nori threw one Poké Ball!"] * 2, [info.info_text, info.row_text]
+      scene.pbDisplayMessage("Shoot! It was so close, too!")
+      assert_equal ["Shoot! It was so close, too!"] * 2, [info.info_text, info.row_text]
+      :missed
+    end
+    assert_equal :missed, result
+    assert_equal ["Poké Ball. A device for catching wild Pokémon.", "Poké Ball: 4, 1 of 2"],
+                 [info.info_text, info.row_text]
+  ensure
+    PokeAccess::Battle.battle_ended
+  end
+
+  test "a throw nested in an attack leaves its result on the keys until the next report" do
+    battle = BattleCloseStock.new
+    info = PokeAccess::Info
+    info.set_info(:text, "Poké Ball", "Poké Ball: 3")
+    battle.pbAttackPhase do
+      battle.pbThrowPokeBall do
+        PokeAccess::TurnLines.showing("Nori threw one Poké Ball!") {}
+        PokeAccess::TurnLines.showing("Gotcha! Nosepass was caught!") {}
+      end
+      assert_equal ["Gotcha! Nosepass was caught!"] * 2, [info.info_text, info.row_text]
+    end
+    assert_equal ["Poké Ball", "Poké Ball: 3"], [info.info_text, info.row_text]
+  end
+
+  test "the dex opened during a catch keeps its own information and a failed throw unwinds the phase" do
+    battle = BattleCloseStock.new
+    info = PokeAccess::Info
+    info.set_info(:text, "Poké Ball", "Poké Ball: 3")
+    assert_raises(RuntimeError) do
+      battle.pbThrowPokeBall do
+        PokeAccess::TurnLines.showing("Gotcha! Nosepass was caught!") {}
+        info.set_info(:text, "Nosepass, caught", "Nosepass")
+        PokeAccess.speak("Nosepass, caught", false, :battle)
+        assert_equal ["Nosepass, caught", "Nosepass"], [info.info_text, info.row_text]
+        raise "display failed"
+      end
+    end
+    PokeAccess.speak("Later message", false, :battle)
+    assert_equal ["Poké Ball", "Poké Ball: 3"], [info.info_text, info.row_text]
   end
 
   test "between lines of a turn the last battle report stays on both info keys" do
@@ -226,6 +281,22 @@ class BattleCloseTest < PokeAccessTest
   test "the hooks of what the battle runs keep reading inside its pbStartBattle" do
     fight(BattleCloseStock) { BattleCloseProbe.new.ping }
     assert_equal ["ping"], SpeakCapture.lines
+  end
+
+  test "the last battle message stays on both keys while the scene fades out" do
+    info = PokeAccess::Info
+    scene = BattleCloseScene.new(nil)
+    info.set_info(:text, "Bite", "Bite. PP 13 of 25")
+    battle = BattleCloseStock.new
+    result = battle.pbEndOfBattle do
+      scene.pbDisplayPausedMessage("Nori is out of usable Pokémon!")
+      assert_equal ["Nori is out of usable Pokémon!"] * 2, [info.info_text, info.row_text]
+      PokeAccess.speak("Information", true, :info)
+      assert_equal ["Nori is out of usable Pokémon!"] * 2, [info.info_text, info.row_text]
+      :lost
+    end
+    assert_equal :lost, result
+    assert_equal ["Bite", "Bite. PP 13 of 25"], [info.info_text, info.row_text]
   end
 
   private
